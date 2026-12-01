@@ -293,9 +293,90 @@ def test_chat_documentos_y_vendido(client, empresa, comprador, equipo):
     assert client.get(f"/liquidaciones/lotes/{lote['id']}", headers=h_comprador).json()["estado"] == "vendido"
 
 
-def test_chat_reserva_unificado(client, db_session, empresa, comprador, equipo, mongo_liq, monkeypatch):
+def test_chat_embebido_no_crea_conversacion(client, db_session, empresa, comprador, equipo, mongo_liq):
+    from models.chat import ConversacionChat
+
+    _, _, h_empresa = empresa
+    _, h_comprador = comprador
+    _, h_equipo = equipo
+    _activar(client, h_empresa)
+    _activar(client, h_comprador)
+    lote = _lote_publicado(client, h_empresa, h_equipo)
+    respuesta = client.post(f"/liquidaciones/lotes/{lote['id']}/reservar", headers=h_comprador)
+    assert respuesta.status_code == 201, respuesta.text
+    ident = respuesta.json()["id"]
+    assert db_session.get(ConversacionChat, ident) is None
+    assert all(c["id"] != ident for c in client.get("/chat/conversaciones", headers=h_comprador).json())
+
+    r = client.post(f"/liquidaciones/operaciones/{ident}/mensajes",
+                    json={"contenido": "Coordinemos la entrega"}, headers=h_comprador)
+    assert r.status_code == 201, r.text
+    detalle = client.get(f"/liquidaciones/operaciones/{ident}", headers=h_empresa).json()
+    assert detalle["mensajes"][-1]["contenido"] == "Coordinemos la entrega"
+    assert detalle["mensajes"][-1]["autor"] == "contraparte"
+    assert mongo_liq.mensajes.count_documents({"operacion_id": ident}) == 2
+    assert db_session.get(ConversacionChat, ident) is None
+
+
+def test_historial_suite_es_solo_lectura(client, db_session, empresa, comprador, equipo, mongo_liq):
+    from models.chat import ConversacionChat, MensajeChat
+    from models.documental import Archivo, MensajeAdjunto
+
+    importador, _, h_empresa = empresa
+    usuario, h_comprador = comprador
+    _, h_equipo = equipo
+    _activar(client, h_empresa)
+    _activar(client, h_comprador)
+    lote = _lote_publicado(client, h_empresa, h_equipo)
+    ident = client.post(f"/liquidaciones/lotes/{lote['id']}/reservar", headers=h_comprador).json()["id"]
+    mongo_liq.operaciones.update_one({"_id": ident}, {"$set": {"chat_en_suite": True}})
+    anterior = mongo_liq.mensajes.find_one({"operacion_id": ident})
+    mensaje_posterior_id, mensaje_id = sorted((str(uuid4()), str(uuid4())))
+    archivo_id = str(uuid4())
+    instante = datetime.utcnow().replace(microsecond=0) + timedelta(days=1)
+    db_session.add(ConversacionChat(id=ident, tipo="reserva", solicitante_id=usuario.id,
+                                   importador_id=importador.id, modulo="liquidaciones"))
+    db_session.flush()
+    db_session.add_all([
+        MensajeChat(id=anterior["_id"], conversacion_id=ident, remitente_id=usuario.id,
+                    tipo="sistema", contenido=anterior["contenido"], fecha_envio=anterior["fecha"]),
+        MensajeChat(id=mensaje_id, conversacion_id=ident, remitente_id=usuario.id,
+                    tipo="texto", contenido="Historial compartido", fecha_envio=instante + timedelta(milliseconds=100)),
+        MensajeChat(id=mensaje_posterior_id, conversacion_id=ident, remitente_id=usuario.id,
+                    tipo="texto", contenido="Mensaje posterior", fecha_envio=instante + timedelta(milliseconds=900)),
+    ])
+    db_session.add(Archivo(id=archivo_id, owner_user_id=usuario.id, nombre="ficha.pdf",
+                           extension="pdf", mime_type="application/pdf", tipo_recurso="documento",
+                           storage_url="https://example.invalid/ficha.pdf"))
+    db_session.flush()
+    db_session.add(MensajeAdjunto(mensaje_id=mensaje_id, archivo_id=archivo_id))
+    db_session.commit()
+    _, h_otro = crear_usuario_con_token(db_session, rol="solicitante")
+    for headers in (h_comprador, h_empresa, h_equipo):
+        detalle = client.get(f"/liquidaciones/operaciones/{ident}", headers=headers)
+        assert detalle.status_code == 200, detalle.text
+        assert sum(m["id"] == anterior["_id"] for m in detalle.json()["mensajes"]) == 1
+        assert any(m["contenido"] == "Historial compartido" for m in detalle.json()["mensajes"])
+        historico = next(m for m in detalle.json()["mensajes"] if m["id"] == mensaje_id)
+        ids = [m["id"] for m in detalle.json()["mensajes"]]
+        assert ids.index(mensaje_id) < ids.index(mensaje_posterior_id)
+        assert historico["adjuntos"][0]["id"] == archivo_id
+        assert client.get(historico["adjuntos"][0]["url"], headers=headers).status_code == 200
+        assert all(c["id"] != ident for c in client.get("/chat/conversaciones", headers=headers).json())
+        assert client.get(f"/chat/conversaciones/{ident}/mensajes", headers=headers).status_code == 403
+    assert client.post(f"/admin/conversaciones/{ident}/mensajes", headers=h_equipo,
+                       json={"contenido": "No permitido"}).status_code == 404
+    assert client.get(f"/documentos/archivos/{archivo_id}/descargar", headers=h_otro).status_code == 403
+    assert client.post(f"/liquidaciones/operaciones/{ident}/mensajes", headers=h_empresa,
+                       json={"contenido": "Nuevo mensaje"}).status_code == 201
+    assert db_session.query(MensajeChat).filter_by(conversacion_id=ident).count() == 3
+
+
+def test_chat_reserva_separado(client, db_session, empresa, comprador, equipo, mongo_liq, monkeypatch):
     import config
-    from models.chat import MensajeChat
+    from models.chat import ConversacionChat, MensajeChat
+    from models.documental import Archivo, MensajeAdjunto
+    from starlette.websockets import WebSocketDisconnect
     from utils.security import create_access_token
 
     importador, _, h_empresa = empresa
@@ -306,22 +387,27 @@ def test_chat_reserva_unificado(client, db_session, empresa, comprador, equipo, 
     lote = _lote_publicado(client, h_empresa, h_equipo)
     op = client.post(f"/liquidaciones/lotes/{lote['id']}/reservar", headers=h_comprador).json()
     ident = op["id"]
+    # Una conversación heredada sigue existiendo en SQL, pero no es accesible
+    # desde la suite ni recibe nuevos mensajes.
+    db_session.add(ConversacionChat(id=ident, tipo="reserva", solicitante_id=comprador[0].id,
+                                   importador_id=importador.id, modulo="liquidaciones"))
+    db_session.commit()
+    mongo_liq.operaciones.update_one({"_id": ident}, {"$set": {"chat_en_suite": True}})
 
     _, h_asesor = crear_usuario_con_token(db_session, rol="asesor", importador_id=importador.id)
     _, h_otro = crear_usuario_con_token(db_session, rol="solicitante")
     for headers, lado in ((h_comprador, "comprador"), (h_empresa, "vendedor"), (h_asesor, "vendedor")):
         chats = client.get("/chat/conversaciones", headers=headers)
         assert chats.status_code == 200, chats.text
-        reserva = next(c for c in chats.json() if c["id"] == ident)
-        assert reserva["tipo"] == "reserva"
-        assert reserva["lado_reserva"] == lado
+        assert all(c["id"] != ident for c in chats.json())
+        assert client.get(f"/liquidaciones/operaciones/{ident}", headers=headers).json()["lado"] == lado
     assert client.get(f"/chat/conversaciones/{ident}/mensajes", headers=h_otro).status_code == 403
     # El aviso de la reserva ya está en el chat, como aviso del sistema.
     detalle = client.get(f"/liquidaciones/operaciones/{ident}", headers=h_comprador).json()
     assert detalle["mensajes"][0]["tipo"] == "sistema" and detalle["mensajes"][0]["autor"] == "sistema"
 
     # El equipo lee el chat, pero no escribe como si fuera una de las partes.
-    assert client.get(f"/chat/conversaciones/{ident}/mensajes", headers=h_equipo).status_code == 200
+    assert client.get(f"/chat/conversaciones/{ident}/mensajes", headers=h_equipo).status_code == 403
     assert client.post(f"/chat/conversaciones/{ident}/mensajes", json={"contenido": "Hola"},
                        headers=h_equipo).status_code == 403
     r = client.post(f"/liquidaciones/admin/operaciones/{ident}/intervenir", json={"contenido": "Revisamos el caso"},
@@ -334,57 +420,69 @@ def test_chat_reserva_unificado(client, db_session, empresa, comprador, equipo, 
     falso = {"contenido": "Mensaje desde Chats",
              "metadata": {"liquidaciones": {"autor": "Soporte Zarpi", "archivo": {"url": "https://evil.example/x"}}}}
     r = client.post(f"/chat/conversaciones/{ident}/mensajes", json=falso, headers=h_empresa)
-    assert r.status_code == 201, r.text
-    assert "liquidaciones" not in (r.json().get("metadata") or {})
+    assert r.status_code == 403, r.text
     detalle = client.get(f"/liquidaciones/operaciones/{ident}", headers=h_comprador).json()
-    enviado = next(m for m in detalle["mensajes"] if m["contenido"] == "Mensaje desde Chats")
-    assert enviado["autor"] == "contraparte" and enviado["archivo"] is None
-    assert enviado["remitente_nombre"] != "Soporte Zarpi"
+    assert not any(m["contenido"] == "Mensaje desde Chats" for m in detalle["mensajes"])
 
     r = client.post(f"/liquidaciones/operaciones/{ident}/mensajes", json={"contenido": "Mensaje desde la reserva"}, headers=h_comprador)
     assert r.status_code == 201, r.text
-    mensajes = client.get(f"/chat/conversaciones/{ident}/mensajes", headers=h_empresa).json()
+    mensajes = client.get(f"/liquidaciones/operaciones/{ident}", headers=h_empresa).json()["mensajes"]
     assert sum(m["contenido"] == "Mensaje desde la reserva" for m in mensajes) == 1
-    assert sum(m["contenido"] == "Mensaje desde Chats" for m in mensajes) == 1
     assert mongo_liq.operaciones.find_one({"_id": ident})["total_mensajes"] == len(mensajes)
 
     monkeypatch.setattr(config, "redis_client", None)
     token = create_access_token(str(comprador[0].id), "solicitante")
-    with client.websocket_connect(f"/ws/chat/{ident}?token={token}") as websocket:
-        websocket.send_json({"contenido": "Mensaje por WebSocket", "tipo": "texto"})
-        assert websocket.receive_json()["contenido"] == "Mensaje por WebSocket"
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(f"/ws/chat/{ident}?token={token}"):
+            pass
     detalle = client.get(f"/liquidaciones/operaciones/{ident}", headers=h_empresa).json()
-    assert any(m["contenido"] == "Mensaje por WebSocket" for m in detalle["mensajes"])
+    assert not any(m["contenido"] == "Mensaje por WebSocket" for m in detalle["mensajes"])
 
-    archivo = client.post("/documentos/archivos/upload",
-                          files={"archivo": ("ficha.pdf", PDF, "application/pdf")},
-                          data={"origen": "chat"}, headers=h_comprador)
-    assert archivo.status_code in (200, 201), archivo.text
-    compartir = {"archivo_ids": [archivo.json()["id"]], "conversacion_ids": [ident]}
+    archivo_id, mensaje_id = str(uuid4()), str(uuid4())
+    db_session.add(Archivo(id=archivo_id, owner_user_id=comprador[0].id, nombre="ficha.pdf",
+                           extension="pdf", mime_type="application/pdf", tipo_recurso="documento",
+                           storage_url="https://example.invalid/ficha.pdf"))
+    db_session.add(MensajeChat(id=mensaje_id, conversacion_id=ident, remitente_id=comprador[0].id,
+                               tipo="archivo", contenido="Documento anterior", fecha_envio=datetime.utcnow()))
+    db_session.flush()
+    db_session.add(MensajeAdjunto(mensaje_id=mensaje_id, archivo_id=archivo_id))
+    db_session.commit()
+    compartir = {"archivo_ids": [archivo_id], "conversacion_ids": [ident]}
     r = client.post("/documentos/compartir-chat", json=compartir, headers=h_comprador)
-    assert r.status_code == 200, r.text
-    adjuntos = client.get(f"/documentos/chats/{ident}/adjuntos", headers=h_empresa)
-    assert adjuntos.status_code == 200 and len(adjuntos.json()) == 1
-    assert client.get(adjuntos.json()[0]["storage_url"], headers=h_empresa).status_code == 200
-    # Reserva de antes del cambio: su historial está en Mongo y se copia una sola vez.
-    mongo_liq.operaciones.update_one({"_id": ident}, {"$unset": {"chat_en_suite": ""}})
+    assert r.status_code == 403, r.text
+    assert client.get(f"/documentos/chats/{ident}/adjuntos", headers=h_empresa).status_code == 403
+    detalle = client.get(f"/liquidaciones/operaciones/{ident}", headers=h_empresa).json()
+    adjunto = next(m for m in detalle["mensajes"] if m["id"] == mensaje_id)["adjuntos"][0]
+    assert client.get(adjunto["url"], headers=h_empresa).status_code == 200
+    assert client.get(adjunto["url"], headers=h_otro).status_code == 403
+    # El historial de Mongo sigue disponible sin copiarlo a SQL.
     viejo_id = str(uuid4())
     mongo_liq.mensajes.insert_one({
         "_id": viejo_id, "operacion_id": ident, "remitente_id": comprador[0].id,
         "remitente_nombre": "Comprador", "tipo": "texto", "contenido": "Mensaje anterior",
         "archivo": None, "fecha": datetime.utcnow(),
     })
-    for _ in range(2):
-        detalle = client.get(f"/liquidaciones/operaciones/{ident}", headers=h_comprador).json()
+    viejo_vendedor_id = str(uuid4())
+    mongo_liq.mensajes.insert_one({
+        "_id": viejo_vendedor_id, "operacion_id": ident, "remitente_id": empresa[1].id,
+        "remitente_nombre": "Vendedor", "tipo": "texto", "contenido": "Respuesta anterior",
+        "archivo": None, "fecha": datetime.utcnow(),
+    })
+    for headers, autor_comprador, autor_vendedor in (
+        (h_comprador, "yo", "contraparte"),
+        (h_empresa, "contraparte", "yo"),
+        (h_asesor, "contraparte", "yo"),
+    ):
+        detalle = client.get(f"/liquidaciones/operaciones/{ident}", headers=headers).json()
         assert sum(m["id"] == viejo_id for m in detalle["mensajes"]) == 1
-    mensajes = client.get(f"/chat/conversaciones/{ident}/mensajes", headers=h_empresa).json()
-    assert sum(m["id"] == viejo_id for m in mensajes) == 1
-    assert mongo_liq.operaciones.find_one({"_id": ident})["chat_en_suite"] is True
+        assert next(m for m in detalle["mensajes"] if m["id"] == viejo_id)["autor"] == autor_comprador
+        assert next(m for m in detalle["mensajes"] if m["id"] == viejo_vendedor_id)["autor"] == autor_vendedor
+    assert db_session.get(MensajeChat, viejo_id) is None
 
     r = client.post(f"/liquidaciones/operaciones/{ident}/cancelar", json={}, headers=h_comprador)
     assert r.status_code == 200, r.text
-    assert client.post(f"/chat/conversaciones/{ident}/mensajes", json={"contenido": "No permitido"}, headers=h_empresa).status_code == 409
-    assert client.post("/documentos/compartir-chat", json=compartir, headers=h_comprador).status_code == 409
+    assert client.post(f"/liquidaciones/operaciones/{ident}/mensajes", json={"contenido": "No permitido"}, headers=h_empresa).status_code == 409
+    assert client.post("/documentos/compartir-chat", json=compartir, headers=h_comprador).status_code == 403
 
     base = datetime.utcnow()
     db_session.add_all([
@@ -416,8 +514,14 @@ def test_chat_reserva_comprador_empresa_y_su_asesor(client, db_session, empresa,
     for headers in (h_dueño, h_asesor):
         chats = client.get("/chat/conversaciones", headers=headers)
         assert chats.status_code == 200, chats.text
-        assert next(c for c in chats.json() if c["id"] == ident)["lado_reserva"] == "comprador"
-        assert client.get(f"/chat/conversaciones/{ident}/mensajes", headers=headers).status_code == 200
+        assert all(c["id"] != ident for c in chats.json())
+        detalle = client.get(f"/liquidaciones/operaciones/{ident}", headers=headers)
+        assert detalle.status_code == 200 and detalle.json()["lado"] == "comprador"
+    mensaje = client.post(f"/liquidaciones/operaciones/{ident}/mensajes",
+                          json={"contenido": "Somos la misma empresa"}, headers=h_asesor)
+    assert mensaje.status_code == 201
+    detalle = client.get(f"/liquidaciones/operaciones/{ident}", headers=h_dueño).json()
+    assert detalle["mensajes"][-1]["autor"] == "yo"
 
 
 def test_si_el_chat_falla_la_reserva_sigue_y_el_chat_se_abre_despues(client, empresa, comprador, equipo,
@@ -431,32 +535,34 @@ def test_si_el_chat_falla_la_reserva_sigue_y_el_chat_se_abre_despues(client, emp
     _activar(client, h_comprador)
     lote = _lote_publicado(client, h_empresa, h_equipo)
 
-    original = chat_reserva._crear_conversacion
+    original = chat_reserva.registrar_mensaje
 
     def falla(*_args, **_kwargs):
         raise ValueError("chat caído")
 
-    monkeypatch.setattr(chat_reserva, "_crear_conversacion", falla)
+    monkeypatch.setattr(chat_reserva, "registrar_mensaje", falla)
     r = client.post(f"/liquidaciones/lotes/{lote['id']}/reservar", headers=h_comprador)
     assert r.status_code == 201, r.text
     ident = r.json()["id"]
     assert r.json()["estado"] == "activa" and r.json()["mensajes"] == []
 
-    # Una reserva rota (comprador inexistente) no tumba la bandeja de nadie.
+    # Una reserva rota (comprador inexistente) no afecta la bandeja de la suite.
     otra = dict(mongo_liq.operaciones.find_one({"_id": ident}), _id=str(uuid4()), lote_id=str(uuid4()),
                 estado="cancelada", comprador_usuario_id=str(uuid4()))
     otra.pop(chat_reserva.CAMPO_EN_SUITE, None)
     mongo_liq.operaciones.insert_one(otra)
-    monkeypatch.setattr(chat_reserva, "_crear_conversacion", original)
+    monkeypatch.setattr(chat_reserva, "registrar_mensaje", original)
     chats = client.get("/chat/conversaciones", headers=h_comprador)
     assert chats.status_code == 200, chats.text
     ids = {c["id"] for c in chats.json()}
-    assert ident in ids and otra["_id"] not in ids
+    assert ident not in ids and otra["_id"] not in ids
 
     r = client.post(f"/liquidaciones/operaciones/{ident}/mensajes", json={"contenido": "Ya hay chat"},
                     headers=h_comprador)
     assert r.status_code == 201, r.text
-    assert client.get(f"/chat/conversaciones/{ident}/mensajes", headers=h_empresa).status_code == 200
+    detalle = client.get(f"/liquidaciones/operaciones/{ident}", headers=h_empresa)
+    assert detalle.status_code == 200
+    assert any(m["contenido"] == "Ya hay chat" for m in detalle.json()["mensajes"])
 
 
 def test_cancelar_devuelve_el_lote(client, empresa, comprador, equipo):

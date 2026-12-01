@@ -140,13 +140,7 @@ def puede_acceder(
     rol = current_user["rol"]
 
     if es_reserva(conversacion):
-        if es_equipo_plataforma(rol):
-            return True
-        from liquidaciones.chat import cuenta_participa, operacion_de_conversacion
-        from liquidaciones.db import obtener_db
-
-        operacion = operacion_de_conversacion(obtener_db(), conversacion)
-        return bool(operacion and cuenta_participa(operacion, current_user))
+        return False
 
     if es_equipo(conversacion):
         # Canal del equipo: fuera de la plataforma nadie entra, ni siquiera el

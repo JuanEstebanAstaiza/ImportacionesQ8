@@ -50,7 +50,6 @@ const esPantallaMaquilas = (screen: Screen) => screen.startsWith("maq-");
 const LIQ_COMPRADOR: NavItem[] = [
   { icon: Tag, label: "Liquidaciones", key: "liq-catalogo" },
   { icon: Bookmark, label: "Mis reservas", key: "liq-reservas" },
-  { icon: MessagesSquare, label: "Chats", key: "chats" },
 ];
 
 const LIQ_EMPRESA: NavItem[] = [
