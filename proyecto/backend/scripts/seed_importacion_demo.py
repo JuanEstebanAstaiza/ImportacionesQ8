@@ -46,7 +46,7 @@ SEGUNDA_EMPRESA = {
     "shipping_mark_prefijo": "psi",
     "especialidad_producto": ["Textil", "Confección"],
     "paises_origen": ["China"],
-    "tiempo_respuesta_promedio": None,
+    "tiempo_respuesta_promedio": "",
     "capacidad_volumen": 15000,
     "calificacion_promedio": 0,
     "verificado": True,

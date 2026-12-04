@@ -617,6 +617,10 @@ async def guardar_propuesta(cotizacion_id: str, datos: PropuestaRequest, db: Ses
         db.add(propia)
     elif _estado(propia.estado) not in (EstadoPropuesta.borrador.value, EstadoPropuesta.pendiente.value):
         raise HTTPException(status_code=409, detail="Esta propuesta ya no se puede editar")
+    if ya_enviada and not datos.enviar:
+        # El comprador ya la ve: un cambio es una versión nueva, no un borrador.
+        raise HTTPException(status_code=409, detail="Ya enviaste esta propuesta: para cambiarla envía una versión nueva "
+                                                    "(la anterior queda guardada)")
     for campo, valor in campos.items():
         setattr(propia, campo, valor)
     propia.desglose_privado = datos.desglose.model_dump() if datos.desglose else None

@@ -449,3 +449,16 @@ def test_la_propuesta_completa_no_lleva_desglose_al_comprador(client, escenario)
     assert client.get(f"/importacion/propuestas/{pid}", headers=h1).json()["desglose_privado"]["flete_cop"] == 3100000
     _, _, h2 = escenario["empresas"][1]
     assert client.get(f"/importacion/propuestas/{pid}", headers=h2).status_code == 404
+
+
+def test_una_propuesta_enviada_no_vuelve_a_borrador_y_cada_cambio_es_version(client, escenario, db_session):
+    cid = _crear_y_publicar(client, escenario)
+    _, _, h1 = escenario["empresas"][0]
+    pid = _enviar(client, cid, h1).json()["id"]
+    r = client.post(f"/importacion/solicitudes/{cid}/propuesta",
+                    json={"formulario": _formulario(precio_unitario_cop=23000), "enviar": False}, headers=h1)
+    assert r.status_code == 409 and "versión nueva" in r.json()["detail"]
+    r = _enviar(client, cid, h1, precio_unitario_cop=23000)
+    assert r.status_code == 200 and r.json()["version"] == 2
+    versiones = client.get(f"/importacion/propuestas/{pid}/versiones", headers=escenario["h_comprador"]).json()
+    assert [v["version"] for v in versiones] == [2, 1] and versiones[1]["total_cop"] == 29041950
