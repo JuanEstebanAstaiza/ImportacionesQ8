@@ -221,6 +221,11 @@ MODULO_LIQUIDACIONES_HABILITADO = os.getenv("MODULO_LIQUIDACIONES_HABILITADO", "
 # Zarpi Maquilas: otra base de la misma instancia de Mongo (ver maquilas/db.py).
 MONGO_DB_MAQUILAS = os.getenv("MONGO_DB_MAQUILAS", "zarpi_maquilas")
 MODULO_MAQUILAS_HABILITADO = os.getenv("MODULO_MAQUILAS_HABILITADO", "true").lower() == "true"
+# Flujo de Importación: el equipo revisa cada solicitud antes de publicarla, y
+# Zarpi cobra comisión a la importadora al cerrarse una venta. Ambos se
+# encienden o apagan desde Admin › Módulos.
+REVISION_SOLICITUDES = os.getenv("REVISION_SOLICITUDES", "true").lower() == "true"
+COMISION_IMPORTACION = os.getenv("COMISION_IMPORTACION", "true").lower() == "true"
 
 COTIZACION_ABIERTA_TTL = 259200  # 72h
 # Índice Redis (SET) de cotizaciones abiertas por importador — evita KEYS O(N)

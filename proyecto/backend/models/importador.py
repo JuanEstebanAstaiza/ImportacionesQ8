@@ -50,6 +50,12 @@ class Importador(Base):
     pedido_minimo = Column(Float, nullable=True)
     pedido_minimo_unidad = Column(String(10), nullable=True)
     fecha_registro = Column(DateTime, default=datetime.utcnow)
+    # --- Flujo de Importación (migración 0048) ---
+    # Tres elecciones sin confirmar en 12 meses la sacan de la rotación 30 días.
+    fuera_rotacion_hasta = Column(DateTime, nullable=True)
+    # Cuenta Registrada: a la única que el comprador debe pagar. El número va
+    # cifrado; el equipo verifica la certificación bancaria.
+    cuenta_registrada = Column(JSON, nullable=True)
 
     def __repr__(self):
         return f"<Importador(id={self.id}, nombre_empresa={self.nombre_empresa}, estado={self.estado})>"

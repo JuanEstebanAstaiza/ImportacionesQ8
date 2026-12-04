@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, Float, DateTime, Text, JSON, ForeignKey, Boolean
+from sqlalchemy import Column, String, Integer, Float, DateTime, Date, Text, JSON, ForeignKey, Boolean
 from sqlalchemy.orm import relationship, object_session
 from uuid import uuid4
 from datetime import datetime
@@ -33,6 +33,45 @@ class EstadoCotizacion(str, enum.Enum):
     orden_activa = "orden_activa"
     cancelada = "cancelada"  # Semana 4: anulada por error tras una SolicitudRecreacion aprobada
     rechazada = "rechazada"  # La empresa a la que iba dirigida la rechazó (ver motivo_rechazo)
+    # --- Flujo de Importación de punta a punta ---
+    en_revision = "en_revision"                    # el equipo de Zarpi la revisa antes de publicarla
+    devuelta = "devuelta"                          # devuelta al comprador para completar
+    rechazada_revision = "rechazada_revision"      # el equipo no la publica
+    elegida_por_confirmar = "elegida_por_confirmar"  # el comprador eligió; la importadora confirma
+    cerrada_sin_eleccion = "cerrada_sin_eleccion"
+    vencida_sin_propuestas = "vencida_sin_propuestas"
+
+
+# Un solo juego de estados para el comprador (documento «Flujos en pantallas»,
+# paso 5). Los valores internos anteriores se conservan y se traducen aquí.
+ESTADO_PUBLICO = {
+    EstadoCotizacion.en_revision.value: "en_revision",
+    EstadoCotizacion.devuelta.value: "devuelta",
+    EstadoCotizacion.creada.value: "publicada",
+    EstadoCotizacion.dirigida.value: "publicada",
+    EstadoCotizacion.abierta.value: "publicada",
+    EstadoCotizacion.propuestas_recibidas.value: "con_propuestas",
+    EstadoCotizacion.elegida_por_confirmar.value: "elegida_por_confirmar",
+    EstadoCotizacion.cotizacion_aceptada.value: "conectada",
+    EstadoCotizacion.orden_activa.value: "conectada",
+    EstadoCotizacion.cerrada_sin_eleccion.value: "cerrada_sin_eleccion",
+    EstadoCotizacion.cancelada.value: "cerrada_sin_eleccion",
+    EstadoCotizacion.rechazada.value: "cerrada_sin_eleccion",
+    EstadoCotizacion.vencida_sin_propuestas.value: "vencida_sin_propuestas",
+    EstadoCotizacion.rechazada_revision.value: "rechazada",
+}
+
+# Estados en los que la solicitud sigue «abierta» para el límite por comprador.
+ESTADOS_EN_CURSO = (
+    EstadoCotizacion.en_revision.value, EstadoCotizacion.devuelta.value,
+    EstadoCotizacion.creada.value, EstadoCotizacion.dirigida.value, EstadoCotizacion.abierta.value,
+    EstadoCotizacion.propuestas_recibidas.value, EstadoCotizacion.elegida_por_confirmar.value,
+)
+# Estados en los que una importadora puede enviar o editar una propuesta.
+ESTADOS_COTIZABLES = (
+    EstadoCotizacion.creada.value, EstadoCotizacion.dirigida.value, EstadoCotizacion.abierta.value,
+    EstadoCotizacion.propuestas_recibidas.value,
+)
 
 class Cotizacion(Base):
     __tablename__ = "cotizaciones"
@@ -114,6 +153,35 @@ class Cotizacion(Base):
     motivo_eleccion = Column(String(20), nullable=True)
     motivo_eleccion_detalle = Column(Text, nullable=True)
 
+    # --- Flujo de Importación de punta a punta (migración 0048) ---
+    # Datos del producto que pide el formulario nuevo.
+    proveedor_exterior = Column(Boolean, nullable=True)  # ¿ya tiene proveedor afuera?
+    # Cotización del proveedor: solo la ven las importadoras que reciben la solicitud.
+    cotizacion_proveedor_url = Column(String(500), nullable=True)
+    lugar_recepcion = Column(String(60), nullable=True)
+    medidas = Column(String(255), nullable=True)
+    color = Column(String(120), nullable=True)
+    fecha_requerida = Column(Date, nullable=True)
+    # Revisión del equipo antes de publicar.
+    revisada_por = Column(String(36), nullable=True)
+    revisada_en = Column(DateTime, nullable=True)
+    mensaje_revision = Column(Text, nullable=True)
+    contacto_detectado = Column(JSON, nullable=True)
+    publicada_en = Column(DateTime, nullable=True)
+    # Cupo y plazo para recibir propuestas (días hábiles desde la publicación).
+    propuestas_max = Column(Integer, nullable=True)
+    limite_propuestas_en = Column(DateTime, nullable=True)
+    # En una dirigida, el plazo se suspende mientras el comprador responde una aclaración.
+    plazo_pausado_desde = Column(DateTime, nullable=True)
+    # Elección del comprador y confirmación de la importadora (Conexión).
+    propuesta_elegida_id = Column(String(36), nullable=True)
+    elegida_version = Column(Integer, nullable=True)
+    elegida_en = Column(DateTime, nullable=True)
+    limite_confirmacion_en = Column(DateTime, nullable=True)
+    conexion_en = Column(DateTime, nullable=True)
+    cerrada_en = Column(DateTime, nullable=True)
+    motivo_cierre = Column(String(255), nullable=True)
+
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
     fecha_actualizacion = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -127,6 +195,10 @@ class Cotizacion(Base):
     # exponga automáticamente el enlace al chat y el contacto asignado, sin tener
     # que reconstruir la respuesta a mano en cada endpoint que ya hace
     # `return cotizacion`/`return cotizaciones`.
+
+    @property
+    def estado_publico(self) -> str:
+        return ESTADO_PUBLICO.get(str(self.estado), "publicada")
 
     @property
     def precio_objetivo_moneda(self):

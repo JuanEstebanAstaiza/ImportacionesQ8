@@ -567,6 +567,8 @@ class CambioModulos(BaseModel):
     pago_manual_cursos: Optional[bool] = None
     liquidaciones: Optional[bool] = None
     maquilas: Optional[bool] = None
+    revision_solicitudes: Optional[bool] = None
+    comision_importacion: Optional[bool] = None
 
 
 @router.get("/modulos")

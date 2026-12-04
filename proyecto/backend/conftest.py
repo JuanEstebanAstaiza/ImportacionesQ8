@@ -29,6 +29,9 @@ os.environ.setdefault("OTP_EXPIRE_MINUTES", "15")
 # todas las empresas que encajan; los de asignación fijan el modo y el cupo.
 os.environ.setdefault("ASIGNACION_COTIZACIONES", "automatica")
 os.environ.setdefault("ASIGNACION_CUPO_POR_SOLICITUD", "1000")
+# Los tests anteriores al flujo de Importación publican la solicitud al crearla;
+# los del flujo nuevo encienden la revisión con `modulos.fijar`.
+os.environ.setdefault("REVISION_SOLICITUDES", "false")
 
 import pytest
 from uuid import uuid4
@@ -104,6 +107,9 @@ from models.comprobante import ComprobantePago  # noqa: F401
 from models.tendencias_virales import TendenciaItem  # noqa: F401
 from models.categoria_cotizante import CategoriaCotizante  # noqa: F401
 from models.plan import InscripcionPlan, Plan  # noqa: F401
+from models.importacion import (  # noqa: F401
+    CambioConfigComision, Comision, FraccionComision, HitoPagoOperacion, PreguntaImportacion, VersionPropuesta,
+)
 
 # Crear tablas en la base de datos de test (después de importar los modelos)
 Base.metadata.create_all(bind=engine)
@@ -623,6 +629,12 @@ def cleanup_test_db(db_session):
         db_session.query(ProductoCatalogo).delete()
         db_session.query(CatalogoEmpresa).delete()
 
+        db_session.query(FraccionComision).delete()
+        db_session.query(Comision).delete()
+        db_session.query(CambioConfigComision).delete()
+        db_session.query(HitoPagoOperacion).delete()
+        db_session.query(VersionPropuesta).delete()
+        db_session.query(PreguntaImportacion).delete()
         db_session.query(Pago).delete()
         db_session.query(OrdenDocumento).delete()
         db_session.query(DocumentoOrden).delete()

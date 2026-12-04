@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Float, Boolean, DateTime, Integer, Text, ForeignKey, UniqueConstraint
+from sqlalchemy import Column, String, Float, Boolean, DateTime, Integer, Text, ForeignKey, UniqueConstraint, JSON
 from sqlalchemy.orm import relationship, object_session
 from uuid import uuid4
 from datetime import datetime
@@ -28,6 +28,16 @@ class Propuesta(Base):
     # cuenta: el comprador todavía no lo ha visto). La versión que ve el
     # comprador es `revisiones + 1`, para que sepa que lo que compara ya no es
     # la oferta que llegó.
+    # --- Propuesta en firme en pesos (migración 0048) ---
+    subtotal_cop = Column(Float, nullable=True)        # precio cerrado × cantidad, antes de IVA
+    iva_cop = Column(Float, nullable=True)
+    total_cop = Column(Float, nullable=True)
+    precio_unitario_cop = Column(Float, nullable=True)  # antes de IVA
+    vigencia_hasta = Column(DateTime, nullable=True)
+    # Desglose de costos: opcional y privado. Solo lo ve Zarpi si la importadora
+    # lo comparte; nunca sale en las respuestas al comprador.
+    desglose_privado = Column(JSON, nullable=True)
+    compartir_desglose_con_zarpi = Column(Boolean, nullable=False, default=False, server_default="0")
     revisiones = Column(Integer, nullable=False, default=0, server_default="0")
     fecha_modificacion = Column(DateTime, nullable=True)
     # Cantidad que cubre el precio (en la unidad de la cotización). NULL = la

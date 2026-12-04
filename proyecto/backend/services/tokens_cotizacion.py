@@ -93,6 +93,32 @@ _COLUMNA = {
 }
 
 
+def devolver_unidad(db: Session, cotizacion, descripcion: str, ahora: Optional[datetime] = None) -> bool:
+    """Devuelve la unidad cobrada por una solicitud (p. ej. si el equipo la
+    rechaza en la revisión). Idempotente: el UPDATE condicional sobre
+    `unidad_devuelta_en` evita devolverla dos veces. El commit lo hace quien llama."""
+    from models.cotizacion import Cotizacion
+
+    if cotizacion.unidad_cobrada not in _COLUMNA or cotizacion.unidad_devuelta_en is not None:
+        return False
+    ahora = ahora or datetime.utcnow()
+    marcada = db.query(Cotizacion).filter(
+        Cotizacion.id == cotizacion.id, Cotizacion.unidad_devuelta_en.is_(None),
+    ).update({Cotizacion.unidad_devuelta_en: ahora}, synchronize_session=False)
+    if marcada != 1:
+        return False
+    columna = _COLUMNA[cotizacion.unidad_cobrada]
+    db.query(Usuario).filter(Usuario.id == cotizacion.solicitante_id).update(
+        {columna: columna + 1}, synchronize_session=False)
+    if cotizacion.unidad_cobrada in ("plan", "token"):
+        restante = int(db.query(columna).filter(Usuario.id == cotizacion.solicitante_id).scalar() or 0)
+        db.add(MovimientoPuntoCotizacion(
+            usuario_id=cotizacion.solicitante_id, cotizacion_id=cotizacion.id, tipo="devolucion", delta=1,
+            saldo_resultante=restante, descripcion=descripcion[:255],
+        ))
+    return True
+
+
 def devolver_sin_propuestas(db: Session, ahora: Optional[datetime] = None) -> Dict[str, int]:
     """Devuelve la unidad de las solicitudes que llevan 72 horas sin propuestas.
 

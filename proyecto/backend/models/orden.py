@@ -10,11 +10,13 @@ class EstadoOrden(str, enum.Enum):
     # (eventos, métricas, órdenes ya creadas). No pasa a producción hasta que la
     # empresa confirma un comprobante de pago del cliente (ComprobantePagoOrden).
     cotizacion_aceptada = "cotizacion_aceptada"
+    anticipo_pagado = "anticipo_pagado"
     en_produccion = "en_produccion"
     transito_internacional = "transito_internacional"
     aduana_nacionalizacion = "aduana_nacionalizacion"
     bodega_local = "bodega_local"
     entregado = "entregado"
+    cerrada = "cerrada"
 
 class TipoDocumentoOrden(str, enum.Enum):
     factura_proforma = "factura_proforma"
@@ -50,6 +52,14 @@ class Orden(Base):
     # y el equipo de administración lo revisa/resuelve desde el panel admin.
     en_disputa = Column(Boolean, default=False, nullable=False)
     motivo_disputa = Column(Text, nullable=True)
+    # --- Operación en pesos (migración 0048). NULL en órdenes anteriores. ---
+    propuesta_id = Column(String(36), nullable=True)
+    propuesta_version = Column(Integer, nullable=True)
+    subtotal_cop = Column(Float, nullable=True)
+    iva_cop = Column(Float, nullable=True)
+    total_cop = Column(Float, nullable=True)
+    cantidad = Column(Float, nullable=True)
+    cerrada_en = Column(DateTime, nullable=True)
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
     fecha_actualizacion = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -93,6 +103,10 @@ class DocumentoOrden(Base):
     nombre = Column(String(255), nullable=False)
     url = Column(String(500), nullable=False)
     tipo = Column(String(30), nullable=False)  # "factura_proforma", "factura_comercial", "packing_list", "comprobante_pago"
+    # Etapa de la Operación a la que sirve de soporte (migración 0048).
+    etapa = Column(String(30), nullable=True)
+    subido_por = Column(String(36), nullable=True)
+    fecha_subida = Column(DateTime, nullable=True, default=datetime.utcnow)
 
     # Relaciones
     orden = relationship("Orden", back_populates="documentos_adjuntos")

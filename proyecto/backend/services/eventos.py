@@ -23,6 +23,17 @@ class TiposEvento:
     SOLICITUD_DESASIGNADA = "solicitud_desasignada"
     SOLICITUD_VISTA = "solicitud_vista"
     SOLICITUD_CANCELADA = "solicitud_cancelada"
+    SOLICITUD_PUBLICADA = "solicitud_publicada"
+    SOLICITUD_DEVUELTA = "solicitud_devuelta"
+    SOLICITUD_RECHAZADA = "solicitud_rechazada"
+    SOLICITUD_REENVIADA = "solicitud_reenviada"
+    SOLICITUD_VENCIDA = "solicitud_vencida"
+    SOLICITUD_CERRADA = "solicitud_cerrada"
+    PROPUESTA_ELEGIDA = "propuesta_elegida"
+    ELECCION_RETIRADA = "eleccion_retirada"
+    ELECCION_VENCIDA = "eleccion_vencida"
+    ELECCION_DECLINADA = "eleccion_declinada"
+    CONEXION_CONFIRMADA = "conexion_confirmada"
     PROPUESTA_ENVIADA = "propuesta_enviada"
     PROPUESTA_EDITADA = "propuesta_editada"
     PROPUESTA_EN_NEGOCIACION = "propuesta_en_negociacion"
@@ -48,11 +59,13 @@ UNIDADES_CANTIDAD = ("unidades", "m3")
 ETAPAS_PEDIDO = ("compra", "embarque", "transito", "nacionalizacion", "entrega")
 ETAPA_POR_ESTADO_ORDEN = {
     "cotizacion_aceptada": "compra",
+    "anticipo_pagado": "compra",
     "en_produccion": "embarque",
     "transito_internacional": "transito",
     "aduana_nacionalizacion": "nacionalizacion",
     "bodega_local": "entrega",
     "entregado": "entregado",
+    "cerrada": "entregado",
 }
 
 

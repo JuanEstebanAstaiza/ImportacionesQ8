@@ -54,6 +54,18 @@ MODULOS = {
         "Cada curso con precio se desbloquea por persona cuando el equipo aprueba el comprobante de pago "
         "(o da el acceso a mano en Accesos a cursos). Apágalo cuando haya pasarela: la compra vuelve a ser directa.",
     ),
+    "revision_solicitudes": (
+        "modulos.revision_solicitudes",
+        "Revisión de solicitudes",
+        "El equipo de Zarpi revisa cada solicitud antes de publicarla: oculta datos de contacto, fija la "
+        "categoría y la publica, la devuelve o la rechaza. Apagado, la solicitud se publica al enviarla.",
+    ),
+    "comision_importacion": (
+        "modulos.comision_importacion",
+        "Comisión por venta (Importación)",
+        "Zarpi causa su comisión a la importadora cuando se confirma una Conexión y se registra el primer "
+        "pago. Los porcentajes se editan en Importaciones › Comisión. Apagado, no se causa ni bloquea nada.",
+    ),
     "liquidaciones": (
         "modulos.liquidaciones",
         "Zarpi Liquidaciones",
@@ -82,6 +94,10 @@ def _por_defecto(nombre: str) -> bool:
         return bool(config.COBRO_COTIZACIONES_TOKENS)
     if nombre == "pago_manual_cursos":
         return bool(config.PAGO_MANUAL_CURSOS)
+    if nombre == "revision_solicitudes":
+        return bool(config.REVISION_SOLICITUDES)
+    if nombre == "comision_importacion":
+        return bool(config.COMISION_IMPORTACION)
     if nombre == "liquidaciones":
         return bool(config.MODULO_LIQUIDACIONES_HABILITADO)
     if nombre == "maquilas":
