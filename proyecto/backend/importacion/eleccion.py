@@ -324,7 +324,9 @@ def abrir_conexion(db: Session, cotizacion: Cotizacion, propuesta: Propuesta, us
     except Exception:
         logger.warning("No se pudieron generar los PDF de la operación %s", orden.id)
 
-    conversacion_id = _abrir_chat(db, cotizacion, propuesta, orden, usuario)
+    # Sin propuesta v3 no hay pagos por etapas: la Operación sigue con su pago único.
+    pago_unico = not (datos_v3 and propuesta.total_cop)
+    conversacion_id = _abrir_chat(db, cotizacion, propuesta, orden, usuario, pago_unico=pago_unico)
 
     nombre = db.query(Importador.nombre_empresa).filter(Importador.id == propuesta.importador_id).scalar() or "La importadora"
     _avisar_comprador(
@@ -348,7 +350,8 @@ MENSAJE_INICIAL_CHAT = (
 )
 
 
-def _abrir_chat(db: Session, cotizacion: Cotizacion, propuesta: Propuesta, orden, usuario: dict) -> Optional[str]:
+def _abrir_chat(db: Session, cotizacion: Cotizacion, propuesta: Propuesta, orden, usuario: dict, *,
+                pago_unico: bool = False) -> Optional[str]:
     from models.chat import ConversacionChat, MensajeChat, TipoMensajeChat
     from models.usuario import Usuario
 
@@ -375,4 +378,17 @@ def _abrir_chat(db: Session, cotizacion: Cotizacion, propuesta: Propuesta, orden
         metadata_json={"tipo_evento": "conexion_abierta", "orden_id": str(orden.id),
                        "cotizacion_id": str(cotizacion.id)},
     ))
+    if pago_unico:
+        from services.formulario_propuesta import monto_a_pagar
+
+        monto = monto_a_pagar(propuesta.condiciones_adicionales) or f"US${(propuesta.precio_ofrecido_usd or 0):,.2f}"
+        db.add(MensajeChat(
+            id=str(uuid4()), conversacion_id=conversacion.id, remitente_id=responsable,
+            contenido=(f"Solicitud de pago: realiza el pago acordado de {monto} y sube el comprobante en la "
+                       "sección «Pago» de la Operación. Cuando la importadora confirme el pago, la Operación "
+                       "pasa a producción."),
+            tipo=TipoMensajeChat.sistema,
+            metadata_json={"tipo_evento": "solicitud_pago_orden", "orden_id": str(orden.id),
+                           "monto_usd": propuesta.precio_ofrecido_usd},
+        ))
     return str(conversacion.id)

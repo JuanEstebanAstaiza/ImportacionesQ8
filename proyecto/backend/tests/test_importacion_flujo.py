@@ -246,6 +246,10 @@ def test_elegir_pide_confirmacion_y_solo_la_elegida_confirma(client, escenario, 
     assert chat is not None and chat.orden_id == orden_id
     primero = db_session.query(MensajeChat).filter(MensajeChat.conversacion_id == chat.id).first()
     assert "Cuenta Registrada" in primero.contenido
+    # Con pagos por etapas no hay «Solicitud de pago» única en el chat.
+    tipos = [(m.metadata_json or {}).get("tipo_evento")
+             for m in db_session.query(MensajeChat).filter(MensajeChat.conversacion_id == chat.id).all()]
+    assert "solicitud_pago_orden" not in tipos
     assert db_session.query(Propuesta.estado).filter(Propuesta.id == p2).scalar() == "rechazada"
 
 
@@ -351,6 +355,10 @@ def test_comision_del_ejemplo_y_fraccion_vencida_bloquea_conexiones(client, esce
     com = cuenta["comisiones"][0]
     assert com["valor_base_cop"] == 24405000 and com["comision_cop"] == 1132150
     assert [f["monto_cop"] for f in com["fracciones"]] == [339645, 452860, 339645]
+    # Una fracción que aún no se causa no se puede marcar pagada.
+    por_causar = db_session.query(FraccionComision).filter(FraccionComision.numero == 2).first()
+    r = client.post(f"/importacion/admin/comisiones/fracciones/{por_causar.id}/pagada", headers=escenario["h_admin"])
+    assert r.status_code == 409 and "aún no está por pagar" in r.json()["detail"]
     # El admin ve la misma cifra; el comprador no ve la comisión en ninguna pantalla.
     admin = client.get("/importacion/admin/comisiones", headers=escenario["h_admin"]).json()
     assert admin[0]["comision_cop"] == 1132150
@@ -369,8 +377,12 @@ def test_comision_del_ejemplo_y_fraccion_vencida_bloquea_conexiones(client, esce
     client.post(f"/importacion/propuestas/{p}/elegir", json={}, headers=escenario["h_comprador"])
     r = client.post(f"/importacion/propuestas/{p}/confirmar", headers=h1)
     assert r.status_code == 409 and "comisión vencida" in r.json()["detail"]
-    client.post(f"/importacion/admin/comisiones/fracciones/{fraccion.id}/pagada", headers=escenario["h_admin"])
+    r = client.post(f"/importacion/admin/comisiones/fracciones/{fraccion.id}/pagada", headers=escenario["h_admin"])
+    assert r.status_code == 200, r.text
     assert client.post(f"/importacion/propuestas/{p}/confirmar", headers=h1).status_code == 200
+    # Y no se marca pagada dos veces.
+    r = client.post(f"/importacion/admin/comisiones/fracciones/{fraccion.id}/pagada", headers=escenario["h_admin"])
+    assert r.status_code == 409
 
 
 def test_el_admin_cambia_el_porcentaje_a_mano_sin_tocar_lo_causado(client, escenario, db_session):

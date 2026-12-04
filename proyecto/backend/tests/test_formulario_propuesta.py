@@ -174,6 +174,12 @@ def test_la_conexion_guarda_la_operacion_en_pesos(client, db_session, escenario)
                   if (m.metadata_json or {}).get("tipo_evento") == "conexion_abierta"
                   and (m.metadata_json or {}).get("orden_id") == orden.id)
     assert "Cuenta Registrada" in inicio.contenido
+    # La propuesta del formulario anterior se paga de una vez: el chat pide ese pago en pesos.
+    pago = next(m for m in db_session.query(MensajeChat).all()
+                if (m.metadata_json or {}).get("tipo_evento") == "solicitud_pago_orden"
+                and (m.metadata_json or {}).get("orden_id") == orden.id)
+    assert pago.conversacion_id == inicio.conversacion_id
+    assert "$21.364.784 (COP, IVA incluido)" in pago.contenido and "«Pago»" in pago.contenido
 
 
 def test_la_ciudad_de_entrega_viaja_con_la_cotizacion(client, db_session, escenario):

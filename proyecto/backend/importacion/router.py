@@ -1101,6 +1101,10 @@ async def fraccion_pagada(fraccion_id: str, db: Session = Depends(get_db), usuar
     fraccion = db.query(FraccionComision).filter(FraccionComision.id == fraccion_id).first()
     if fraccion is None:
         raise HTTPException(status_code=404, detail="Fracción no encontrada")
+    if fraccion.estado != "por_pagar":
+        # Solo se paga lo causado: la fracción nace cuando el comprador confirma su pago.
+        detalle = "Esta fracción ya está pagada" if fraccion.estado == "pagada" else             "Esta fracción aún no está por pagar: se causa cuando el comprador confirma su pago"
+        raise HTTPException(status_code=409, detail=detalle)
     comision.marcar_fraccion_pagada(db, fraccion, str(usuario["user_id"]))
     fila = db.query(Comision).filter(Comision.id == fraccion.comision_id).first()
     comision.actualizar_estado(db, fila)

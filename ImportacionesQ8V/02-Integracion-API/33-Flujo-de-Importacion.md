@@ -87,7 +87,7 @@ en_revision ⇄ devuelta → publicada → con_propuestas → elegida_por_confir
 | Entregado | Acta firmada + fotos (se pide la calificación) |
 | Cerrada | Factura electrónica por el total + todos los pagos confirmados |
 
-- Soportes: `POST /importacion/operaciones/{id}/soportes` (importadora). Etapas: `PUT /ordenes/{id}/estado` responde 409 con lo que falta (las Operaciones antiguas siguen con sus reglas de pago único).
+- Soportes: `POST /importacion/operaciones/{id}/soportes` (importadora). Una Operación de una propuesta anterior (sin pagos por etapas) recibe además en el chat la «Solicitud de pago» única en pesos. Etapas: `PUT /ordenes/{id}/estado` responde 409 con lo que falta (las Operaciones antiguas siguen con sus reglas de pago único).
 - Pagos: la importadora registra con comprobante (`…/hitos/{hito}/registrar`); el comprador confirma u observa (`…/hitos/{hito}/confirmar`). Un pago parcial se lee «Anticipo confirmado», no «Pago confirmado».
 - Archivos: comprobantes, soportes y la cotización del proveedor solo los descargan las partes y el equipo (`importacion/router.puede_ver_archivo` en `GET /documentos/archivos/{id}/descargar`).
 
@@ -97,7 +97,7 @@ en_revision ⇄ devuelta → publicada → con_propuestas → elegida_por_confir
 - **Editable a mano** por el admin (`GET/PUT /importacion/admin/comision/configuracion`): tramos o un % único, IVA, nota. Accesos rápidos (Anexo 1.3, 3 % plano, 5 % plano) solo llenan el editor. Simulador `POST /importacion/admin/comision/simular`. Cada cambio guarda quién, cuándo y nota (`cambios_config_comision`). La comisión de una Operación se calcula con la configuración vigente al causarse y queda fija.
 - **Fracciones** en la proporción de cada pago del comprador; cada una pasa a «por pagar» cuando el comprador confirma ese pago y vence 2 días hábiles después.
 - **Estados:** pendiente · vencida (bloquea confirmar nuevas Conexiones) · en revisión (objeción con soporte, 5 días hábiles) · pagada.
-- Importadora: `GET /importacion/mi-cuenta`, `POST /importacion/comisiones/{id}/objetar`. Equipo: `GET /importacion/admin/comisiones`, `POST …/fracciones/{id}/pagada`, `POST …/comisiones/{id}/resolver`. El comprador nunca la ve.
+- Importadora: `GET /importacion/mi-cuenta`, `POST /importacion/comisiones/{id}/objetar`. Equipo: `GET /importacion/admin/comisiones`, `POST …/fracciones/{id}/pagada` (solo fracciones «por pagar»; 409 en las demás), `POST …/comisiones/{id}/resolver`. El comprador nunca la ve.
 - Ejemplo del documento: base $24.405.000 → $1.000.000 + $132.150 = **$1.132.150 + IVA**, fracciones $339.645 / $452.860 / $339.645.
 
 ## Endpoints (`/importacion`)

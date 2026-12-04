@@ -363,7 +363,7 @@ function FilaComision({ c }: { c: Comision }) {
                         : ESTADO_FRACCION[f.estado]}
                 </p>
               </div>
-              {f.estado !== "pagada" && (
+              {f.estado === "por_pagar" && (
                 <Button
                   size="sm"
                   variant="secondary"
