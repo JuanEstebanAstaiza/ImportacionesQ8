@@ -460,6 +460,14 @@ async def iniciar_chat(
     if not cotizacion:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cotización no encontrada")
 
+    # Sin contacto antes de la Conexión (contrato, cl. 7.5 y 11.3 b): el chat lo
+    # abre la importadora al confirmar la elección del comprador.
+    if cotizacion.estado_publico != "conectada" or str(cotizacion.importador_id or "") != str(importador_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="El chat se abre con la Conexión. Antes, usa las aclaraciones y preguntas de la solicitud.",
+        )
+
     # Autorización: asesor solo si está asignado (o nadie asignado aún)
     user_id = current_user["user_id"]
     rol = current_user["rol"]
@@ -1496,6 +1504,19 @@ def _verificar_escritura_reserva(conversacion: ConversacionChat, current_user: d
         raise HTTPException(status_code=409, detail="Esta reserva está cerrada")
 
 
+def _marcar_advertencia_cuenta(contenido: Optional[str], metadata: Optional[dict]) -> Optional[dict]:
+    """Si el mensaje habla de cambiar la cuenta bancaria y trae un número, se
+    marca para que los dos vean el aviso: un cambio de cuenta nunca se hace por
+    chat y solo se paga a la Cuenta Registrada (flujo de Importación, paso 9)."""
+    from services.filtro_contacto import advertencia_cuenta_bancaria
+
+    if not advertencia_cuenta_bancaria(contenido):
+        return metadata
+    marcada = dict(metadata or {})
+    marcada["advertencia_cuenta"] = True
+    return marcada
+
+
 def _actualizar_resumen_reserva(db: Session, conversacion: ConversacionChat) -> None:
     if acceso_chat.es_reserva(conversacion):
         from liquidaciones.chat import actualizar_resumen
@@ -1526,6 +1547,7 @@ async def enviar_mensaje(
     from liquidaciones.chat import limpiar_metadata_cliente
 
     metadata = limpiar_metadata_cliente(datos.metadata)
+    metadata = _marcar_advertencia_cuenta(datos.contenido, metadata)
     user_id_str = str(PyUUID(current_user["user_id"]))
     nuevo_mensaje = MensajeChat(
         id=str(uuid4()),
@@ -1741,6 +1763,7 @@ async def websocket_chat(
             from liquidaciones.chat import limpiar_metadata_cliente
 
             metadata = limpiar_metadata_cliente(metadata)
+            metadata = _marcar_advertencia_cuenta(contenido, metadata)
 
             user_id_str = str(PyUUID(current_user["user_id"]))
             nuevo_mensaje = MensajeChat(

@@ -80,8 +80,20 @@ def empresa_con_propuesta(db_session, solicitante):
 
 
 class TestIniciarChat:
-    def test_asesor_inicia_chat_con_propuesta(self, client, empresa_con_propuesta, solicitante):
+    def test_antes_de_la_conexion_no_se_puede_iniciar_chat(self, client, empresa_con_propuesta):
+        """Sin contacto antes de la Conexión: con la propuesta enviada pero sin
+        elección confirmada, el chat no se abre."""
         _, _, asesor, cotizacion, propuesta = empresa_con_propuesta
+        r = client.post("/chat/iniciar", json={"propuesta_id": str(propuesta.id)}, headers=auth_headers_for(asesor))
+        assert r.status_code == status.HTTP_409_CONFLICT
+        assert "Conexión" in r.json()["detail"]
+
+    def test_asesor_inicia_chat_con_propuesta(self, client, db_session, empresa_con_propuesta, solicitante):
+        _, _, asesor, cotizacion, propuesta = empresa_con_propuesta
+        # Ya conectada (la importadora confirmó la elección del comprador).
+        cotizacion.estado = EstadoCotizacion.orden_activa.value
+        cotizacion.conexion_en = datetime.utcnow()
+        db_session.commit()
         r = client.post(
             "/chat/iniciar",
             json={

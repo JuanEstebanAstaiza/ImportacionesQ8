@@ -82,12 +82,27 @@ def cotizacion_aceptada_con_asesor(db_session, solicitante, empresa):
     return cotizacion, asesor
 
 
+def _propuesta_de(db_session, cotizacion):
+    return db_session.query(Propuesta).filter(Propuesta.cotizacion_id == str(cotizacion.id)).first()
+
+
+def _conectar(client, db_session, solicitante, dueño, cotizacion):
+    """El comprador elige y la cuenta dueña confirma: eso abre la Conexión."""
+    propuesta = _propuesta_de(db_session, cotizacion)
+    r = client.post(f"/propuestas/{propuesta.id}/pre-aceptar", json={"aceptar": True},
+                    headers=auth_headers_for(solicitante))
+    assert r.status_code == status.HTTP_200_OK, r.text
+    r = client.post(f"/propuestas/{propuesta.id}/pre-aceptar", json={"aceptar": True},
+                    headers=auth_headers_for(dueño))
+    assert r.status_code == status.HTTP_200_OK, r.text
+
+
 class TestCreacionConversacionAlAceptar:
-    def test_aceptar_propuesta_crea_conversacion_con_asesor_asignado(
+    def test_negociar_no_abre_chat_antes_de_la_conexion(
         self, client, db_session, solicitante, empresa, cotizacion_aceptada_con_asesor
     ):
-        importador, dueño = empresa
-        cotizacion, asesor = cotizacion_aceptada_con_asesor
+        importador, _ = empresa
+        cotizacion, _ = cotizacion_aceptada_con_asesor
         token = create_access_token(str(solicitante.id), "solicitante")
 
         response = client.put(
@@ -96,15 +111,28 @@ class TestCreacionConversacionAlAceptar:
             headers={"Authorization": f"Bearer {token}"}
         )
         assert response.status_code == status.HTTP_200_OK
+        assert db_session.query(ConversacionChat).filter(
+            ConversacionChat.cotizacion_id == str(cotizacion.id)
+        ).first() is None
+
+    def test_la_conexion_crea_conversacion_con_asesor_asignado(
+        self, client, db_session, solicitante, empresa, cotizacion_aceptada_con_asesor
+    ):
+        _, dueño = empresa
+        cotizacion, asesor = cotizacion_aceptada_con_asesor
+        _conectar(client, db_session, solicitante, dueño, cotizacion)
 
         conversacion = db_session.query(ConversacionChat).filter(
             ConversacionChat.cotizacion_id == str(cotizacion.id)
         ).first()
         assert conversacion is not None
+        assert conversacion.orden_id
         assert conversacion.importador_usuario_id == str(asesor.id)
         assert conversacion.solicitante_id == str(solicitante.id)
+        primero = db_session.query(MensajeChat).filter(MensajeChat.conversacion_id == conversacion.id).first()
+        assert primero is not None and "Cuenta Registrada" in primero.contenido
 
-    def test_aceptar_propuesta_sin_asesor_asigna_al_dueño(self, client, db_session, solicitante, empresa):
+    def test_la_conexion_sin_asesor_asigna_al_dueño(self, client, db_session, solicitante, empresa):
         importador, dueño = empresa
         cotizacion = Cotizacion(
             id=str(uuid4()), solicitante_id=solicitante.id, importador_id=importador.id,
@@ -122,13 +150,7 @@ class TestCreacionConversacionAlAceptar:
         db_session.add(propuesta)
         db_session.commit()
 
-        token = create_access_token(str(solicitante.id), "solicitante")
-        response = client.put(
-            f"/cotizaciones/{cotizacion.id}/propuestas/aceptar",
-            json={"importador_id": str(importador.id)},
-            headers={"Authorization": f"Bearer {token}"}
-        )
-        assert response.status_code == status.HTTP_200_OK
+        _conectar(client, db_session, solicitante, dueño, cotizacion)
 
         conversacion = db_session.query(ConversacionChat).filter(
             ConversacionChat.cotizacion_id == str(cotizacion.id)

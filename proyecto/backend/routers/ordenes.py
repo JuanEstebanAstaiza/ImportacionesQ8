@@ -32,24 +32,28 @@ def _nombre_asesor(db: Session, asesor_id: str | None) -> str | None:
     return " ".join(parte for parte in (asesor.nombre, asesor.apellido) if parte).strip() or asesor.email
 
 # Transiciones de estado válidas para órdenes
+# (Operaciones anteriores al flujo nuevo, con pago único. Las nuevas, con hitos
+# de pago, siguen `importacion/operacion.py`.)
 ESTADOS_VALIDOS = {
     "cotizacion_aceptada": ["en_produccion"],
     "en_produccion": ["transito_internacional"],
     "transito_internacional": ["aduana_nacionalizacion"],
     "aduana_nacionalizacion": ["bodega_local"],
-    "bodega_local": ["entregado"]
+    "bodega_local": ["entregado"],
 }
 
 # Cómo se lee cada estado fuera del código: los mensajes que ve el cliente no
 # pueden decir "aduana_nacionalizacion".
 ETIQUETAS_ESTADO = {
     # La orden nace esperando el pago del cliente (ver services/pagos_orden.py).
-    "cotizacion_aceptada": "orden generada · pago pendiente",
-    "en_produccion": "orden en producción",
-    "transito_internacional": "en tránsito internacional",
-    "aduana_nacionalizacion": "en aduana / nacionalización",
-    "bodega_local": "en bodega local",
-    "entregado": "entregado",
+    "cotizacion_aceptada": "Conexión abierta · anticipo pendiente",
+    "anticipo_pagado": "Anticipo pagado",
+    "en_produccion": "En producción",
+    "transito_internacional": "En tránsito",
+    "aduana_nacionalizacion": "En aduana",
+    "bodega_local": "En bodega / En ruta",
+    "entregado": "Entregado",
+    "cerrada": "Cerrada",
 }
 
 
@@ -389,16 +393,24 @@ async def actualizar_estado_orden(
     estado_actual = orden.estado.value if isinstance(orden.estado, EstadoOrden) else orden.estado
     nuevo_estado_valor = nuevo_estado.estado
     
-    estados_permitidos = ESTADOS_VALIDOS.get(estado_actual, [])
-    
-    if nuevo_estado_valor not in estados_permitidos:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Transición de estado inválida: {estado_actual} → {nuevo_estado_valor}. Estados permitidos: {estados_permitidos}"
-        )
+    from importacion import operacion as operacion_nueva
+
+    nueva_operacion = operacion_nueva.es_nueva(db, orden)
+    if nueva_operacion:
+        # Ninguna etapa se marca sin su soporte, y la Operación no cierra sin factura.
+        error = operacion_nueva.validar_transicion(db, orden, nuevo_estado_valor)
+        if error:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=error)
+    else:
+        estados_permitidos = ESTADOS_VALIDOS.get(estado_actual, [])
+        if nuevo_estado_valor not in estados_permitidos:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Transición de estado inválida: {estado_actual} → {nuevo_estado_valor}. Estados permitidos: {estados_permitidos}"
+            )
 
     # Sin pago confirmado no hay producción (se fabrique o ya esté hecho).
-    if nuevo_estado_valor == EstadoOrden.en_produccion.value:
+    if nuevo_estado_valor == EstadoOrden.en_produccion.value and not nueva_operacion:
         from services import pagos_orden
 
         if not pagos_orden.pago_confirmado(db, orden_id_str):
@@ -407,6 +419,7 @@ async def actualizar_estado_orden(
     # Actualizar el estado de la orden
     orden.estado = nuevo_estado_valor
     orden.fecha_actualizacion = get_db_now(db)
+    habilitados = operacion_nueva.al_cambiar_etapa(db, orden, nuevo_estado_valor) if nueva_operacion else []
     
     # Registrar cambio en historial de estados
     nuevo_historial = HistorialEstadosOrden(
@@ -452,6 +465,15 @@ async def actualizar_estado_orden(
         },
         enlace_relativo="/ordenes",
     )
+    for hito in habilitados:
+        # Cargar la guía de embarque habilita el pago siguiente y se le avisa al comprador.
+        notificar(
+            db, usuario_id=orden.solicitante_id, tipo="orden",
+            titulo=f"Se habilitó el pago «{hito.nombre}»",
+            mensaje=(f"Tu operación{_de_producto(db, orden)} llegó a «{ETIQUETAS_ESTADO.get(nuevo_estado_valor)}». "
+                     f"Ya puedes hacer el pago «{hito.nombre}» por ${hito.monto_cop:,.0f}.").replace(",", "."),
+            data={"orden_id": orden_id_str, "hito_id": hito.id}, enlace_relativo="/ordenes", whatsapp=False,
+        )
 
     if config.redis_client:
         try:

@@ -80,9 +80,13 @@ def _candidatos_por_criterio(db: Session, pais_importacion: str, linea_producto:
         Importador.estado == "activo",
         Importador.solo_cotizaciones_directas == False,  # noqa: E712
     ).all()
+    from importacion.eleccion import en_rotacion
+
     return [
         importador for importador in candidatos
-        if texto_en(pais_importacion, importador.paises_origen)
+        # Tres elecciones sin confirmar en 12 meses: fuera de la rotación por un tiempo.
+        if en_rotacion(importador)
+        and texto_en(pais_importacion, importador.paises_origen)
         and claves_categorias(importador.especialidad_producto)
         and categoria_en(linea_producto, importador.especialidad_producto)
     ]

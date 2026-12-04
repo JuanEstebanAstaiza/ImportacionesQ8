@@ -283,7 +283,8 @@ def _conversacion_de(db: Session, cotizacion, importador_id: str):
         )
         .first()
     )
-    if conversacion:
+    if conversacion or getattr(cotizacion, "estado_publico", "conectada") != "conectada":
+        # Antes de la Conexión no hay chat: la propuesta se ve en la solicitud.
         return conversacion
     dueño = db.query(Usuario).filter(Usuario.importador_id == importador_id, Usuario.rol == "importador").first()
     responsable = cotizacion.asesor_asignado_id if cotizacion.asesor_asignado_id in cuentas else None

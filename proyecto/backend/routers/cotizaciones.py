@@ -314,46 +314,9 @@ async def reclamar_cotizacion(
             detail="Esta cotización ya fue reclamada por otro miembro de la empresa"
         )
 
-    # El chat nace aquí, no cuando el cliente se decide a escribir: quien reclama
-    # es quien va a negociar, y sin canal abierto el solicitante no tenía forma
-    # de discutir condiciones antes de aceptar.
-    from models.usuario import Usuario
-
-    quien = db.query(Usuario).filter(Usuario.id == user_id_str).first()
-    empresa = db.query(Importador).filter(Importador.id == importador_id_str).first()
-    nombre_quien = (quien.nombre or quien.email) if quien else "Un asesor"
-    nombre_empresa = empresa.nombre_empresa if empresa else "la empresa importadora"
-
-    conversacion = _asegurar_chat_negociacion(
-        db,
-        cotizacion=cotizacion,
-        importador_usuario_id=user_id_str,
-        mensaje_sistema=(
-            f"{nombre_quien}, de {nombre_empresa}, tomó esta cotización y abrió el "
-            f"canal para negociar las condiciones."
-        ),
-    )
-
-    from services.notificacion_service import notificar as _notificar_usuario
-
-    _notificar_usuario(
-        db,
-        usuario_id=cotizacion.solicitante_id,
-        tipo="negociacion",
-        titulo="Un asesor tomó tu cotización",
-        mensaje=(
-            f"{nombre_quien} ({nombre_empresa}) atenderá «{cotizacion.nombre_producto}». "
-            f"Ya puedes escribirle por el chat."
-        ),
-        # `conversacion_id` permite abrir el chat directo desde la notificación
-        # (y queda como columna en la tabla). Se emite en tiempo real tras el commit.
-        data={
-            "cotizacion_id": cotizacion_id_str,
-            "importador_id": importador_id_str,
-            "conversacion_id": str(conversacion.id),
-        },
-        enlace_relativo="/chats",
-    )
+    # Solo es una asignación interna de la empresa: hasta la Conexión no hay
+    # chat ni contacto con el comprador (contrato, cl. 7.5 y 11.3 b). Las dudas
+    # se resuelven con aclaraciones (`/importacion/solicitudes/{id}/aclaraciones`).
 
     # Quien reclama ya la vio, aunque haya sido desde la lista.
     from services.eventos import registrar_vista
@@ -505,6 +468,36 @@ async def crear_cotizacion(
             detail="Por ahora las cotizaciones abiertas están desactivadas: elige una empresa importadora.",
         )
 
+    # Flujo de Importación con revisión del equipo: obligatorios del formulario
+    # nuevo (foto, ciudad, dato del proveedor) y límite de solicitudes en curso.
+    con_revision = modulos_svc.activo(db, "revision_solicitudes")
+    if con_revision:
+        from importacion import parametros as parametros_importacion
+        from models.cotizacion import ESTADOS_EN_CURSO
+
+        faltan = []
+        if not cotizacion_data.fotos_producto:
+            faltan.append("al menos una foto del producto")
+        if not (cotizacion_data.ciudad_entrega or "").strip():
+            faltan.append("la ciudad donde lo recibes")
+        if cotizacion_data.proveedor_exterior is None:
+            faltan.append("si ya tienes proveedor en el exterior")
+        elif cotizacion_data.proveedor_exterior and not cotizacion_data.cotizacion_proveedor_url:
+            faltan.append("la cotización de tu proveedor")
+        if faltan:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="Para continuar falta " + ", ".join(faltan) + ".")
+        maximo = parametros_importacion.numero(db, "max_solicitudes_en_curso")
+        if maximo:
+            en_curso = db.query(Cotizacion).filter(
+                Cotizacion.solicitante_id == user_id_str, Cotizacion.estado.in_(ESTADOS_EN_CURSO)).count()
+            if en_curso >= maximo:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(f"Ya tienes {en_curso} solicitudes en curso, el máximo por ahora. Cuando una se "
+                            "cierre o se conecte podrás crear otra."),
+                )
+
     cobra_tokens = solicitante.rol == "solicitante" and modulos_svc.activo(db, "cobro_cotizaciones")
     if cobra_tokens and tokens_cotizacion.saldo(solicitante) < 1:
         raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=tokens_cotizacion.MENSAJE_SIN_TOKENS)
@@ -648,8 +641,21 @@ async def crear_cotizacion(
         notas_adicionales=cotizacion_data.notas_adicionales,
         shipping_mark_sufijo=cotizacion_data.shipping_mark_sufijo,
         costo_creditos=costo_creditos,
-        estado="dirigida" if cotizacion_data.modalidad == "dirigida" else "abierta"
+        estado="dirigida" if cotizacion_data.modalidad == "dirigida" else "abierta",
+        proveedor_exterior=cotizacion_data.proveedor_exterior,
+        cotizacion_proveedor_url=cotizacion_data.cotizacion_proveedor_url,
+        lugar_recepcion=(cotizacion_data.lugar_recepcion or "").strip() or None,
+        medidas=(cotizacion_data.medidas or "").strip() or None,
+        color=(cotizacion_data.color or "").strip() or None,
+        fecha_requerida=cotizacion_data.fecha_requerida,
     )
+    from importacion import ciclo as ciclo_importacion
+
+    if con_revision:
+        # El equipo la revisa antes de publicarla (importacion/revision.py).
+        nuevo_cotizacion.estado = EstadoCotizacion.en_revision.value
+    else:
+        ciclo_importacion.marcar_publicada(db, nuevo_cotizacion)
     
     db.add(nuevo_cotizacion)
     db.flush()
@@ -666,7 +672,7 @@ async def crear_cotizacion(
 
     contar_solicitud(db, campos_origen)
 
-    if nuevo_cotizacion.modalidad == "dirigida" and nuevo_cotizacion.importador_id:
+    if nuevo_cotizacion.modalidad == "dirigida" and nuevo_cotizacion.importador_id and not con_revision:
         from services.cupo_cotizaciones import registrar_recepcion
 
         registrar_recepcion(
@@ -721,6 +727,9 @@ async def crear_cotizacion(
     
     # Si es cotización abierta, ejecutar el motor de matching (después del commit para tener ID)
     importadores_notificables = []
+    if con_revision:
+        # Ni reparto ni avisos a las empresas hasta que el equipo la publique.
+        return nuevo_cotizacion
     if cotizacion_data.modalidad == "abierta":
         from services.matching_service import matching_cotizacion_abierta as mc
         importadores_notificables = mc(
@@ -758,6 +767,17 @@ def _validar_asignada(cotizacion: Cotizacion, importador_id_str: str, db: Sessio
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=MENSAJE_OMITIDA_POR_CUPO)
     if not esta_asignada(db, importador_id_str, str(cotizacion.id)):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=MENSAJE_NO_ASIGNADA)
+
+
+def _validar_cupo_y_plazo(cotizacion: Cotizacion, importador_id_str: str, db: Session):
+    """El cupo de propuestas se ocupa al enviar, y no se envía después del plazo."""
+    from importacion import ciclo
+
+    if ciclo.vencer(db, cotizacion):
+        db.commit()
+    puede, motivo = ciclo.puede_recibir_propuesta(db, cotizacion, importador_id_str)
+    if not puede:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=motivo)
 
 
 def _validar_congruencia_categoria(cotizacion: Cotizacion, importador_id_str: str, db: Session):
@@ -995,6 +1015,7 @@ async def enviar_propuesta(
     # 2.5. Congruencia de categoría: la especialidad de la empresa debe incluir la línea de producto solicitada
     _validar_asignada(cotizacion, importador_id_str, db)
     _validar_congruencia_categoria(cotizacion, importador_id_str, db)
+    _validar_cupo_y_plazo(cotizacion, importador_id_str, db)
 
     # 3. Verificar que el importador no ha enviado ya una propuesta a esta cotización
     propuesta_existente = db.query(Propuesta).filter(
@@ -1288,6 +1309,7 @@ async def enviar_borrador_propuesta(
 
     _validar_asignada(cotizacion, propuesta_db.importador_id, db)
     _validar_congruencia_categoria(cotizacion, propuesta_db.importador_id, db)
+    _validar_cupo_y_plazo(cotizacion, propuesta_db.importador_id, db)
 
     propuesta_db.estado = EstadoPropuesta.pendiente
     # La fecha que cuenta es la del envío al cliente, no la del borrador.
@@ -1423,6 +1445,7 @@ async def listar_propuestas(
     # lo que incluye y el cumplimiento al mismo nivel.
     propuestas = consulta.order_by(Propuesta.fecha_envio.asc()).all()
     empresas = _resumen_empresas(db, [p.importador_id for p in propuestas]) if rol == "solicitante" else {}
+    from importacion.propuesta import para_comprador
 
     return [
         PropuestaResponse(
@@ -1432,7 +1455,8 @@ async def listar_propuestas(
             precio_ofrecido_usd=p.precio_ofrecido_usd,
             tiempo_estimado_entrega=p.tiempo_estimado_entrega,
             incoterm=p.incoterm,
-            condiciones_adicionales=p.condiciones_adicionales,
+            condiciones_adicionales=(para_comprador(p.condiciones_adicionales) if rol == "solicitante"
+                                     else p.condiciones_adicionales),
             estado=p.estado.value if isinstance(p.estado, EstadoPropuesta) else p.estado,
             creado_por_usuario_id=p.creado_por_usuario_id,
             preaceptada_por_solicitante=p.preaceptada_por_solicitante,
@@ -1633,12 +1657,8 @@ async def aceptar_propuesta(
         ).first()
         importador_usuario_id = str(dueño.id) if dueño else None
 
-    if importador_usuario_id:
-        _asegurar_chat_negociacion(
-            db,
-            cotizacion=cotizacion,
-            importador_usuario_id=importador_usuario_id,
-        )
+    # El chat se abre solo con la Conexión (ver importacion/eleccion.py).
+    _ = importador_usuario_id
 
     from services.eventos import Evento, TiposEvento, evento_propuesta
 
@@ -1777,309 +1797,38 @@ async def pre_aceptar_propuesta(
             detail="No autorizado para pre-aceptar esta propuesta"
         )
 
-    if lado == "empresa" and (solicitud.motivo_eleccion or solicitud.motivo_detalle):
+    if lado == "empresa" and solicitud.aceptar and (solicitud.motivo_eleccion or solicitud.motivo_detalle):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="El motivo de la elección solo lo indica el comprador"
         )
 
-    from services.eventos import TiposEvento, evento_propuesta
+    # Flujo de Importación: el comprador elige y la importadora confirma la
+    # Conexión dentro del plazo (importacion/eleccion.py). Este endpoint se
+    # conserva por compatibilidad y delega en él.
+    from importacion import eleccion
 
-    if lado == "solicitante":
-        propuesta.preaceptada_por_solicitante = solicitud.aceptar
-        # Por qué eligió esta propuesta: se convierte en el motivo de descarte
-        # de las demás cuando la orden se cierre. Si retira la aceptación, el
-        # motivo deja de valer.
-        if solicitud.aceptar:
-            if solicitud.motivo_eleccion:
-                cotizacion.motivo_eleccion = solicitud.motivo_eleccion
-                cotizacion.motivo_eleccion_detalle = (solicitud.motivo_detalle or "").strip() or None
+    db.query(Cotizacion).filter(Cotizacion.id == cotizacion.id).with_for_update().first()
+    try:
+        if lado == "solicitante" and solicitud.aceptar:
+            eleccion.elegir(db, cotizacion, propuesta, current_user,
+                            motivo=solicitud.motivo_eleccion, motivo_detalle=solicitud.motivo_detalle)
+        elif lado == "solicitante":
+            eleccion.retirar(db, cotizacion, current_user)
+        elif solicitud.aceptar:
+            eleccion.confirmar(db, cotizacion, propuesta, current_user)
         else:
-            cotizacion.motivo_eleccion = None
-            cotizacion.motivo_eleccion_detalle = None
-        # La empresa se entera de que el cliente movió ficha, aunque todavía
-        # falte su propia confirmación.
-        # Aquí la pelota pasa a la cuenta dueña, que es la única que puede
-        # confirmar: el aviso va a toda la empresa (dueño incluido) en vez de
-        # solo al asesor, que ya no tiene nada que firmar.
-        _notificar_empresa(
-            db,
-            importador_id=propuesta.importador_id,
-            tipo="propuesta",
-            titulo="El comprador aceptó la propuesta" if solicitud.aceptar else "El comprador retiró su aceptación",
-            mensaje=(
-                f"Cotización de {cotizacion.nombre_producto}. "
-                + (
-                    "Revisa el chat de la negociación y confírmala desde la cuenta de la empresa para cerrar la operación."
-                    if solicitud.aceptar
-                    else "La negociación sigue abierta."
-                )
-            ),
-            data={"cotizacion_id": str(cotizacion.id), "propuesta_id": str(propuesta.id)},
-            enlace_relativo="/cotizaciones",
-        )
-        if solicitud.aceptar:
-            conversacion = db.query(ConversacionChat).filter(
-                ConversacionChat.cotizacion_id == cotizacion.id
-            ).first()
-            if not conversacion:
-                dueño = db.query(UsuarioModel).filter(
-                    UsuarioModel.importador_id == propuesta.importador_id,
-                    UsuarioModel.rol == "importador",
-                ).first()
-                responsable_id = cotizacion.asesor_asignado_id or (str(dueño.id) if dueño else None)
-                if responsable_id:
-                    conversacion = ConversacionChat(
-                        id=str(gen_uuid()),
-                        cotizacion_id=cotizacion.id,
-                        solicitante_id=cotizacion.solicitante_id,
-                        importador_usuario_id=responsable_id,
-                    )
-                    db.add(conversacion)
-                    db.flush()
-            if conversacion and not any(
-                (mensaje.metadata_json or {}).get("tipo_evento") == "comprador_acepto_propuesta"
-                for mensaje in conversacion.mensajes
-            ):
-                db.add(MensajeChat(
-                    id=str(gen_uuid()),
-                    conversacion_id=conversacion.id,
-                    remitente_id=user_id_str,
-                    contenido=(
-                        "El comprador aceptó la propuesta. "
-                        "La operación queda pendiente de la confirmación de la empresa; "
-                        "pueden continuar la coordinación por este chat."
-                    ),
-                    tipo=TipoMensajeChat.sistema,
-                    metadata_json={
-                        "tipo_evento": "comprador_acepto_propuesta",
-                        "cotizacion_id": str(cotizacion.id),
-                        "propuesta_id": str(propuesta.id),
-                    },
-                ))
-    else:
-        propuesta.preaceptada_por_empresa = solicitud.aceptar
-        from services.notificacion_service import notificar as _notificar_usuario
-
-        # Si con esta confirmación se cierra la orden, el aviso es el de la orden (abajo).
-        if not (solicitud.aceptar and propuesta.preaceptada_por_solicitante):
-            _notificar_usuario(
-                db,
-                usuario_id=cotizacion.solicitante_id,
-                tipo="propuesta",
-                titulo="La empresa confirmó la propuesta" if solicitud.aceptar else "La empresa retiró su confirmación",
-                mensaje=f"Cotización de {cotizacion.nombre_producto}.",
-                data={"cotizacion_id": str(cotizacion.id), "propuesta_id": str(propuesta.id)},
-                enlace_relativo="/cotizaciones",
-            )
-
-    evento_propuesta(
-        db, TiposEvento.PROPUESTA_PREACEPTADA, propuesta, cotizacion, usuario=current_user,
-        datos={"lado": lado, "aceptar": solicitud.aceptar},
-        motivo=solicitud.motivo_eleccion if lado == "solicitante" and solicitud.aceptar else None,
-        motivo_detalle=(solicitud.motivo_detalle or None) if lado == "solicitante" and solicitud.aceptar else None,
-    )
-
-    if propuesta.preaceptada_por_solicitante and propuesta.preaceptada_por_empresa:
-        # --- Finalización: doble aceptación mutua confirmada ---
-        propuesta.estado = EstadoPropuesta.aceptada
-
-        otras = db.query(Propuesta).filter(
-            Propuesta.cotizacion_id == cotizacion.id,
-            Propuesta.id != propuesta.id,
-            Propuesta.estado.in_([EstadoPropuesta.pendiente.value, EstadoPropuesta.borrador.value])
-        ).all()
-        ahora = datetime.utcnow()
-        for p in otras:
-            estado_previo = p.estado.value if isinstance(p.estado, EstadoPropuesta) else p.estado
-            p.estado = EstadoPropuesta.rechazada
-            # Un borrador nunca llegó al cliente: no "perdió", solo se cierra.
-            if estado_previo != EstadoPropuesta.pendiente.value:
-                continue
-            p.motivo_descarte = cotizacion.motivo_eleccion
-            p.motivo_descarte_detalle = cotizacion.motivo_eleccion_detalle
-            p.fecha_descarte = ahora
-            evento_propuesta(
-                db, TiposEvento.PROPUESTA_DESCARTADA, p, cotizacion, usuario=current_user,
-                estado_anterior=estado_previo, estado_nuevo=EstadoPropuesta.rechazada.value,
-                motivo=cotizacion.motivo_eleccion or "sin_motivo",
-                motivo_detalle=cotizacion.motivo_eleccion_detalle,
-                datos={"propuesta_ganadora_id": str(propuesta.id)},
-            )
-
-        # Orden creada en la misma transacción → estado operativo de la cotización.
-        cotizacion.estado = EstadoCotizacion.orden_activa
-        # En abiertas el importador_id era NULL; fijarlo a la empresa ganadora.
-        cotizacion.importador_id = propuesta.importador_id
-
-        nueva_orden = db.query(Orden).filter(Orden.cotizacion_id == cotizacion.id).first()
-        if not nueva_orden:
-            # La marca de embarque se congela aquí: hasta este momento, en una
-            # cotización abierta ni siquiera se sabía qué empresa pondría el
-            # prefijo. A partir de ahora es un dato del embarque, no del perfil.
-            from utils.shipping_mark import componer_shipping_mark
-
-            empresa_ganadora = db.query(Importador).filter(
-                Importador.id == propuesta.importador_id
-            ).first()
-            marca = componer_shipping_mark(
-                empresa_ganadora.shipping_mark_prefijo if empresa_ganadora else None,
-                cotizacion.shipping_mark_sufijo,
-            )
-
-            nueva_orden = Orden(
-                id=str(gen_uuid()),
-                cotizacion_id=cotizacion.id,
-                importador_id=propuesta.importador_id,
-                solicitante_id=cotizacion.solicitante_id,
-                asesor_asignado_id=cotizacion.asesor_asignado_id,
-                estado=EstadoOrden.cotizacion_aceptada,
-                precio_acordado_usd=propuesta.precio_ofrecido_usd,
-                tiempo_estimado_entrega=propuesta.tiempo_estimado_entrega,
-                condiciones_adicionales=propuesta.condiciones_adicionales,
-                shipping_mark=marca
-            )
-            db.add(nueva_orden)
-            db.flush()
-            db.add(HistorialEstadosOrden(
-                orden_id=nueva_orden.id,
-                estado_anterior=None,
-                estado_nuevo=EstadoOrden.cotizacion_aceptada.value
-            ))
-            from services.eventos import evento_pedido
-
-            evento_pedido(
-                db, nueva_orden, estado_anterior=None, estado_nuevo=EstadoOrden.cotizacion_aceptada.value,
-                usuario=current_user, cotizacion=cotizacion,
-            )
-            # Carpeta de pagos de la operación en la gestión documental del
-            # cliente: ahí sube el comprobante que la empresa confirma.
-            try:
-                from services.pagos_orden import carpeta_de_pagos
-
-                with db.begin_nested():
-                    carpeta_de_pagos(db, nueva_orden)
-            except Exception:
-                logger.warning("No se pudo crear la carpeta de pagos de la orden %s", nueva_orden.id)
-
-        evento_propuesta(
-            db, TiposEvento.PROPUESTA_ACEPTADA, propuesta, cotizacion, usuario=current_user,
-            estado_anterior=EstadoPropuesta.pendiente.value, estado_nuevo=EstadoPropuesta.aceptada.value,
-            orden_id=nueva_orden.id,
-            motivo=cotizacion.motivo_eleccion,
-            motivo_detalle=cotizacion.motivo_eleccion_detalle,
-        )
-
-        try:
-            generate_order_documents(
-                db,
-                orden=nueva_orden,
-                cotizacion=cotizacion,
-                propuesta=propuesta,
-            )
-        except Exception:
-            logger.warning("No se pudieron generar documentos PDF automáticos para la orden %s", nueva_orden.id)
-
-        # El mismo hilo cambia de asunto: deja de ser la negociación de la
-        # cotización y pasa a ser el seguimiento del embarque. Lo sigue
-        # atendiendo el asesor que negoció —es quien conoce el trato— y no el
-        # dueño, que solo entra a confirmar y a supervisar.
-        dueño = db.query(UsuarioModel).filter(
-            UsuarioModel.importador_id == propuesta.importador_id,
-            UsuarioModel.rol == "importador"
-        ).first()
-        dueño_id = str(dueño.id) if dueño else None
-        responsable_id = cotizacion.asesor_asignado_id or dueño_id
-
-        conversacion = db.query(ConversacionChat).filter(
-            ConversacionChat.cotizacion_id == cotizacion.id
-        ).first()
-
-        if not conversacion and responsable_id:
-            conversacion = ConversacionChat(
-                id=str(gen_uuid()),
-                cotizacion_id=cotizacion.id,
-                solicitante_id=cotizacion.solicitante_id,
-                importador_usuario_id=responsable_id
-            )
-            db.add(conversacion)
-            db.flush()
-        elif conversacion and responsable_id:
-            conversacion.importador_usuario_id = responsable_id
-
-        if conversacion:
-            conversacion.orden_id = nueva_orden.id
-            from services.formulario_propuesta import monto_a_pagar
-
-            # Las propuestas del formato nuevo son un precio cerrado en pesos.
-            precio_pago = monto_a_pagar(propuesta.condiciones_adicionales) or f"US${propuesta.precio_ofrecido_usd:,.2f}"
-            db.add(MensajeChat(
-                id=str(gen_uuid()),
-                conversacion_id=conversacion.id,
-                remitente_id=responsable_id or user_id_str,
-                contenido=(
-                    "La empresa confirmó la propuesta y se generó la orden (pago pendiente). "
-                    "Esta conversación pasa a ser el seguimiento del embarque: "
-                    "aquí se irán informando los cambios de estado.\n\n"
-                    f"Solicitud de pago: realiza el pago acordado de {precio_pago} y sube el "
-                    "comprobante en la sección «Pago» de la operación. Cuando la empresa "
-                    "confirme el pago, la orden pasa a producción."
-                ),
-                tipo=TipoMensajeChat.sistema,
-                metadata_json={
-                    "tipo_evento": "solicitud_pago_orden",
-                    "orden_id": str(nueva_orden.id),
-                    "monto_usd": propuesta.precio_ofrecido_usd,
-                },
-            ))
-
-        if config.redis_client:
-            try:
-                config.redis_client.publish(
-                    f"cotizacion:{cotizacion.id}:notificaciones",
-                    str({"tipo": "propuesta_aceptada_doble", "cotizacion_id": cotizacion.id, "orden_id": nueva_orden.id})
-                )
-            except Exception:
-                logger.warning("No se pudo publicar notificación de doble aceptación para %s", cotizacion.id)
-
-        # El cotizante se entera por correo (notificaciones@) de que ya hay orden de compra.
-        from services.notificacion_service import notificar as _notificar_orden
-
-        from services.formulario_propuesta import monto_a_pagar
-
-        monto_cop = monto_a_pagar(propuesta.condiciones_adicionales)
-        precio = (
-            f" Precio acordado: {monto_cop}." if monto_cop
-            else f" Precio acordado: US${propuesta.precio_ofrecido_usd:,.2f}." if propuesta.precio_ofrecido_usd
-            else ""
-        )
-        _notificar_orden(
-            db,
-            usuario_id=cotizacion.solicitante_id,
-            tipo="orden",
-            titulo="Orden generada: pago pendiente",
-            mensaje=(
-                f"{_nombre_empresa(db, propuesta.importador_id)} confirmó la propuesta para "
-                f"{cotizacion.nombre_producto} y se generó la orden.{precio} "
-                "Realiza el pago acordado y sube el comprobante en la sección «Pago» de la operación: "
-                "cuando la empresa lo confirme, la orden pasa a producción. "
-                "Te avisaremos de cada cambio de estado del embarque."
-            ),
-            data={"cotizacion_id": str(cotizacion.id), "orden_id": str(nueva_orden.id)},
-            enlace_relativo="/ordenes",
-        )
-
-        # Una orden nueva suma al desempeño del cotizante (órdenes y valor USD).
-        from services.tier_service import recalcular_tier_best_effort
-
-        recalcular_tier_best_effort(db, cotizacion.solicitante_id)
+            eleccion.declinar(db, cotizacion, propuesta, current_user,
+                              solicitud.motivo_detalle or "La importadora no puede cumplirla")
+    except eleccion.ErrorEleccion as exc:
+        db.commit()
+        raise HTTPException(status_code=exc.codigo, detail=exc.mensaje)
 
     db.commit()
     db.refresh(propuesta)
 
     return propuesta
 
-# ==================== Rechazo de una cotización por la empresa ====================
 
 @router.post("/{cotizacion_id}/rechazar", response_model=CotizacionResponse)
 async def rechazar_cotizacion(

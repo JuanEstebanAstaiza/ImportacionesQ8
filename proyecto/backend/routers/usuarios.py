@@ -47,6 +47,18 @@ def _perfil_publico(db: Session, solicitante_id: str, current_user: dict) -> Cot
     # El cotizante puede ver cómo lo ven las empresas, pero solo el suyo.
     if current_user["rol"] == "solicitante" and current_user["user_id"] != solicitante_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No autorizado")
+    # Antes de la Conexión la importadora no sabe quién es el comprador (flujo de
+    # Importación: solo tipo de negocio, ciudad y si ha importado). El perfil con
+    # nombre se ve únicamente si ya tiene una Operación con él.
+    if current_user["rol"] in ("importador", "asesor"):
+        from models.orden import Orden
+
+        conectados = db.query(Orden.id).filter(
+            Orden.solicitante_id == str(solicitante_id),
+            Orden.importador_id == str(current_user.get("importador_id") or ""),
+        ).first()
+        if not conectados:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cotizante no encontrado")
 
     perfil = obtener_metricas(db, solicitante_id)
     if not perfil:

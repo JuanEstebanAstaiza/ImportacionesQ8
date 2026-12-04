@@ -44,6 +44,10 @@ class OrdenResponse(BaseModel):
     motivo_disputa: Optional[str] = None
     # Navegación cruzada (Fase 7): enlace directo al chat de esta orden, si existe
     conversacion_id: Optional[str] = None
+    # Flujo de Importación: las Operaciones nuevas van en pesos y con pagos por
+    # etapas (`/importacion/operaciones/{id}`); las antiguas no traen total en pesos.
+    total_cop: Optional[float] = None
+    propuesta_version: Optional[int] = None
     historial_estados: List[EstadoOrdenItem]
     documentos_adjuntos: List[DocumentoOrdenItem]
 

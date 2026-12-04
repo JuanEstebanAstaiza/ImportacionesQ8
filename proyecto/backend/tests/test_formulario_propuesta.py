@@ -115,7 +115,7 @@ def test_condiciones_de_la_empresa(client, db_session, escenario):
     assert client.get("/condiciones-propuesta", headers=auth_headers_for(otro)).json()["configuradas"] is False
 
 
-def test_la_dueña_envia_y_el_cliente_la_recibe_en_el_chat(client, db_session, escenario):
+def test_la_dueña_envia_y_el_cliente_la_ve_en_la_solicitud_sin_chat(client, db_session, escenario):
     importador, dueño, _, cliente, cotizacion = escenario
     r = client.post("/propuestas", headers=auth_headers_for(dueño),
                     json={"cotizacion_id": cotizacion.id, "formulario": FORMULARIO,
@@ -129,23 +129,19 @@ def test_la_dueña_envia_y_el_cliente_la_recibe_en_el_chat(client, db_session, e
     assert datos["schema"] == "propuesta-v2" and datos["totales"]["total_cop"] == 21_364_784
     assert datos["condiciones"]["forma_pago"] == "50-50" and datos["vigencia_hasta"]
 
-    tarjetas = _tarjetas(db_session, cotizacion)
-    assert len(tarjetas) == 1
-    assert tarjetas[0].metadata_json["version"] == 1
-    assert tarjetas[0].metadata_json["propuesta"]["totales"]["total_cop"] == 21_364_784
-    assert "$21.364.784 con IVA" in tarjetas[0].contenido
+    # Antes de la Conexión no hay chat: la propuesta se ve en la solicitud.
+    assert _tarjetas(db_session, cotizacion) == []
+    assert db_session.query(ConversacionChat).filter(ConversacionChat.cotizacion_id == cotizacion.id).count() == 0
+    vistas = client.get(f"/cotizaciones/{cotizacion.id}/propuestas", headers=auth_headers_for(cliente)).json()
+    assert [v["id"] for v in vistas] == [p["id"]]
+    assert json.loads(vistas[0]["condiciones_adicionales"])["totales"]["total_cop"] == 21_364_784
 
-    # El cliente la ve en su chat.
-    conv = db_session.query(ConversacionChat).filter(ConversacionChat.id == tarjetas[0].conversacion_id).first()
-    assert conv.solicitante_id == cliente.id
-    mensajes = client.get(f"/chat/conversaciones/{conv.id}/mensajes", headers=auth_headers_for(cliente)).json()
-    assert [m["tipo"] for m in mensajes] == ["propuesta"]
-
-    # Editarla le manda la versión 2.
+    # Editarla sube la revisión; sigue sin pasar por un chat.
     r = client.put(f"/propuestas/{p['id']}", headers=auth_headers_for(dueño),
                    json={"cotizacion_id": cotizacion.id, "formulario": {**FORMULARIO, "precio_unitario_usd": 4.5}})
     assert r.status_code == 200, r.text
-    assert [t.metadata_json["version"] for t in _tarjetas(db_session, cotizacion)] == [1, 2]
+    assert r.json()["revisiones"] == 1
+    assert _tarjetas(db_session, cotizacion) == []
 
 
 def test_el_asesor_deja_borrador_y_la_dueña_lo_envia(client, db_session, escenario):
@@ -156,11 +152,14 @@ def test_el_asesor_deja_borrador_y_la_dueña_lo_envia(client, db_session, escena
                     json={"cotizacion_id": cotizacion.id, "formulario": FORMULARIO})
     assert r.status_code == 201, r.text
     assert _tarjetas(db_session, cotizacion) == []  # el borrador no le llega al cliente
-    assert client.post(f"/propuestas/{r.json()['id']}/enviar", headers=auth_headers_for(dueño)).status_code == 200
-    assert len(_tarjetas(db_session, cotizacion)) == 1
+    enviada = client.post(f"/propuestas/{r.json()['id']}/enviar", headers=auth_headers_for(dueño))
+    assert enviada.status_code == 200
+    assert enviada.json()["estado"] == "pendiente"
+    # Enviada, pero sin chat antes de la Conexión.
+    assert _tarjetas(db_session, cotizacion) == []
 
 
-def test_al_cerrar_la_orden_se_cobra_en_pesos(client, db_session, escenario):
+def test_la_conexion_guarda_la_operacion_en_pesos(client, db_session, escenario):
     _, dueño, _, cliente, cotizacion = escenario
     p = client.post("/propuestas", headers=auth_headers_for(dueño),
                     json={"cotizacion_id": cotizacion.id, "formulario": FORMULARIO}).json()
@@ -170,10 +169,11 @@ def test_al_cerrar_la_orden_se_cobra_en_pesos(client, db_session, escenario):
 
     orden = db_session.query(Orden).filter(Orden.cotizacion_id == cotizacion.id).first()
     assert json.loads(orden.condiciones_adicionales)["totales"]["total_cop"] == 21_364_784
-    pago = next(m for m in db_session.query(MensajeChat).all()
-                if (m.metadata_json or {}).get("tipo_evento") == "solicitud_pago_orden"
-                and (m.metadata_json or {}).get("orden_id") == orden.id)
-    assert "$21.364.784 (COP, IVA incluido)" in pago.contenido
+    # El chat nace con la Conexión y cuelga de la Operación.
+    inicio = next(m for m in db_session.query(MensajeChat).all()
+                  if (m.metadata_json or {}).get("tipo_evento") == "conexion_abierta"
+                  and (m.metadata_json or {}).get("orden_id") == orden.id)
+    assert "Cuenta Registrada" in inicio.contenido
 
 
 def test_la_ciudad_de_entrega_viaja_con_la_cotizacion(client, db_session, escenario):

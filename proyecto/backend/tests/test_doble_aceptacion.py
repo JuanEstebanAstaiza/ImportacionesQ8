@@ -1,13 +1,13 @@
-"""Semana 4 - Fase 5: doble aceptación mutua de propuestas.
+"""Elegir y confirmar la Conexión por `POST /propuestas/{id}/pre-aceptar`
+(endpoint antiguo que ahora delega en importacion/eleccion.py).
 
-Cubre: `POST /propuestas/{id}/pre-aceptar` no finaliza con un solo lado, ambos
-lados finalizan y crean la Orden automáticamente (sin pago), el hilo de chat
-pasa a colgar de la orden con un mensaje de sistema y sigue atendido por el
-asesor que negoció, las demás propuestas quedan rechazadas, y la reversión de
-la pre-aceptación mientras el otro lado no haya confirmado.
+Cubre: el comprador elige primero y eso no crea la Operación ni el chat; la
+cuenta dueña confirma y se abre la Conexión (Operación + chat que cuelga de
+ella con el mensaje inicial del sistema); la empresa no puede confirmar sin
+elección previa; las demás propuestas quedan rechazadas; el comprador puede
+retirar su elección mientras no se confirme.
 
-El lado "empresa" solo lo confirma la cuenta dueña: el asesor negocia y su chat
-es la evidencia que el dueño revisa antes de cerrar.
+El lado "empresa" solo lo confirma la cuenta dueña, nunca el asesor.
 """
 import pytest
 from uuid import uuid4
@@ -93,19 +93,22 @@ class TestUnSoloLadoNoFinaliza:
 
         assert db_session.query(Orden).filter(Orden.cotizacion_id == cotizacion.id).first() is None
 
-    def test_dueño_preacepta_no_finaliza(self, client, db_session, solicitante, empresa):
+    def test_la_empresa_no_confirma_sin_eleccion_del_comprador(self, client, db_session, solicitante, empresa):
+        """Ya no hay doble aceptación en cualquier orden: primero elige el
+        comprador y luego la importadora confirma la Conexión."""
         importador, dueño = empresa
-        _cotizacion, propuesta = _crear_cotizacion_con_propuesta(db_session, solicitante, importador.id)
+        cotizacion, propuesta = _crear_cotizacion_con_propuesta(db_session, solicitante, importador.id)
 
         response = client.post(
             f"/propuestas/{propuesta.id}/pre-aceptar",
             json={"aceptar": True},
             headers=auth_headers_for(dueño)
         )
-        assert response.status_code == 200
-        data = response.json()
-        assert data["preaceptada_por_solicitante"] is False
-        assert data["preaceptada_por_empresa"] is True
+        assert response.status_code == 409
+        db_session.refresh(propuesta)
+        assert propuesta.estado == EstadoPropuesta.pendiente.value
+        assert propuesta.preaceptada_por_empresa is False
+        assert db_session.query(Orden).filter(Orden.cotizacion_id == cotizacion.id).first() is None
 
 
 class TestAmbosLadosFinalizan:
@@ -116,21 +119,12 @@ class TestAmbosLadosFinalizan:
 
         client.post(f"/propuestas/{propuesta.id}/pre-aceptar", json={"aceptar": True}, headers=auth_headers_for(solicitante))
 
-        conversacion_previa = db_session.query(ConversacionChat).filter(
+        # Elegida, por confirmar: todavía no hay chat ni contacto entre las partes.
+        db_session.refresh(cotizacion)
+        assert cotizacion.estado == EstadoCotizacion.elegida_por_confirmar.value
+        assert db_session.query(ConversacionChat).filter(
             ConversacionChat.cotizacion_id == cotizacion.id
-        ).first()
-        assert conversacion_previa is not None
-        mensajes_sistema = db_session.query(MensajeChat).filter(
-            MensajeChat.conversacion_id == conversacion_previa.id,
-            MensajeChat.tipo == TipoMensajeChat.sistema.value,
-        ).all()
-        mensaje_aceptacion = next(
-            mensaje for mensaje in mensajes_sistema
-            if (mensaje.metadata_json or {}).get("tipo_evento") == "comprador_acepto_propuesta"
-        )
-        assert mensaje_aceptacion is not None
-        assert "El comprador aceptó la propuesta" in mensaje_aceptacion.contenido
-        assert mensaje_aceptacion.metadata_json["tipo_evento"] == "comprador_acepto_propuesta"
+        ).first() is None
 
         response = client.post(f"/propuestas/{propuesta.id}/pre-aceptar", json={"aceptar": True}, headers=auth_headers_for(dueño))
 
@@ -155,14 +149,9 @@ class TestAmbosLadosFinalizan:
         mensaje_sistema = next(mensaje for mensaje in db_session.query(MensajeChat).filter(
             MensajeChat.conversacion_id == conversacion.id,
             MensajeChat.tipo == TipoMensajeChat.sistema.value
-        ).all() if (mensaje.metadata_json or {}).get("tipo_evento") == "solicitud_pago_orden")
-        assert mensaje_sistema is not None
-        assert "La empresa confirmó la propuesta" in mensaje_sistema.contenido
-        assert "Solicitud de pago" in mensaje_sistema.contenido
-        assert "US$3.20" in mensaje_sistema.contenido
-        assert mensaje_sistema.metadata_json["tipo_evento"] == "solicitud_pago_orden"
+        ).all() if (mensaje.metadata_json or {}).get("tipo_evento") == "conexion_abierta")
         assert mensaje_sistema.metadata_json["orden_id"] == str(orden.id)
-        assert "sube el comprobante en la sección «Pago» de la operación" in mensaje_sistema.contenido
+        assert "Cuenta Registrada" in mensaje_sistema.contenido
 
     def test_asesor_asignado_no_puede_finalizar_por_la_empresa(self, client, db_session, solicitante, empresa, asesor):
         """El asesor negocia; comprometer a la empresa es de la cuenta dueña.

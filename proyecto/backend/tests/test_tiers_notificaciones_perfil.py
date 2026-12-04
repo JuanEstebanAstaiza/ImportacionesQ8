@@ -407,36 +407,12 @@ class TestAdminTiers:
 # ==================== 3. Notificaciones ====================
 
 class TestNotificacionAlReclamar:
-    def test_reclamar_persiste_notificacion_con_cotizacion_y_chat(self, client, db_session):
-        importador, dueño = _empresa(db_session)
-        usuario, headers = _cotizante(db_session)
-        creada = client.post("/cotizaciones", json=_payload(importador.id), headers=headers).json()
-
-        r = client.post(f"/cotizaciones/{creada['id']}/reclamar", headers=auth_headers_for(dueño))
-        assert r.status_code == 200, r.text
-
-        db_session.expire_all()
-        conversacion = db_session.query(ConversacionChat).filter(ConversacionChat.cotizacion_id == creada["id"]).one()
-        notif = db_session.query(Notificacion).filter(
-            Notificacion.usuario_id == usuario.id,
-            Notificacion.cotizacion_id == creada["id"],
-        ).one()
-        assert notif.conversacion_id == str(conversacion.id)
-        assert notif.data["conversacion_id"] == str(conversacion.id)
-        assert notif.leida is False
-
-        listado = client.get("/notificaciones", headers=headers).json()
-        item = next(n for n in listado["items"] if n["id"] == notif.id)
-        assert item["cotizacion_id"] == creada["id"]
-        assert item["conversacion_id"] == str(conversacion.id)
-        assert item["cuerpo"] == item["mensaje"]
-
-    def test_reclamar_emite_en_tiempo_real_tras_commit(self, client, db_session, monkeypatch):
+    def test_reclamar_no_avisa_al_comprador_ni_abre_chat(self, client, db_session, monkeypatch):
+        """Reclamar es una asignación interna: sin contacto antes de la Conexión."""
         import services.notificaciones_tiempo_real as tiempo_real
 
         emitidas = []
         monkeypatch.setattr(tiempo_real, "publicar", lambda uid, payload: emitidas.append((uid, payload)))
-
         importador, dueño = _empresa(db_session)
         usuario, headers = _cotizante(db_session)
         creada = client.post("/cotizaciones", json=_payload(importador.id), headers=headers).json()
@@ -444,11 +420,56 @@ class TestNotificacionAlReclamar:
 
         r = client.post(f"/cotizaciones/{creada['id']}/reclamar", headers=auth_headers_for(dueño))
         assert r.status_code == 200, r.text
-        propias = [p for uid, p in emitidas if uid == usuario.id]
+
+        db_session.expire_all()
+        assert db_session.query(ConversacionChat).filter(ConversacionChat.cotizacion_id == creada["id"]).count() == 0
+        assert db_session.query(Notificacion).filter(
+            Notificacion.usuario_id == usuario.id, Notificacion.tipo == "negociacion").count() == 0
+        assert [p for uid, p in emitidas if uid == usuario.id] == []
+
+    def test_la_conexion_persiste_el_aviso_con_cotizacion_y_chat(self, client, db_session, monkeypatch):
+        import services.notificaciones_tiempo_real as tiempo_real
+        from models.propuesta import EstadoPropuesta, Propuesta
+
+        emitidas = []
+        monkeypatch.setattr(tiempo_real, "publicar", lambda uid, payload: emitidas.append((uid, payload)))
+        importador, dueño = _empresa(db_session)
+        usuario, headers = _cotizante(db_session)
+        creada = client.post("/cotizaciones", json=_payload(importador.id), headers=headers).json()
+        propuesta = Propuesta(id=str(uuid4()), cotizacion_id=creada["id"], importador_id=importador.id,
+                              precio_ofrecido_usd=3.0, tiempo_estimado_entrega="30 días", incoterm="FOB",
+                              estado=EstadoPropuesta.pendiente.value, fecha_envio=datetime.utcnow())
+        db_session.add(propuesta)
+        cotizacion = db_session.query(Cotizacion).filter(Cotizacion.id == creada["id"]).one()
+        cotizacion.estado = EstadoCotizacion.propuestas_recibidas.value
+        db_session.commit()
+
+        assert client.post(f"/propuestas/{propuesta.id}/pre-aceptar", json={"aceptar": True},
+                           headers=headers).status_code == 200
+        emitidas.clear()
+        r = client.post(f"/propuestas/{propuesta.id}/pre-aceptar", json={"aceptar": True},
+                        headers=auth_headers_for(dueño))
+        assert r.status_code == 200, r.text
+
+        db_session.expire_all()
+        conversacion = db_session.query(ConversacionChat).filter(ConversacionChat.cotizacion_id == creada["id"]).one()
+        notif = db_session.query(Notificacion).filter(
+            Notificacion.usuario_id == usuario.id,
+            Notificacion.cotizacion_id == creada["id"],
+            Notificacion.titulo == "Conexión abierta",
+        ).one()
+        assert notif.conversacion_id == str(conversacion.id)
+        assert notif.leida is False
+
+        listado = client.get("/notificaciones", headers=headers).json()
+        item = next(n for n in listado["items"] if n["id"] == notif.id)
+        assert item["cotizacion_id"] == creada["id"]
+        assert item["conversacion_id"] == str(conversacion.id)
+
+        # Sale en tiempo real tras el commit.
+        propias = [p for uid, p in emitidas if uid == usuario.id and p.get("titulo") == "Conexión abierta"]
         assert len(propias) == 1
-        assert propias[0]["cotizacion_id"] == creada["id"]
-        assert propias[0]["conversacion_id"]
-        assert propias[0]["titulo"] == "Un asesor tomó tu cotización"
+        assert propias[0]["conversacion_id"] == str(conversacion.id)
 
 
 class TestPatchLeida:
@@ -581,7 +602,11 @@ class TestPerfilPublico:
     def test_cotizante_sin_actividad(self, client, db_session):
         _, dueño = _empresa(db_session)
         usuario, _ = _cotizante(db_session)
-        body = client.get(f"/cotizantes/{usuario.id}/perfil-publico", headers=auth_headers_for(dueño)).json()
+        # Antes de una Conexión la importadora no sabe quién es el comprador.
+        r = client.get(f"/cotizantes/{usuario.id}/perfil-publico", headers=auth_headers_for(dueño))
+        assert r.status_code == 404
+        admin, h_admin = crear_usuario_con_token(db_session, rol="admin")
+        body = client.get(f"/cotizantes/{usuario.id}/perfil-publico", headers=h_admin).json()
         assert body["cantidad_importaciones"]["total"] == 0
         assert body["volumen_total_importaciones"]["peso_total_kg"] == 0
         assert body["actividad_plataforma"]["valor_promedio_cotizaciones_usd"] == 0

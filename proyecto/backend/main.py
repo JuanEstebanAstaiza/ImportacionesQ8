@@ -41,6 +41,7 @@ from routers.planes import router as planes_router
 from routers.condiciones_propuesta import router as condiciones_propuesta_router
 from liquidaciones.router import router as liquidaciones_router
 from maquilas.router import router as maquilas_router
+from importacion.router import router as importacion_router
 from utils.limiter import limiter
 from utils.security_middleware import (
     SecurityHeadersMiddleware,
@@ -121,6 +122,13 @@ async def _devolver_solicitudes_periodicamente(intervalo_minutos: int) -> None:
             resultado = devolver_sin_propuestas(db)
             if resultado["devueltas"]:
                 logger.info("Devolución de solicitudes sin propuestas: %s", resultado)
+            # Flujo de Importación: vence plazos de propuestas y elecciones
+            # sin confirmar aunque nadie abra la solicitud, para que salgan los avisos.
+            from importacion.ciclo import vencer_pendientes
+
+            vencidas = vencer_pendientes(db)
+            if vencidas:
+                logger.info("Solicitudes de Importación vencidas en la pasada: %s", vencidas)
         except Exception:
             db.rollback()
             logger.exception("Falló la devolución de solicitudes sin propuestas")
@@ -335,6 +343,7 @@ app.include_router(planes_router)
 app.include_router(condiciones_propuesta_router)
 app.include_router(liquidaciones_router)
 app.include_router(maquilas_router)
+app.include_router(importacion_router)
 
 @app.get("/", tags=["Salud"])
 async def root():

@@ -1102,6 +1102,11 @@ async def descargar_archivo(
         )
 
     if not allowed and current_user is not None:
+        from importacion.router import puede_ver_archivo as puede_ver_archivo_importacion
+
+        allowed = puede_ver_archivo_importacion(db, archivo_id, current_user)
+
+    if not allowed and current_user is not None:
         user_id = _current_user_id(current_user)
         # El owner puede descargar siempre; quienes lo reciben por chat y los
         # alumnos del curso donde está vinculado, también.

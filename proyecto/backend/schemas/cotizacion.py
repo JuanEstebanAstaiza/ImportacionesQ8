@@ -1,6 +1,6 @@
 from pydantic import AliasChoices, BaseModel, Field, field_validator, model_validator
 from typing import Optional, List, Dict, Any, Literal
-from datetime import datetime
+from datetime import date, datetime
 
 from services.formulario_propuesta import FormularioPropuesta
 from utils.shipping_mark import LONGITUD_MAX_SUFIJO, normalizar_segmento
@@ -98,6 +98,13 @@ class CotizacionCreate(BaseModel):
     )
     tendencia_item_id: Optional[str] = None
     catalogo_producto_id: Optional[str] = None
+    # --- Flujo de Importación (formulario C1) ---
+    proveedor_exterior: Optional[bool] = Field(None, description="¿Ya tiene proveedor en el exterior?")
+    cotizacion_proveedor_url: Optional[str] = Field(None, max_length=500)
+    lugar_recepcion: Optional[str] = Field(None, max_length=60)
+    medidas: Optional[str] = Field(None, max_length=255)
+    color: Optional[str] = Field(None, max_length=120)
+    fecha_requerida: Optional[date] = None
 
     @field_validator("fotos_producto")
     @classmethod
@@ -220,6 +227,18 @@ class CotizacionResponse(BaseModel):
     ciudad_entrega: Optional[str] = None
     asesor_asignado_id: Optional[str] = None
     estado: str  # "creada", "dirigida", "abierta", etc.
+    # Un solo juego de estados para el comprador (ver models/cotizacion.ESTADO_PUBLICO).
+    estado_publico: Optional[str] = None
+    publicada_en: Optional[datetime] = None
+    limite_propuestas_en: Optional[datetime] = None
+    limite_confirmacion_en: Optional[datetime] = None
+    propuesta_elegida_id: Optional[str] = None
+    mensaje_revision: Optional[str] = None
+    lugar_recepcion: Optional[str] = None
+    proveedor_exterior: Optional[bool] = None
+    medidas: Optional[str] = None
+    color: Optional[str] = None
+    fecha_requerida: Optional[date] = None
     costo_creditos: Optional[float] = None
     cotizacion_origen_id: Optional[str] = None
     cancelada_por_error: Optional[str] = None

@@ -2,11 +2,12 @@
 
 El recorrido que cubre este archivo:
 
-1. El asesor reclama la cotización y el canal con el cliente queda abierto solo
-   con eso, sin que ninguna de las dos partes tenga que pedirlo.
-2. Negocian por ese hilo; el cliente acepta.
-3. La confirmación final la da la cuenta dueña, que revisa el chat del asesor.
-4. Creada la orden, el hilo sigue con el asesor y pasa a ser el del embarque.
+1. El asesor reclama la cotización: es una asignación interna de la empresa.
+   No abre chat ni avisa al comprador (sin contacto antes de la Conexión).
+2. El comprador elige la propuesta.
+3. La cuenta dueña confirma: se abre la Conexión y, con ella, el chat con el
+   asesor que reclamó la cotización.
+4. El hilo cuelga de la Operación y sigue con el asesor.
 5. La empresa coordina al asesor por un canal interno que el cliente no ve, y
    el asesor mueve el estado de la orden.
 """
@@ -103,39 +104,43 @@ def _con_propuesta(db_session, cotizacion, importador_id):
     return propuesta
 
 
+def _conectar(client, db_session, cotizacion, importador_id, solicitante, dueño):
+    """Propuesta enviada, el comprador la elige y la cuenta dueña confirma."""
+    propuesta = _con_propuesta(db_session, cotizacion, importador_id)
+    client.post(f"/propuestas/{propuesta.id}/pre-aceptar", json={"aceptar": True}, headers=auth_headers_for(solicitante))
+    r = client.post(f"/propuestas/{propuesta.id}/pre-aceptar", json={"aceptar": True}, headers=auth_headers_for(dueño))
+    assert r.status_code == 200, r.text
+    return propuesta
+
+
 class TestChatAlReclamar:
-    def test_reclamar_abre_el_canal_con_el_cliente(self, client, db_session, solicitante, empresa, asesor):
+    def test_reclamar_no_abre_chat_con_el_cliente(self, client, db_session, solicitante, empresa, asesor):
         importador, _dueño = empresa
         cotizacion = _crear_cotizacion(db_session, solicitante, importador.id)
 
         response = client.post(f"/cotizaciones/{cotizacion.id}/reclamar", headers=auth_headers_for(asesor))
         assert response.status_code == 200
 
-        conversacion = db_session.query(ConversacionChat).filter(
+        assert db_session.query(ConversacionChat).filter(
             ConversacionChat.cotizacion_id == cotizacion.id
-        ).first()
-        assert conversacion is not None
-        assert conversacion.tipo == TipoConversacion.negociacion.value
-        assert conversacion.importador_usuario_id == str(asesor.id)
-        assert conversacion.solicitante_id == str(solicitante.id)
+        ).first() is None
+        db_session.refresh(cotizacion)
+        assert cotizacion.asesor_asignado_id == str(asesor.id)
 
-    def test_el_cliente_ve_el_hilo_sin_haber_hecho_nada(self, client, db_session, solicitante, empresa, asesor):
+    def test_el_cliente_no_ve_hilos_antes_de_la_conexion(self, client, db_session, solicitante, empresa, asesor):
         importador, _dueño = empresa
         cotizacion = _crear_cotizacion(db_session, solicitante, importador.id)
         client.post(f"/cotizaciones/{cotizacion.id}/reclamar", headers=auth_headers_for(asesor))
 
         response = client.get("/chat/conversaciones", headers=auth_headers_for(solicitante))
         assert response.status_code == 200
-        hilos = response.json()
-        assert len(hilos) == 1
-        assert hilos[0]["cotizacion_id"] == str(cotizacion.id)
-        # Quien pregunta es el cliente, así que la contraparte es el asesor.
-        assert hilos[0]["contraparte_nombre"] == "Asesor Flujo"
+        assert response.json() == []
 
-    def test_deja_un_mensaje_de_sistema_explicando_quien_atiende(self, client, db_session, solicitante, empresa, asesor):
-        importador, _dueño = empresa
+    def test_la_conexion_deja_el_mensaje_de_sistema_inicial(self, client, db_session, solicitante, empresa, asesor):
+        importador, dueño = empresa
         cotizacion = _crear_cotizacion(db_session, solicitante, importador.id)
         client.post(f"/cotizaciones/{cotizacion.id}/reclamar", headers=auth_headers_for(asesor))
+        _conectar(client, db_session, cotizacion, importador.id, solicitante, dueño)
 
         conversacion = db_session.query(ConversacionChat).filter(
             ConversacionChat.cotizacion_id == cotizacion.id
@@ -145,8 +150,8 @@ class TestChatAlReclamar:
             MensajeChat.tipo == TipoMensajeChat.sistema.value,
         ).first()
         assert mensaje is not None
-        assert "Asesor Flujo" in mensaje.contenido
-        assert "Empresa Flujo Chat" in mensaje.contenido
+        assert (mensaje.metadata_json or {}).get("tipo_evento") == "conexion_abierta"
+        assert conversacion.importador_usuario_id == str(asesor.id)
 
     def test_reclamar_no_duplica_un_hilo_existente(self, client, db_session, solicitante, empresa, asesor):
         """El hilo puede existir ya si el dueño respondió antes por su cuenta."""
@@ -233,8 +238,8 @@ class TestSeguimientoTrasLaOrden:
             MensajeChat.conversacion_id == conversacion.id,
             MensajeChat.tipo == TipoMensajeChat.sistema.value,
         ).all()
-        # El cliente lee "en producción", no "en_produccion".
-        assert any("en producción" in m.contenido for m in mensajes)
+        # El cliente lee «En producción», no "en_produccion".
+        assert any("En producción" in m.contenido for m in mensajes)
 
     def test_un_asesor_ajeno_a_la_orden_no_la_mueve(self, client, db_session, solicitante, empresa, asesor, otro_asesor):
         importador, dueño = empresa
@@ -378,6 +383,7 @@ class TestQuienEstaAlOtroLado:
         importador, _dueño = empresa
         cotizacion = _crear_cotizacion(db_session, solicitante, importador.id)
         client.post(f"/cotizaciones/{cotizacion.id}/reclamar", headers=auth_headers_for(asesor))
+        _conectar(client, db_session, cotizacion, importador.id, solicitante, _dueño)
 
         hilo = client.get("/chat/conversaciones", headers=auth_headers_for(solicitante)).json()[0]
 
@@ -393,6 +399,7 @@ class TestQuienEstaAlOtroLado:
         importador, _dueño = empresa
         cotizacion = _crear_cotizacion(db_session, solicitante, importador.id)
         client.post(f"/cotizaciones/{cotizacion.id}/reclamar", headers=auth_headers_for(asesor))
+        _conectar(client, db_session, cotizacion, importador.id, solicitante, _dueño)
 
         hilo = client.get("/chat/conversaciones", headers=auth_headers_for(asesor)).json()[0]
 
@@ -417,6 +424,7 @@ class TestQuienEstaAlOtroLado:
         for cliente in (solicitante, otro):
             cotizacion = _crear_cotizacion(db_session, cliente, importador.id)
             client.post(f"/cotizaciones/{cotizacion.id}/reclamar", headers=auth_headers_for(asesor))
+            _conectar(client, db_session, cotizacion, importador.id, cliente, _dueño)
 
         hilos = client.get("/chat/conversaciones", headers=auth_headers_for(asesor)).json()
 
