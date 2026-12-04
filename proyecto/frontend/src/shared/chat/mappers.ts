@@ -23,5 +23,6 @@ export function mapBackendChatMessage(
     proposal,
     archivoLiquidaciones,
     system: message.tipo === "sistema",
+    advertenciaCuenta: message.metadata?.advertencia_cuenta === true,
   };
 }

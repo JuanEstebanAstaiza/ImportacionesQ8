@@ -21,6 +21,8 @@ export interface ChatMsg {
   authorName?: string;
   /** Aviso automático (reservó, venció, canceló…): se pinta como aviso, no como burbuja. */
   system?: boolean;
+  /** Habla de cambiar la cuenta bancaria y trae un número: se muestra el aviso de seguridad. */
+  advertenciaCuenta?: boolean;
 }
 
 export interface ChatConv {

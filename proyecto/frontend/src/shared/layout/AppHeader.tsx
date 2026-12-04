@@ -65,7 +65,8 @@ export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { us
           />
         )}
         {/* Los créditos son de Importaciones: en otro producto de la suite no aplican. */}
-        {authUser?.rol === "solicitante" && (sb?.producto ?? "importaciones") === "importaciones" && (
+        {/* Con el cobro por cotizar apagado (lanzamiento gratis) no se muestra ningún saldo. */}
+        {authUser?.rol === "solicitante" && sb?.cobroActivo && (sb?.producto ?? "importaciones") === "importaciones" && (
           <div className="relative" ref={creditosRef}>
             <button
               type="button"

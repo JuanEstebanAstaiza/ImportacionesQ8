@@ -1312,7 +1312,8 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                   );
                   // En una reserva los avisos del sistema (reservó, venció, se
                   // canceló, escribió Soporte Zarpi) no son de ninguna de las partes.
-                  if(msg.system&&conv.type==="reserva")return (
+                  // Igual en la Conexión de una Importación: el primer mensaje lo pone el sistema.
+                  if(msg.system)return (
                     <div key={msg.id}>
                       {divisorFecha}
                       <div className="my-2 flex justify-center">
@@ -1331,6 +1332,11 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                           :<Avatar initials={contraparte.iniciales} size="sm" color={contraparte.color} src={contraparte.fotoUrl||undefined}/>)}
                         <div className={clsx("max-w-[70%] flex flex-col gap-1",isClient?"items-end":"items-start")}>
                           {mostrarAutor&&<span className="text-[10px] font-semibold text-muted-foreground px-1">{msg.authorName}</span>}
+                          {msg.advertenciaCuenta&&(
+                            <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
+                              Atención: un cambio de cuenta bancaria nunca se hace por chat. Paga solo a la Cuenta Registrada que ves en la Conexión.
+                            </p>
+                          )}
                           {msg.file&&<FileAttachmentBubble file={msg.file}/>}
                           {msg.archivoLiquidaciones&&(
                             <button type="button" className="text-xs underline" onClick={()=>void abrirArchivoEnPestana(msg.archivoLiquidaciones!.url,msg.archivoLiquidaciones!.nombre)}>

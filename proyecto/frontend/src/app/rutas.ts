@@ -14,6 +14,7 @@
 // Import directo del archivo de rutas (no del index) para no arrastrar componentes ni ciclos.
 import { RUTAS_LIQUIDACIONES, type ScreenLiquidaciones } from "@apps/liquidaciones/rutas";
 import { RUTAS_MAQUILAS, type ScreenMaquilas } from "@apps/maquilas/rutas";
+import { RUTAS_FLUJO, type ScreenFlujo } from "@apps/importaciones/flujo/rutas";
 
 export type Screen =
   | "landing"
@@ -84,7 +85,9 @@ export type Screen =
   // Zarpi Liquidaciones: sus pantallas se declaran en apps/liquidaciones/rutas.ts
   | ScreenLiquidaciones
   // Zarpi Maquilas: apps/maquilas/rutas.ts
-  | ScreenMaquilas;
+  | ScreenMaquilas
+  // Flujo de Importación de punta a punta: apps/importaciones/flujo/rutas.ts
+  | ScreenFlujo;
 
 export type AdminTab =
   | "metricas"
@@ -121,7 +124,7 @@ export function adminTabFromPath(pathname: string): AdminTab | null {
 }
 
 /** Qué identificador viaja en la ruta de una pantalla de detalle. */
-export type ParamRuta = "quote" | "response" | "order" | "importer" | "conversation" | "tendencia" | "lote" | "operacion" | "maquiladora" | "solicitud" | "pedido" | "producto" | "marca" | "encargo";
+export type ParamRuta = "quote" | "response" | "order" | "importer" | "conversation" | "tendencia" | "lote" | "operacion" | "maquiladora" | "solicitud" | "pedido" | "producto" | "marca" | "encargo" | "propuesta";
 
 export interface Ruta {
   screen: Screen;
@@ -224,6 +227,8 @@ export const RUTAS: Ruta[] = [
   { screen: "admin-tipografia", path: "/admin/tipografia" },
   { screen: "admin-reto", path: "/admin/reto" },
 
+  // Flujo de Importación (solicitud → Conexión → Operación)
+  ...RUTAS_FLUJO,
   // Zarpi Liquidaciones
   ...RUTAS_LIQUIDACIONES,
   // Zarpi Maquilas

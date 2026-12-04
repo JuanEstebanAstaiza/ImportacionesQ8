@@ -11,7 +11,10 @@ function formatShortDate(value: string): string {
 }
 
 export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Order {
-  const code = `ORD-${order.id.slice(0, 8).toUpperCase()}`;
+  // «Operación OP-…» en todas las pantallas (nunca «orden» ni «ORD»).
+  const code = `OP-${order.id.slice(0, 8).toUpperCase()}`;
+  const operacionNueva = order.total_cop !== null && order.total_cop !== undefined;
+  const pesos = (valor: number) => new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(valor);
   // El backend no ordena el historial (la relación sale en orden de clave, que
   // es un UUID aleatorio), así que llegaba mezclado: se ordena por fecha para
   // que el seguimiento se lea de arriba abajo y `created` sea la creación real.
@@ -44,8 +47,8 @@ export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Or
     created: formatShortDate(history[0]?.fecha || new Date().toISOString()),
     estimated: order.tiempo_estimado_entrega || "N/D",
     quantity: quote?.minQuantity ? cantidadConUnidad(quote.minQuantity, quote.unit, true) : "N/D",
-    unitPrice: `${order.precio_acordado_usd} USD/u`,
-    totalValue: `${order.precio_acordado_usd} USD`,
+    unitPrice: operacionNueva ? "Ver Operación" : `${order.precio_acordado_usd} USD/u`,
+    totalValue: operacionNueva ? `${pesos(order.total_cop as number)} con IVA` : `${order.precio_acordado_usd} USD`,
     incoterm: quote?.incoterm || "N/D",
     originPort: "N/D",
     destPort: "N/D",
@@ -54,5 +57,6 @@ export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Or
     history,
     documents,
     conversationId: order.conversacion_id || undefined,
+    operacionNueva,
   };
 }

@@ -263,6 +263,7 @@ function isProtectedPath(pathname: string): boolean {
     "/reto",
     "/liquidaciones",
     "/maquilas",
+    "/importacion",
   ];
   // Excepciones públicas dentro de prefijos protegidos: el feed y la ficha de
   // Tendencias y la página del reto se ven sin sesión.

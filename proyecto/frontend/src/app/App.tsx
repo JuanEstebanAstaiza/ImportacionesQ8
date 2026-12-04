@@ -132,6 +132,7 @@ import {
 } from "@shared/suite/suite";
 import { reproducirOndaSuite } from "@shared/suite/ondaSuite";
 import { LiquidacionesRouter, LandingLiquidaciones } from "@apps/liquidaciones";
+import { FlujoRouter } from "@apps/importaciones/flujo/FlujoRouter";
 import { crearDestinosSuite } from "@shared/suite/destinos";
 import { LandingMarketplace } from "@/features/marketplace/pantallas/LandingMarketplace";
 import { LandingMaquilas, MaquilasRouter, RegistroMaquila } from "@apps/maquilas";
@@ -160,7 +161,7 @@ const PANTALLA_LEGAL: Record<LegalPage, Screen> = {
 // pero no ve soporte ni clientes.
 
 /** Pantallas de los módulos de la suite que llevan un identificador propio en la URL (`idModulo`). */
-const esPantallaDeModulo = (s: Screen) => s.startsWith("liq-") || s.startsWith("maq-");
+const esPantallaDeModulo = (s: Screen) => s.startsWith("liq-") || s.startsWith("maq-") || s.startsWith("imf-");
 
 function normalizeStoredRole(role: string | null): UserRole | "admin" | null {
   if (!role) {
@@ -194,11 +195,9 @@ function normalizeStoredRole(role: string | null): UserRole | "admin" | null {
 }
 
 function getHomeScreenForRole(role: UserRole | "admin"): Screen {
-  if (role === "importadora") {
-    return "imp-dashboard";
-  }
-  if (role === "asesor") {
-    return "adv-dashboard";
+  // Flujo de Importación: la importadora (y su asesor) empiezan en «Por cotizar».
+  if (role === "importadora" || role === "asesor") {
+    return "imf-por-cotizar";
   }
   if (role === "admin") {
     return "admin-dashboard";
@@ -213,7 +212,8 @@ function getHomeScreenForRole(role: UserRole | "admin"): Screen {
   if (role === "maquiladora") {
     return "maq-panel";
   }
-  return "dashboard";
+  // C0: el comprador empieza en «Mis solicitudes».
+  return "imf-solicitudes";
 }
 
 
@@ -347,6 +347,8 @@ export default function App() {
   });
   // Identificador que llevan en la URL las pantallas de los módulos de la suite
   // (lote, operación...). Uno solo para todos: cada módulo lo interpreta en su router.
+  // Producto que viene de Tendencias o de un catálogo para la solicitud nueva (C1).
+  const [prefillFlujo,setPrefillFlujo]=useState<PrefillSolicitud|undefined>(undefined);
   const [idModulo,setIdModulo]=useState<string>(() =>
     destinoInicial && esPantallaDeModulo(destinoInicial.screen) ? destinoInicial.id ?? "" : "");
   // Producto de la suite en uso (shared/suite/suite.ts). Lo marca la última pantalla de
@@ -1258,6 +1260,12 @@ export default function App() {
     abrirDetalleDeChat(destino, () => navegarModulo(destino, id));
   }
   /** Navegación de los módulos de la suite: pantalla más el identificador de su URL. */
+  // Las Operaciones del flujo nuevo (en pesos, con pagos por etapas) se abren en su propia pantalla (O1).
+  useEffect(()=>{
+    if(screen!=="order-detail"||!selectedOrderId)return;
+    const lista=userRole==="solicitante"?requesterOrders:importerOrders;
+    if(lista.find(o=>o.id===selectedOrderId)?.operacionNueva)navegarModulo("imf-operacion",selectedOrderId);
+  },[screen,selectedOrderId,requesterOrders,importerOrders,userRole]);
   function navegarModulo(s:Screen,id?:string){setIdModulo(id??"");goTo(s);}
   /** Inicio de Liquidaciones según quién entra: el equipo va a su panel. */
   function inicioLiquidaciones(rol:UserRole|"admin"):Screen{
@@ -1302,6 +1310,8 @@ export default function App() {
     // Con el mÃ³dulo educativo apagado en el backend, "Cursos" desaparece del
     // menÃº: dejarlo visible llevarÃ­a a una pantalla cuya API responde 404.
     let items = moduloEducativoHabilitado ? base : base.filter(item=>item.key!=="courses"&&item.key!=="admin-cursos"&&item.key!=="admin-cursos-accesos");
+    // Sin cobro por cotizar ni planes obligatorios no hay nada que pagar desde el menú (Cotizar es gratis).
+    if(userRole==="solicitante"&&!platformConfig.cobro_cotizaciones&&!platformConfig.solo_con_plan)items=items.filter(item=>item.key!=="pagos");
     // El curador de Tendencias es una capacidad, no un rol: se le suma la
     // entrada del panel a su menÃº, sea soporte, asesor o cualquier otro.
     if(currentUserProfile?.es_curador&&!items.some(item=>item.key==="tendencias-aprobacion")){
@@ -1375,6 +1385,7 @@ export default function App() {
 
   const sb:SidebarCtrl={
     active:screen,
+    cobroActivo:Boolean(platformConfig.cobro_cotizaciones),
     onNav:handleNav,
     pinned:sidebarPinned,
     onToggle:()=>setSidebarPinned(p=>!p),
@@ -1423,7 +1434,8 @@ export default function App() {
    * El backend reutiliza el hilo si ya existÃ­a, así­ que llamarlo varias veces
    * no crea conversaciones nuevas.
    */
-  function openNewQuote(importerId?:string){setQuotePrefill(undefined);setOrigenSolicitud(null);setPreselectedImporterId(importerId);goTo("new-quote");}
+  // La solicitud nueva es la del flujo de Importación (C1); dirigida si viene de una importadora.
+  function openNewQuote(importerId?:string){setQuotePrefill(undefined);setOrigenSolicitud(null);setPreselectedImporterId(importerId);setPrefillFlujo(undefined);navegarModulo("imf-nueva",importerId);}
 
   /**
    * Â«Pedir propuestasÂ» desde Tendencias o desde el catÃ¡logo de una empresa:
@@ -1461,7 +1473,8 @@ export default function App() {
       catalogoProductoId:p.catalogoProductoId,
     });
     setPreselectedImporterId(p.importadorId);
-    goTo("new-quote");
+    setPrefillFlujo(p);
+    navegarModulo("imf-nueva",p.importadorId);
   }
 
   // Al iniciar sesiÃ³n como comprador, retoma el Â«Pedir propuestasÂ» que quedÃ³
@@ -1811,6 +1824,8 @@ export default function App() {
     // Zarpi Liquidaciones resuelve sus pantallas (las del producto y las de su panel admin) en su propio router.
     // Zarpi Maquilas, igual: la maquiladora y su verificación en el panel admin.
     if (screen.startsWith("maq-")) return <MaquilasRouter screen={screen} sb={sb} idRuta={idModulo} navegar={navegarModulo} rol={userRole} onSoporte={(referencia) => abrirSoporte(referencia, "maquilas")} />;
+    // Flujo de Importación de punta a punta (solicitud → revisión → propuestas → Conexión → Operación → comisión).
+    if (screen.startsWith("imf-")) return <FlujoRouter screen={screen} sb={sb} idRuta={idModulo} navegar={navegarModulo} rol={userRole} prefill={prefillFlujo} onVerEmpresa={id=>{setSelectedImporterId(id);goTo("importer-profile");}} onChat={()=>goTo("chats")} />;
     if (screen.startsWith("liq-")) return <LiquidacionesRouter screen={screen} sb={sb} idRuta={idModulo} navegar={navegarModulo} rol={userRole as UserRole} empresa={companyProfile?.nombre_empresa || ""} onSoporte={(referencia) => abrirSoporte(referencia, "liquidaciones")} />;
     if (IMPORTER_ROUTES.includes(screen)) return <ImporterPortalProvider value={{ quotes: importerQuotes, advisors: companyAdvisors, chats: chatConversations, companyProfile, companyName: companyProfile?.nombre_empresa || "", userRole, onSave: handleSaveCompanyProfile, onCreateAdvisor: handleCreateAdvisor, onSetAdvisorActive: handleSetAdvisorActive, openInternalChat, onRespond: id => { setSelectedQuoteId(id); goTo("create-response"); }, openChat, onAssignAdvisor: handleAssignAdvisorToQuote, proposalsByQuoteId: companyProposalsByQuoteId, onConfirmProposal: handleConfirmProposalAsCompany, onRechazada: refreshQuoteLists }}><ImporterRouter screen={screen} sb={sb} /></ImporterPortalProvider>;
     if (ADVISOR_ROUTES.includes(screen)) return <AdvisorPortalProvider value={{ available: visibleAvailableQuotes, quotes: advisorAssignedQuotes, headerUser: advisorHeaderUser, proposals: advisorProposalsByQuoteId, chats: chatConversations, availableCount: visibleAvailableQuotes.length, activeChatsCount: activeChatCount, onClaim: claimQuote, refresh: refreshQuoteLists, onRespond: id => { setSelectedQuoteId(id); goTo("create-response"); }, openChat, onOpenInternalChat: () => openInternalChat(), onRechazada: refreshQuoteLists }}><AdvisorRouter screen={screen} sb={sb} /></AdvisorPortalProvider>;

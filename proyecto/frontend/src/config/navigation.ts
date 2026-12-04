@@ -1,34 +1,41 @@
 import {
-  Award, BookOpen, Building2, ClipboardList, CreditCard, DatabaseBackup, Film,
+  Award, BookOpen, Building2, CreditCard, DatabaseBackup, Film,
   FileText, FolderOpen, Flame, GitCompare, GraduationCap, Layers, LayoutGrid,
   LibraryBig, LifeBuoy, Mail, MessageSquare, Palette, ShoppingCart, Sparkles,
-  PenTool, ToggleRight, Trophy, Type, Users, WalletCards, Zap,
+  PenTool, ToggleRight, Trophy, Type, Users, WalletCards,
+  BadgeCheck, ClipboardCheck, Percent, Receipt, SlidersHorizontal,
 } from "lucide-react";
 import type { Screen } from "@/app/rutas";
 import type { NavItem } from "@/types/navigation";
 
 export const NAV_ITEMS: NavItem[] = [
-  { icon: LayoutGrid, label: "Dashboard", key: "dashboard" }, { icon: FileText, label: "Cotizaciones", key: "quotes" },
+  // Flujo de Importación: «Mis solicitudes» reúne solicitudes y propuestas (antes Cotizaciones y Respuestas).
+  { icon: LayoutGrid, label: "Mis solicitudes", key: "imf-solicitudes" },
   { icon: Sparkles, label: "Tendencias", key: "tendencias" }, { icon: Trophy, label: "Reto", key: "reto" },
-  { icon: LibraryBig, label: "Catálogos", key: "catalogos" }, { icon: ClipboardList, label: "Respuestas", key: "responses" },
+  { icon: LibraryBig, label: "Catálogos", key: "catalogos" },
   { icon: MessageSquare, label: "Chats", key: "chats" }, { icon: ShoppingCart, label: "Operaciones", key: "orders" },
   { icon: BookOpen, label: "Cursos", key: "courses" }, { icon: FolderOpen, label: "Documentos", key: "documentos" },
   { icon: CreditCard, label: "Pagos", key: "pagos" },
 ];
 export const NAV_IMPORTADORA: NavItem[] = [
-  { icon: LayoutGrid, label: "Dashboard", key: "imp-dashboard" }, { icon: FileText, label: "Solicitudes", key: "imp-quotes" },
-  { icon: Users, label: "Asesores", key: "imp-advisors" }, { icon: Building2, label: "Mi empresa", key: "imp-profile" },
+  // Sin «Asesores» en el menú (el equipo se administra desde «Mi empresa»).
+  { icon: FileText, label: "Por cotizar", key: "imf-por-cotizar" }, { icon: BadgeCheck, label: "Te eligieron", key: "imf-te-eligieron" },
+  { icon: LayoutGrid, label: "Dashboard", key: "imp-dashboard" }, { icon: Building2, label: "Mi empresa", key: "imp-profile" },
+  { icon: Receipt, label: "Mi cuenta con Zarpi", key: "imf-mi-cuenta" },
   { icon: LibraryBig, label: "Catálogos", key: "imp-catalogos" }, { icon: Sparkles, label: "Tendencias", key: "tendencias" },
   { icon: ShoppingCart, label: "Operaciones", key: "orders" }, { icon: MessageSquare, label: "Chats", key: "chats" },
   { icon: BookOpen, label: "Cursos", key: "courses" }, { icon: FolderOpen, label: "Documentos", key: "documentos" },
 ];
 export const NAV_ASESOR: NavItem[] = [
-  { icon: LayoutGrid, label: "Dashboard", key: "adv-dashboard" }, { icon: Zap, label: "Disponibles", key: "adv-available" },
-  { icon: ClipboardList, label: "Mis cotizaciones", key: "adv-my-quotes" }, { icon: LibraryBig, label: "Catálogos", key: "imp-catalogos" },
+  { icon: FileText, label: "Por cotizar", key: "imf-por-cotizar" }, { icon: LayoutGrid, label: "Dashboard", key: "adv-dashboard" },
+  { icon: LibraryBig, label: "Catálogos", key: "imp-catalogos" },
   { icon: Sparkles, label: "Tendencias", key: "tendencias" }, { icon: MessageSquare, label: "Chats", key: "chats" },
 ];
 export const NAV_ADMIN: NavItem[] = [
-  { icon: LayoutGrid, label: "Resumen", key: "admin-dashboard" }, { icon: Building2, label: "Empresas", key: "admin-empresas" },
+  { icon: LayoutGrid, label: "Resumen", key: "admin-dashboard" },
+  { icon: ClipboardCheck, label: "Solicitudes por revisar", key: "imf-admin-revision" },
+  { icon: Percent, label: "Comisión", key: "imf-admin-comision" }, { icon: SlidersHorizontal, label: "Parámetros", key: "imf-admin-parametros" },
+  { icon: Building2, label: "Empresas", key: "admin-empresas" },
   { icon: Film, label: "Presentaciones", key: "admin-presentaciones" }, { icon: GitCompare, label: "Asignación", key: "admin-asignacion" },
   { icon: Users, label: "Usuarios", key: "admin-usuarios" }, { icon: WalletCards, label: "Cotizantes", key: "admin-cotizantes" },
   { icon: Mail, label: "Correos", key: "admin-correos" }, { icon: LifeBuoy, label: "Soporte", key: "admin-soporte" },
@@ -42,7 +49,8 @@ export const NAV_ADMIN: NavItem[] = [
   { icon: FolderOpen, label: "Documentos", key: "documentos" },
 ];
 export const NAV_SOPORTE: NavItem[] = [
-  { icon: LifeBuoy, label: "Bandeja", key: "admin-soporte" }, { icon: MessageSquare, label: "Tickets", key: "chats" },
+  { icon: LifeBuoy, label: "Bandeja", key: "admin-soporte" },
+  { icon: ClipboardCheck, label: "Solicitudes por revisar", key: "imf-admin-revision" }, { icon: MessageSquare, label: "Tickets", key: "chats" },
   { icon: FolderOpen, label: "Documentos", key: "documentos" },
 ];
 export const NAV_DISENO: NavItem[] = [

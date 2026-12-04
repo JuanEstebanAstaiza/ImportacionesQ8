@@ -74,6 +74,11 @@ export interface SidebarCtrl {
   profileSubtitle?: string;
   profilePhotoUrl?: string | null;
   /**
+   * Cobro por cotizar (tokens) encendido en Admin › Módulos. Apagado —como en
+   * el lanzamiento— ninguna pantalla muestra saldo ni créditos.
+   */
+  cobroActivo?: boolean;
+  /**
    * Productos de la suite a los que entra esta cuenta (ver shared/suite/suite.ts) y el
    * que se está usando. Con más de uno, el logo del sidebar es el selector.
    */

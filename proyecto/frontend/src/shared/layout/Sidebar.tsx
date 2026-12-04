@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Building2, ChevronDown, ChevronLeft, Layers, LifeBuoy, LogIn, MessageSquare, ToggleRight, Users, WalletCards } from "lucide-react";
+import { Building2, Ship, ChevronDown, ChevronLeft, Layers, LifeBuoy, LogIn, MessageSquare, ToggleRight, Users, WalletCards } from "lucide-react";
 import { clsx } from "clsx";
 
 import type { SidebarCtrl } from "@/types/portal";
@@ -16,6 +16,7 @@ export function Sidebar({active,onNav,pinned,onToggle,navItems,onLogout,onSoport
   const isExpanded=pinned||hovered;
   const isAdminNavigation=navItems.some(item=>item.key==="admin-dashboard");
   const adminGroups=[
+    {key:"importacion",label:"Importación",icon:Ship,items:["imf-admin-revision","imf-admin-comision","imf-admin-parametros"]},
     {key:"gestion",label:"Gestión",icon:Building2,items:["admin-empresas","admin-presentaciones","admin-asignacion","admin-usuarios","admin-cotizantes"]},
     {key:"comunicacion",label:"Comunicación",icon:MessageSquare,items:["admin-correos","admin-soporte","chats","documentos"]},
     {key:"contenido",label:"Contenido",icon:Layers,items:["admin-landing","admin-tendencias","admin-tendencias-aprobacion","diseno","admin-reto"]},

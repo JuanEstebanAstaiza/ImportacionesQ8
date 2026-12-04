@@ -514,6 +514,9 @@ export interface BackendOrder {
   en_disputa: boolean;
   motivo_disputa: string | null;
   conversacion_id: string | null;
+  /** Solo en las Operaciones del flujo nuevo (en pesos, con pagos por etapas). */
+  total_cop?: number | null;
+  propuesta_version?: number | null;
   historial_estados: BackendEstadoOrdenItem[];
   documentos_adjuntos: BackendDocumentoOrdenItem[];
 }
