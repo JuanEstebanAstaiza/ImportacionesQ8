@@ -1924,6 +1924,7 @@ async def listar_conversaciones_admin(
         .outerjoin(solicitante, solicitante.id == ConversacionChat.solicitante_id)
         .outerjoin(contraparte, contraparte.id == ConversacionChat.importador_usuario_id)
         .outerjoin(Importador, Importador.id == contraparte.importador_id)
+        .filter(ConversacionChat.tipo != "reserva")
     )
 
     if importador_id:
@@ -2010,7 +2011,7 @@ async def leer_conversacion_admin(
     from models.chat import ConversacionChat, MensajeChat
 
     conversacion = db.query(ConversacionChat).filter(ConversacionChat.id == conversacion_id).first()
-    if not conversacion:
+    if not conversacion or conversacion.tipo == "reserva":
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversación no encontrada")
 
     filas = (
@@ -2061,7 +2062,7 @@ async def responder_conversacion_admin(
     from services.notificacion_service import notificar
 
     conversacion = db.query(ConversacionChat).filter(ConversacionChat.id == conversacion_id).first()
-    if not conversacion:
+    if not conversacion or conversacion.tipo == "reserva":
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversación no encontrada")
 
     texto = datos.contenido.strip()

@@ -1165,24 +1165,6 @@ async def listar_mis_conversaciones(
     try:
         rol = current_user["rol"]
 
-        # Chats de las reservas de Liquidaciones de la cuenta. Si Liquidaciones no
-        # responde, la bandeja sale igual con el resto de conversaciones.
-        operaciones_reserva: dict = {}
-        if rol in ("solicitante", "importador", "asesor"):
-            from services import modulos
-
-            try:
-                if modulos.activo(db, "liquidaciones"):
-                    from liquidaciones.chat import reservas_de_cuenta
-                    from liquidaciones.db import obtener_db
-
-                    operaciones_reserva = reservas_de_cuenta(obtener_db(), db, current_user)
-            except Exception:
-                db.rollback()
-                logger.exception("No se pudieron cargar los chats de reservas para user_id=%s", user_id_str)
-                operaciones_reserva = {}
-        reservas = list(operaciones_reserva)
-
         # El canal del equipo entra en la bandeja de administración y soporte:
         # la sala común, más los hilos privados de quien pregunta.
         canal_equipo = and_(
@@ -1197,7 +1179,7 @@ async def listar_mis_conversaciones(
             ),
         )
 
-        query = db.query(ConversacionChat)
+        query = db.query(ConversacionChat).filter(ConversacionChat.tipo != TipoConversacion.reserva.value)
         if rol == "soporte":
             # Un agente ve lo suyo y lo que nadie ha tomado. Enseñarle los
             # tickets de sus compañeros convertiría la asignación en decorado.
@@ -1230,14 +1212,11 @@ async def listar_mis_conversaciones(
             # `solicitante_id` es NULL en las internas, así que este filtro ya
             # las deja fuera por sí solo; sus tickets de soporte sí entran,
             # porque en ellos es quien pidió ayuda.
-            query = query.filter(or_(and_(ConversacionChat.tipo != TipoConversacion.reserva.value,
-                                          ConversacionChat.solicitante_id == user_id_str),
-                                     ConversacionChat.id.in_(reservas)))
+            query = query.filter(ConversacionChat.solicitante_id == user_id_str)
         elif rol == "asesor":
             query = query.filter(
                 or_(
                     ConversacionChat.importador_usuario_id == user_id_str,
-                    ConversacionChat.id.in_(reservas),
                     # Sus propios tickets de soporte.
                     and_(
                         ConversacionChat.tipo == TipoConversacion.soporte.value,
@@ -1261,7 +1240,6 @@ async def listar_mis_conversaciones(
             query = query.filter(
                 or_(
                     ConversacionChat.importador_usuario_id.in_(cuentas_empresa),
-                    ConversacionChat.id.in_(reservas),
                     and_(
                         ConversacionChat.tipo == TipoConversacion.soporte.value,
                         ConversacionChat.solicitante_id == user_id_str,
@@ -1284,7 +1262,6 @@ async def listar_mis_conversaciones(
                 .filter(MensajeChat.conversacion_id == c.id)
                 .order_by(MensajeChat.fecha_envio.desc())
                 .first(),
-                operaciones=operaciones_reserva,
             )
             for c in conversaciones
         ]

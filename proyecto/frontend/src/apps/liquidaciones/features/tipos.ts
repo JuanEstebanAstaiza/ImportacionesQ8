@@ -137,6 +137,7 @@ export interface MensajeOperacion {
   remitente_nombre: string | null;
   contenido: string;
   archivo: DocumentoRef | null;
+  adjuntos?: DocumentoRef[];
   fecha: string;
 }
 

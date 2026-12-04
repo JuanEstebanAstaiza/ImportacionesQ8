@@ -19,7 +19,6 @@ alguien lo mira, sin depender de que un proceso aparte esté vivo.
 from __future__ import annotations
 
 import re
-import logging
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
@@ -38,7 +37,6 @@ from liquidaciones.identidad import ROLES_CLIENTE, cuenta_de, es_empresa, es_equ
 ESTADOS_LOTE = ("en_revision", "publicado", "rechazado", "reservado", "vendido", "cerrado_sin_venta")
 ESTADOS_EN_CATALOGO = ("publicado", "reservado")
 MAX_MENSAJES = 500
-logger = logging.getLogger("importacionesq8")
 
 
 def _ahora() -> datetime:
@@ -628,7 +626,7 @@ def reservar(db: Database, sql: Session, usuario: dict, lote_id: str) -> Dict:
         "total_mensajes": 0,
         "ultimo_mensaje_en": ahora,
         "cerrada_en": None,
-        chat_reserva.CAMPO_EN_SUITE: True,
+        chat_reserva.CAMPO_EN_SUITE: False,
     }
     try:
         db.operaciones.insert_one(operacion)
@@ -640,9 +638,6 @@ def reservar(db: Database, sql: Session, usuario: dict, lote_id: str) -> Dict:
         db.lotes.update_one({"_id": lote_id, "estado": "reservado"}, {"$set": {"estado": "publicado"}})
         raise
 
-    # La reserva ya es del comprador: si el chat falla aquí no se le devuelve un
-    # error (vería «falló» con el lote ya apartado). El chat se abre solo la
-    # próxima vez que alguno entre a la reserva o a «Chats».
     chat_reserva.avisar_en_chat(db, sql, operacion,
                                 f"{activacion.get('razon_social')} reservó el lote. Los datos de contacto ya "
                                 "están visibles para las dos partes.")
@@ -716,39 +711,73 @@ def detalle_operacion(db: Database, sql: Optional[Session], usuario: dict, opera
 
 
 def _mensajes_de(db: Database, sql: Optional[Session], op: Dict, usuario: dict) -> List[Dict]:
-    """Los últimos mensajes del chat de la reserva, vistos por `usuario`."""
-    if sql is None:
-        return []
-    from models.chat import MensajeChat
+    """Combina el historial embebido con los mensajes históricos de la suite."""
+    from models.chat import ConversacionChat, MensajeChat, TipoConversacion
     from models.usuario import Usuario
+    from models.documental import Archivo, MensajeAdjunto
 
-    try:
-        chat_reserva.asegurar_conversacion(db, sql, op)
-    except chat_reserva.ERRORES_CHAT:
-        # La ficha sigue sirviendo (estado, contactos, documentos) aunque el chat no.
-        sql.rollback()
-        logger.exception("No se pudo abrir el chat de la reserva %s", op["_id"])
-    mensajes = (sql.query(MensajeChat).filter(MensajeChat.conversacion_id == op["_id"])
-                .order_by(MensajeChat.fecha_envio.desc(), MensajeChat.id.desc()).limit(MAX_MENSAJES).all())
-    mensajes.reverse()
+    mensajes = []
+    if op.get(chat_reserva.CAMPO_EN_SUITE) is not False:
+        if sql is None:
+            raise RuntimeError("Se necesita SQL para consultar el historial anterior de la reserva")
+        mensajes = (sql.query(MensajeChat)
+                    .join(ConversacionChat, ConversacionChat.id == MensajeChat.conversacion_id)
+                    .filter(MensajeChat.conversacion_id == op["_id"],
+                            ConversacionChat.tipo == TipoConversacion.reserva.value)
+                    .order_by(MensajeChat.fecha_envio.desc(), MensajeChat.id.desc()).limit(MAX_MENSAJES).all())
+    propios = list(db.mensajes.find({"operacion_id": op["_id"]})
+                   .sort([("fecha", -1), ("_id", -1)]).limit(MAX_MENSAJES))
     remitentes = {str(m.remitente_id) for m in mensajes}
+    remitentes.update(str(m["remitente_id"]) for m in propios
+                      if m["tipo"] != "sistema" and not m.get("remitente_cuenta") and m.get("remitente_id"))
+    if remitentes and sql is None:
+        raise RuntimeError("Se necesita SQL para identificar a los autores del historial")
     nombres = {str(u.id): u.nombre for u in sql.query(Usuario.id, Usuario.nombre)
                .filter(Usuario.id.in_(remitentes)).all()} if remitentes else {}
-    lados = chat_reserva.lados_de_usuarios(sql, op, remitentes)
+    lados = chat_reserva.lados_de_usuarios(sql, op, remitentes) if remitentes else {}
     mi_lado = _lado(op, usuario)
-    salida = []
+    historicos = {}
+    if mensajes:
+        filas = (sql.query(MensajeAdjunto, Archivo)
+                 .join(Archivo, Archivo.id == MensajeAdjunto.archivo_id)
+                 .filter(MensajeAdjunto.mensaje_id.in_([m.id for m in mensajes]),
+                         MensajeAdjunto.deleted_at.is_(None), Archivo.deleted_at.is_(None)).all())
+        for enlace, archivo in filas:
+            adjuntos = historicos.setdefault(str(enlace.mensaje_id), {})
+            clave = (archivo.nombre, archivo.size_bytes)
+            if clave not in adjuntos or archivo.owner_user_id == usuario["user_id"]:
+                adjuntos[clave] = {"id": archivo.id, "nombre": archivo.nombre,
+                                   "url": f"/documentos/archivos/{archivo.id}/descargar"}
+    salida = {}
+    fechas = {}
     for m in mensajes:
         meta = (m.metadata_json or {}).get(chat_reserva.CLAVE_METADATA) or {}
         if m.tipo == "sistema":
             autor = "equipo" if meta.get("autor") == chat_reserva.AUTOR_EQUIPO else "sistema"
         else:
             autor = "yo" if lados.get(str(m.remitente_id)) == mi_lado else "contraparte"
-        salida.append({
+        salida[str(m.id)] = {
             "id": str(m.id), "tipo": str(m.tipo), "autor": autor,
             "remitente_nombre": meta.get("autor") or nombres.get(str(m.remitente_id)),
             "contenido": m.contenido, "archivo": meta.get("archivo"), "fecha": _iso(m.fecha_envio),
-        })
-    return salida
+            "adjuntos": list(historicos.get(str(m.id), {}).values()),
+        }
+        fechas[str(m.id)] = m.fecha_envio
+    for m in propios:
+        if m["_id"] in salida:
+            continue
+        es_mio = (m.get("remitente_cuenta") == cuenta_de(usuario) if m.get("remitente_cuenta")
+                  else mi_lado in ("comprador", "vendedor") and lados.get(str(m.get("remitente_id"))) == mi_lado)
+        autor = ("equipo" if m.get("remitente_id") else "sistema") if m["tipo"] == "sistema" else (
+            "yo" if es_mio else "contraparte")
+        salida[m["_id"]] = {
+            "id": m["_id"], "tipo": m["tipo"], "autor": autor,
+            "remitente_nombre": m.get("remitente_nombre"), "contenido": m["contenido"],
+            "archivo": m.get("archivo"), "fecha": _iso(m["fecha"]), "adjuntos": [],
+        }
+        fechas[m["_id"]] = m["fecha"]
+    ids = sorted(salida, key=lambda ident: (fechas[ident], ident))[-MAX_MENSAJES:]
+    return [salida[ident] for ident in ids]
 
 
 def operaciones(db: Database, sql: Session, usuario: dict, lado: str) -> List[Dict]:
@@ -765,15 +794,17 @@ def enviar_mensaje(db: Database, sql: Session, usuario: dict, operacion_id: str,
         raise _error(status.HTTP_403_FORBIDDEN, "El equipo interviene desde el panel de monitoreo")
     if op["estado"] in ("cancelada", "vencida"):
         raise _error(status.HTTP_409_CONFLICT, "Esta operación está cerrada")
-    mensaje = chat_reserva.registrar_mensaje(db, sql, op, contenido=contenido, remitente_id=usuario["user_id"])
+    activacion = obtener_activacion(db, cuenta_de(usuario)) or {}
+    mensaje = chat_reserva.registrar_mensaje(
+        db, sql, op, contenido=contenido, remitente_id=usuario["user_id"],
+        remitente_cuenta=cuenta_de(usuario), autor=activacion.get("contacto") or activacion.get("razon_social"))
     otra = op["cuenta_vendedor"] if lado == "comprador" else op["cuenta_comprador"]
     avisos.avisar(sql, cuenta=otra, tipo="liquidacion_mensaje", titulo="Nuevo mensaje en una operación",
                   mensaje=f"«{op['lote']['nombre']}»: {contenido[:120]}",
                   data={"operacion_id": operacion_id, "lado": _otro_lado(lado)})
-    activacion = obtener_activacion(db, cuenta_de(usuario)) or {}
-    return {"id": str(mensaje.id), "tipo": "texto", "autor": "yo",
+    return {"id": str(mensaje["_id"]), "tipo": "texto", "autor": "yo",
             "remitente_nombre": activacion.get("contacto") or activacion.get("razon_social"),
-            "contenido": contenido, "archivo": None, "fecha": _iso(mensaje.fecha_envio)}
+            "contenido": contenido, "archivo": None, "fecha": _iso(mensaje["fecha"])}
 
 
 def _cerrar_operacion(db: Database, op: Dict, nuevo_estado: str, extra: Dict) -> None:
@@ -849,8 +880,10 @@ def adjuntar(db: Database, sql: Session, usuario: dict, operacion_id: str, archi
 
     info = archivos.ref_documento(referencia)
     nombre = "el comprobante de pago" if tipo == "comprobante_pago" else "la factura"
+    activacion = obtener_activacion(db, cuenta_de(usuario)) or {}
     chat_reserva.avisar_en_chat(db, sql, op, f"Adjuntó {nombre}.", tipo="archivo",
-                                remitente_id=usuario["user_id"], archivo=info)
+                               remitente_id=usuario["user_id"], remitente_cuenta=cuenta_de(usuario),
+                               autor=activacion.get("contacto") or activacion.get("razon_social"), archivo=info)
     otra = op["cuenta_vendedor"] if lado == "comprador" else op["cuenta_comprador"]
     avisos.avisar(sql, cuenta=otra, tipo=f"liquidacion_{tipo}",
                   titulo="Nuevo documento en una operación",

@@ -131,7 +131,7 @@ export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { us
           )}
         </div>
 
-        <NotifIcon icon={<MessageCircle className="w-4 h-4"/>} count={chatCount} onClick={chatHandler} title="Ir a chats"/>
+        {chatHandler && <NotifIcon icon={<MessageCircle className="w-4 h-4"/>} count={chatCount} onClick={chatHandler} title="Ir a chats"/>}
 
         {showHelp && <NotifIcon icon={<HelpCircle className="w-4 h-4"/>} count={0} onClick={helpHandler} title="Ayuda y soporte"/>}
 

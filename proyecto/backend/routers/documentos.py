@@ -853,10 +853,18 @@ def _es_adjunto_de_chat_del_usuario(db: Session, archivo_id: str, current_user: 
         )
         .all()
     )
-    return any(
-        acceso_chat.puede_acceder(conversation, current_user, db)
-        for conversation in linked
-    )
+    for conversation in linked:
+        if acceso_chat.puede_acceder(conversation, current_user, db):
+            return True
+        if acceso_chat.es_reserva(conversation):
+            from liquidaciones.chat import cuenta_participa, operacion_de_conversacion
+            from liquidaciones.db import obtener_db
+            from liquidaciones.identidad import es_equipo
+
+            operacion = operacion_de_conversacion(obtener_db(), conversation)
+            if operacion and (es_equipo(current_user) or cuenta_participa(operacion, current_user)):
+                return True
+    return False
 
 
 def _es_recurso_publico_de_curso(db: Session, archivo_id: str) -> bool:
