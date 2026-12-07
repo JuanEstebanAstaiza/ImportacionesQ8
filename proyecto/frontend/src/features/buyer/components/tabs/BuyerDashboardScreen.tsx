@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Award, BadgeCheck, Building2, Plus, RotateCcw, Search, Shield, Zap } from "lucide-react";
+import { BadgeCheck, Building2, RotateCcw, Search, Shield } from "lucide-react";
 import { clsx } from "clsx";
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
@@ -34,17 +34,7 @@ export function BuyerDashboardScreen({sb,onViewProfile,onCreateQuote}:{sb:Sideba
   });
 
   const certOptions=[...new Set(importers.flatMap(i=>[...(i.platformCerts??[]).map(c=>c.nombre),...(i.certs??[])]))].sort();
-  // El backend ya devuelve el catálogo ordenado por peso publicitario, así que
-  // basta con tomar las primeras: son las que más respaldo tienen.
-  const featured=importers.filter(i=>(i.platformCerts??[]).length>0||i.verified).slice(0,3);
   const quickCats=["Todas","Tecnología","Textil","Alimentos","Maquinaria","Agroindustria","Industrial","Seguridad"];
-  const responseHours=importers
-    .map((imp)=>{
-      const match=imp.responseTime.match(/(\d+(?:[\.,]\d+)?)/);
-      return match?Number(match[1].replace(",",".")):null;
-    })
-    .filter((value):value is number=>value!==null&&!Number.isNaN(value));
-  const avgResponseHours=responseHours.length>0?Math.round(responseHours.reduce((acc,value)=>acc+value,0)/responseHours.length):null;
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
@@ -58,7 +48,7 @@ export function BuyerDashboardScreen({sb,onViewProfile,onCreateQuote}:{sb:Sideba
             <div className="mt-3 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
               <div>
                 <h1 className="text-xl font-semibold tracking-tight">Marketplace de importadores</h1>
-                <p className="text-sm text-muted-foreground mt-0.5">Encuentra y contacta empresas importadoras verificadas para tu negocio.</p>
+                <p className="text-sm text-muted-foreground mt-0.5">Revisa las empresas importadoras, sus especialidades y el sello de verificación cuando lo tengan.</p>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-xs text-muted-foreground">{importers.filter(i=>i.verified).length} verificadas · {importers.length} en total</span>
@@ -67,12 +57,11 @@ export function BuyerDashboardScreen({sb,onViewProfile,onCreateQuote}:{sb:Sideba
           </div>
 
          {/* Stats bar */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {[
               {label:"Importadoras activas",value:importers.length.toString(),icon:<Building2 className="w-4 h-4"/>,color:"text-primary dark:text-[#EDF953]"},
               {label:"Verificadas",value:importers.filter(i=>i.verified).length.toString(),icon:<BadgeCheck className="w-4 h-4"/>,color:"text-emerald-600 dark:text-emerald-400"},
-              {label:"Respaldadas por Q8",value:importers.filter(i=>(i.platformCerts??[]).length>0).length.toString(),icon:<Shield className="w-4 h-4"/>,color:"text-emerald-600 dark:text-emerald-400"},
-              {label:"Tiempo prom. respuesta",value:avgResponseHours!==null?`~${avgResponseHours}h`:"N/D",icon:<Zap className="w-4 h-4"/>,color:"text-violet-600 dark:text-[#EDF953]"},
+              {label:"Con sellos de Zarpi",value:importers.filter(i=>(i.platformCerts??[]).length>0).length.toString(),icon:<Shield className="w-4 h-4"/>,color:"text-emerald-600 dark:text-emerald-400"},
             ].map(s=>(
               <Card 
                 key={s.label} 
@@ -87,22 +76,6 @@ export function BuyerDashboardScreen({sb,onViewProfile,onCreateQuote}:{sb:Sideba
               </Card>
             ))}
           </div>
-
-          {/* Featured */}
-          {!search&&catFilter==="Todas"&&!certFilter&&!countryFilter&&(
-            <div>
-              <div className="flex items-center gap-2 mb-4">
-                <Award className="w-4 h-4 text-amber-500 dark:text-accent"/>
-                <h2 className="text-sm font-semibold">Empresas destacadas</h2>
-                <span className="text-xs text-muted-foreground">· Con mayor respaldo de Zarpi</span>
-              </div>
-              <div className="grid grid-flow-col auto-cols-[85%] gap-4 overflow-x-auto pb-2 md:grid-flow-row md:auto-cols-auto md:grid-cols-2 lg:grid-cols-3 md:overflow-visible">
-                {featured.map(imp=>(
-                  <ImporterCard key={imp.id} imp={imp} featured onViewProfile={onViewProfile} onCreateQuote={onCreateQuote}/>
-                ))}
-              </div>
-            </div>
-          )}
 
           {/* Search + filters */}
           <div className="space-y-3">

@@ -3,9 +3,11 @@ import { MessageCircle } from "lucide-react";
 import { clsx } from "clsx";
 
 import {
-  FORMAS_PAGO,
   dolares,
+  DOCUMENTOS_AL_CLIENTE,
+  ESTADOS_HITO_PAGO,
   fechaCorta,
+  formaPago,
   incluyeYNo,
   lineasCondiciones,
   pesos,
@@ -79,30 +81,39 @@ export function TarjetaPropuestaChat({ datos, esCliente, reemplazada, onElegir, 
         <p className="text-sm text-muted-foreground">{producto} · {f.cantidad.toLocaleString("es-CO")} unidades</p>
         <div>
           <p className="text-3xl font-bold tracking-tight">{pesos(t.total_cop)}</p>
-          <p className="text-xs text-muted-foreground">Total con IVA. {empresa} te factura el total con factura electrónica.</p>
+          <p className="text-xs text-muted-foreground">Total con IVA. {DOCUMENTOS_AL_CLIENTE}.</p>
+          {t.unitario_sin_iva_cop != null && (
+            <p className="mt-1 text-sm"><strong>{pesos(t.unitario_sin_iva_cop)}</strong> <span className="text-muted-foreground">por unidad sin IVA</span></p>
+          )}
           <p className="mt-1 text-sm">
-            <strong>{pesos(t.unitario_cop)}</strong> <span className="text-muted-foreground">por unidad · ≈ {dolares(t.unitario_usd)}</span>
+            <strong>{pesos(t.unitario_cop)}</strong> <span className="text-muted-foreground">por unidad con IVA · ≈ {dolares(t.unitario_usd)}</span>
           </p>
         </div>
 
-        {f.mostrar_desglose && (
-          <dl className="space-y-1 rounded-lg bg-muted/40 px-3 py-2 text-xs">
-            <div className="flex justify-between"><dt className="text-muted-foreground">Producto · {dolares(t.producto_usd)}</dt><dd>{pesos(t.producto_cop)}</dd></div>
-            <div className="flex justify-between"><dt className="text-muted-foreground">Logística y nacionalización</dt><dd>{pesos(t.logistica_cop)}</dd></div>
-            {t.entrega_cop > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">Entrega en {f.ciudad_destino}</dt><dd>{pesos(t.entrega_cop)}</dd></div>}
-            <div className="flex justify-between"><dt className="text-muted-foreground">IVA {f.iva_pct} %</dt><dd>{pesos(t.iva_cop)}</dd></div>
-            <div className="flex justify-between"><dt className="text-muted-foreground">TRM</dt><dd>{pesos(f.trm)}</dd></div>
-          </dl>
-        )}
+        <dl className="space-y-1 rounded-lg bg-muted/40 px-3 py-2 text-xs">
+          <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal comercial</dt><dd>{pesos(t.subtotal_cop)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">IVA · {f.iva_pct} %</dt><dd>{pesos(t.iva_cop)}</dd></div>
+        </dl>
 
         <Fila titulo="Entrega">{resumenEntrega(f, empresa)}</Fila>
         <Fila titulo="Tiempo">{textoTiempo(f)}.</Fila>
-        <Fila titulo="Pago">{FORMAS_PAGO[d.condiciones.forma_pago]}, solo a la cuenta de {empresa} que ves en Zarpi.</Fila>
+        <Fila titulo="Pago">
+          {f.hitos_pago?.length
+            ? f.hitos_pago.map((hito) => {
+              const estado = ESTADOS_HITO_PAGO.find((item) => item.value === hito.estado_condicion)?.label || hito.estado_condicion;
+              return `${hito.nombre}: ${hito.porcentaje} % · ${estado} · ${hito.condicion}`;
+            }).join("; ")
+            : formaPago(d.condiciones.forma_pago)}
+          {" "}Solo a la cuenta de {empresa} que ves en Zarpi.
+        </Fila>
         <Fila titulo="Permisos">
           {f.requiere_permisos
             ? `Requiere ${f.permiso_cual}. ${f.permiso_gestiona === "importadora" ? `La gestiona ${empresa} y está incluida.` : "La gestionas tú, por tu cuenta."}`
             : "No requiere registros ni permisos especiales."}
         </Fila>
+        {f.descargue && <Fila titulo="Descargue">{f.descargue}</Fila>}
+        {f.responsable_operativo && <Fila titulo="Responsable operativo">{f.responsable_operativo}</Fila>}
+        {f.agencia && <Fila titulo="Agencia">{f.agencia}</Fila>}
 
         <p className="text-sm"><strong>Incluye:</strong> {incluye.join(", ")}.</p>
         {noIncluye.length > 0 && <p className="text-sm"><strong>No incluye:</strong> {noIncluye.join(", ")}.</p>}

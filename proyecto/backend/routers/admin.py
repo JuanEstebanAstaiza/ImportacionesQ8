@@ -17,10 +17,12 @@ from models.importador import Importador
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.propuesta import Propuesta, EstadoPropuesta
 from models.orden import Orden
+from services.formulario_propuesta import proyectar_condiciones_adicionales
 from models.certificacion import Certificacion, CertificacionImportador
 from models.solicitud_recreacion import SolicitudRecreacion, EstadoSolicitudRecreacion
 from models.credito import MovimientoCredito, TipoMovimientoCredito
 from schemas.importador import AdminCrearImportadorRequest, AdminCrearImportadorResponse, ImportadorResponse
+from schemas.altas import AceptarAltaImportadorRequest, AltaImportadorAdminItem
 from schemas.admin import (
     UsuarioAdminResponse,
     UsuarioEstadoUpdate,
@@ -70,6 +72,7 @@ from services.certificacion_service import (
     certificaciones_por_importador,
     puntaje_de,
 )
+from services.altas_importadores import decidir_alta, listar_altas_admin
 from utils.dependencies import get_db, require_rol, require_rol_in
 
 # Lo que el equipo de atención al cliente comparte con la administración: la
@@ -84,6 +87,58 @@ logger = logging.getLogger("importacionesq8")
 router = APIRouter(prefix="/admin", tags=["Administración"])
 
 ROLES_CORREO_ADMIN = {"solicitante", "importador", "asesor", "soporte", "designer", "admin"}
+
+
+@router.get("/altas", response_model=List[AltaImportadorAdminItem])
+async def listar_altas_importadores(
+    estado: Optional[str] = Query(None, pattern="^(por_completar|en_revision|devuelto|rechazada|reverificacion)$"),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin")),
+):
+    if estado == "reverificacion":
+        from datetime import datetime
+        from services.altas_importadores import construir_expediente
+
+        empresas = db.query(Importador).filter(
+            Importador.estado_expediente == "verificada",
+            Importador.proxima_verificacion_en.is_not(None),
+            Importador.proxima_verificacion_en <= datetime.utcnow(),
+        ).order_by(Importador.proxima_verificacion_en.asc()).limit(300).all()
+        resultado = []
+        for empresa in empresas:
+            expediente = construir_expediente(db, empresa)
+            resultado.append({
+                "importador_id": str(empresa.id),
+                "nombre_empresa": empresa.nombre_empresa,
+                "nit": empresa.nit,
+                "email_representante": db.query(Usuario.email).filter(
+                    Usuario.importador_id == empresa.id,
+                    Usuario.rol == "importador",
+                ).order_by(Usuario.fecha_creacion.asc()).scalar(),
+                "estado": "reverificacion",
+                "enviado_a_revision_en": empresa.enviado_a_revision_en,
+                "plazo_revision_hasta": expediente["plazo_revision_hasta"],
+                "faltantes": expediente["faltantes"],
+                "documentos": expediente["documentos"],
+            })
+        return resultado
+    return listar_altas_admin(db, estado)
+
+
+@router.put("/altas/{importador_id}", response_model=dict)
+async def resolver_alta_importador(
+    importador_id: str,
+    datos: AceptarAltaImportadorRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin")),
+):
+    return decidir_alta(
+        db,
+        importador_id=importador_id,
+        admin_id=str(current_user["user_id"]),
+        decision=datos.decision,
+        motivo=datos.motivo,
+    )
 
 
 def _validar_tier_admin(tier: str) -> str:
@@ -565,6 +620,11 @@ class CambioModulos(BaseModel):
     cotizaciones_abiertas: Optional[bool] = None
     cobro_cotizaciones: Optional[bool] = None
     pago_manual_cursos: Optional[bool] = None
+    gratuidad_cotizaciones: Optional[bool] = None
+    gratuidad_cursos: Optional[bool] = None
+    gratuidad_planes: Optional[bool] = None
+    gratuidad_tendencias: Optional[bool] = None
+    gratuidad_comisiones: Optional[bool] = None
     liquidaciones: Optional[bool] = None
     maquilas: Optional[bool] = None
 
@@ -1085,7 +1145,9 @@ async def resolver_disputa(
         estado=orden.estado.value if hasattr(orden.estado, "value") else orden.estado,
         precio_acordado_usd=orden.precio_acordado_usd,
         tiempo_estimado_entrega=orden.tiempo_estimado_entrega,
-        condiciones_adicionales=orden.condiciones_adicionales,
+        condiciones_adicionales=proyectar_condiciones_adicionales(
+            orden.condiciones_adicionales, current_user.get("rol")
+        ),
         shipping_mark=orden.shipping_mark,
         en_disputa=orden.en_disputa,
         motivo_disputa=orden.motivo_disputa,
@@ -1922,6 +1984,7 @@ async def listar_conversaciones_admin(
         .outerjoin(solicitante, solicitante.id == ConversacionChat.solicitante_id)
         .outerjoin(contraparte, contraparte.id == ConversacionChat.importador_usuario_id)
         .outerjoin(Importador, Importador.id == contraparte.importador_id)
+        .filter(ConversacionChat.tipo != "reserva")
     )
 
     if importador_id:
@@ -2008,7 +2071,7 @@ async def leer_conversacion_admin(
     from models.chat import ConversacionChat, MensajeChat
 
     conversacion = db.query(ConversacionChat).filter(ConversacionChat.id == conversacion_id).first()
-    if not conversacion:
+    if not conversacion or conversacion.tipo == "reserva":
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversación no encontrada")
 
     filas = (
@@ -2059,7 +2122,7 @@ async def responder_conversacion_admin(
     from services.notificacion_service import notificar
 
     conversacion = db.query(ConversacionChat).filter(ConversacionChat.id == conversacion_id).first()
-    if not conversacion:
+    if not conversacion or conversacion.tipo == "reserva":
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversación no encontrada")
 
     texto = datos.contenido.strip()

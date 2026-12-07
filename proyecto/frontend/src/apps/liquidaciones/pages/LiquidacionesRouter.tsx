@@ -86,10 +86,12 @@ export function LiquidacionesRouter({ screen, sb, idRuta, navegar, rol, empresa,
     ),
     "liq-reservas": (
       <OperacionesLotes lado="comprador" operacionId={idRuta || undefined} onElegir={(id) => navegar("liq-reservas", id)}
+        onVolver={() => navegar("liq-reservas")}
         onReportar={onSoporte} onIrCatalogo={() => navegar("liq-catalogo")} />
     ),
     "liq-operaciones": (
-      <OperacionesLotes lado="vendedor" operacionId={idRuta || undefined} onElegir={(id) => navegar("liq-operaciones", id)} onReportar={onSoporte} />
+      <OperacionesLotes lado="vendedor" operacionId={idRuta || undefined} onElegir={(id) => navegar("liq-operaciones", id)}
+        onVolver={() => navegar("liq-operaciones")} onReportar={onSoporte} />
     ),
     "liq-mis-lotes": (
       <ConActivacion onCancelar={() => navegar("liq-catalogo")}>

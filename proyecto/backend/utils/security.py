@@ -3,7 +3,7 @@ import hashlib
 import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Optional, Union
 from uuid import uuid4
 
 import jwt
@@ -48,12 +48,22 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return bcrypt.checkpw(password_bytes, hashed_password_bytes)
 
 
-def create_access_token(
+def _create_access_token(
     user_id: str,
     rol: str,
-    expires_delta: timedelta = None,
-    importador_id: str = None,
+    expires_delta: Optional[timedelta],
+    importador_id: Optional[str],
+    session_version: int,
+    session_started_at: Optional[Union[datetime, int, float]],
 ) -> str:
+    if session_started_at is None:
+        auth_time = datetime.now(timezone.utc).timestamp()
+    elif isinstance(session_started_at, datetime):
+        if session_started_at.tzinfo is None:
+            session_started_at = session_started_at.replace(tzinfo=timezone.utc)
+        auth_time = session_started_at.timestamp()
+    else:
+        auth_time = float(session_started_at)
     if expires_delta:
         expire = datetime.now(timezone.utc) + expires_delta
     else:
@@ -66,8 +76,44 @@ def create_access_token(
         "jti": uuid4().hex,
         "exp": expire,
         "iat": datetime.now(timezone.utc),
+        "auth_time": auth_time,
+        "session_version": session_version,
     }
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def create_access_token(
+    user_id: str,
+    rol: str,
+    expires_delta: Optional[timedelta] = None,
+    importador_id: Optional[str] = None,
+) -> str:
+    return _create_access_token(
+        user_id,
+        rol,
+        expires_delta,
+        importador_id,
+        session_version=0,
+        session_started_at=None,
+    )
+
+
+def create_access_token_for_session(
+    user_id: str,
+    rol: str,
+    session_version: int,
+    session_started_at: Optional[Union[datetime, int, float]] = None,
+    expires_delta: Optional[timedelta] = None,
+    importador_id: Optional[str] = None,
+) -> str:
+    return _create_access_token(
+        user_id,
+        rol,
+        expires_delta,
+        importador_id,
+        session_version,
+        session_started_at,
+    )
 
 
 def decode_access_token(token: str) -> dict:

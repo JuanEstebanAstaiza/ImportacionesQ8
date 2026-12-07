@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import type { MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import { ImageOff, Loader2, Play } from "lucide-react";
 
 import { ImagenArchivo } from "@shared/ui/files/ImagenArchivo";
+import { Modal } from "@shared/ui/kit/Modal";
 import { resolveApiUrl } from "@/services/api-client";
 import { obtenerUrlLocalArchivo } from "@/utils/abrir-archivo";
 import type { EstadoLote, MedioRef } from "@apps/liquidaciones/features/tipos";
@@ -64,62 +64,20 @@ export function VideoLote({ video, estado, className }: { video: MedioRef; estad
 }
 
 function FotoConZoom({ foto, nombre }: { foto: MedioRef; nombre: string }) {
-  const [zoom, setZoom] = useState<{
-    src: string; left: number; top: number; size: number;
-    backgroundWidth: number; backgroundHeight: number; x: number; y: number;
-  } | null>(null);
-
-  function mover(e: MouseEvent<HTMLDivElement>) {
-    const imagen = e.currentTarget.querySelector("img");
-    if (!imagen || !imagen.naturalWidth || !imagen.naturalHeight) return;
-    const rect = imagen.getBoundingClientRect();
-    const escala = Math.min(rect.width / imagen.naturalWidth, rect.height / imagen.naturalHeight);
-    const ancho = imagen.naturalWidth * escala;
-    const alto = imagen.naturalHeight * escala;
-    const x = e.clientX - rect.left - (rect.width - ancho) / 2;
-    const y = e.clientY - rect.top - (rect.height - alto) / 2;
-    if (x < 0 || y < 0 || x > ancho || y > alto) {
-      setZoom(null);
-      return;
-    }
-
-    const size = Math.min(300, window.innerWidth - 24, window.innerHeight - 24);
-    const ampliacion = Math.max(2.5, size / ancho, size / alto);
-    const backgroundWidth = ancho * ampliacion;
-    const backgroundHeight = alto * ampliacion;
-    const left = rect.right + size + 12 <= window.innerWidth
-      ? rect.right + 8
-      : rect.left - size - 8 >= 0 ? rect.left - size - 8 : Math.max(12, Math.min(rect.right - size, window.innerWidth - size - 12));
-    setZoom({
-      src: imagen.currentSrc,
-      left,
-      top: Math.max(12, Math.min(rect.top, window.innerHeight - size - 12)),
-      size,
-      backgroundWidth,
-      backgroundHeight,
-      x: Math.max(size - backgroundWidth, Math.min(0, size / 2 - x * ampliacion)),
-      y: Math.max(size - backgroundHeight, Math.min(0, size / 2 - y * ampliacion)),
-    });
-  }
+  const [zoom, setZoom] = useState(false);
 
   return (
-    <div className="h-full w-full [&_img]:!object-contain" onMouseMove={mover} onMouseLeave={() => setZoom(null)} onWheel={() => setZoom(null)}>
+    <>
+      <button type="button" className="h-full w-full [&_img]:!object-contain" onClick={() => setZoom(true)} aria-label={`Ampliar foto de ${nombre}`}>
       <FotoLote foto={foto} alt={nombre} className="h-full object-contain" />
+      </button>
       {zoom && createPortal(
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed z-50 rounded-xl border border-border bg-white shadow-xl"
-          style={{
-            left: zoom.left, top: zoom.top, width: zoom.size, height: zoom.size,
-            backgroundImage: `url("${zoom.src}")`,
-            backgroundRepeat: "no-repeat",
-            backgroundSize: `${zoom.backgroundWidth}px ${zoom.backgroundHeight}px`,
-            backgroundPosition: `${zoom.x}px ${zoom.y}px`,
-          }}
-        />,
+        <Modal open onClose={() => setZoom(false)} title={`Foto de ${nombre}`} width="max-w-6xl">
+          <FotoLote foto={foto} alt={nombre} className="h-[70vh] object-contain" />
+        </Modal>,
         document.body,
       )}
-    </div>
+    </>
   );
 }
 

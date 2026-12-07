@@ -7,11 +7,13 @@ Cada módulo tiene su valor por defecto en el `.env` (p. ej.
 from __future__ import annotations
 
 from typing import Dict
+from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
 import config
 from services import configuracion
+from models.configuracion import CambioConfiguracionPlataforma
 
 # Productos de la suite. Un ticket de la mesa de ayuda dice de cuál viene; los que
 # no lo dicen (anteriores a la suite) son de Importaciones.
@@ -68,6 +70,39 @@ MODULOS = {
     ),
 }
 
+GRATUIDADES = {
+    "gratuidad_cotizaciones": (
+        "modulos.gratuidad_cotizaciones",
+        "Cotizaciones y créditos gratis",
+        "Activa, publicar solicitudes no consume créditos ni exige el cobro por cotización. "
+        "Apagada, vuelve el mecanismo de cobro de cotizaciones ya configurado.",
+    ),
+    "gratuidad_cursos": (
+        "modulos.gratuidad_cursos",
+        "Cursos gratis",
+        "Activa, todos los cursos publicados se pueden tomar sin pago. Apagada, cada curso conserva "
+        "su modalidad y precio configurados.",
+    ),
+    "gratuidad_planes": (
+        "modulos.gratuidad_planes",
+        "Planes y membresías gratis",
+        "Activa, las nuevas inscripciones no requieren transferencia ni comprobante. Se mantienen los "
+        "cupos y la revisión de acceso; las inscripciones existentes no cambian.",
+    ),
+    "gratuidad_tendencias": (
+        "tendencias.gratis",
+        "Tendencias gratis",
+        "Activa, el contenido es de acceso libre y no se puede comprar una suscripción. Apagada, "
+        "se mantiene el acceso por suscripción o cortesía y el precio configurado.",
+    ),
+    "gratuidad_comisiones": (
+        "modulos.gratuidad_comisiones",
+        "Comisiones Zarpi gratis",
+        "Activa, no se causan comisiones nuevas por operaciones. Las comisiones ya registradas "
+        "y sus pagos pendientes se conservan.",
+    ),
+}
+
 
 def _por_defecto(nombre: str) -> bool:
     if nombre == "academico":
@@ -90,6 +125,26 @@ def _por_defecto(nombre: str) -> bool:
 
 
 def activo(db: Session, nombre: str) -> bool:
+    if nombre == "cobro_cotizaciones":
+        gratuidad = configuracion.obtener(db, GRATUIDADES["gratuidad_cotizaciones"][0])
+        if gratuidad is not None:
+            return gratuidad == "0"
+    if nombre in GRATUIDADES:
+        clave = GRATUIDADES[nombre][0]
+        valor = configuracion.obtener(db, clave)
+        if valor is not None:
+            return valor == "1"
+        if nombre == "gratuidad_cotizaciones":
+            # Conserva el comportamiento histórico si aún no se ha cambiado
+            # desde el panel: gratuidad de lanzamiento o cobro de tokens apagado.
+            cobro_anterior = configuracion.obtener(db, MODULOS["cobro_cotizaciones"][0])
+            if cobro_anterior is not None:
+                return bool(config.COTIZACIONES_GRATIS_LANZAMIENTO) or cobro_anterior != "1"
+            return bool(config.COTIZACIONES_GRATIS_LANZAMIENTO) or not _por_defecto("cobro_cotizaciones")
+        if nombre == "gratuidad_tendencias":
+            return configuracion.obtener(db, clave, "1") != "0"
+        return False
+
     clave = MODULOS[nombre][0]
     valor = configuracion.obtener(db, clave)
     if valor is None:
@@ -98,11 +153,41 @@ def activo(db: Session, nombre: str) -> bool:
 
 
 def todos(db: Session) -> Dict[str, Dict]:
-    return {
-        nombre: {"activo": activo(db, nombre), "nombre": titulo, "descripcion": descripcion}
+    resultado = {
+        nombre: {"activo": activo(db, nombre), "nombre": titulo, "descripcion": descripcion, "tipo": "modulo"}
         for nombre, (_, titulo, descripcion) in MODULOS.items()
+        if nombre != "cobro_cotizaciones"
     }
+    resultado.update({
+        nombre: {"activo": activo(db, nombre), "nombre": titulo, "descripcion": descripcion, "tipo": "gratuidad"}
+        for nombre, (_, titulo, descripcion) in GRATUIDADES.items()
+    })
+    return resultado
 
 
 def fijar(db: Session, nombre: str, valor: bool, usuario_id: str) -> None:
-    configuracion.guardar(db, MODULOS[nombre][0], "1" if valor else "0", usuario_id)
+    if nombre == "cobro_cotizaciones":
+        nombre = "gratuidad_cotizaciones"
+        valor = not valor
+
+    if nombre in GRATUIDADES:
+        clave = GRATUIDADES[nombre][0]
+    else:
+        clave = MODULOS[nombre][0]
+
+    anterior = activo(db, nombre)
+    if anterior == valor:
+        return
+
+    configuracion.guardar(db, clave, "1" if valor else "0", usuario_id)
+    if nombre == "gratuidad_cotizaciones":
+        # Mantiene coherentes los consumidores y ajustes antiguos del cobro.
+        configuracion.guardar(db, MODULOS["cobro_cotizaciones"][0], "0" if valor else "1", usuario_id)
+
+    db.add(CambioConfiguracionPlataforma(
+        id=str(uuid4()),
+        clave=nombre,
+        valor_anterior="1" if anterior else "0",
+        valor_nuevo="1" if valor else "0",
+        usuario_id=str(usuario_id),
+    ))

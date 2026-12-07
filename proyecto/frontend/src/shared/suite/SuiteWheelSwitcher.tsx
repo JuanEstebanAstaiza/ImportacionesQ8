@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import gsap from "gsap";
-import { ChevronDown, Factory, Layers, Package, ShoppingBag, Tag } from "lucide-react";
+import { Bell, ChevronDown, Factory, Layers, Package, ShoppingBag, Tag } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { APPS_SUITE, type AppSuite, type IconoApp } from "@shared/suite/suite";
@@ -22,6 +22,7 @@ type Props = {
   actual: string;
   /** Cómo se llega a cada app activa; las activas que no vengan (módulo apagado) no se muestran. */
   destinos: Record<string, (() => void) | undefined>;
+  notificationCounts?: Record<string, number>;
   className?: string;
 };
 
@@ -31,7 +32,7 @@ type Props = {
  * arriba y una onda de color lleva a su pantalla. Las apps previstas
  * ("Próximamente") aparecen pero no se abren.
  */
-export function SuiteWheelSwitcher({ actual, destinos, className }: Props) {
+export function SuiteWheelSwitcher({ actual, destinos, notificationCounts = {}, className }: Props) {
   const apps = APPS_SUITE.filter((a) => !a.active || a.id === actual || destinos[a.id]);
   const appActual = APPS_SUITE.find((a) => a.id === actual);
 
@@ -220,6 +221,8 @@ export function SuiteWheelSwitcher({ actual, destinos, className }: Props) {
               const Icono = ICONOS[app.icon];
               const ang = ((-90 + (360 / apps.length) * i) * Math.PI) / 180;
               const esActual = app.id === actual;
+              const notificationCount = Math.max(0, notificationCounts[app.id] ?? 0);
+              const appLabel = app.active ? app.name : `${app.name} (${app.badge})`;
               return (
                 <button
                   key={app.id}
@@ -228,8 +231,8 @@ export function SuiteWheelSwitcher({ actual, destinos, className }: Props) {
                   role="menuitem"
                   aria-disabled={!app.active}
                   aria-current={esActual ? "page" : undefined}
-                  aria-label={app.active ? app.name : `${app.name} (${app.badge})`}
-                  title={app.active ? app.name : `${app.name} · ${app.badge}`}
+                  aria-label={`${appLabel}, ${notificationCount} notificaciones sin leer`}
+                  title={`${appLabel} · ${notificationCount} notificaciones sin leer`}
                   onClick={() => elegir(app, i)}
                   onMouseEnter={() => setEnfocada(app.id)}
                   onMouseLeave={() => setEnfocada(null)}
@@ -248,7 +251,14 @@ export function SuiteWheelSwitcher({ actual, destinos, className }: Props) {
                     app.active ? "cursor-pointer hover:brightness-110" :                     "cursor-not-allowed grayscale",
                   )}
                 >
-                                      <Icono className={clsx("h-6 w-6", !app.active && "opacity-50")} />
+                  <Icono className={clsx("h-6 w-6", !app.active && "opacity-50")} />
+                  {notificationCount > 0 && <span
+                    aria-hidden="true"
+                    className="absolute -left-2 -top-2 z-10 inline-flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full border-2 border-card bg-destructive px-1 text-[9px] font-bold leading-none text-white"
+                  >
+                    <Bell className="h-2.5 w-2.5 shrink-0" />
+                    {notificationCount > 99 ? "99+" : notificationCount}
+                  </span>}
                 </button>
               );
             })}

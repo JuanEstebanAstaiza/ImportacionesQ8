@@ -50,3 +50,9 @@ Cuenta dueña o asesor. Uso del día de su empresa:
 ```
 
 `disponibles_hoy` es `null` cuando la empresa no tiene límite. `reinicia_en` está en UTC.
+# Gratuidad de lanzamiento
+
+Mientras `COTIZACIONES_GRATIS_LANZAMIENTO=true`, crear solicitudes no consume
+créditos, tokens ni puntos de desbloqueo, y no exige un plan. La configuración
+pública informa `cotizaciones_gratis_lanzamiento`; el cobro histórico solo
+vuelve a aplicar al desactivar ese flag y habilitar sus controles respectivos.

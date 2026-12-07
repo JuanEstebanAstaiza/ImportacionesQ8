@@ -34,6 +34,21 @@ export const BADGE_MAP: Record<
     cls: "bg-slate-500/10 text-slate-700 border border-slate-500/30 dark:bg-slate-500/20 dark:text-slate-300 dark:border-slate-500/40",
     dot: "bg-slate-500 dark:bg-slate-300",
   },
+  review: {
+    label: "En revisión",
+    cls: "bg-slate-500/10 text-slate-700 border border-slate-500/30",
+    dot: "bg-slate-500",
+  },
+  returned: {
+    label: "Devuelta para completar",
+    cls: "bg-amber-500/10 text-amber-800 border border-amber-500/30",
+    dot: "bg-amber-600",
+  },
+  "rejected-review": {
+    label: "Rechazada por Zarpi",
+    cls: "bg-rose-500/10 text-rose-800 border border-rose-500/30",
+    dot: "bg-rose-600",
+  },
   accepted: {
     label: "Aceptada",
     cls: "bg-emerald-500/10 text-emerald-800 border border-emerald-500/30 dark:bg-emerald-500/20 dark:text-emerald-400 dark:border-emerald-500/40",
@@ -43,6 +58,16 @@ export const BADGE_MAP: Record<
     label: "Rechazada por importadora",
     cls: "bg-rose-500/10 text-rose-800 border border-rose-500/30 dark:bg-rose-500/20 dark:text-rose-400 dark:border-rose-500/40",
     dot: "bg-rose-600 dark:bg-rose-400",
+  },
+  expired: {
+    label: "Vencida",
+    cls: "bg-slate-500/10 text-slate-700 border border-slate-500/30 dark:bg-slate-500/20 dark:text-slate-300 dark:border-slate-500/40",
+    dot: "bg-slate-500 dark:bg-slate-300",
+  },
+  responses: {
+    label: "Con propuestas",
+    cls: "bg-primary/10 text-primary border border-primary/30 dark:bg-primary/20 dark:text-purple-300 dark:border-primary/50",
+    dot: "bg-primary dark:bg-purple-300",
   },
   neutral: {
     label: "",

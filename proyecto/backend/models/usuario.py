@@ -91,6 +91,10 @@ class Usuario(Base):
     numero_documento = Column(String(50), nullable=True)  # persona natural
     nit = Column(String(50), nullable=True)  # persona jurídica
     razon_social = Column(String(255), nullable=True)  # persona jurídica (nombre de la empresa)
+    nombre_negocio = Column(String(255), nullable=True)
+    tipo_negocio = Column(String(120), nullable=True)
+    ciudad = Column(String(120), nullable=True)
+    en_lista_espera = Column(Boolean, default=False, server_default="0", nullable=False)
     acepto_politica_datos = Column(Boolean, default=False, nullable=False)
     fecha_aceptacion_politica = Column(DateTime, nullable=True)
 
@@ -128,6 +132,9 @@ class Usuario(Base):
     activo = Column(Boolean, default=True, nullable=False)
     # Auto-registro: False hasta OTP de verificación. Cuentas admin/asesor/importador: True.
     email_verificado = Column(Boolean, default=False, nullable=False)
+    # Incrementar invalida todos los JWT emitidos antes de un cambio de contraseña
+    # o del cierre global de sesiones.
+    session_version = Column(Integer, default=0, server_default="0", nullable=False)
     # Último login exitoso (JWT emitido). Si supera LOGIN_TARDIO_HORAS → OTP.
     ultimo_login_at = Column(DateTime, nullable=True)
     perfil_completo = Column(Boolean, default=False)

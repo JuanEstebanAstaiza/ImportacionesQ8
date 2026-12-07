@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   CircleCheck, Clock, FileText, Info, LifeBuoy, Loader2, Lock, MapPin, ShieldCheck, ShoppingCart, Stethoscope, Truck,
@@ -14,6 +14,7 @@ import { GaleriaLote } from "@apps/liquidaciones/features/componentes/MediosLote
 import { useAhora } from "@apps/liquidaciones/features/componentes/CuentaRegresiva";
 import { CONDICIONES, ENTREGAS, cantidad, cop, porUnidad, tiempoRestante } from "@apps/liquidaciones/features/constantes";
 import { useActivacion, useInvalidarLiquidaciones, useLote, useParametros } from "@apps/liquidaciones/features/useLiquidaciones";
+import type { MetodoEntrega } from "@apps/liquidaciones/features/tipos";
 
 function Dato({ icono, etiqueta, valor }: { icono: React.ReactNode; etiqueta: string; valor: string }) {
   return (
@@ -51,6 +52,13 @@ export function FichaLote({
   const ahora = useAhora();
   const [confirmando, setConfirmando] = useState(false);
   const [reservando, setReservando] = useState(false);
+  const [metodoEntrega, setMetodoEntrega] = useState<MetodoEntrega>();
+  const [avisoSuscrito, setAvisoSuscrito] = useState(false);
+  const [actualizandoAviso, setActualizandoAviso] = useState(false);
+
+  useEffect(() => {
+    setAvisoSuscrito(Boolean(lote?.aviso_disponibilidad_suscrito));
+  }, [lote?.id, lote?.aviso_disponibilidad_suscrito]);
 
   if (isLoading) {
     return <div className="flex items-center justify-center py-16 text-sm text-muted-foreground"><Loader2 className="mr-2 h-4 w-4 animate-spin" />Cargando lote…</div>;
@@ -65,7 +73,7 @@ export function FichaLote({
   async function reservar() {
     setReservando(true);
     try {
-      const operacion = await liquidacionesService.reservar(lote!.id);
+      const operacion = await liquidacionesService.reservar(lote!.id, metodoEntrega);
       toast.success("¡Lote reservado! Ya puedes coordinar con el vendedor.");
       setConfirmando(false);
       await invalidar();
@@ -84,7 +92,29 @@ export function FichaLote({
       onActivar();
       return;
     }
+    setMetodoEntrega(undefined);
     setConfirmando(true);
+  }
+
+  async function cambiarAvisoDisponibilidad() {
+    if (!lote) return;
+    setActualizandoAviso(true);
+    try {
+      if (avisoSuscrito) {
+        await liquidacionesService.cancelarSuscripcionDisponibilidad(lote.id);
+        setAvisoSuscrito(false);
+        toast.success("Aviso cancelado.");
+      } else {
+        const respuesta = await liquidacionesService.suscribirDisponibilidad(lote.id);
+        setAvisoSuscrito(true);
+        toast.success(respuesta.mensaje);
+      }
+      await invalidar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo actualizar el aviso");
+    } finally {
+      setActualizandoAviso(false);
+    }
   }
 
   return (
@@ -143,17 +173,27 @@ export function FichaLote({
             <p className="mt-4 rounded-lg bg-muted px-3 py-2 text-center text-xs text-muted-foreground">Es una publicación de tu empresa.</p>
           ) : puedeComprar ? (
             <>
-              <Button
-                variant="primary" className="mt-4 dark:bg-accent dark:text-black dark:hover:brightness-95 dark:active:brightness-90"
-                fullWidth
-                size="lg"
-                disabled={!disponible}
-                icon={<ShoppingCart className="h-4 w-4" />}
-                onClick={alComprar}
-              >
-                {disponible ? "Comprar lote" : lote.estado === "reservado" ? "Reservado por otro comprador" : "No disponible"}
-              </Button>
-              {disponible && <p className="mt-2 text-center text-[11px] text-muted-foreground">Al dar clic reservas el lote y se abre el chat con el vendedor.</p>}
+              {disponible ? (
+                <Button
+                  variant="primary" className="mt-4 dark:bg-accent dark:text-black dark:hover:brightness-95 dark:active:brightness-90"
+                  fullWidth size="lg" icon={<ShoppingCart className="h-4 w-4" />} onClick={alComprar}
+                >
+                  Comprar lote completo
+                </Button>
+              ) : lote.estado === "reservado" ? (
+                <div className="mt-4 space-y-2">
+                  <Button variant="secondary" fullWidth size="lg" loading={actualizandoAviso}
+                    onClick={() => void cambiarAvisoDisponibilidad()}>
+                    {avisoSuscrito ? "Dejar de avisarme" : "Avísame si se libera"}
+                  </Button>
+                  <p className="text-center text-[11px] text-muted-foreground">
+                    El aviso no reserva el lote ni comparte tus datos.
+                  </p>
+                </div>
+              ) : (
+                <Button variant="secondary" className="mt-4" fullWidth size="lg" disabled>No disponible</Button>
+              )}
+              {disponible && <p className="mt-2 text-center text-[11px] text-muted-foreground">Revisa las condiciones antes de confirmar la reserva.</p>}
             </>
           ) : null}
         </Card>
@@ -194,11 +234,24 @@ export function FichaLote({
           <p className="text-sm font-semibold">{lote.nombre}</p>
           <p className="text-xs text-muted-foreground">{cantidad(lote)} · {cop(lote.precio_cop)}</p>
         </div>
+          {lote.entrega === "ambas" && (
+            <fieldset className="mt-4 space-y-2">
+              <legend className="text-sm font-medium">Elige cómo recibir el lote completo</legend>
+              {(["comprador_recoge", "vendedor_despacha"] as const).map((metodo) => (
+                <label key={metodo} className="flex cursor-pointer items-start gap-2 rounded-lg border border-border p-3 text-sm">
+                  <input type="radio" name="metodo-entrega" value={metodo} checked={metodoEntrega === metodo}
+                    onChange={() => setMetodoEntrega(metodo)} className="mt-0.5" />
+                  <span>{ENTREGAS[metodo]}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
         <ol className="mt-4 space-y-3">
           {[
             "El lote queda reservado a tu nombre y marcado como «Reservado».",
-            "Ves los datos de contacto del vendedor y se abre el chat de la operación, que queda registrado.",
-            `Acuerdan el pago y la entrega directamente. El vendedor factura. Si no se cierra en ${horas} horas o alguno cancela, el lote vuelve a estar disponible.`,
+            `Se comparten con ${lote.vendedor.razon_social} los datos de tu cuenta de Liquidaciones, incluidos contacto, celular, correo y dirección. También ves sus datos y se abre el chat de la operación.`,
+            `El vendedor tiene ${horas} horas para confirmar. Si no confirma a tiempo o alguno cancela, el lote vuelve a estar disponible.`,
+            `El pago es directo al vendedor, no pasa por Zarpi. La entrega elegida para este lote es: ${lote.entrega === "ambas" ? (metodoEntrega ? ENTREGAS[metodoEntrega] : "la que selecciones arriba") : ENTREGAS[lote.entrega]}. El vendedor factura.`,
           ].map((paso, i) => (
             <li key={paso} className="flex items-start gap-2.5 text-sm">
               <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-black">{i + 1}</span>
@@ -208,7 +261,8 @@ export function FichaLote({
         </ol>
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="secondary" onClick={() => setConfirmando(false)} disabled={reservando}>Cancelar</Button>
-          <Button variant="acento" loading={reservando} onClick={() => void reservar()}>Sí, comprar lote</Button>
+          <Button variant="acento" loading={reservando} disabled={lote.entrega === "ambas" && !metodoEntrega}
+            onClick={() => void reservar()}>Sí, reservar el lote completo</Button>
         </div>
       </Modal>
     </div>

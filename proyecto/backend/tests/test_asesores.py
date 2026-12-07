@@ -8,7 +8,7 @@ from fastapi import status
 from models.usuario import Usuario
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from utils.security import hash_password, create_access_token
-from conftest import crear_empresa_importadora, auth_headers_for
+from conftest import crear_asesor_equipo, crear_empresa_importadora, auth_headers_for
 
 
 @pytest.fixture()
@@ -44,17 +44,15 @@ def solicitante(db_session):
 
 
 class TestCrearAsesor:
-    def test_dueño_crea_asesor_exitoso(self, client, empresa_a):
-        importador, dueño = empresa_a
+    def test_dueño_debe_invitar_al_asesor(self, client, empresa_a):
+        _, dueño = empresa_a
         response = client.post(
             "/importadores/asesores",
             json={"email": "asesor1@example.com", "password": "ClaveSegura1", "nombre": "Juan Pérez"},
             headers=auth_headers_for(dueño)
         )
-        assert response.status_code == status.HTTP_201_CREATED
-        data = response.json()
-        assert data["email"] == "asesor1@example.com"
-        assert data["activo"] is True
+        assert response.status_code == status.HTTP_410_GONE
+        assert "invitación" in response.json()["detail"]
 
     def test_solicitante_no_puede_crear_asesor(self, client, solicitante):
         token = create_access_token(str(solicitante.id), "solicitante")
@@ -81,19 +79,14 @@ class TestCrearAsesor:
         )
         assert response.status_code == status.HTTP_403_FORBIDDEN
 
-    def test_crear_asesor_email_duplicado(self, client, empresa_a):
-        importador, dueño = empresa_a
-        client.post(
-            "/importadores/asesores",
-            json={"email": "duplicado@example.com", "password": "ClaveSegura1"},
-            headers=auth_headers_for(dueño)
-        )
+    def test_crear_asesor_directamente_ya_no_esta_permitido(self, client, empresa_a):
+        _, dueño = empresa_a
         response = client.post(
             "/importadores/asesores",
             json={"email": "duplicado@example.com", "password": "ClaveSegura1"},
             headers=auth_headers_for(dueño)
         )
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.status_code == status.HTTP_410_GONE
 
 
 class TestListarYActualizarAsesores:
@@ -101,8 +94,8 @@ class TestListarYActualizarAsesores:
         importador_a, dueño_a = empresa_a
         importador_b, dueño_b = empresa_b
 
-        client.post("/importadores/asesores", json={"email": "t_a@example.com", "password": "ClaveSegura1"}, headers=auth_headers_for(dueño_a))
-        client.post("/importadores/asesores", json={"email": "t_b@example.com", "password": "ClaveSegura1"}, headers=auth_headers_for(dueño_b))
+        crear_asesor_equipo(db_session, importador_a.id, "t_a@example.com")
+        crear_asesor_equipo(db_session, importador_b.id, "t_b@example.com")
 
         response = client.get("/importadores/asesores", headers=auth_headers_for(dueño_a))
         assert response.status_code == status.HTTP_200_OK
@@ -112,12 +105,8 @@ class TestListarYActualizarAsesores:
 
     def test_desactivar_asesor_propio(self, client, db_session, empresa_a):
         importador, dueño = empresa_a
-        crear_response = client.post(
-            "/importadores/asesores",
-            json={"email": "desactivar@example.com", "password": "ClaveSegura1"},
-            headers=auth_headers_for(dueño)
-        )
-        asesor_id = crear_response.json()["id"]
+        asesor = crear_asesor_equipo(db_session, importador.id, "desactivar@example.com")
+        asesor_id = asesor.id
 
         response = client.put(
             f"/importadores/asesores/{asesor_id}/estado",
@@ -131,12 +120,8 @@ class TestListarYActualizarAsesores:
         importador_a, dueño_a = empresa_a
         importador_b, dueño_b = empresa_b
 
-        crear_response = client.post(
-            "/importadores/asesores",
-            json={"email": "t_b2@example.com", "password": "ClaveSegura1"},
-            headers=auth_headers_for(dueño_b)
-        )
-        asesor_b_id = crear_response.json()["id"]
+        asesor_b = crear_asesor_equipo(db_session, importador_b.id, "t_b2@example.com")
+        asesor_b_id = asesor_b.id
 
         response = client.put(
             f"/importadores/asesores/{asesor_b_id}/estado",

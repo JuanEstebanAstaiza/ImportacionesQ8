@@ -1,6 +1,6 @@
 # Pago de la orden (cliente → empresa importadora)
 
-Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no está pagada. La plataforma no recibe ese dinero: solo guarda el comprobante y avisa a las dos partes.
+Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no está pagada. La plataforma no recibe ese dinero: solo guarda los comprobantes, los hitos acordados y sus soportes, y avisa a las dos partes.
 
 ## Flujo
 
@@ -8,34 +8,62 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
    - El valor guardado es `cotizacion_aceptada`. No se renombró para no romper los eventos, las métricas ni las órdenes que ya existen.
    - Se crea la **carpeta de pagos de la operación** en la gestión documental del cliente: `Pagos / Operaciones / ORD-XXXXXXXX · <producto>`. Si la orden es anterior a este módulo, la carpeta se crea la primera vez que el cliente abre el pago.
    - El mensaje del chat y el aviso al cliente le piden pagar y subir el comprobante en la sección «Pago» de la operación.
-2. **El cliente envía el comprobante.**
+2. **El cliente envía el comprobante del hito habilitado.**
    - Sube el archivo (imagen o PDF) a esa carpeta con la subida normal.
-   - Lo envía con `POST /ordenes/{id}/pagos`.
+   - Lo envía con `POST /ordenes/{id}/pagos`, indicando el hito y el monto acordado.
    - La cuenta dueña de la empresa y el asesor asignado reciben el aviso, y queda constancia en el chat.
-   - Mientras haya un comprobante por confirmar, el cliente no puede enviar otro.
+   - Solo se acepta el monto exacto de ese hito. Mientras haya un comprobante por confirmar, no se puede enviar otro.
 3. **La empresa lo revisa.** Pueden revisarlo la cuenta dueña y el asesor asignado, que son los mismos que mueven el estado.
    - **Confirmar:** el pago queda confirmado y se avisa al cliente.
    - **Rechazar con motivo:** el cliente recibe el motivo y puede enviar otro comprobante.
-4. **Producción.** Con el pago confirmado, la empresa pasa la orden a **«Orden en producción»** (`en_produccion`), tanto si hay que fabricar el producto como si ya está hecho. Sin pago confirmado, `PUT /ordenes/{id}/estado` hacia `en_produccion` responde **409**.
+4. **Etapas y soportes.** La empresa adjunta un archivo de respaldo para la siguiente etapa en la sección «Pago». En órdenes del nuevo flujo, cada transición exige el soporte de destino y que estén confirmados los hitos que vencen en la etapa actual. Sin alguna condición, `PUT /ordenes/{id}/estado` responde **409**.
+
+## Calendario por propuesta
+
+- La importadora puede declarar etapas, porcentajes y condición por propuesta; no hay porcentajes predeterminados.
+- Los porcentajes deben sumar 100 %, iniciar con la aceptación de la operación y seguir el orden de los estados existentes. El servidor congela los montos en COP al crear la orden y ajusta el último hito por redondeo para que la suma coincida exactamente con el total.
+- Si la propuesta no declara etapas, se conserva el pago total antes de producción. Órdenes anteriores mantienen su comportamiento y sus comprobantes no se reescriben.
+- Las etapas se liberan al alcanzar el estado indicado. Para órdenes nuevas, soportes requeridos: producción, tránsito, aduana/nacionalización, bodega local y entrega.
+- La migración `20261204_0053` agrega las tablas de hitos y soportes, deja opcional el vínculo de los comprobantes históricos y marca el flujo nuevo solo en las órdenes creadas desde su activación.
+- **Alcance legal pendiente:** la plataforma adjunta soportes operativos; no emite ni exige factura electrónica fiscal ni documentos de declaración/certificación mientras F y la revisión legal sigan pendientes. El tipo y la responsabilidad de esos documentos deben aprobarse antes de hacerlos obligatorios.
 
 ## Endpoints
 
 | Método | Ruta | Quién | Qué hace |
 |---|---|---|---|
-| GET | `/ordenes/{id}/pagos` | Cliente, empresa (dueña o asesores) y admin | Devuelve `pago_confirmado`, `comprobante_por_revisar`, `monto_acordado` (total del formulario de la propuesta), `comprobantes[]`, `puede_subir` y `puede_revisar`. Al cliente le devuelve también `carpeta_id` |
-| POST | `/ordenes/{id}/pagos` | Cliente | Body: `{archivo_id, monto_cop?, nota?}`. El archivo tiene que ser suyo y ser una imagen o un PDF. Lo mueve a la carpeta de la operación. 409 si ya hay uno por confirmar o el pago ya está confirmado |
+| GET | `/ordenes/{id}/pagos` | Cliente, empresa (dueña o asesores) y admin | Devuelve total, pagado, saldo, `hitos_pago[]`, `soportes[]`, permisos y si se puede avanzar. Al cliente le devuelve también `carpeta_id` |
+| POST | `/ordenes/{id}/pagos` | Cliente | Body: `{archivo_id, hito_pago_id?, monto_cop?, nota?}`. El archivo debe ser suyo y una imagen o PDF. Para un hito, el monto debe coincidir exactamente con el acordado |
 | POST | `/ordenes/{id}/pagos/{comprobante_id}/confirmar` | Cuenta dueña o asesor asignado | Confirma el pago |
 | POST | `/ordenes/{id}/pagos/{comprobante_id}/rechazar` | Cuenta dueña o asesor asignado | Body: `{motivo}` (5 a 300 caracteres) |
+| POST | `/ordenes/{id}/soportes` | Cuenta dueña o asesor asignado | Body: `{archivo_id, estado}`; adjunta un archivo propio para la siguiente etapa |
 
 - **Descarga del comprobante:** el archivo se descarga por `/documentos/archivos/{id}/descargar`. Pueden bajarlo el cliente, la empresa de la orden y el admin.
-- **Tabla:** `comprobantes_pago_orden`, creada por la migración `20261018_0044`.
+- **Tablas:** `comprobantes_pago_orden` (`20261018_0044`), `hitos_pago_orden` y `soportes_etapa_orden` (`20261204_0053`).
+
+## Comisión de Zarpi (solo importadora y administración)
+
+La comisión se calcula sobre el subtotal acordado antes de IVA con tasas marginales: 5 % sobre los primeros COP 20 millones, 3 % sobre la parte entre COP 20 y 100 millones y 2 % sobre el excedente. La comisión se registra con la Conexión aceptada, pero cada fracción se vuelve cobrable al confirmarse el recaudo asociado y vence a los dos días hábiles siguientes.
+
+| Método | Ruta | Quién | Qué hace |
+|---|---|---|---|
+| GET | `/comisiones/mi-cuenta` | Cuenta dueña de la importadora | Devuelve sus operaciones, cálculo por tramos, IVA de referencia, fracciones, vencimientos, objeciones y estado |
+| POST | `/comisiones/fracciones/{fraccion_id}/objeciones` | Cuenta dueña de la importadora | Body: `{motivo, archivo_id}`; el soporte debe pertenecer a la cuenta |
+| GET | `/comisiones/admin` | Admin | Consulta la misma información de todas las importadoras |
+| POST | `/comisiones/admin/fracciones/{fraccion_id}/pago` | Admin | Registra el pago de una fracción y su referencia opcional |
+| POST | `/comisiones/admin/objeciones/{objecion_id}/resolver` | Admin | Body: `{resolucion}`; deja constancia de la revisión |
+
+- No se incluye comisión en pantallas ni respuestas del comprador. Las cuotas de vinculación o mensualidad no bloquean la Conexión; solo una fracción de comisión vencida e impaga puede bloquear nuevas Conexiones de la importadora.
+- El 19 % se presenta como tarifa de referencia. La factura fiscal y el tratamiento final del IVA siguen condicionados a revisión jurídica; este flujo no emite facturas. Los documentos compartidos no publican información de la comisión al comprador.
+- **Tablas:** `comisiones_ordenes`, `fracciones_comision`, `objeciones_comision` y `eventos_comision` (`20261205_0054`).
 
 ## Frontend
 
 - `features/ordenes/PagoOrden.tsx` es la tarjeta «Pago de la orden» del detalle de la operación. Muestra:
   - el valor acordado;
-  - el estado: pago pendiente, comprobante en revisión o pago confirmado;
+  - el total aceptado, cuánto se ha pagado, el saldo y el estado de cada hito;
   - el formulario del cliente;
   - la lista de comprobantes, con «Confirmar pago recibido» y «No llegó / rechazar» para la empresa.
-- Mientras el pago no esté confirmado, el botón «Marcar «Orden en producción»» queda deshabilitado.
+- los soportes asociados a las etapas y una única entrada al chat desde la cabecera de la operación.
+- En las órdenes nuevas, el botón de avance queda deshabilitado hasta que se confirme el pago correspondiente y se adjunte el soporte requerido.
 - **Servicio:** `services/pagosOrden.service.ts`.
+- La cuenta de comisiones de la importadora está en `pages/importer/ComisionesImportadora.tsx`; la revisión administrativa, en `pages/admin/ComisionesAdminTab.tsx`.

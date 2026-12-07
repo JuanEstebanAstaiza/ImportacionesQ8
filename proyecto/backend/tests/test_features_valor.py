@@ -53,7 +53,8 @@ class TestEvidenciasImportador:
 
         pub = client.get(f"/importadores/{importador.id}/evidencias")
         assert pub.status_code == 200
-        assert any(e["id"] == eid for e in pub.json())
+        publicada = next(e for e in pub.json() if e["id"] == eid)
+        assert set(publicada) == {"id", "tipo", "titulo", "descripcion", "url"}
 
     def test_cola_de_revision_del_admin_con_avisos(self, client, db_session):
         from models.notificacion import Notificacion

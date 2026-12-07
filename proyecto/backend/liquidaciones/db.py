@@ -7,7 +7,7 @@ scripts) no exija tener Mongo levantado.
 
 Colecciones:
 - `activaciones`: una por cuenta (`empresa:<id>` o `usuario:<id>`).
-- `lotes`, `operaciones`, `mensajes`.
+- `lotes`, `operaciones`, `mensajes`, `avisos_disponibilidad`.
 - `configuracion`: parámetros del módulo que edita el admin.
 - GridFS `medios` (fotos y videos) y `documentos` (fichas técnicas,
   comprobantes de pago, facturas, RUT).
@@ -64,4 +64,9 @@ def asegurar_indices(db: Optional[Database] = None) -> None:
     db.operaciones.create_index([("cuenta_comprador", ASCENDING), ("reservada_en", DESCENDING)])
     db.operaciones.create_index([("cuenta_vendedor", ASCENDING), ("reservada_en", DESCENDING)])
     db.mensajes.create_index([("operacion_id", ASCENDING), ("fecha", ASCENDING)])
+    db.avisos_disponibilidad.create_index(
+        [("lote_id", ASCENDING), ("cuenta", ASCENDING)], unique=True,
+        name="una_suscripcion_por_cuenta_y_lote",
+    )
+    db.avisos_disponibilidad.create_index([("lote_id", ASCENDING), ("estado", ASCENDING)])
 

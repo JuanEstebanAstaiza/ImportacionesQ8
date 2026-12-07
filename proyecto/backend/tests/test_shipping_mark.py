@@ -101,13 +101,14 @@ class TestPrefijoDeLaEmpresa:
         assert respuesta.status_code == status.HTTP_200_OK, respuesta.text
         assert respuesta.json()["shipping_mark_prefijo"] == "ctl"
 
-    def test_el_prefijo_es_visible_en_el_catalogo_publico(self, client, db_session, empresa):
+    def test_el_prefijo_es_visible_en_el_catalogo_autenticado(self, client, db_session, empresa):
         """El solicitante lo ve antes de cotizar: así sabe cómo quedará rotulada su carga."""
         importador, _ = empresa
         importador.shipping_mark_prefijo = "ctl"
         db_session.commit()
 
-        fila = next(i for i in client.get("/importadores").json() if i["id"] == str(importador.id))
+        _, headers = crear_usuario_con_token(db_session, rol="solicitante")
+        fila = next(i for i in client.get("/importadores", headers=headers).json() if i["id"] == str(importador.id))
         assert fila["shipping_mark_prefijo"] == "ctl"
 
     def test_un_prefijo_sin_letras_ni_numeros_se_rechaza(self, client, empresa):

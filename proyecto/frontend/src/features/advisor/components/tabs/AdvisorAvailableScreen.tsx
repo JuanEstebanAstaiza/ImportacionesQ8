@@ -94,7 +94,7 @@ export function AdvisorAvailableScreen({sb,available,onClaim,onDiscard,headerUse
                   <span className="flex items-center gap-1"><Clock className="w-3 h-3"/>{q.updatedAt}</span>
                 </div>
                 <div className="grid grid-cols-1 gap-2">
-                  <Button variant="secondary" size="sm" icon={<Eye className="w-3.5 h-3.5"/>} onClick={()=>setSelectedQuote(q)}>Revisar y aceptar</Button>
+                  <Button variant="secondary" size="sm" icon={<Eye className="w-3.5 h-3.5"/>} onClick={()=>setSelectedQuote(q)}>Revisar solicitud</Button>
                   <div className="grid grid-cols-1 gap-2">
                     <Button variant="secondary" size="sm" icon={<X className="w-3.5 h-3.5"/>} loading={discardingId===q.id} onClick={()=>setRechazando(q)}>Rechazar</Button>
                   </div>

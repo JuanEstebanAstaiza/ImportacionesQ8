@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { lazy, useState, useEffect, useRef, useCallback } from "react";
 import { Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
@@ -23,30 +23,21 @@ import { AdvisorRouter } from "@/pages/advisor/AdvisorRouter";
 import { BuyerPortalProvider } from "@/app/contexts/BuyerPortalContext";
 import { ImporterPortalProvider } from "@/app/contexts/ImporterPortalContext";
 import { AdvisorPortalProvider } from "@/app/contexts/AdvisorPortalContext";
-import { AdminRouter, isAdminScreen } from "@/pages/admin/AdminRouter";
+import { isAdminScreen } from "@/pages/admin/adminSections";
 import type { QuoteFormState, OrigenSolicitud } from "@/features/buyer/components/tabs/NewQuoteScreen";
 import { ResetPasswordScreen } from "@shared/auth/ResetPasswordScreen";
 import { TendenciasFeed } from "@apps/importaciones/features/tendencias/Feed";
 import { TendenciaFicha } from "@apps/importaciones/features/tendencias/Ficha";
 import { EnviarEnlace } from "@apps/importaciones/features/tendencias/EnviarEnlace";
-import { PanelAprobacion } from "@apps/importaciones/features/tendencias/PanelAprobacion";
-import { PanelDiseno } from "@apps/importaciones/features/tendencias/PanelDiseno";
-import { ModulosPlataforma } from "@/features/admin/ModulosPlataforma";
-import { RevisionPagos } from "@/features/admin/RevisionPagos";
-import { AccesosCursos } from "@/features/admin/AccesosCursos";
-import { RevisionPresentaciones } from "@/features/admin/RevisionPresentaciones";
-import { PlanesAdmin } from "@/features/admin/PlanesAdmin";
 import { ListaEsperaApertura } from "@shared/planes/ListaEspera";
 import { InscripcionPlan } from "@shared/planes/InscripcionPlan";
 import { CargueDescarguePagos } from "@/features/pagos/CargueDescarguePagos";
 import { fijarRegistro, registroAbierto } from "@/app/registro";
 import { RetoPagina } from "@apps/importaciones/features/reto/RetoPagina";
 import { PerfilUsuario } from "@shared/perfil/PerfilUsuario";
-import { RetoAdmin } from "@apps/importaciones/features/reto/RetoAdmin";
 import type { PrefillSolicitud } from "@apps/importaciones/features/tendencias/prefill";
 import { CatalogosEmpresa } from "@apps/importaciones/features/catalogos/CatalogosEmpresa";
 import { CatalogosComprador } from "@apps/importaciones/features/catalogos/CatalogosComprador";
-import { TipografiaPlataforma } from "@/features/admin/TipografiaPlataforma";
 import { LandingScreen, PantallaPublica } from "@/pages/public/LandingScreen";
 import { useAuth } from "@/hooks/useAuth";
 import { useAutoRefresh, type AutoRefreshReason } from "@/hooks/useAutoRefresh";
@@ -77,11 +68,12 @@ import { Modal } from "@shared/ui/kit/Modal";
 import { ImporterProfileScreen } from "@apps/importaciones/features/importador/components/ImporterProfileScreen";
 import { NotificationsScreen } from "@shared/notifications/components/NotificationsScreen";
 import { RegisterScreen } from "@shared/auth/components/RegisterScreen";
+import { AcceptInvitationScreen } from "@shared/auth/components/AcceptInvitationScreen";
 import { RegistroCerrado } from "@shared/auth/components/RegistroCerrado";
 import { CreateResponseScreen } from "@apps/importaciones/features/propuestas/components/CreateResponseScreen";
 import type { AppNotification } from "@shared/notifications/types";
 import { INIT_NOTIFICATIONS } from "@shared/notifications/constants.tsx";
-import { mapBackendNotificationToUi } from "@shared/notifications/mappers";
+import { mapBackendNotificationToUi, productoDeNotificacion } from "@shared/notifications/mappers";
 import {
   Avatar, Button, Card, Logo,
 } from "@shared/ui/design-system";
@@ -131,13 +123,27 @@ import {
   APPS_SUITE, LIQUIDACIONES, MAQUILAS, PANTALLAS_COMUNES, moduloDe, modulosActivos, navAdminDeModulos, productoDe, type Producto,
 } from "@shared/suite/suite";
 import { reproducirOndaSuite } from "@shared/suite/ondaSuite";
-import { LiquidacionesRouter, LandingLiquidaciones } from "@apps/liquidaciones";
 import { crearDestinosSuite } from "@shared/suite/destinos";
 import { LandingMarketplace } from "@/features/marketplace/pantallas/LandingMarketplace";
-import { LandingMaquilas, MaquilasRouter, RegistroMaquila } from "@apps/maquilas";
+const AdminRouter = lazy(() => import("@/pages/admin/AdminRouter").then(m => ({ default: m.AdminRouter })));
+const SolicitudesRevision = lazy(() => import("@/pages/admin/SolicitudesRevision").then(m => ({ default: m.SolicitudesRevision })));
+const PanelAprobacion = lazy(() => import("@apps/importaciones/features/tendencias/PanelAprobacion").then(m => ({ default: m.PanelAprobacion })));
+const PanelDiseno = lazy(() => import("@apps/importaciones/features/tendencias/PanelDiseno").then(m => ({ default: m.PanelDiseno })));
+const ModulosPlataforma = lazy(() => import("@/features/admin/ModulosPlataforma").then(m => ({ default: m.ModulosPlataforma })));
+const RevisionPagos = lazy(() => import("@/features/admin/RevisionPagos").then(m => ({ default: m.RevisionPagos })));
+const AccesosCursos = lazy(() => import("@/features/admin/AccesosCursos").then(m => ({ default: m.AccesosCursos })));
+const RevisionPresentaciones = lazy(() => import("@/features/admin/RevisionPresentaciones").then(m => ({ default: m.RevisionPresentaciones })));
+const PlanesAdmin = lazy(() => import("@/features/admin/PlanesAdmin").then(m => ({ default: m.PlanesAdmin })));
+const RetoAdmin = lazy(() => import("@apps/importaciones/features/reto/RetoAdmin").then(m => ({ default: m.RetoAdmin })));
+const TipografiaPlataforma = lazy(() => import("@/features/admin/TipografiaPlataforma").then(m => ({ default: m.TipografiaPlataforma })));
+const LiquidacionesRouter = lazy(() => import("@apps/liquidaciones/pages/LiquidacionesRouter").then(m => ({ default: m.LiquidacionesRouter })));
+const LandingLiquidaciones = lazy(() => import("@apps/liquidaciones/features/pantallas/LandingLiquidaciones").then(m => ({ default: m.LandingLiquidaciones })));
+const MaquilasRouter = lazy(() => import("@apps/maquilas/pages/MaquilasRouter").then(m => ({ default: m.MaquilasRouter })));
+const LandingMaquilas = lazy(() => import("@apps/maquilas/features/pantallas/LandingMaquilas").then(m => ({ default: m.LandingMaquilas })));
+const RegistroMaquila = lazy(() => import("@apps/maquilas/features/pantallas/RegistroMaquila").then(m => ({ default: m.RegistroMaquila })));
 
 // Compatibilidad para las vistas de dominio que todavÃ­a consumen los contratos
-// pÃºblicos histÃ³ricos de App.tsx; la implementaciÃ³n vive en sus mÃ³dulos.
+// pÃºblicos histÃ³ricos de App.tsx; la implementaciÃ³n vive en sus módulos.
 export { Sidebar, AppHeader, PantallaPortal, Modal, USER, USER_IMPORTADORA, USER_ASESOR };
 
 /** Pantalla (y por tanto URL) de cada documento legal. */
@@ -319,7 +325,7 @@ export function getQuoteAttachmentLinks(quote: Quote): string[] {
 // ----------------------------------------------------------------------------------------------------
 
 // ----------------------------------------------------------------------------------------------------
-const IMPORTER_ROUTES: Screen[] = ["imp-dashboard", "imp-profile", "imp-advisors", "imp-quotes", "imp-catalogos"];
+const IMPORTER_ROUTES: Screen[] = ["imp-dashboard", "imp-profile", "imp-expediente", "imp-advisors", "imp-quotes", "imp-catalogos", "imp-zarpi-account"];
 const ADVISOR_ROUTES: Screen[] = ["adv-dashboard", "adv-available", "adv-my-quotes"];
 const BUYER_ROUTES: Screen[] = ["dashboard", "importer-profile", "quotes", "new-quote", "quote-detail", "responses", "response-detail", "orders", "order-detail", "catalogos"];
 
@@ -333,13 +339,16 @@ export default function App() {
   const storedRole = normalizeStoredRole(getStoredRole() as StoredRole | null);
   const hasStoredSession = Boolean(getStoredToken() && storedRole);
 
-  const { isAuthenticated, isInitializing, appRole, signOut, token, refreshUser } = useAuth();
+  const { isAuthenticated, isInitializing, appRole, signOut, signOutEverywhere, token, refreshUser } = useAuth();
 
   // La direcciÃ³n manda al entrar: es lo que hace que un enlace a una cotizaciÃ³n
   // abra esa cotizaciÃ³n, y que recargar no devuelva al inicio. Solo la raÃ­z se
   // resuelve por sesiÃ³n, porque "/" no identifica ninguna pantalla concreta.
   const destinoInicial = destinoDe(window.location.pathname);
   const [screen,setScreen]=useState<Screen>(() => {
+    if (new URLSearchParams(window.location.search).get("security") === "unknown") {
+      return "login";
+    }
     if (destinoInicial && destinoInicial.screen !== "landing") {
       return destinoInicial.screen;
     }
@@ -364,7 +373,7 @@ export default function App() {
   const volverALiquidaciones = useRef(false);
   useEffect(() => { if (screen === "landing") volverALiquidaciones.current = false; }, [screen]);
   const [loginPrefillEmail,setLoginPrefillEmail]=useState("");
-  const [loginPrefillRol,setLoginPrefillRol]=useState<"maquiladora"|undefined>(undefined);
+  const [loginPrefillRol,setLoginPrefillRol]=useState<"maquiladora"|"importadora"|"asesor"|undefined>(undefined);
   const [resetToken,setResetToken]=useState<string>(() =>
     new URLSearchParams(window.location.search).get("token") ?? "",
   );
@@ -942,14 +951,21 @@ export default function App() {
 
   const reloadNotifications = useCallback(async () => {
     try {
-      const response = await domainService.listNotifications();
+      const pageSize = 200;
+      const firstPage = await domainService.listNotifications(false, pageSize, 0);
+      const items = [...firstPage.items];
+      for (let offset = pageSize; offset < firstPage.total; offset += pageSize) {
+        if (offset > 10000) throw new Error("El historial supera el límite de paginación de notificaciones.");
+        const page = await domainService.listNotifications(false, pageSize, offset);
+        items.push(...page.items);
+      }
       const companies = new Map(marketplaceImporters.map((company) => [company.id, company.name]));
-      setNotifications(response.items.map((notification) => {
+      setNotifications(items.map((notification) => {
         const importadorId = typeof notification.data?.importador_id === "string" ? notification.data.importador_id : "";
         return mapBackendNotificationToUi(notification, companies.get(importadorId));
       }));
-    } catch {
-      setNotifications([]);
+    } catch (error) {
+      console.error("No se pudieron cargar las notificaciones:", error);
     }
   }, [marketplaceImporters]);
 
@@ -973,7 +989,7 @@ export default function App() {
     if (isInitializing || isAuthenticated) {
       return;
     }
-    const publicScreens: Screen[] = ["landing", "login", "register", "reset-password", "policy-data", "policy-terms", "policy-payments", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
+    const publicScreens: Screen[] = ["landing", "login", "register", "accept-invitation", "reset-password", "policy-data", "policy-terms", "policy-payments", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
     if (!publicScreens.includes(screen)) {
       // Un enlace de un módulo sin sesión lleva a la landing de ese módulo.
       setScreen(screen.startsWith("liq-") ? "liq-landing" : screen.startsWith("maq-") ? "maq-landing" : "landing");
@@ -1221,7 +1237,13 @@ export default function App() {
     return true;
   });
 
-  const unreadCount=notifications.filter(n=>!n.read).length;
+  const suiteNotificationCounts=notifications.reduce<Record<string,number>>((counts,notification)=>{
+    if(!notification.read){
+      const producto=productoDeNotificacion(notification);
+      counts[producto]=(counts[producto]??0)+1;
+    }
+    return counts;
+  },{importaciones:0,liquidaciones:0,maquilas:0,marketplace:0});
   const chatUnreadCount=chatConversations
     .filter((conversation)=>conversation.type!=="equipo"&&!conversation.closed)
     .reduce((acc,conversation)=>acc+(conversation.unread||0),0);
@@ -1252,10 +1274,6 @@ export default function App() {
   }
   function verOrdenDeChat(id: string) {
     abrirDetalleDeChat("order-detail", () => { setSelectedOrderDetail(null); setSelectedOrderId(id); goTo("order-detail"); });
-  }
-  function verReservaDeChat(id: string, lado: "comprador" | "vendedor") {
-    const destino = lado === "comprador" ? "liq-reservas" : "liq-operaciones";
-    abrirDetalleDeChat(destino, () => navegarModulo(destino, id));
   }
   /** Navegación de los módulos de la suite: pantalla más el identificador de su URL. */
   function navegarModulo(s:Screen,id?:string){setIdModulo(id??"");goTo(s);}
@@ -1302,6 +1320,8 @@ export default function App() {
     // Con el mÃ³dulo educativo apagado en el backend, "Cursos" desaparece del
     // menÃº: dejarlo visible llevarÃ­a a una pantalla cuya API responde 404.
     let items = moduloEducativoHabilitado ? base : base.filter(item=>item.key!=="courses"&&item.key!=="admin-cursos"&&item.key!=="admin-cursos-accesos");
+    // Los chats de Importaciones no sustituyen las conversaciones internas de otros módulos.
+    if(productoUsado!=="importaciones")items=items.filter(item=>item.key!=="chats");
     // El curador de Tendencias es una capacidad, no un rol: se le suma la
     // entrada del panel a su menÃº, sea soporte, asesor o cualquier otro.
     if(currentUserProfile?.es_curador&&!items.some(item=>item.key==="tendencias-aprobacion")){
@@ -1379,9 +1399,11 @@ export default function App() {
     pinned:sidebarPinned,
     onToggle:()=>setSidebarPinned(p=>!p),
     navItems:getNavItems(),
+    cotizacionesGratisLanzamiento:platformConfig.cotizaciones_gratis_lanzamiento,
     onNotif:()=>goTo("notifications"),
-    notifCount:unreadCount,
-    onChat:()=>goTo("chats"),
+    notifCount:suiteNotificationCounts[productoActivo]??0,
+    suiteNotificationCounts,
+    onChat:productoActivo === "importaciones" ? ()=>goTo("chats") : undefined,
     chatCount:chatUnreadCount,
     onHelp:handleHelpClick,
     showHelp:userRole!=="admin",
@@ -1395,6 +1417,7 @@ export default function App() {
     profileSubtitle:headerSubtitle,
     profilePhotoUrl:currentUserProfile?.foto_url || null,
     onLogout:()=>{void handleLogout();},
+    onLogoutAll:()=>{void handleLogoutAll();},
     onProfile:handleProfileClick,
     // Selector de producto de la suite: una sola cuenta entra a todos.
     productos:modulosActivos(platformConfig).filter(m=>m.roles.includes(userRole as UserRole)).map(({clave,nombre,descripcion})=>({clave,nombre,descripcion})),
@@ -1554,6 +1577,19 @@ export default function App() {
     goTo("landing");
   }
 
+  async function handleLogoutAll(){
+    if (!window.confirm("¿Cerrar la sesión de Zarpi en todos tus dispositivos?")) return;
+    try {
+      await signOutEverywhere();
+      toast.success("Cerramos todas tus sesiones.");
+    } catch {
+      await signOut();
+      toast.error("Cerramos esta sesión, pero no se pudo confirmar el cierre en los demás dispositivos. Inicia sesión e inténtalo de nuevo.");
+    }
+    setUserRole("solicitante");
+    goTo("landing");
+  }
+
   async function refrescarSaldoYTier(){
     await Promise.allSettled([reloadCurrentUserProfile(), refreshUser()]);
   }
@@ -1574,13 +1610,15 @@ export default function App() {
     ]);
   }
 
-  const publicScreens: Screen[] = ["landing", "login", "register", "reset-password", "policy-data", "policy-terms", "policy-payments", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
+  const publicScreens: Screen[] = ["landing", "login", "register", "accept-invitation", "reset-password", "policy-data", "policy-terms", "policy-payments", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
   const screenAllowedByRole: Partial<Record<Screen, UserRole[]>> = {
     "courses": ["solicitante", "importadora"],
     "imp-dashboard": ["importadora"],
     "imp-profile": ["importadora"],
+    "imp-expediente": ["importadora"],
     "imp-advisors": ["importadora"],
     "imp-quotes": ["importadora"],
+    "imp-zarpi-account": ["importadora"],
     "adv-dashboard": ["asesor"],
     "adv-available": ["asesor"],
     "adv-my-quotes": ["asesor"],
@@ -1605,6 +1643,7 @@ export default function App() {
     "team-channel": ["admin", "soporte", "designer"],
     "diseno": ["designer", "admin"],
     "admin-dashboard": ["admin"],
+    "admin-comisiones": ["admin"],
     "admin-empresas": ["admin"],
     "admin-usuarios": ["admin"],
     "admin-cotizantes": ["admin"],
@@ -1613,6 +1652,7 @@ export default function App() {
     "admin-certificaciones": ["admin"],
     "admin-respaldos": ["admin"],
     "admin-asignacion": ["admin"],
+    "admin-solicitudes": ["admin"],
     "admin-landing": ["admin"],
     "admin-correos": ["admin"],
     "admin-tipografia": ["admin"],
@@ -1758,6 +1798,7 @@ export default function App() {
   const propsLandingSuite={
     autenticado:isAuthenticated,
     destinos:destinosSuite,
+    notificationCounts:suiteNotificationCounts,
     onIniciarSesion:()=>goTo("login"),
     onCrearCuenta:()=>goTo("register"),
     onEntrar:()=>goTo(getHomeScreenForRole(userRole)),
@@ -1772,6 +1813,7 @@ export default function App() {
   if(screen==="maq-registro")return <RegistroMaquila onVolver={()=>goTo("maq-landing")} onLogin={()=>goTo("login")} onRegistrada={(email)=>{setLoginPrefillEmail(email);setLoginPrefillRol("maquiladora");goTo("login");}} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}/>;
   if(screen==="liq-landing")return <LandingLiquidaciones
     destinosSuite={destinosSuite}
+    notificationCounts={suiteNotificationCounts}
     autenticado={isAuthenticated}
     onIniciarSesion={()=>{volverALiquidaciones.current=true;goTo("login");}}
     onCrearCuenta={()=>{volverALiquidaciones.current=true;goTo("register");}}
@@ -1781,7 +1823,7 @@ export default function App() {
   />;
   // Las landings públicas enlazan las plataformas de la suite que estén encendidas.
   const irALiquidaciones=platformConfig.modulo_liquidaciones_habilitado?()=>goTo("liq-landing"):undefined;
-  if(screen==="landing")return <LandingScreen destinosSuite={destinosSuite} onLiquidaciones={irALiquidaciones} onLogin={()=>goTo("login")} onRegister={()=>goTo("register")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onInscribirse={clave=>{setPlanElegido(clave);goTo("planes-inscripcion");}} onListaEspera={()=>goTo("lista-espera")}/>;
+  if(screen==="landing" || (screen==="planes-inscripcion" && platformConfigLoading))return <LandingScreen destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} cotizacionesGratisLanzamiento={platformConfig.cotizaciones_gratis_lanzamiento} onLiquidaciones={irALiquidaciones} onLogin={()=>goTo("login")} onRegister={()=>goTo("register")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onInscribirse={clave=>{setPlanElegido(clave);goTo("planes-inscripcion");}} onListaEspera={()=>goTo("lista-espera")}/>;
   // Â«AvÃ­same cuando abraÂ» (secciÃ³n Planes): lista de espera de la apertura al pÃºblico.
   if(screen==="lista-espera")return <ListaEsperaApertura
     onVolver={()=>goTo(isAuthenticated?getHomeScreenForRole(userRole):"landing")}
@@ -1798,8 +1840,8 @@ export default function App() {
     onPoliticaDatos={()=>goTo("policy-data")}
     prefill={isAuthenticated&&currentUserProfile?{email:currentUserProfile.email,nombre:currentUserProfile.nombre??undefined,telefono:currentUserProfile.telefono??undefined}:undefined}
   />;
-  if(screen==="register"&&!registroAbierto())return <RegistroCerrado producto={volverALiquidaciones.current?"liquidaciones":undefined} onLogin={()=>goTo("login")} onLanding={()=>goTo(volverALiquidaciones.current?"liq-landing":"landing")} onListaEspera={()=>goTo("lista-espera")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}/>;
-  if(screen==="register")return <RegisterScreen onBack={()=>goTo("login")} onSuccess={(email)=>{setLoginPrefillEmail(email);goTo("login");}} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}/>;
+  if(screen==="register")return <RegisterScreen onBack={()=>goTo("login")} onSuccess={(email,role)=>{setLoginPrefillEmail(email);setLoginPrefillRol(role);goTo("login");}} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}/>;
+  if(screen==="accept-invitation")return <AcceptInvitationScreen token={new URLSearchParams(window.location.search).get("token")??""} onBack={()=>goTo("login")} onAccepted={(email)=>{setLoginPrefillEmail(email);setLoginPrefillRol("asesor");goTo("login");}}/>;
   if(screen==="reset-password")return <ResetPasswordScreen token={resetToken} onBackToLogin={()=>goTo("login")}/>;
   // Pasar de un documento legal a otro no toca `prevScreen`, para que Â«VolverÂ»
   // regrese a donde estaba el usuario antes de abrir el primero.
@@ -1814,12 +1856,16 @@ export default function App() {
     if (screen.startsWith("liq-")) return <LiquidacionesRouter screen={screen} sb={sb} idRuta={idModulo} navegar={navegarModulo} rol={userRole as UserRole} empresa={companyProfile?.nombre_empresa || ""} onSoporte={(referencia) => abrirSoporte(referencia, "liquidaciones")} />;
     if (IMPORTER_ROUTES.includes(screen)) return <ImporterPortalProvider value={{ quotes: importerQuotes, advisors: companyAdvisors, chats: chatConversations, companyProfile, companyName: companyProfile?.nombre_empresa || "", userRole, onSave: handleSaveCompanyProfile, onCreateAdvisor: handleCreateAdvisor, onSetAdvisorActive: handleSetAdvisorActive, openInternalChat, onRespond: id => { setSelectedQuoteId(id); goTo("create-response"); }, openChat, onAssignAdvisor: handleAssignAdvisorToQuote, proposalsByQuoteId: companyProposalsByQuoteId, onConfirmProposal: handleConfirmProposalAsCompany, onRechazada: refreshQuoteLists }}><ImporterRouter screen={screen} sb={sb} /></ImporterPortalProvider>;
     if (ADVISOR_ROUTES.includes(screen)) return <AdvisorPortalProvider value={{ available: visibleAvailableQuotes, quotes: advisorAssignedQuotes, headerUser: advisorHeaderUser, proposals: advisorProposalsByQuoteId, chats: chatConversations, availableCount: visibleAvailableQuotes.length, activeChatsCount: activeChatCount, onClaim: claimQuote, refresh: refreshQuoteLists, onRespond: id => { setSelectedQuoteId(id); goTo("create-response"); }, openChat, onOpenInternalChat: () => openInternalChat(), onRechazada: refreshQuoteLists }}><AdvisorRouter screen={screen} sb={sb} /></AdvisorPortalProvider>;
+    if (screen === "create-response") {
+      return <CreateResponseScreen quoteId={selectedQuoteId} onBack={()=>goTo(prevScreen)} sb={sb} userRole={userRole} quotes={userRole==="importadora"?importerQuotes:advisorAssignedQuotes} onSubmitted={async()=>{await refreshQuoteLists();await reloadChatData().catch(()=>undefined);}} existingProposal={advisorProposalsByQuoteId[selectedQuoteId] ?? null} headerUser={userRole==="asesor"?advisorHeaderUser:importerHeaderUser} companyName={companyProfile?.nombre_empresa || "Tu empresa"} clientName={chatConversations.find((conversation)=>conversation.type==="cotizacion"&&conversation.refId===selectedQuoteId)?.counterpartName} onEditConditions={()=>{goTo("imp-profile");window.setTimeout(()=>document.getElementById("condiciones-propuesta")?.scrollIntoView({behavior:"smooth"}),300);}}/>;
+    }
+    if (screen === "admin-solicitudes") return <SolicitudesRevision sb={sb} />;
     if (isAdminScreen(screen)) return <AdminRouter screen={screen} sb={sb} onRefreshGlobal={refreshQuoteLists} />;
     if (screen === "help-support" && (userRole === "solicitante" || userRole === "importadora" || userRole === "asesor")) {
       return <HelpSupportScreen sb={sb} role={userRole} onPedirSoporte={() => abrirSoporte()} />;
     }
     if (screen === "notifications") {
-      return <NotificationsScreen notifications={notifications} onMark={markNotif} onOpen={openNotification} onBack={() => goTo(getHomeScreenForRole(userRole))} sb={sb} />;
+      return <NotificationsScreen notifications={notifications} onMark={markNotif} onOpen={openNotification} onBack={() => goTo(getHomeScreenForRole(userRole))} sb={sb} productoActivo={productoActivo} />;
     }
     if (screen === "courses" && (userRole === "solicitante" || userRole === "importadora")) {
       const headerUser = userRole === "importadora" ? importerHeaderUser : USER;
@@ -1851,23 +1897,23 @@ export default function App() {
     if(screen==="admin-planes")return <PantallaPortal sb={sb} active="admin-planes" titulo="Planes"><PlanesAdmin/></PantallaPortal>;
     if(screen==="admin-presentaciones")return <PantallaPortal sb={sb} active="admin-presentaciones" titulo="Presentaciones de empresas"><RevisionPresentaciones/></PantallaPortal>;
     if(screen==="admin-cursos-accesos")return <PantallaPortal sb={sb} active="admin-cursos-accesos" titulo="Accesos a cursos"><AccesosCursos/></PantallaPortal>;
-    if(screen==="admin-modulos")return <PantallaPortal sb={sb} active="admin-modulos" titulo="MÃ³dulos"><ModulosPlataforma onCambio={recargarPlatformConfig}/></PantallaPortal>;
+    if(screen==="admin-modulos")return <PantallaPortal sb={sb} active="admin-modulos" titulo="Módulos"><ModulosPlataforma onCambio={recargarPlatformConfig}/></PantallaPortal>;
     if(screen==="diseno")return <PantallaPortal sb={sb} active="diseno" titulo="Diseño"><PanelDiseno/></PantallaPortal>;
     if(screen==="tendencias-aprobacion"){
       if(userRole!=="admin"&&!currentUserProfile?.es_curador)return unauthorizedFallback;
       return <PantallaPortal sb={sb} active="tendencias-aprobacion" titulo="Tendencias Â· Aprobación"><PanelAprobacion esAdmin={userRole==="admin"}/></PantallaPortal>;
     }
-    if(screen==="chats")return <ChatsScreen onArchiveChanged={actualizarArchivoChat} onViewQuote={verCotizacionDeChat} onViewOrder={verOrdenDeChat} onViewReserva={verReservaDeChat} sb={sb} initialConvId={initialChatConvId} conversations={conversacionesDeChats} messagesByConversation={chatMessagesByConversation} onSendMessage={handleSendChatMessage} onOpenProposalForm={openProposalForm} proposalStateByQuoteId={Object.fromEntries(Object.entries(advisorProposalsByQuoteId).map(([id,propuesta])=>[id,propuesta.estado]))} onShareLocalAttachment={handleShareLocalAttachment} onShareExistingResource={handleShareExistingResource} onTransferConversation={handleTransferConversation} onUpdateOrderStatus={handleUpdateOrderStatus} onAttachOrderDocument={handleAttachOrderDocument} onActiveConversationChange={handleActiveConversationChange} onCloseTicket={handleCloseTicket} onReopenTicket={handleReopenTicket} onEscalateTicket={handleEscalateTicket} onRateTicket={handleRateTicket} companyAdvisors={companyAdvisors} currentUserRole={userRole} chatAttachmentsByConversation={chatAttachmentsByConversation} orders={userRole==="importadora"?importerOrders:requesterOrders} quotes={userRole==="importadora"?importerQuotes:requesterQuotes} importers={marketplaceImporters} onLoadResourceFolder={reloadDocumentExplorer} userPhotoUrl={currentUserProfile?.foto_url || undefined}/>;
+    if(screen==="chats")return <ChatsScreen onArchiveChanged={actualizarArchivoChat} onViewQuote={verCotizacionDeChat} onViewOrder={verOrdenDeChat} maquilasEnabled={platformConfig.modulo_maquilas_habilitado} sb={sb} initialConvId={initialChatConvId} conversations={conversacionesDeChats} messagesByConversation={chatMessagesByConversation} onSendMessage={handleSendChatMessage} onOpenProposalForm={openProposalForm} proposalStateByQuoteId={Object.fromEntries(Object.entries(advisorProposalsByQuoteId).map(([id,propuesta])=>[id,propuesta.estado]))} onShareLocalAttachment={handleShareLocalAttachment} onShareExistingResource={handleShareExistingResource} onTransferConversation={handleTransferConversation} onUpdateOrderStatus={handleUpdateOrderStatus} onAttachOrderDocument={handleAttachOrderDocument} onActiveConversationChange={handleActiveConversationChange} onCloseTicket={handleCloseTicket} onReopenTicket={handleReopenTicket} onEscalateTicket={handleEscalateTicket} onRateTicket={handleRateTicket} companyAdvisors={companyAdvisors} currentUserRole={userRole} chatAttachmentsByConversation={chatAttachmentsByConversation} orders={userRole==="importadora"?importerOrders:requesterOrders} quotes={userRole==="importadora"?importerQuotes:requesterQuotes} importers={marketplaceImporters} onLoadResourceFolder={reloadDocumentExplorer} userPhotoUrl={currentUserProfile?.foto_url || undefined}/>;
     if(screen==="team-channel")return <ChatsScreen onArchiveChanged={actualizarArchivoChat} modoEquipo miembrosEquipo={miembrosEquipo} onAbrirHiloEquipo={abrirHiloEquipo} onViewQuote={verCotizacionDeChat} onViewOrder={verOrdenDeChat} sb={sb} initialConvId={initialChatConvId} conversations={conversacionesDelEquipo} messagesByConversation={chatMessagesByConversation} onSendMessage={handleSendChatMessage} onOpenProposalForm={openProposalForm} proposalStateByQuoteId={Object.fromEntries(Object.entries(advisorProposalsByQuoteId).map(([id,propuesta])=>[id,propuesta.estado]))} onShareLocalAttachment={handleShareLocalAttachment} onShareExistingResource={handleShareExistingResource} onTransferConversation={handleTransferConversation} onUpdateOrderStatus={handleUpdateOrderStatus} onAttachOrderDocument={handleAttachOrderDocument} onActiveConversationChange={handleActiveConversationChange} onCloseTicket={handleCloseTicket} onReopenTicket={handleReopenTicket} onEscalateTicket={handleEscalateTicket} onRateTicket={handleRateTicket} companyAdvisors={companyAdvisors} currentUserRole={userRole} chatAttachmentsByConversation={chatAttachmentsByConversation} orders={userRole==="importadora"?importerOrders:requesterOrders} quotes={userRole==="importadora"?importerQuotes:requesterQuotes} importers={marketplaceImporters} onLoadResourceFolder={reloadDocumentExplorer} userPhotoUrl={currentUserProfile?.foto_url || undefined}/>;
     if(screen==="documentos")return <DocumentosScreen sb={sb} explorer={documentExplorer} isLoading={isDocumentExplorerLoading} currentFolderId={documentCurrentFolderId} onLoadFolder={async(parentId)=>{await reloadDocumentExplorer(parentId);}} onCreateFolder={handleCreateDocumentFolder} onRegisterFile={handleRegisterLocalDocument} onSearch={handleSearchDocuments} onMoveFile={handleMoveDocumentFile} onMoveFolder={handleMoveDocumentFolder} onRenameFile={handleRenameDocumentFile} onRenameFolder={handleRenameDocumentFolder} onDeleteFile={handleDeleteDocumentFile} onDeleteFolder={handleDeleteDocumentFolder} protectedFolders={protectedRootFolders}/>;
-    if(screen==="pagos")return <PantallaPortal sb={sb} active="pagos" titulo="Pagos"><CargueDescarguePagos rol={userRole} cursoInicial={cursoAPagar} onCursoInicialUsado={()=>setCursoAPagar(null)} carpetaInicial={carpetaPagos}/></PantallaPortal>;
+    if(screen==="pagos")return <PantallaPortal sb={sb} active="pagos" titulo="Pagos"><CargueDescarguePagos rol={userRole} cursoInicial={cursoAPagar} onCursoInicialUsado={()=>setCursoAPagar(null)} carpetaInicial={carpetaPagos} cotizacionesGratis={platformConfig.cotizaciones_gratis_lanzamiento}/></PantallaPortal>;
     if(screen==="user-profile")return (
       <PantallaPortal sb={sb} active="user-profile" titulo="Mi perfil">
         <PerfilUsuario
           onActualizado={async()=>{await Promise.allSettled([reloadCurrentUserProfile(),refreshUser()]);}}
           onIrAEmpresa={userRole==="importadora"?()=>goTo("imp-profile"):undefined}
           // Solo aparece para el cotizante: el componente se oculta si el backend no le devuelve cÃ³digo.
-          extra={userRole==="solicitante"?<TarjetaReferidos/>:undefined}
+          extra={userRole==="solicitante"&&!platformConfig.cotizaciones_gratis_lanzamiento?<TarjetaReferidos/>:undefined}
         />
       </PantallaPortal>
     );
@@ -1876,7 +1922,7 @@ export default function App() {
 
   if(!isAuthenticated&&!isInitializing&&(screen==="tendencias"||screen==="tendencia-detalle"||screen==="reto")){
     return (
-      <PantallaPublica activa={screen==="reto"?"reto":"tendencias"} destinosSuite={destinosSuite} onLiquidaciones={irALiquidaciones} onLanding={()=>goTo("landing")} onPlanes={irAPlanesDelInicio} onLogin={()=>goTo("login")} onRegister={()=>goTo("register")} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}>
+      <PantallaPublica activa={screen==="reto"?"reto":"tendencias"} destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} onLiquidaciones={irALiquidaciones} onLanding={()=>goTo("landing")} onPlanes={irAPlanesDelInicio} onLogin={()=>goTo("login")} onRegister={()=>goTo("register")} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}>
         {screen==="tendencias"&&<TendenciasFeed rol={null} onAbrir={abrirTendencia} onPedirPropuestas={pedirPropuestasDesde} onEnviarEnlace={()=>goTo("register")} onRegistrarse={()=>goTo("register")} onIniciarSesion={()=>goTo("login")}/>}
         {screen==="tendencia-detalle"&&<TendenciaFicha id={selectedTendenciaId} rol={null} onVolver={()=>goTo("tendencias")} onPedirPropuestas={pedirPropuestasDesde} onRegistrarse={()=>goTo("register")} onIniciarSesion={()=>goTo("login")}/>}
         {screen==="reto"&&<RetoPagina autenticado={false} onIrARegistro={()=>goTo("register")} onEnviarEnlace={()=>goTo("register")}/>}

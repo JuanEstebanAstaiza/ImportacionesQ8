@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { businessService, type CreateAsesorPayload } from "@/services/business.service";
-import { mapBackendAdvisorToUi } from "@/features/advisors/mappers";
+import type { BackendInvitacionEquipo } from "@/services/business.service";
 import type { CompanyAdvisor } from "@/types/portal";
 import type { DomainActionOptions } from "./useDomainActionTypes";
 
@@ -15,10 +15,10 @@ export function useAdvisorActions(options: AdvisorOptions) {
     const conversation = conversations.find((item) => item.cotizacion_id === id);
     conversation ? openChat(conversation.id) : goTo("chats");
   }, [goTo, openChat, reloadAdvisorAssignedQuotes, reloadAdvisorAvailableQuotes, reloadChatData]);
-  const handleCreateAdvisor = useCallback(async (payload: CreateAsesorPayload): Promise<CompanyAdvisor> => {
-    const created = await businessService.createCompanyAdvisor(payload);
+  const handleCreateAdvisor = useCallback(async (payload: CreateAsesorPayload): Promise<BackendInvitacionEquipo> => {
+    const invitation = await businessService.createCompanyAdvisor(payload);
     await reloadCompanyAdvisors(currentUserProfile?.importador_id ?? undefined);
-    return mapBackendAdvisorToUi(created);
+    return invitation;
   }, [currentUserProfile, reloadCompanyAdvisors]);
   const handleSetAdvisorActive = useCallback(async (advisorId: string, active: boolean) => {
     const result = await businessService.updateCompanyAdvisorStatus(advisorId, active);

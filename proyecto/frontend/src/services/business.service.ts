@@ -1,4 +1,4 @@
-import { apiRequest } from "@/services/api-client";
+import { apiRequest, getStoredToken, resolveApiUrl } from "@/services/api-client";
 import type { CondicionesPropuesta, FormularioPropuesta } from "@apps/importaciones/features/propuestas/calculo";
 
 /** Sello otorgado por la plataforma, tal como llega en el catálogo. */
@@ -17,7 +17,7 @@ export interface BackendImporter {
   nombre_empresa: string;
   logo_url?: string | null;
   certificaciones?: BackendCertificacionOtorgada[];
-  /** Suma de los pesos de sus sellos: define el orden del catálogo. */
+  /** Suma de los pesos de sus sellos, disponible para uso administrativo. */
   puntaje_publicidad?: number;
   /** Órdenes que la empresa llevó hasta "entregado" (trayectoria pública). */
   proyectos_completados?: number;
@@ -28,8 +28,8 @@ export interface BackendImporter {
   asesores?: Array<{ id: string; nombre: string; rol: "asesor" | "importador" | string }>;
   especialidad_producto: string[];
   paises_origen: string[];
-  calificacion_promedio: number;
-  tiempo_respuesta_promedio: string;
+  calificacion_promedio?: number | null;
+  tiempo_respuesta_promedio?: string | null;
   capacidad_volumen?: number | null;
   perfil_publico?: Record<string, unknown> | null;
   solo_cotizaciones_directas?: boolean;
@@ -64,7 +64,7 @@ export interface BackendCotizacion {
   id: string;
   /** Si la empresa a la que iba dirigida la rechazó: su motivo. */
   motivo_rechazo?: string | null;
-  solicitante_id?: string;
+  solicitante_id?: string | null;
   importador_id: string | null;
   modalidad: "dirigida" | "abierta";
   tier_minimo_requerido?: string;
@@ -96,11 +96,25 @@ export interface BackendCotizacion {
   campos_personalizados_valores?: Record<string, unknown> | null;
   /** Ciudad a la que el comprador quiere el producto. */
   ciudad_entrega?: string | null;
+  tiene_proveedor?: boolean | null;
+  cotizacion_proveedor_archivo_id?: string | null;
   asesor_asignado_id?: string | null;
   conversacion_id?: string | null;
   estado: string;
   fecha_creacion: string;
   fecha_actualizacion: string;
+  fecha_publicacion?: string | null;
+  fecha_limite_propuestas?: string | null;
+  plazo_suspendido_en?: string | null;
+  aclaraciones_previas_habilitadas?: boolean;
+}
+
+export interface PendienteVencimiento {
+  tipo: "recepcion" | "eleccion" | "pregunta";
+  id: string;
+  cotizacion_id: string;
+  producto: string;
+  fecha_limite: string;
 }
 
 export interface CreateCotizacionPayload {
@@ -131,6 +145,8 @@ export interface CreateCotizacionPayload {
   shipping_mark_sufijo?: string;
   campos_personalizados_valores?: Record<string, unknown>;
   ciudad_entrega?: string;
+  tiene_proveedor?: boolean;
+  cotizacion_proveedor_archivo_id?: string;
   tier_minimo_requerido?: string;
 }
 
@@ -158,9 +174,41 @@ export interface UpdateAsesorEstadoPayload {
 
 export interface CreateAsesorPayload {
   email: string;
-  password: string;
   nombre?: string;
-  telefono?: string;
+}
+
+export interface BackendInvitacionEquipo {
+  id: string;
+  email: string;
+  nombre: string | null;
+  estado: string;
+  fecha_creacion: string;
+  expira_en: string;
+  correo_enviado?: boolean | null;
+}
+
+export interface BackendExpedienteDocumento {
+  tipo: string;
+  titulo: string;
+  estado: "faltante" | "cargado" | "en_revision" | "aprobado" | "devuelto" | "vencido";
+  obligatorio: boolean;
+  por_confirmar: boolean;
+  archivo_id: string | null;
+  fecha_emision: string | null;
+  vence_en: string | null;
+  nota_revision: string | null;
+}
+
+export interface BackendExpedienteImportador {
+  importador_id: string;
+  nombre_empresa: string;
+  estado: string;
+  enviado_a_revision_en: string | null;
+  plazo_revision_hasta: string | null;
+  proxima_verificacion_en: string | null;
+  motivo_devolucion: string | null;
+  faltantes: string[];
+  documentos: BackendExpedienteDocumento[];
 }
 
 export interface BackendAsesorCotizacion {
@@ -195,6 +243,9 @@ export interface BackendPropuesta {
   creado_por_usuario_id: string | null;
   preaceptada_por_solicitante: boolean;
   preaceptada_por_empresa: boolean;
+  elegida_en?: string | null;
+  confirmar_hasta?: string | null;
+  version_elegida?: number | null;
   /** Cantidad que cubre el precio (null = la pedida en la cotización). */
   cantidad?: number | null;
   moq_unit?: "unidades" | "USD" | null;
@@ -212,6 +263,27 @@ export interface BackendPropuesta {
   /** Solo para el comprador: la empresa y cómo cumple. */
   empresa?: BackendEmpresaPropuesta | null;
   contacto_asesor: BackendContactoAsesor | null;
+}
+
+export interface PreguntaPropuesta {
+  id: string;
+  propuesta_id: string;
+  pregunta: string;
+  fecha_pregunta: string;
+  responder_hasta: string;
+  respuesta: string | null;
+  fecha_respuesta: string | null;
+  estado: "pendiente" | "respondida" | "vencida";
+}
+
+export interface AclaracionCotizacion {
+  id: string;
+  cotizacion_id: string;
+  pregunta: string;
+  fecha_pregunta: string;
+  respuesta: string | null;
+  fecha_respuesta: string | null;
+  estado: "pendiente" | "respondida";
 }
 
 export interface BackendEmpresaPropuesta {
@@ -734,6 +806,22 @@ export const businessService = {
     return apiRequest<BackendCotizacion[]>("/cotizaciones", { method: "GET" });
   },
 
+  listQuotesForReview(): Promise<BackendCotizacion[]> {
+    return apiRequest<BackendCotizacion[]>("/cotizaciones/revision/pendientes", { method: "GET" });
+  },
+
+  listDeadlinesForReview(): Promise<PendienteVencimiento[]> {
+    return apiRequest<PendienteVencimiento[]>("/cotizaciones/revision/por-vencer", { method: "GET" });
+  },
+
+  reviewQuote(id: string, accion: "publicar" | "devolver" | "rechazar", categoria?: string, mensaje?: string, proveedor_revisado = false): Promise<BackendCotizacion> {
+    return apiRequest<BackendCotizacion>(`/cotizaciones/${id}/revision`, { method: "POST", body: { accion, categoria, mensaje, proveedor_revisado } });
+  },
+
+  resubmitQuote(id: string, payload: { nombre_producto: string; descripcion_cliente: string; cantidad_minima: number; ciudad_entrega: string; fotos_producto: string[]; tiene_proveedor: boolean; cotizacion_proveedor_archivo_id?: string }): Promise<BackendCotizacion> {
+    return apiRequest<BackendCotizacion>(`/cotizaciones/${id}/reenviar`, { method: "PUT", body: payload });
+  },
+
   /** La empresa abrió la solicitud (evento `solicitud_vista`; solo cuenta la primera vez). */
   markQuoteViewed(cotizacionId: string): Promise<void> {
     return apiRequest<void>(`/cotizaciones/${cotizacionId}/vista`, { method: "POST" });
@@ -762,11 +850,48 @@ export const businessService = {
     return apiRequest<BackendAsesor[]>("/importadores/asesores", { method: "GET" });
   },
 
-  createCompanyAdvisor(payload: CreateAsesorPayload): Promise<BackendAsesor> {
-    return apiRequest<BackendAsesor>("/importadores/asesores", {
+  createCompanyAdvisor(payload: CreateAsesorPayload): Promise<BackendInvitacionEquipo> {
+    return apiRequest<BackendInvitacionEquipo>("/importadores/invitaciones", {
       method: "POST",
       body: payload,
     });
+  },
+
+  listCompanyInvitations(): Promise<BackendInvitacionEquipo[]> {
+    return apiRequest<BackendInvitacionEquipo[]>("/importadores/invitaciones", { method: "GET" });
+  },
+
+  getImporterExpediente(): Promise<BackendExpedienteImportador> {
+    return apiRequest<BackendExpedienteImportador>("/importadores/expediente", { method: "GET" });
+  },
+
+  saveImporterExpedienteDocument(payload: { tipo: string; archivo_id: string; fecha_emision?: string }): Promise<BackendExpedienteImportador> {
+    return apiRequest<BackendExpedienteImportador>("/importadores/expediente/documentos", {
+      method: "POST",
+      body: payload,
+    });
+  },
+
+  submitImporterExpediente(): Promise<BackendExpedienteImportador> {
+    return apiRequest<BackendExpedienteImportador>("/importadores/expediente/enviar", { method: "POST" });
+  },
+
+  async downloadPrivateDocument(fileId: string): Promise<void> {
+    const token = getStoredToken();
+    const response = await fetch(resolveApiUrl(`/documentos/archivos/${encodeURIComponent(fileId)}/descargar`), {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!response.ok) {
+      throw new Error(`No se pudo descargar el documento (${response.status}).`);
+    }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileId;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   },
 
   /**
@@ -1090,6 +1215,30 @@ export const businessService = {
     });
   },
 
+  listProposalQuestions(propuestaId: string): Promise<PreguntaPropuesta[]> {
+    return apiRequest<PreguntaPropuesta[]>(`/propuestas/${propuestaId}/preguntas`, { method: "GET" });
+  },
+
+  listQuoteClarifications(cotizacionId: string): Promise<AclaracionCotizacion[]> {
+    return apiRequest<AclaracionCotizacion[]>(`/cotizaciones/${cotizacionId}/aclaraciones`, { method: "GET" });
+  },
+
+  askQuoteClarification(cotizacionId: string, texto: string): Promise<AclaracionCotizacion> {
+    return apiRequest<AclaracionCotizacion>(`/cotizaciones/${cotizacionId}/aclaraciones`, { method: "POST", body: { texto } });
+  },
+
+  answerQuoteClarification(cotizacionId: string, aclaracionId: string, texto: string): Promise<AclaracionCotizacion> {
+    return apiRequest<AclaracionCotizacion>(`/cotizaciones/${cotizacionId}/aclaraciones/${aclaracionId}/responder`, { method: "POST", body: { texto } });
+  },
+
+  askProposalQuestion(propuestaId: string, texto: string): Promise<PreguntaPropuesta> {
+    return apiRequest<PreguntaPropuesta>(`/propuestas/${propuestaId}/preguntas`, { method: "POST", body: { texto } });
+  },
+
+  answerProposalQuestion(propuestaId: string, preguntaId: string, texto: string): Promise<PreguntaPropuesta> {
+    return apiRequest<PreguntaPropuesta>(`/propuestas/${propuestaId}/preguntas/${preguntaId}/responder`, { method: "POST", body: { texto } });
+  },
+
   updateProposal(propuestaId: string, payload: CreatePropuestaPayload): Promise<BackendPropuesta> {
     return apiRequest<BackendPropuesta>(`/propuestas/${propuestaId}`, {
       method: "PUT",
@@ -1105,6 +1254,13 @@ export const businessService = {
     return apiRequest<BackendPropuesta>(`/propuestas/${propuestaId}/pre-aceptar`, {
       method: "POST",
       body: { aceptar, ...(motivo ?? {}) } satisfies PreAceptarPropuestaPayload,
+    });
+  },
+
+  declineSelectedProposal(propuestaId: string, motivo: string): Promise<BackendPropuesta> {
+    return apiRequest<BackendPropuesta>(`/propuestas/${propuestaId}/no-confirmar`, {
+      method: "POST",
+      body: { motivo },
     });
   },
 
@@ -1197,8 +1353,12 @@ export const businessService = {
     return apiRequest<BackendEstadisticasReferido>("/referidos/estadisticas", { method: "GET" });
   },
 
-  listNotifications(soloNoLeidas = false): Promise<BackendNotificationsListResponse> {
-    const query = soloNoLeidas ? "?solo_no_leidas=true" : "";
+  listNotifications(soloNoLeidas = false, limit?: number, offset?: number): Promise<BackendNotificationsListResponse> {
+    const params = new URLSearchParams();
+    if (soloNoLeidas) params.set("solo_no_leidas", "true");
+    if (limit !== undefined) params.set("limit", String(limit));
+    if (offset !== undefined) params.set("offset", String(offset));
+    const query = params.toString() ? `?${params.toString()}` : "";
     return apiRequest<BackendNotificationsListResponse>(`/notificaciones${query}`, {
       method: "GET",
     });

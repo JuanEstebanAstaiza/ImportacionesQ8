@@ -8,6 +8,7 @@ from config import (
     indice_importador_abiertas,
 )
 from models.importador import Importador
+from services.altas_importadores import filtro_verificacion_vigente
 from utils.categorias import categoria_en, claves_categorias, texto_en
 
 def _get_redis_client():
@@ -78,6 +79,7 @@ def _candidatos_por_criterio(db: Session, pais_importacion: str, linea_producto:
     """Empresas activas del circuito abierto que trabajan ese país y esa línea."""
     candidatos = db.query(Importador).filter(
         Importador.estado == "activo",
+        filtro_verificacion_vigente(),
         Importador.solo_cotizaciones_directas == False,  # noqa: E712
     ).all()
     return [
@@ -88,7 +90,7 @@ def _candidatos_por_criterio(db: Session, pais_importacion: str, linea_producto:
     ]
 
 
-def matching_cotizacion_abierta(cotizacion_id: str, pais_importacion: str, linea_producto: str, db: Session) -> list:
+def matching_cotizacion_abierta(cotizacion_id: str, pais_importacion: str, linea_producto: str, db: Session, *, confirmar: bool = True) -> list:
     """
     Encuentra importadores activos que aplican a una cotización abierta
     (país + especialidad) y los registra en Redis + índice por importador.
@@ -120,10 +122,18 @@ def matching_cotizacion_abierta(cotizacion_id: str, pais_importacion: str, linea
 
     if modo_asignacion(db) == "manual":
         # Piloto: la solicitud espera a que el admin la asigne desde el panel.
-        _avisar_admins_solicitud_por_asignar(db, cotizacion_id)
+        _avisar_admins_solicitud_por_asignar(db, cotizacion_id, confirmar=confirmar)
         return []
 
     importadores = _candidatos_por_criterio(db, pais_importacion, linea_producto)
+    from services.suspension_rotacion import suspendida_hasta
+
+    ids_candidatos = sorted(str(imp.id) for imp in importadores)
+    bloqueadas = db.query(Importador).filter(Importador.id.in_(ids_candidatos)).order_by(
+        Importador.id
+    ).with_for_update().all()
+    ahora = datetime.utcnow()
+    importadores = [imp for imp in bloqueadas if not suspendida_hasta(db, imp.id, ahora)]
 
     con_limite = [imp for imp in importadores if imp.limite_cotizaciones_diarias is not None]
     conteo = recibidas_hoy(db, [imp.id for imp in con_limite])
@@ -144,6 +154,7 @@ def matching_cotizacion_abierta(cotizacion_id: str, pais_importacion: str, linea
         cotizacion_id=cotizacion_id,
         entregadas=[str(imp.id) for imp in importadores],
         omitidas=[str(imp.id) for imp in omitidos],
+        confirmar=confirmar,
     )
 
     if _redis_available() and importadores:
@@ -163,7 +174,7 @@ def matching_cotizacion_abierta(cotizacion_id: str, pais_importacion: str, linea
     return importadores
 
 
-def _avisar_admins_solicitud_por_asignar(db: Session, cotizacion_id: str) -> None:
+def _avisar_admins_solicitud_por_asignar(db: Session, cotizacion_id: str, *, confirmar: bool = True) -> None:
     """Aviso in-app a los admins: hay una abierta esperando asignación."""
     from models.cotizacion import Cotizacion
     from models.usuario import Usuario
@@ -184,8 +195,11 @@ def _avisar_admins_solicitud_por_asignar(db: Session, cotizacion_id: str) -> Non
                 enlace_relativo="/admin/asignacion",
                 whatsapp=False,
             )
-        db.commit()
+        if confirmar:
+            db.commit()
     except Exception:
+        if not confirmar:
+            raise
         db.rollback()
 
 def obtener_importadores_matching(cotizacion_id: str) -> dict:

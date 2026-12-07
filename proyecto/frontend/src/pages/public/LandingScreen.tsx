@@ -63,7 +63,7 @@ function FooterPublico({ onLanding, onPlanes, onPolicy, onTendencias }: FooterPu
   );
 }
 
-export function PantallaPublica({activa,onLanding,onPlanes,onLogin,onRegister,onTendencias,onReto,onPolicy,onLiquidaciones,destinosSuite,children}:{activa:"tendencias"|"reto";onLanding:()=>void;onPlanes:()=>void;onLogin:()=>void;onRegister:()=>void;onTendencias:()=>void;onReto:()=>void;onPolicy:(page:LegalPage)=>void;onLiquidaciones?:()=>void;destinosSuite?:Record<string,(()=>void)|undefined>;children:React.ReactNode}) {
+export function PantallaPublica({activa,onLanding,onPlanes,onLogin,onRegister,onTendencias,onReto,onPolicy,onLiquidaciones,destinosSuite,notificationCounts,children}:{activa:"tendencias"|"reto";onLanding:()=>void;onPlanes:()=>void;onLogin:()=>void;onRegister:()=>void;onTendencias:()=>void;onReto:()=>void;onPolicy:(page:LegalPage)=>void;onLiquidaciones?:()=>void;destinosSuite?:Record<string,(()=>void)|undefined>;notificationCounts?:Record<string,number>;children:React.ReactNode}) {
   const { dark, toggleTheme } = useBrandTheme();
   const [menuAbierto,setMenuAbierto]=useState(false);
   const claseMenuPublico=(activo:boolean)=>clsx(
@@ -80,7 +80,7 @@ export function PantallaPublica({activa,onLanding,onPlanes,onLogin,onRegister,on
         <div className="mx-auto flex h-16 w-full max-w-9xl items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button type="button" onClick={onLanding} aria-label="Ir al inicio" className="flex-shrink-0"><Logo/></button>
-                        <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} className="hidden md:inline-flex"/>
+            <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} notificationCounts={notificationCounts} className="hidden md:inline-flex"/>
           </div>
           <nav className="hidden min-[1400px]:flex items-center gap-1">
             {LANDING_TABS.map(section=>{
@@ -119,7 +119,7 @@ export function PantallaPublica({activa,onLanding,onPlanes,onLogin,onRegister,on
         </div>
         {menuAbierto && (
           <div className="border-t border-border/50 bg-white/10 px-4 pb-4 pt-2 backdrop-blur-md dark:bg-black/10 min-[1400px]:hidden">
-                      <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} className="mb-2 mt-1 inline-flex md:hidden" />
+            <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} notificationCounts={notificationCounts} className="mb-2 mt-1 inline-flex md:hidden" />
             <nav aria-label="Secciones" className="flex flex-col">
               {LANDING_TABS.map((section) => {
                 const action=section.key==="planes"
@@ -181,20 +181,21 @@ const FAQ_A_QUIEN_PAGO:PreguntaLanding={q:"¿A quién le pago?",a:"Directamente 
 const FAQ_CUANTO_CUESTA_IMPORTAR:PreguntaLanding={q:"¿Cómo sé cuánto me va a costar importar?",a:"Cada propuesta indica el precio final puesto en Colombia, qué incluye, qué no y los tiempos estimados. Antes de aceptar, revisa el punto de entrega y los supuestos que podrían mover el precio."};
 // Lo que Zarpi no hace se dice aquí, solo como respuesta: la portada habla de lo que sí hace.
 const FAQ_HOME:PreguntaLanding[]=[FAQ_ZARPI_IMPORTA,FAQ_A_QUIEN_PAGO,FAQ_CUANTO_CUESTA_IMPORTAR];
-const FAQ_COMPLETA:PreguntaLanding[]=[
+const FAQ_COMPLETA=(cotizacionesGratis:boolean):PreguntaLanding[]=>[
   FAQ_ZARPI_IMPORTA,
-  {q:"¿Cuánto cuesta?",a:"Zarpi funciona con planes de acceso para quienes importan. Los ves en la sección de planes y conoces el precio y las condiciones antes de pagar."},
+  {q:"¿Cuánto cuesta cotizar?",a:cotizacionesGratis
+    ?"Cotizar es gratis para compradores. Las empresas importadoras no pagan por responder solicitudes."
+    :"La publicación puede requerir créditos según la configuración vigente y tu plan. Las empresas importadoras no pagan por responder solicitudes."},
   FAQ_CUANTO_CUESTA_IMPORTAR,
-  {q:"¿Qué significa “empresa verificada”?",a:"Que confirmamos su existencia legal, su actividad importadora real y sus referencias antes de que entre, y que su cumplimiento se publica con las mismas métricas que el de todas las demás."},
+  {q:"¿Qué significa “empresa verificada”?",a:"El sello indica que el equipo de Zarpi marcó el perfil como verificado. No es una garantía del resultado de una operación."},
   {q:"¿Estoy obligado a aceptar una propuesta?",a:"No. Revisas las propuestas y eliges solo si alguna te sirve."},
-  {q:"¿Y si algo sale distinto a lo acordado?",a:"La empresa importadora responde directamente por su servicio. Zarpi exige respuesta en plazos cortos, documenta todo y hace seguimiento hasta que haya una solución."},
+  {q:"¿Y si algo sale distinto a lo acordado?",a:"La operación se realiza directamente entre el comprador y la empresa importadora. La plataforma conserva la información y los soportes que se registren."},
   FAQ_A_QUIEN_PAGO,
 ];
 const PARA_IMPORTADORAS=[
-  "Solicitudes de compradores verificados y comprometidos, sin ruido.",
+  "Solicitudes con información del producto y la cantidad que se busca.",
   "Cotizas solo lo que te interesa. Cotizar no tiene costo.",
-  "Un perfil con tu trayectoria y tus métricas, iguales para todas.",
-  "Programa Fundadoras: cupos limitados.",
+  "Un perfil con tus especialidades y la información disponible, presentada con el mismo formato para todas.",
 ];
 
 function ListaChequeo({items}:{items:string[]}) {
@@ -227,7 +228,7 @@ function PreguntasLanding({items}:{items:PreguntaLanding[]}) {
   );
 }
 
-export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,onInscribirse,onListaEspera,onLiquidaciones,destinosSuite}:{onLogin:()=>void;onRegister:()=>void;onPolicy:(page:LegalPage)=>void;onTendencias:()=>void;onReto:()=>void;onInscribirse:(clave:string)=>void;onListaEspera:()=>void;onLiquidaciones?:()=>void;destinosSuite?:Record<string,(()=>void)|undefined>}) {
+export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,onInscribirse,onListaEspera,onLiquidaciones,destinosSuite,notificationCounts,cotizacionesGratisLanzamiento}:{onLogin:()=>void;onRegister:()=>void;onPolicy:(page:LegalPage)=>void;onTendencias:()=>void;onReto:()=>void;onInscribirse:(clave:string)=>void;onListaEspera:()=>void;onLiquidaciones?:()=>void;destinosSuite?:Record<string,(()=>void)|undefined>;notificationCounts?:Record<string,number>;cotizacionesGratisLanzamiento:boolean}) {
   const { dark, toggleTheme } = useBrandTheme();
   const [activeTab,setActiveTab]=useState<LandingTabKey>("home");
   const [menuAbierto,setMenuAbierto]=useState(false);
@@ -291,12 +292,12 @@ export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,o
 
   const benefits=[
     {icon:<Receipt className="w-6 h-6 text-primary"/>,title:"Precio final en Colombia",desc:"Cada propuesta llega con el valor puesto en tu bodega y con lo que incluye y lo que no, por escrito."},
-    {icon:<BadgeCheck className="w-6 h-6 text-primary"/>,title:"Empresas con trayectoria",desc:"Antes de elegir sabes quién es cada empresa importadora: años importando, operaciones realizadas y cumplimiento."},
+    {icon:<BadgeCheck className="w-6 h-6 text-primary"/>,title:"Perfiles de empresas importadoras",desc:"Consulta sus especialidades, los sellos otorgados por Zarpi y las operaciones entregadas cuando existan."},
     {icon:<ClipboardList className="w-6 h-6 text-primary"/>,title:"Todo queda registrado",desc:"Propuestas, acuerdos, documentos y avances de cada etapa, en un solo lugar."},
   ];
   const pasosCortos=[
     {title:"Publica.",desc:"Cuéntanos qué producto buscas, la cantidad, las especificaciones y, si tienes, el enlace o la referencia."},
-    {title:"Recibe propuestas.",desc:"Empresas importadoras verificadas te envían precio final en Colombia, tiempos y condiciones."},
+    {title:"Recibe propuestas.",desc:"Empresas importadoras te envían su precio, tiempos y condiciones."},
     {title:"Elige.",desc:"Resuelve tus dudas por la plataforma, conoce a cada empresa y decide con quién trabajar. La operación se hace directamente con la empresa que elijas."},
     {title:"Haz seguimiento.",desc:"Cada etapa, de la compra en origen a la entrega, queda documentada en un solo lugar."},
   ];
@@ -320,7 +321,7 @@ export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,o
         <div className="max-w-9xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Logo/>
-            <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} className="hidden md:inline-flex"/>
+            <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} notificationCounts={notificationCounts} className="hidden md:inline-flex"/>
           </div>
           {/* Con el selector de plataforma, las pestañas caben en línea solo en pantallas muy anchas. */}
           <div className="hidden min-[1400px]:flex items-center gap-1">{menu}</div>
@@ -352,7 +353,7 @@ export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,o
         </div>
         {menuAbierto && (
           <div className="border-t border-border/50 px-4 pb-4 pt-2 backdrop-blur-md min-[1400px]:hidden">
-                      <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} className="mb-2 mt-1 inline-flex md:hidden" />
+              <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} notificationCounts={notificationCounts} className="mb-2 mt-1 inline-flex md:hidden" />
             <nav aria-label="Secciones" className="flex flex-col">
               {LANDING_TABS.map((section) => (
                 <button
@@ -393,8 +394,11 @@ export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,o
             Tú dices qué importar.<br/>
             <DynamicAccentText>Zarpi encuentra quién lo trae.</DynamicAccentText>
           </h1>
-          <p className="text-lg text-background/75 max-w-4xl mx-auto leading-relaxed mb-8">
-            Publica lo que quieres importar y recibe propuestas de empresas importadoras verificadas, con precio final puesto en Colombia. Compara, elige y sigue todo el proceso en un solo lugar.
+            <p className="text-lg text-background/75 max-w-4xl mx-auto leading-relaxed mb-8">
+              Publica lo que quieres importar y recibe propuestas de empresas importadoras, con precio final puesto en Colombia.{" "}
+              {cotizacionesGratisLanzamiento
+                ? "Cotizar es gratis para compradores."
+                : "La publicación puede requerir créditos según tu plan y la configuración vigente."}
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Button variant="secondary" size="lg" icon={<UserRound className="w-4 h-4"/>} onClick={abrirAcceso} className="px-8 bg-accent text-accent-foreground border-accent hover:bg-accent/85">{textoAcceso}</Button>
@@ -442,7 +446,17 @@ export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,o
         </div>
       </section>
 
-      {/* PLANES (id `planes`): valores y cupos desde Admin ó Planes */}
+      {cotizacionesGratisLanzamiento && (
+        <section id="cotizaciones-gratis" className="scroll-mt-20 py-20 px-6 bg-muted relative overflow-hidden">
+          <div className="max-w-4xl mx-auto relative z-10 rounded-2xl border border-border bg-card/80 p-6 text-center sm:p-10">
+            <p className="text-xs uppercase tracking-[0.18em] text-primary dark:text-accent font-semibold mb-3">Cotizaciones</p>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Cotizar es gratis</h2>
+            <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+              Publicar una solicitud no consume créditos ni requiere pago.
+            </p>
+          </div>
+        </section>
+      )}
       <SeccionPlanes onInscribirme={plan=>onInscribirse(plan.clave)} onCondiciones={()=>onPolicy("planes")} onAvisame={onListaEspera}/>
 
       {/* PARA EMPRESAS IMPORTADORAS */}
@@ -452,7 +466,6 @@ export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,o
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight mb-6">Tu experiencia merece llegar a más compradores.</h2>
           <ListaChequeo items={PARA_IMPORTADORAS}/>
           <Button variant="primary" className="mt-7 dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/80" icon={<Building2 className="w-4 h-4"/>} onClick={()=>contactar("nacionalizadora")}>Aplicar como empresa importadora</Button>
-          <p className="mt-3 text-xs text-muted-foreground">Cupos y beneficios sujetos a las condiciones vigentes del programa.</p>
         </div>
       </section>
 
@@ -470,7 +483,7 @@ export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,o
       )}
 
       {activeTab==="about" && <LandingAboutSection content={dynamicContent} onSolicitarAcceso={abrirAcceso}/>}
-      {activeTab==="how-it-works" && <LandingHowItWorksSection onVerPlanes={irAPlanes} onAplicarImportadora={()=>contactar("nacionalizadora")}/>}
+      {activeTab==="how-it-works" && <LandingHowItWorksSection cotizacionesGratisLanzamiento={cotizacionesGratisLanzamiento} onVerPlanes={irAPlanes} onAplicarImportadora={()=>contactar("nacionalizadora")}/>}
       {activeTab==="news" && (
         <LandingNewsAlliesSection content={dynamicContent} error={dynamicContentError} onLogin={onLogin} onRegister={onRegister}/>
       )}
@@ -596,12 +609,12 @@ function LandingAboutSection({content,onSolicitarAcceso}:{content:LandingDynamic
         )}
         <div className="max-w-5xl mx-auto space-y-4 text-base leading-relaxed text-muted-foreground">
           <p>Cuando empezamos a importar no sabíamos por dónde arrancar: si irnos a Buenaventura a buscar quién traía contenedores o irnos a China. Y estando en China, frente al producto, quedaban dos preguntas: cómo iba a llegar a la bodega y cuánto iba a costar realmente tenerlo en Colombia.</p>
-          <p>Con los años encontramos la respuesta: empresas importadoras que traen el producto a su nombre, lo nacionalizan y te lo entregan facturado en Colombia. Así importan desde quien hace su primer pedido hasta empresas que traen millones de dólares al mes. Algunas llevan más de treinta años yendo a China.</p>
+          <p>Con los años encontramos la respuesta: empresas importadoras que traen el producto a su nombre, lo nacionalizan y te lo entregan facturado en Colombia. Así importan desde quien hace su primer pedido hasta empresas con operaciones de distintos tamaños.</p>
           <p>También entendimos que encontrar una buena empresa no debería depender de una recomendación, un contacto o una conversación por WhatsApp. <span className="font-semibold text-foreground">Zarpi existe para que esa respuesta esté a un clic de cualquier comerciante en Colombia.</span></p>
         </div>
         <div>
           <h2 className="text-xl font-bold mb-3">Qué hacemos</h2>
-          <p className="text-sm text-muted-foreground leading-relaxed">Conectamos a personas y empresas que quieren importar con empresas importadoras verificadas, ordenamos la información para que puedas decidir y guardamos la evidencia de cada etapa.</p>
+          <p className="text-sm text-muted-foreground leading-relaxed">Conectamos a personas y empresas que quieren importar con empresas importadoras, ordenamos la información para que puedas decidir y guardamos la evidencia que se registra en cada etapa.</p>
         </div>
         <div>
           <h2 className="text-xl font-bold mb-4">En qué creemos</h2>
@@ -627,10 +640,10 @@ function LandingAboutSection({content,onSolicitarAcceso}:{content:LandingDynamic
 }
 
 /** "Cómo funciona": los pasos de una importación, lo que obtiene cada lado y las preguntas completas. */
-function LandingHowItWorksSection({onVerPlanes,onAplicarImportadora}:{onVerPlanes:()=>void;onAplicarImportadora:()=>void}) {
+function LandingHowItWorksSection({onVerPlanes,onAplicarImportadora,cotizacionesGratisLanzamiento}:{onVerPlanes:()=>void;onAplicarImportadora:()=>void;cotizacionesGratisLanzamiento:boolean}) {
   const pasos:[string,string][]=[
     ["Publicas tu solicitud:"," producto, cantidad, referencia o enlace."],
-    ["Tu solicitud llega a empresas importadoras verificadas.",""],
+    ["Tu solicitud llega a empresas importadoras del directorio.",""],
     ["Recibes propuestas"," con precio final en Colombia, tiempos y condiciones."],
     ["Resuelves dudas por el chat de la plataforma,"," conoces la trayectoria de cada empresa y eliges."],
     ["Al aceptar una propuesta, la operación queda registrada"," y se abre el contacto directo con la empresa importadora."],
@@ -641,7 +654,7 @@ function LandingHowItWorksSection({onVerPlanes,onAplicarImportadora}:{onVerPlane
   const paraQuienImporta=[
     "Publicas una vez y recibes propuestas de varias empresas.",
     "Precio final puesto en Colombia, con lo que incluye y lo que no.",
-    "Conoces a cada empresa antes de elegir: trayectoria, cumplimiento y calificaciones.",
+    "Revisas el perfil, las especialidades y los sellos disponibles antes de elegir.",
     "Todo el proceso queda registrado.",
   ];
   return (
@@ -676,7 +689,7 @@ function LandingHowItWorksSection({onVerPlanes,onAplicarImportadora}:{onVerPlane
         </div>
         <div id="preguntas" className="scroll-mt-28 max-w-5xl mx-auto">
           <h2 className="text-2xl font-bold tracking-tight text-center mb-8">Preguntas frecuentes</h2>
-          <PreguntasLanding items={FAQ_COMPLETA}/>
+          <PreguntasLanding items={FAQ_COMPLETA(cotizacionesGratisLanzamiento)}/>
         </div>
       </div>
     </section>

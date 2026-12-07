@@ -66,6 +66,24 @@ def _modo_pago(client, admin, gratis):
     assert r.status_code == 200 and r.json()["gratis"] is gratis
 
 
+def test_toggle_de_gratuidad_tendencias_abre_y_cierra_checkout(client, db_session):
+    _, admin = crear_usuario_con_token(db_session, rol="admin")
+    _, comprador = crear_usuario_con_token(db_session)
+    _modo_pago(client, admin, gratis=False)
+
+    r = client.put("/admin/modulos", json={"gratuidad_tendencias": True}, headers=admin)
+    assert r.status_code == 200 and r.json()["gratuidad_tendencias"]["activo"] is True
+    acceso = client.get("/tendencias/acceso", headers=comprador).json()
+    assert acceso["gratis"] is True and acceso["venta_habilitada"] is False
+    assert client.post("/tendencias/suscripcion/checkout", headers=comprador).status_code == 409
+
+    r = client.put("/admin/modulos", json={"gratuidad_tendencias": False}, headers=admin)
+    assert r.status_code == 200 and r.json()["gratuidad_tendencias"]["activo"] is False
+    acceso = client.get("/tendencias/acceso", headers=comprador).json()
+    assert acceso["gratis"] is False and acceso["venta_habilitada"] is True
+    assert client.post("/tendencias/suscripcion/checkout", headers=comprador).status_code == 201
+
+
 def test_el_equipo_sube_y_publica_su_catalogo(client, db_session):
     admin_user, admin = crear_usuario_con_token(db_session, rol="admin")
     extras = [_imagen(db_session, admin_user.id) for _ in range(2)]

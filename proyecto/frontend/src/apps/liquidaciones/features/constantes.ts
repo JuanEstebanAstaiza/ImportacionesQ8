@@ -46,6 +46,7 @@ export const ESTADOS_OPERACION: Record<EstadoOperacion, { label: string; chip: s
 export const ENTREGAS: Record<Entrega, string> = {
   vendedor_despacha: "El vendedor despacha",
   comprador_recoge: "El comprador recoge",
+  ambas: "El comprador recoge o el vendedor despacha",
 };
 
 export const UNIDADES_VENTA: Record<UnidadVenta, { plural: string; singular: string }> = {

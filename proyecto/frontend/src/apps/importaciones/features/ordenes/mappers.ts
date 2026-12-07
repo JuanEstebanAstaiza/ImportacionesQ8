@@ -2,6 +2,7 @@ import type { BackendOrder } from "@/services/business.service";
 import type { Quote } from "@/types/quote";
 import { cantidadConUnidad } from "@/utils/formatos";
 import { orderStateLabel } from "@apps/importaciones/features/ordenes/constants";
+import { leerPropuesta, pesos } from "@apps/importaciones/features/propuestas/calculo";
 import type { Order } from "@apps/importaciones/features/ordenes/types";
 
 function formatShortDate(value: string): string {
@@ -12,6 +13,7 @@ function formatShortDate(value: string): string {
 
 export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Order {
   const code = `ORD-${order.id.slice(0, 8).toUpperCase()}`;
+  const propuesta = leerPropuesta(order.condiciones_adicionales);
   // El backend no ordena el historial (la relación sale en orden de clave, que
   // es un UUID aleatorio), así que llegaba mezclado: se ordena por fecha para
   // que el seguimiento se lea de arriba abajo y `created` sea la creación real.
@@ -41,11 +43,15 @@ export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Or
     product: quote?.product || "Producto no disponible",
     importerId: order.importador_id,
     advisorName: order.asesor_nombre || undefined,
-    created: formatShortDate(history[0]?.fecha || new Date().toISOString()),
+    created: history[0]?.fecha ? formatShortDate(history[0].fecha) : "Sin fecha registrada",
     estimated: order.tiempo_estimado_entrega || "N/D",
     quantity: quote?.minQuantity ? cantidadConUnidad(quote.minQuantity, quote.unit, true) : "N/D",
-    unitPrice: `${order.precio_acordado_usd} USD/u`,
-    totalValue: `${order.precio_acordado_usd} USD`,
+    unitPrice: propuesta
+      ? `${pesos(propuesta.totales.unitario_sin_iva_cop)} COP sin IVA · ${pesos(propuesta.totales.unitario_cop)} COP con IVA`
+      : `${order.precio_acordado_usd} USD/u`,
+    totalValue: propuesta
+      ? `${pesos(propuesta.totales.total_cop)} COP (IVA incluido)`
+      : `${order.precio_acordado_usd} USD`,
     incoterm: quote?.incoterm || "N/D",
     originPort: "N/D",
     destPort: "N/D",

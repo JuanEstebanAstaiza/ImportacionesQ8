@@ -65,7 +65,7 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
   });
 
   async function unlockQuote() {
-    if (!quoteToUnlock) return;
+    if (!quoteToUnlock || sb.cotizacionesGratisLanzamiento !== false) return;
     setUnlocking(true);
     setUnlockError("");
     try {
@@ -86,13 +86,13 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
         <AppHeader user={USER} sb={sb} />
         <main className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
           <div>
-            <Breadcrumb items={[{ label: "Inicio", onClick: () => sb.onNav("dashboard") }, { label: "Cotizaciones" }]} />
+            <Breadcrumb items={[{ label: "Inicio", onClick: () => sb.onNav("dashboard") }, { label: "Solicitudes" }]} />
             <div className="flex items-center justify-between mt-3">
               <div className="flex items-center gap-3">
-                <h1 className="text-xl font-semibold tracking-tight">Cotizaciones</h1>
+                <h1 className="text-xl font-semibold tracking-tight">Solicitudes</h1>
                 
                 {/* POP OVER DE CRÉDITOS ANIMADO EN EL ENCABEZADO */}
-                <div className="relative" ref={creditosPopoverRef}>
+                {sb.cotizacionesGratisLanzamiento !== false ? <span className="text-xs text-muted-foreground">Cotizar es gratis</span> : <div className="relative" ref={creditosPopoverRef}>
                   <button
                     type="button"
                     onClick={() => setShowCreditosPopover((prev) => !prev)}
@@ -136,16 +136,16 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
                       </div>
                     </div>
                   )}
-                </div>
+                </div>}
               </div>
 
-              <Button variant="primary" className="dark:bg-accent dark:text-black dark:hover:bg-accent/80" icon={<Plus className="w-4 h-4" />} onClick={onNewQuote}>Nueva cotización</Button>
+              <Button variant="primary" className="dark:bg-accent dark:text-black dark:hover:bg-accent/80" icon={<Plus className="w-4 h-4" />} onClick={onNewQuote}>Nueva solicitud</Button>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Card padding="md">
-              <div className="flex items-center justify-between mb-4"><h2 className="text-sm font-semibold">Última cotización</h2>{lastQ && <Badge variant={lastQ.status} />}</div>
+              <div className="flex items-center justify-between mb-4"><h2 className="text-sm font-semibold">Última solicitud</h2>{lastQ && <Badge variant={lastQ.status} />}</div>
               {lastQ ? (
                 <>
                   <div className="grid grid-cols-2 gap-x-4 gap-y-3">
@@ -153,7 +153,7 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
                     <div><p className="text-xs text-muted-foreground mb-0.5">Fecha</p><p className="text-sm">{lastQ.date}</p></div>
                     <div className="col-span-2"><p className="text-xs text-muted-foreground mb-0.5">Producto</p><p className="text-sm font-medium">{lastQ.product}</p></div>
                     <div><p className="text-xs text-muted-foreground mb-0.5">Modalidad</p><span className={clsx("inline-flex items-center px-2 py-0.5 rounded text-xs font-medium rounded-full dark:!text-accent dark:!bg-accent/20", lastQ.mode === "Dirigida" ? "bg-blue-50 text-blue-700" : "bg-primary/20 text-primary")}>{lastQ.mode}</span></div>
-                    <div><p className="text-xs text-muted-foreground mb-0.5">Respuestas</p><p className="text-sm font-medium text-muted-foreground">{responseCountByQuoteId[lastQ.id] || 0}</p></div>
+                    <div><p className="text-xs text-muted-foreground mb-0.5">Propuestas</p><p className="text-sm font-medium text-muted-foreground">{responseCountByQuoteId[lastQ.id] || 0}</p></div>
                   </div>
                   <div className="pt-3 mt-3 border-t border-border">
                     <Button
@@ -170,12 +170,12 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
               ) : (
                 <div className="py-8 text-center">
                   <FileText className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
-                  <p className="text-sm text-muted-foreground">No hay cotizaciones registradas aún.</p>
+                  <p className="text-sm text-muted-foreground">Aún no has creado solicitudes.</p>
                 </div>
               )}
             </Card>
             <Card padding="md">
-              <h2 className="text-sm font-semibold mb-4">Estado de respuestas</h2>
+              <h2 className="text-sm font-semibold mb-4">Estado de propuestas</h2>
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-lg border border-border p-3">
                   <p className="text-xs text-muted-foreground">Con propuestas</p>
@@ -190,7 +190,7 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
           </div>
 
           <div>
-            <h2 className="text-base font-semibold mb-4">Historial de cotizaciones</h2>
+            <h2 className="text-base font-semibold mb-4">Historial de solicitudes</h2>
             <Card padding="sm" className="mb-4 bg-card border-border text-card-foreground">
               <div className="flex flex-wrap gap-3 items-end">
                 {/* Campo Búsqueda */}
@@ -218,6 +218,11 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
                     <option value="accepted">Aceptada</option>
                     <option value="active-order">Operación activa</option>
                     <option value="rejected-importer">Rechazada por importadora</option>
+                    <option value="review">En revisión</option>
+                    <option value="returned">Devuelta para completar</option>
+                    <option value="rejected-review">Rechazada por Zarpi</option>
+                    <option value="expired">Vencida</option>
+                    <option value="responses">Con propuestas</option>
                   </Select>
                 </div>
 
@@ -234,16 +239,16 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
                   </Select>
                 </div>
 
-                {/* Filtro Respuestas Recibidas */}
+                {/* Filtro de propuestas recibidas */}
                 <div className="w-44">
                   <Select
                     value={respF}
                     onChange={(e) => setRespF(e.target.value)}
                     className="focus:border-primary focus:ring-primary/20 dark:focus:border-accent dark:focus:ring-accent/20"
                   >
-                    <option value="">Respuestas recibidas</option>
-                    <option value="con">Con respuestas</option>
-                    <option value="sin">Sin respuestas</option>
+                    <option value="">Propuestas recibidas</option>
+                    <option value="con">Con propuestas</option>
+                    <option value="sin">Sin propuestas</option>
                   </Select>
                 </div>
 
@@ -267,7 +272,7 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
             </Card>
 
             <Card padding="none">
-              <div className="px-5 py-3.5 border-b border-border"><p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">{filtered.length}</span> cotizaciones</p></div>
+              <div className="px-5 py-3.5 border-b border-border"><p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">{filtered.length}</span> solicitudes</p></div>
               {filtered.length > 0 ? (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm border-collapse">
@@ -280,7 +285,7 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
                         <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{row.importer}</td>
                         <td className="px-4 py-3"><span className={clsx("inline-flex items-center px-2 py-0.5 rounded text-xs font-medium rounded-full dark:!text-accent dark:!bg-accent/20", row.mode === "Dirigida" ? "bg-blue-50 text-blue-700" : "bg-primary/20 text-primary")}>{row.mode}</span></td>
                         <td className="px-4 py-3">
-                          {row.bloqueada ? (
+                          {row.bloqueada && sb.cotizacionesGratisLanzamiento === false ? (
                             <div className="flex min-w-[150px] flex-col items-start gap-1">
                               <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">Cotización bloqueada</span>
                               <span className="text-[11px] text-muted-foreground">Requiere <TierBadge tier={row.tierMinimoRequerido} /></span>
@@ -300,20 +305,20 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
                             >
                               Ver detalle
                             </Button>
-                            {row.bloqueada && <Button variant="primary" size="sm" onClick={() => { setUnlockError(""); setQuoteToUnlock(row); }}>Desbloquear por 1 crédito</Button>}
+                            {row.bloqueada && sb.cotizacionesGratisLanzamiento === false && <Button variant="primary" size="sm" onClick={() => { setUnlockError(""); setQuoteToUnlock(row); }}>Desbloquear por 1 crédito</Button>}
                           </div>
                         </td>
                       </tr>
                     ))}</tbody>
                   </table>
                 </div>
-              ) : <div className="py-16 text-center"><FileText className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" /><p className="text-sm text-muted-foreground">No se encontraron cotizaciones</p></div>}
+              ) : <div className="py-16 text-center"><FileText className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" /><p className="text-sm text-muted-foreground">No se encontraron solicitudes</p></div>}
             </Card>
           </div>
         </main>
       </div>
 
-      <Modal open={Boolean(quoteToUnlock)} onClose={() => { if (!unlocking) setQuoteToUnlock(null); }} title="Desbloquear cotización">
+      <Modal open={Boolean(quoteToUnlock) && sb.cotizacionesGratisLanzamiento === false} onClose={() => { if (!unlocking) setQuoteToUnlock(null); }} title="Desbloquear cotización">
         <div className="space-y-4">
           <div className="rounded-lg border border-border bg-muted/30 p-3">
             <p className="text-sm font-semibold">{quoteToUnlock?.code} · {quoteToUnlock?.product}</p>
@@ -404,9 +409,9 @@ const INCOTERM_INCLUYE: Record<string,string> = {
 
 /**
  * Precio de una propuesta para comparar. Las del formato nuevo son un precio
- * cerrado en pesos con IVA; las anteriores, USD con el equivalente a la TRM.
+ * cerrado en pesos con IVA; las anteriores conservan la moneda original.
  */
-function PrecioPropuesta({ propuesta, trm, tamano = "sm" }: { propuesta: BackendPropuesta; trm?: number | null; tamano?: "sm" | "base" }) {
+function PrecioPropuesta({ propuesta, tamano = "sm" }: { propuesta: BackendPropuesta; tamano?: "sm" | "base" }) {
   const nueva = leerPropuesta(propuesta.condiciones_adicionales);
   const clase = clsx("font-semibold", tamano === "base" ? "text-base" : "text-sm");
   if (nueva) {
@@ -419,8 +424,8 @@ function PrecioPropuesta({ propuesta, trm, tamano = "sm" }: { propuesta: Backend
   }
   return (
     <>
-      <p className={clase}>US${propuesta.precio_ofrecido_usd.toLocaleString("es-CO")}</p>
-      {trm ? <p className="text-[11px] text-muted-foreground">≈ {formatoPesos(propuesta.precio_ofrecido_usd * trm)}</p> : null}
+      <p className={clase}>USD {propuesta.precio_ofrecido_usd.toLocaleString("es-CO")}</p>
+      <p className="text-[11px] text-muted-foreground">Moneda original; sin conversión exacta a COP.</p>
     </>
   );
 }
@@ -431,10 +436,5 @@ const MOTIVOS_ELECCION: { clave: MotivoEleccion; etiqueta: string; ayuda: string
   { clave: "condiciones", etiqueta: "Condiciones", ayuda: "Lo que incluye, pagos, garantías" },
   { clave: "otro", etiqueta: "Otro motivo", ayuda: "Confianza, atención, recomendación..." },
 ];
-
-/** "500 u" o "2,5 m?". */
-function formatoPesos(valor: number): string {
-  return `$${Math.round(valor).toLocaleString("es-CO")} COP`;
-}
 
 

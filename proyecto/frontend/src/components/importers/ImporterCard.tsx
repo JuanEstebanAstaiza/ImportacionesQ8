@@ -1,4 +1,4 @@
-import { Award, BadgeCheck, Clock, MapPin, Package2, Plus, Shield } from "lucide-react";
+import { BadgeCheck, Clock, MapPin, Package2, Plus, Shield } from "lucide-react";
 import { clsx } from "clsx";
 import type { Importer } from "@/types/importer";
 import { resolveApiUrl } from "@/services/api-client";
@@ -8,12 +8,10 @@ export function ImporterCard({
   imp,
   onViewProfile,
   onCreateQuote,
-  featured = false,
 }: {
   imp: Importer;
   onViewProfile: (id: string) => void;
   onCreateQuote: (id: string) => void;
-  featured?: boolean;
 }) {
   const desc =
     imp.description ||
@@ -31,10 +29,7 @@ export function ImporterCard({
   return (
     <div
       className={clsx(
-        "bg-white border rounded-xl p-4 flex flex-col min-h-[420px] hover:shadow-md transition-all duration-200 group",
-        featured
-          ? "border-primary/20 dark:border-accent/20 shadow-sm ring-1 ring-primary/20 dark:ring-accent/20 landing-glow"
-          : "border-border"
+        "bg-white border border-border rounded-xl p-4 flex flex-col min-h-[420px] hover:shadow-md transition-all duration-200 group"
       )}
     >
       {/* CONTENIDO SUPERIOR */}
@@ -84,14 +79,11 @@ export function ImporterCard({
               </p>
 
               {imp.verified && (
-                <BadgeCheck className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0 mt-0.5" />
-              )}
-
-              {featured && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-60 dark:bg-accent/20 text-amber-700 dark:text-accent rounded-full text-[10px] font-semibold">
-                  <Award className="w-2.5 h-2.5" />
-                  Destacada
-                </span>
+                <BadgeCheck
+                  className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0 mt-0.5"
+                  title="El equipo de Zarpi marcó este perfil como verificado"
+                  aria-label="Perfil marcado como verificado por Zarpi"
+                />
               )}
             </div>
 
@@ -115,10 +107,6 @@ export function ImporterCard({
               </div>
             )}
 
-            <div className="flex items-center gap-1 text-muted-foreground">
-              <Clock className="w-3 h-3" />
-              <span className="text-xs">{imp.responseTime}</span>
-            </div>
           </div>
         </div>
 
@@ -141,7 +129,7 @@ export function ImporterCard({
           {platformCerts.map((c) => (
             <span
               key={c.id}
-              title={c.descripcion || `Respaldado por Zarpi`}
+              title={c.descripcion || "Sello otorgado por Zarpi"}
               className="px-2 py-0.5 bg-primary/10 border border-primary/20 rounded-full text-[10px] font-semibold text-primary flex items-center gap-1"
             >
               {c.logoUrl ? (
@@ -177,7 +165,7 @@ export function ImporterCard({
           <div className="flex items-center gap-1.5">
             <Package2 className="w-3 h-3 text-muted-foreground/60" />
             <span className="text-xs text-muted-foreground">
-              {imp.projects} proyectos
+              {imp.projects > 0 ? `${imp.projects} operaciones entregadas` : "Sin operaciones todavía"}
             </span>
           </div>
 

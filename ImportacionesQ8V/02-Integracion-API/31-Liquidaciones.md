@@ -6,7 +6,7 @@ Tono del producto: se habla de **oportunidad**, nunca de «baja rotación», «s
 
 ## Arquitectura
 
-- **Base aparte.** Los lotes, reservas y documentos viven en MongoDB (`zarpi_liquidaciones`); el chat de cada reserva usa el sistema común de conversaciones en MySQL. Código: paquete `proyecto/backend/liquidaciones/`.
+- **Base aparte.** Los lotes, reservas, mensajes nuevos y documentos viven en MongoDB (`zarpi_liquidaciones`). Código: paquete `proyecto/backend/liquidaciones/`.
 - **Archivos en GridFS**, en dos buckets:
   - `medios`: fotos y videos de los lotes.
   - `documentos`: fichas técnicas, comprobantes de pago, facturas y RUT.
@@ -41,6 +41,7 @@ en_revision → publicado → reservado → vendido
    Entra como `en_revision`.
 3. **Revisión.** El equipo (admin o soporte) recorre el checklist y **aprueba**, lo que publica el lote y fija `cierra_en`, o lo **rechaza** con motivos. Un lote rechazado se corrige y se reenvía.
 4. **Reserva.** «El primero en dar clic se lo lleva»:
+   - La ficha muestra una confirmación con los datos compartidos, el plazo configurado y el pago directo antes de solicitar la reserva. Las fotos se amplían al pulsarlas.
    - Es una actualización condicional atómica del lote, más un índice único parcial: una sola operación `activa` por lote. El segundo comprador recibe **409**.
    - Abre la operación, con los contactos visibles para las dos partes y el chat registrado.
    - El vendedor tiene **48 h** para marcar el lote como vendido.
@@ -78,14 +79,9 @@ en_revision → publicado → reservado → vendido
 
 ### Chat de la reserva
 
-Al reservar se crea un chat de tipo `reserva` con el mismo identificador que la operación. El comprador y el equipo de la empresa vendedora lo encuentran en la bandeja común como `RES-...`; el detalle de la reserva y la bandeja leen y escriben en el mismo hilo. Código: `liquidaciones/chat.py`.
+El chat es parte del detalle de cada reserva y no aparece en la bandeja general. Los mensajes nuevos, avisos y documentos de la operación se guardan en MongoDB; el detalle se actualiza periódicamente. El comprador y el vendedor escriben desde la operación y el equipo interviene desde el monitoreo.
 
-- **Dónde viven los mensajes (decisión).** En el chat compartido de la suite (MySQL), como la mesa de ayuda: así tienen tiempo real, adjuntos, avisos y archivado sin repetir esa infraestructura. Los datos del negocio (lotes, operaciones, comprobantes, facturas) siguen en Mongo. Todos los mensajes se escriben ahí, también los avisos automáticos (reservó, venció, vendido, cancelado), los documentos adjuntos y las intervenciones del equipo; `total_mensajes` y `ultimo_mensaje_en` de la operación se actualizan para el monitoreo.
-- **Historial anterior.** La colección `mensajes` de Mongo solo guarda lo de antes del cambio. La primera vez que se toca una reserva vieja se copia al chat con su id original (idempotente) y la operación queda con `chat_en_suite: true`; las reservas nuevas nacen así y Mongo ya no se vuelve a leer.
-- **Si el chat falla.** La reserva, la cancelación o el vencimiento ya hechos no se deshacen ni responden con error: el aviso se registra en el log y el chat se abre la próxima vez que alguien entre a la reserva o a `/chats`. Una reserva con datos rotos se omite de la bandeja sin tumbarla.
-- **Quién escribe.** Comprador y vendedor (cualquiera de sus usuarios), solo con la reserva activa. El equipo de Zarpi lee el hilo pero no escribe desde `/chats` (403): interviene con `POST /admin/operaciones/{id}/intervenir`, que firma el mensaje como «Soporte Zarpi» y avisa a las dos partes.
-- **Metadata reservada.** La clave `liquidaciones` de `metadata` (autor y documento adjunto) solo la escribe el backend; si un cliente la manda por REST o WebSocket se descarta.
-- En `/chats` los avisos automáticos de una reserva se pintan como aviso centrado, no como burbuja de una de las partes.
+Los mensajes y adjuntos que se guardaron en MySQL durante la unificación permanecen accesibles en el detalle, en lectura, junto al historial de Mongo y sin duplicar mensajes ya copiados. No se crean conversaciones nuevas en la suite ni se escriben mensajes nuevos en ellas. Los documentos históricos siguen sujetos a los permisos de la operación.
 
 ## Frontend
 

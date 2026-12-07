@@ -1,13 +1,19 @@
 from .usuario import Usuario
 from .importador import Importador
 from .cotizacion import Cotizacion, EstadoCotizacion
-from .propuesta import Propuesta, EstadoPropuesta
-from .orden import Orden, HistorialEstadosOrden, DocumentoOrden, EstadoOrden, TipoDocumentoOrden, ComprobantePagoOrden
+from .propuesta import Propuesta, EstadoPropuesta, PreguntaPropuesta
+from .aclaracion_cotizacion import AclaracionCotizacion
+from .orden import (
+    Orden, HistorialEstadosOrden, DocumentoOrden, EstadoOrden, TipoDocumentoOrden,
+    ComprobantePagoOrden, HitoPagoOrden, SoporteEtapaOrden,
+)
+from .comision import ComisionOrden, FraccionComision, ObjecionComision, EventoComision
 from .pago import Pago, EstadoPago
 from .campo_personalizado import CampoPersonalizado
 from .chat import ConversacionChat, MensajeChat, TipoMensajeChat
 from .password_reset import PasswordResetToken
 from .otp import CodigoOtp, PropositoOtp
+from .dispositivo import DispositivoConfiable
 from .jwt_blacklist import JwtBlacklist
 from .credito import MovimientoCredito, TipoMovimientoCredito
 from .solicitud_recreacion import SolicitudRecreacion, ParteAtribuida, EstadoSolicitudRecreacion
@@ -40,7 +46,7 @@ from .landing import LandingBlock, LandingAlly, LandingNews
 from .tier import UmbralTierCotizante, MovimientoPuntoCotizacion
 from .recepcion_cotizacion import RecepcionCotizacion
 from .evento import Evento
-from .configuracion import ConfiguracionPlataforma
+from .configuracion import ConfiguracionPlataforma, CambioConfiguracionPlataforma
 from .tendencias import (
     EdicionTendencias, ProductoTendencia, EdicionProducto, Temporada, CierreFabricas,
     GuardadoTendencia, SuscripcionAvisoTendencias, AccesoTendencias, CambioTendencias,
@@ -54,6 +60,12 @@ from .tendencias_virales import TendenciaItem
 from .ayuda import ArticuloAyuda
 from .categoria_cotizante import CategoriaCotizante
 from .plan import InscripcionPlan, Plan
+from .registro import (
+    ConsentimientoRegistro,
+    DocumentoExpedienteImportador,
+    InvitacionEquipoImportador,
+    RevisionAltaImportador,
+)
 
 __all__ = [
     "Usuario",
@@ -69,13 +81,22 @@ __all__ = [
     "RecepcionCotizacion",
     "Evento",
     "ConfiguracionPlataforma",
+    "CambioConfiguracionPlataforma",
     "Propuesta",
+    "PreguntaPropuesta",
+    "AclaracionCotizacion",
     "EstadoPropuesta",
     "Orden",
     "HistorialEstadosOrden",
     "DocumentoOrden",
     "EstadoOrden",
     "TipoDocumentoOrden",
+    "HitoPagoOrden",
+    "SoporteEtapaOrden",
+    "ComisionOrden",
+    "FraccionComision",
+    "ObjecionComision",
+    "EventoComision",
     "Pago",
     "EstadoPago",
     "CampoPersonalizado",
@@ -84,6 +105,7 @@ __all__ = [
     "TipoMensajeChat",
     "PasswordResetToken",
     "CodigoOtp",
+    "DispositivoConfiable",
     "PropositoOtp",
     "JwtBlacklist",
     "MovimientoCredito",
@@ -132,4 +154,8 @@ __all__ = [
     "LandingBlock",
     "LandingAlly",
     "LandingNews",
+    "ConsentimientoRegistro",
+    "DocumentoExpedienteImportador",
+    "InvitacionEquipoImportador",
+    "RevisionAltaImportador",
 ]

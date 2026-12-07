@@ -3,9 +3,9 @@
 Flujo:
 1. La sección «Planes» del home lee `GET /planes` (precio, IVA, lo que
    incluye y cupos disponibles). Nada de eso está en el código del frontend.
-2. `/planes/inscripcion?plan=…`: la persona deja sus datos, acepta las
-   condiciones y sube el comprobante de la transferencia. A pagos@ le llega una
-   copia con el comprobante y el concepto adjuntos.
+2. `/planes/inscripcion?plan=…`: la persona deja sus datos y acepta las
+   condiciones. Con gratuidad activa no transfiere ni adjunta comprobante; si
+   está desactivada, sube el comprobante y el equipo lo revisa.
 3. En *Admin › Planes* el equipo la activa: se crea la cuenta (o se usa la que
    ya tiene ese correo), se acreditan las solicitudes con su vigencia y, si el
    plan lo trae, los días de Tendencias. A una cuenta nueva le llega un enlace
@@ -112,15 +112,22 @@ def a_dict(db: Session, plan: Plan, admin: bool = False, videos: Optional[Dict[s
         from services.videos_planes import videos_por_plan
 
         videos = videos_por_plan(db)
+    gratis = False
+    if not admin:
+        from services import modulos
+
+        gratis = modulos.activo(db, "gratuidad_planes")
+    precio_cop = 0 if gratis else plan.precio_cop
+    iva_pct = 0 if gratis else plan.iva_pct
     datos = {
         "id": plan.id,
         "clave": plan.clave,
         "nombre": plan.nombre,
         "para_quien": plan.para_quien,
-        "precio_cop": plan.precio_cop,
-        "iva_pct": plan.iva_pct,
-        "iva_cop": iva_de(plan.precio_cop, plan.iva_pct),
-        "total_cop": con_iva(plan.precio_cop, plan.iva_pct),
+        "precio_cop": precio_cop,
+        "iva_pct": iva_pct,
+        "iva_cop": iva_de(precio_cop, iva_pct),
+        "total_cop": con_iva(precio_cop, iva_pct),
         "solicitudes_incluidas": plan.solicitudes_incluidas,
         "vigencia_meses": plan.vigencia_meses,
         "dias_tendencias": plan.dias_tendencias,
@@ -278,12 +285,22 @@ def _avisar_admins(db: Session, titulo: str, mensaje: str, data: Dict) -> None:
                   enlace_relativo=ENLACE_ADMIN, whatsapp=False, email=False)
 
 
-def inscribir(db: Session, plan: Plan, datos: Dict, *, archivo_nombre: str, archivo: bytes,
+def inscribir(db: Session, plan: Plan, datos: Dict, *, archivo_nombre: Optional[str], archivo: Optional[bytes],
               usuario: Optional[Usuario]) -> InscripcionPlan:
     from services.configuracion import guardar
+    from services import modulos
 
     _cuenta_compradora(usuario)
-    extension, mime = validar_comprobante(archivo_nombre, archivo)
+    gratis = modulos.activo(db, "gratuidad_planes")
+    if gratis:
+        comprobante_ruta = comprobante_nombre = comprobante_mime = None
+    else:
+        if not archivo_nombre or archivo is None:
+            raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "Adjunta el comprobante de la transferencia")
+        extension, mime = validar_comprobante(archivo_nombre, archivo)
+        comprobante_ruta = _guardar_comprobante(archivo_nombre, archivo, extension)
+        comprobante_nombre = Path(archivo_nombre).name[:255]
+        comprobante_mime = mime
     # Se bloquea la fila del plan: dos inscripciones a la vez no se quedan con el último cupo.
     db.query(Plan).filter(Plan.id == plan.id).with_for_update().first()
     restantes = cupos_restantes(db, plan)
@@ -297,23 +314,27 @@ def inscribir(db: Session, plan: Plan, datos: Dict, *, archivo_nombre: str, arch
 
     datos = dict(datos)
     sector = datos.pop("sector")
-    precio = plan.precio_cop
+    precio = 0 if gratis else plan.precio_cop
     ins = InscripcionPlan(
         **datos, plan_id=plan.id, estado=EstadoInscripcionPlan.pendiente.value,
         usuario_id=usuario.id if usuario else None,
-        precio_cop=precio, iva_cop=iva_de(precio, plan.iva_pct), total_cop=con_iva(precio, plan.iva_pct),
-        comprobante_ruta=_guardar_comprobante(archivo_nombre, archivo, extension),
-        comprobante_nombre=Path(archivo_nombre).name[:255], comprobante_mime=mime,
+        precio_cop=precio, iva_cop=iva_de(precio, 0 if gratis else plan.iva_pct),
+        total_cop=con_iva(precio, 0 if gratis else plan.iva_pct),
+        comprobante_ruta=comprobante_ruta,
+        comprobante_nombre=comprobante_nombre,
+        comprobante_mime=comprobante_mime,
         fecha_aceptacion=datetime.utcnow(),
     )
     db.add(ins)
     db.flush()
     guardar(db, PREFIJO_EXTRAS_INSCRIPCION + ins.id, json.dumps({"sector": sector}, ensure_ascii=False))
-    _avisar_admins(db, "Inscripción a un plan por revisar",
-                   f"{_nombre(ins)} ({ins.email}) se inscribió a {plan.nombre} y subió el comprobante. "
-                   f"Sector: {sector}",
+    _avisar_admins(db, "Inscripción gratuita a un plan por revisar" if gratis else "Inscripción a un plan por revisar",
+                   f"{_nombre(ins)} ({ins.email}) solicitó el plan {plan.nombre}"
+                   f"{' gratis' if gratis else ' y subió el comprobante'}. Sector: {sector}",
                    {"evento": "plan_inscripcion", "inscripcion_id": ins.id})
-    _copia_a_pagos(plan, ins, archivo, sector)
+    if not gratis:
+        assert archivo is not None
+        _copia_a_pagos(plan, ins, archivo, sector)
     _acuse(plan, ins)
     return ins
 
@@ -439,6 +460,13 @@ def _copia_a_pagos(plan: Plan, ins: InscripcionPlan, archivo: bytes, sector: Opt
 
 
 def _acuse(plan: Plan, ins: InscripcionPlan) -> bool:
+    if not ins.comprobante_ruta:
+        return _enviar(ins.email, f"Recibimos tu solicitud para {plan.nombre}", [
+            f"Hola {_nombre(ins)}.",
+            f"Recibimos tu solicitud gratuita para {plan.nombre}. El equipo revisará tu inscripción y los cupos "
+            "antes de activar el acceso.",
+            "Te escribimos a este correo apenas esté lista.",
+        ])
     return _enviar(ins.email, f"Recibimos tu inscripción a {plan.nombre}", [
         f"Hola {_nombre(ins)}.",
         f"Recibimos tu inscripción a {plan.nombre} y el comprobante de pago por {_cop(ins.total_cop)} COP "

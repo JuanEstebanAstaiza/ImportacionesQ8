@@ -485,6 +485,28 @@ export interface CandidatosResponse {
   candidatos: CandidatoAsignacion[];
 }
 
+export interface AdminAltaImportador {
+  importador_id: string;
+  nombre_empresa: string;
+  nit?: string | null;
+  email_representante?: string | null;
+  estado: string;
+  enviado_a_revision_en?: string | null;
+  plazo_revision_hasta?: string | null;
+  faltantes: string[];
+  documentos: Array<{
+    tipo: string;
+    titulo: string;
+    estado: string;
+    obligatorio: boolean;
+    por_confirmar: boolean;
+    archivo_id: string | null;
+    fecha_emision: string | null;
+    vence_en: string | null;
+    nota_revision: string | null;
+  }>;
+}
+
 export const adminService = {
   /**
    * `/importadores` pagina con un tope por defecto de 50: sin pedir el máximo,
@@ -517,6 +539,20 @@ export const adminService = {
   getVerificationFile(importadorId: string): Promise<ExpedienteVerificacion> {
     return apiRequest<ExpedienteVerificacion>(`/admin/importadores/${importadorId}/expediente`, {
       method: "GET",
+    });
+  },
+
+  listImporterApplications(estado = "en_revision"): Promise<AdminAltaImportador[]> {
+    return apiRequest<AdminAltaImportador[]>(`/admin/altas?estado=${encodeURIComponent(estado)}`, { method: "GET" });
+  },
+
+  resolveImporterApplication(
+    importadorId: string,
+    payload: { decision: "aprobar" | "devolver" | "rechazar"; motivo?: string },
+  ): Promise<AdminAltaImportador> {
+    return apiRequest<AdminAltaImportador>(`/admin/altas/${encodeURIComponent(importadorId)}`, {
+      method: "PUT",
+      body: payload,
     });
   },
 

@@ -46,6 +46,18 @@ logger = logging.getLogger("importacionesq8")
 
 router = APIRouter(prefix="/chat", tags=["Chat"])
 
+
+def _prefijo_modulo_visible(db: Session, modulo: Optional[str]) -> str:
+    if modulo in (None, "importaciones") or modulo not in ("liquidaciones", "maquilas"):
+        return ""
+    from services import modulos
+
+    if not modulos.activo(db, modulo):
+        return ""
+    etiqueta = "Liquidaciones" if modulo == "liquidaciones" else "Maquilas"
+    return f"{etiqueta} · "
+
+
 # Tipos que un cliente puede enviar por los canales genéricos (REST y WS).
 TIPOS_MENSAJE_CLIENTE = (TipoMensajeChat.texto.value, TipoMensajeChat.archivo.value)
 ws_router = APIRouter(tags=["Chat"])
@@ -313,8 +325,33 @@ def _respuesta_conversacion(
         no_leidos=_contar_no_leidos(db, str(conversacion.id), current_user["user_id"]),
         archivada=bool((conversacion.archivada_por or {}).get(str(current_user["user_id"]), False)),
         fecha_creacion=conversacion.fecha_creacion,
-        ultimo_mensaje=ultimo,
+        ultimo_mensaje=_mensaje_chat_para_rol(ultimo, current_user.get("rol")) if ultimo else None,
     )
+
+
+def _metadata_propuesta_para_rol(metadata: Optional[dict], rol: Optional[str]) -> Optional[dict]:
+    if not isinstance(metadata, dict):
+        return metadata
+    propuesta = metadata.get("propuesta")
+    if isinstance(propuesta, dict):
+        from services.formulario_propuesta import proyectar_datos_propuesta
+
+        proyectada = proyectar_datos_propuesta(propuesta, rol)
+    elif isinstance(propuesta, str):
+        from services.formulario_propuesta import proyectar_condiciones_adicionales
+
+        proyectada = proyectar_condiciones_adicionales(propuesta, rol)
+    else:
+        return metadata
+    if proyectada is propuesta:
+        return metadata
+    return {**metadata, "propuesta": proyectada}
+
+
+def _mensaje_chat_para_rol(mensaje: MensajeChat, rol: Optional[str]) -> MensajeChatResponse:
+    respuesta = MensajeChatResponse.model_validate(mensaje)
+    respuesta.metadata = _metadata_propuesta_para_rol(respuesta.metadata, rol)
+    return respuesta
 
 
 def _persistir_adjuntos_chat(
@@ -409,13 +446,9 @@ async def iniciar_chat(
     current_user: dict = Depends(require_rol_in("importador", "asesor")),
 ):
     """
-    Inicia (o reutiliza) la conversación de negociación desde el lado de la empresa.
-
-    Pensado para que el asesor abra el chat al enviar su propuesta, sin esperar
-    a que el solicitante invoque `PUT /cotizaciones/{id}/propuestas/aceptar`.
-
-    Alias conceptual del gap frontend: `POST /chats/iniciar` → implementado como
-    `POST /chat/iniciar` (prefijo REST existente del módulo).
+    Inicia (o reutiliza) la conversación de negociación desde el lado de la empresa
+    únicamente después de la confirmación mutua y la creación de la orden.
+    Antes de la Conexión responde 409; no sirve para negociar una propuesta.
     """
     importador_id = current_user.get("importador_id")
     if not importador_id:
@@ -460,6 +493,14 @@ async def iniciar_chat(
     if not cotizacion:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cotización no encontrada")
 
+    from models.orden import Orden
+    orden = db.query(Orden).filter(
+        Orden.cotizacion_id == cotizacion.id,
+        Orden.importador_id == importador_id,
+    ).first()
+    if propuesta.estado != EstadoPropuesta.aceptada.value or orden is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="El chat se abre cuando ambas partes confirman la propuesta elegida.")
+
     # Autorización: asesor solo si está asignado (o nadie asignado aún)
     user_id = current_user["user_id"]
     rol = current_user["rol"]
@@ -483,6 +524,7 @@ async def iniciar_chat(
         conversacion = ConversacionChat(
             id=str(uuid4()),
             cotizacion_id=cotizacion.id,
+            orden_id=orden.id,
             solicitante_id=cotizacion.solicitante_id,
             importador_usuario_id=importador_usuario_id,
         )
@@ -789,7 +831,7 @@ async def abrir_ticket_soporte(
     quien = db.query(Usuario).filter(Usuario.id == user_id).first()
     nombre = (quien.nombre or quien.email) if quien else "Un usuario"
     # El agente sabe de un vistazo de qué producto de la suite viene el caso.
-    prefijo = "" if datos.modulo == "importaciones" else f"[{datos.modulo.capitalize()}] "
+    prefijo = _prefijo_modulo_visible(db, datos.modulo)
 
     from services.notificacion_service import crear_notificacion_best_effort
 
@@ -879,9 +921,10 @@ async def cerrar_ticket_soporte(
             db,
             usuario_id=str(conversacion.solicitante_id),
             tipo="soporte",
-            titulo="Tu solicitud de soporte quedó resuelta",
+            titulo=f"{_prefijo_modulo_visible(db, conversacion.modulo)}Tu solicitud de soporte quedó resuelta",
             mensaje=conversacion.resolucion[:160],
-            data={"conversacion_id": str(conversacion.id)},
+            data={"conversacion_id": str(conversacion.id),
+                  "modulo": conversacion.modulo or "importaciones"},
             enlace_relativo="/chats",
         )
 
@@ -946,9 +989,10 @@ async def escalar_ticket_soporte(
             db,
             usuario_id=str(agente.id),
             tipo="soporte",
-            titulo=f"Ticket escalado a nivel {nivel_nuevo}: {conversacion.asunto or 'sin asunto'}",
+            titulo=f"{_prefijo_modulo_visible(db, conversacion.modulo)}Ticket escalado a nivel {nivel_nuevo}: {conversacion.asunto or 'sin asunto'}",
             mensaje=f"{nombre} te lo pasó.",
-            data={"conversacion_id": str(conversacion.id), "nivel": nivel_nuevo},
+            data={"conversacion_id": str(conversacion.id), "nivel": nivel_nuevo,
+                  "modulo": conversacion.modulo or "importaciones"},
         )
 
     db.commit()
@@ -1061,9 +1105,10 @@ async def reabrir_ticket_soporte(
                 db,
                 usuario_id=str(miembro.id),
                 tipo="soporte",
-                titulo=f"Ticket reabierto: {conversacion.asunto or 'sin asunto'}",
+                titulo=f"{_prefijo_modulo_visible(db, conversacion.modulo)}Ticket reabierto: {conversacion.asunto or 'sin asunto'}",
                 mensaje=f"{nombre} indica que el problema sigue.",
-                data={"conversacion_id": str(conversacion.id)},
+                data={"conversacion_id": str(conversacion.id),
+                      "modulo": conversacion.modulo or "importaciones"},
             )
 
     db.commit()
@@ -1157,24 +1202,6 @@ async def listar_mis_conversaciones(
     try:
         rol = current_user["rol"]
 
-        # Chats de las reservas de Liquidaciones de la cuenta. Si Liquidaciones no
-        # responde, la bandeja sale igual con el resto de conversaciones.
-        operaciones_reserva: dict = {}
-        if rol in ("solicitante", "importador", "asesor"):
-            from services import modulos
-
-            try:
-                if modulos.activo(db, "liquidaciones"):
-                    from liquidaciones.chat import reservas_de_cuenta
-                    from liquidaciones.db import obtener_db
-
-                    operaciones_reserva = reservas_de_cuenta(obtener_db(), db, current_user)
-            except Exception:
-                db.rollback()
-                logger.exception("No se pudieron cargar los chats de reservas para user_id=%s", user_id_str)
-                operaciones_reserva = {}
-        reservas = list(operaciones_reserva)
-
         # El canal del equipo entra en la bandeja de administración y soporte:
         # la sala común, más los hilos privados de quien pregunta.
         canal_equipo = and_(
@@ -1189,7 +1216,11 @@ async def listar_mis_conversaciones(
             ),
         )
 
-        query = db.query(ConversacionChat)
+        query = db.query(ConversacionChat).filter(ConversacionChat.tipo != TipoConversacion.reserva.value)
+        query = query.filter(or_(
+            ConversacionChat.tipo != TipoConversacion.negociacion.value,
+            ConversacionChat.orden_id.isnot(None),
+        ))
         if rol == "soporte":
             # Un agente ve lo suyo y lo que nadie ha tomado. Enseñarle los
             # tickets de sus compañeros convertiría la asignación en decorado.
@@ -1222,14 +1253,11 @@ async def listar_mis_conversaciones(
             # `solicitante_id` es NULL en las internas, así que este filtro ya
             # las deja fuera por sí solo; sus tickets de soporte sí entran,
             # porque en ellos es quien pidió ayuda.
-            query = query.filter(or_(and_(ConversacionChat.tipo != TipoConversacion.reserva.value,
-                                          ConversacionChat.solicitante_id == user_id_str),
-                                     ConversacionChat.id.in_(reservas)))
+            query = query.filter(ConversacionChat.solicitante_id == user_id_str)
         elif rol == "asesor":
             query = query.filter(
                 or_(
                     ConversacionChat.importador_usuario_id == user_id_str,
-                    ConversacionChat.id.in_(reservas),
                     # Sus propios tickets de soporte.
                     and_(
                         ConversacionChat.tipo == TipoConversacion.soporte.value,
@@ -1253,7 +1281,6 @@ async def listar_mis_conversaciones(
             query = query.filter(
                 or_(
                     ConversacionChat.importador_usuario_id.in_(cuentas_empresa),
-                    ConversacionChat.id.in_(reservas),
                     and_(
                         ConversacionChat.tipo == TipoConversacion.soporte.value,
                         ConversacionChat.solicitante_id == user_id_str,
@@ -1276,7 +1303,6 @@ async def listar_mis_conversaciones(
                 .filter(MensajeChat.conversacion_id == c.id)
                 .order_by(MensajeChat.fecha_envio.desc())
                 .first(),
-                operaciones=operaciones_reserva,
             )
             for c in conversaciones
         ]
@@ -1339,7 +1365,7 @@ async def listar_mensajes(
     mi_lado = lado(current_user["user_id"])
     respuesta = []
     for mensaje in mensajes:
-        fila = MensajeChatResponse.model_validate(mensaje)
+        fila = _mensaje_chat_para_rol(mensaje, current_user.get("rol"))
         fila.remitente_nombre = nombres.get(str(mensaje.remitente_id))
         fila.de_mi_lado = lado(mensaje.remitente_id) == mi_lado
         respuesta.append(fila)
@@ -1396,9 +1422,10 @@ def _notificar_mensaje_chat(
                     db,
                     usuario_id=str(admin.id),
                     tipo="soporte",
-                    titulo=f"Soporte: {conversacion.asunto or 'nuevo mensaje'}",
+                    titulo=f"{_prefijo_modulo_visible(db, conversacion.modulo)}Soporte: {conversacion.asunto or 'nuevo mensaje'}",
                     mensaje=(contenido or "")[:160],
-                    data={"conversacion_id": str(conversacion.id), "urgencia": conversacion.urgencia},
+                    data={"conversacion_id": str(conversacion.id), "urgencia": conversacion.urgencia,
+                          "modulo": conversacion.modulo or "importaciones"},
                     enlace_relativo="/chats",
                 )
             return
@@ -1443,11 +1470,12 @@ def _notificar_mensaje_chat(
         db,
         usuario_id=str(destinatario_id),
         tipo="chat",
-        titulo=f"Nuevo mensaje de {quien}",
+        titulo=f"{_prefijo_modulo_visible(db, conversacion.modulo if _es_soporte(conversacion) else None)}Nuevo mensaje de {quien}",
         mensaje=resumen,
         data={
             "conversacion_id": str(conversacion.id),
             "cotizacion_id": str(conversacion.cotizacion_id) if conversacion.cotizacion_id else None,
+            "modulo": (conversacion.modulo or "importaciones") if _es_soporte(conversacion) else None,
         },
         enlace_relativo="/chats",
         whatsapp=not reciente,
@@ -1462,7 +1490,7 @@ def _mensaje_json(mensaje: MensajeChat) -> str:
         "remitente_id": mensaje.remitente_id,
         "contenido": mensaje.contenido,
         "tipo": mensaje.tipo,
-        "metadata": mensaje.metadata_json,
+        "metadata": _metadata_propuesta_para_rol(mensaje.metadata_json, "solicitante"),
         "fecha_envio": mensaje.fecha_envio.isoformat(),
     })
 

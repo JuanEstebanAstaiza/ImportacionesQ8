@@ -17,6 +17,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import Dict, Optional
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from models.tier import MovimientoPuntoCotizacion
@@ -113,9 +114,10 @@ def devolver_sin_propuestas(db: Session, ahora: Optional[datetime] = None) -> Di
         .filter(
             Cotizacion.unidad_cobrada.in_(tuple(_COLUMNA)),
             Cotizacion.unidad_devuelta_en.is_(None),
-            Cotizacion.fecha_creacion <= limite,
+            ~Cotizacion.estado.in_(("en_revision", "devuelta", "rechazada_revision")),
+            func.coalesce(Cotizacion.fecha_publicacion, Cotizacion.fecha_creacion) <= limite,
             # Acota la búsqueda: lo más viejo ya se revisó en vueltas anteriores.
-            Cotizacion.fecha_creacion >= limite - timedelta(days=30),
+            func.coalesce(Cotizacion.fecha_publicacion, Cotizacion.fecha_creacion) >= limite - timedelta(days=30),
             ~Cotizacion.id.in_(con_propuestas),
         )
         .limit(500)

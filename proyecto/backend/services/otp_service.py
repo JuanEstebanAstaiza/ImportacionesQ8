@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import NamedTuple, Optional, Tuple
+from typing import NamedTuple, Optional
 from uuid import uuid4
 
 from sqlalchemy.orm import Session
@@ -29,12 +29,18 @@ class OtpEmitido(NamedTuple):
     enviado: bool
 
 
+class OtpConsumido(NamedTuple):
+    usuario: Usuario
+    device_hash: Optional[str]
+
+
 def emitir_otp(
     db: Session,
     usuario: Usuario,
     proposito: str,
     *,
     con_challenge: bool = False,
+    device_hash: Optional[str] = None,
 ) -> "OtpEmitido":
     """
     Invalida OTPs previos del mismo propósito, genera uno nuevo, lo persiste
@@ -55,7 +61,9 @@ def emitir_otp(
         proposito=proposito,
         otp_hash=hash_token(otp),
         challenge_token_hash=hash_token(challenge) if challenge else None,
+        device_hash=device_hash,
         expira_en=datetime.utcnow() + timedelta(minutes=config.OTP_EXPIRE_MINUTES),
+        intentos=0,
         usado=False,
     )
     db.add(registro)
@@ -72,7 +80,7 @@ def consumir_otp(
     otp: str,
     usuario: Optional[Usuario] = None,
     challenge_token: Optional[str] = None,
-) -> Usuario:
+) -> OtpConsumido:
     """
     Valida OTP (+ challenge si aplica), marca usado y devuelve el usuario.
     """
@@ -90,23 +98,50 @@ def consumir_otp(
         from fastapi import HTTPException, status
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OTP inválido o expirado")
 
-    registro = q.first()
+    registro = q.with_for_update().first()
     from fastapi import HTTPException, status
 
-    if (
-        not registro
-        or registro.otp_hash != otp_h
-        or registro.expira_en < datetime.utcnow()
-    ):
+    if not registro or registro.expira_en < datetime.utcnow() or registro.usado:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OTP inválido o expirado")
 
     user = db.query(Usuario).filter(Usuario.id == registro.usuario_id).first()
     if not user or not user.activo:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OTP inválido o expirado")
 
+    if registro.otp_hash != otp_h:
+        registro.intentos += 1
+        if registro.intentos >= config.OTP_MAX_INTENTOS:
+            registro.usado = True
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OTP inválido o expirado")
+
+    device_hash = registro.device_hash
     registro.usado = True
     db.commit()
-    return user
+    return OtpConsumido(user, device_hash)
+
+
+def validar_limite_reenvio(db: Session, usuario_id: str, proposito: str) -> None:
+    """Aplica espera y máximo horario por cuenta, además del límite por IP."""
+    ahora = datetime.utcnow()
+    desde_hora = ahora - timedelta(hours=1)
+    recientes = db.query(CodigoOtp).filter(
+        CodigoOtp.usuario_id == usuario_id,
+        CodigoOtp.proposito == proposito,
+        CodigoOtp.fecha_creacion >= desde_hora,
+    ).order_by(CodigoOtp.fecha_creacion.desc()).all()
+
+    cooldown = timedelta(seconds=config.OTP_REENVIO_ESPERA_SEGUNDOS)
+    maximo_envios = config.OTP_REENVIO_MAXIMO_POR_HORA + 1
+    if (
+        recientes
+        and ahora - recientes[0].fecha_creacion < cooldown
+    ) or len(recientes) >= maximo_envios:
+        from fastapi import HTTPException, status
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Espera antes de pedir otro código o inténtalo más tarde",
+        )
 
 
 def requiere_login_tardio(usuario: Usuario) -> bool:

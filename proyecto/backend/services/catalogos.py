@@ -176,14 +176,36 @@ def es_foto_de_cotizacion_visible(db: Session, archivo_id: str, usuario: Optiona
             return True
         if not usuario.importador_id:
             continue
+        if cot.estado in ("en_revision", "devuelta", "rechazada_revision"):
+            continue
         if cot.importador_id == usuario.importador_id:
             return True
         recibida = (
             db.query(RecepcionCotizacion.id)
             .filter(RecepcionCotizacion.cotizacion_id == cot.id,
-                    RecepcionCotizacion.importador_id == usuario.importador_id)
+                    RecepcionCotizacion.importador_id == usuario.importador_id,
+                    RecepcionCotizacion.entregada.is_(True),
+                    RecepcionCotizacion.rechazada_en.is_(None))
             .first()
         )
         if recibida is not None:
             return True
     return False
+
+
+def es_cotizacion_proveedor_visible(db: Session, archivo_id: str, usuario: Optional[Usuario]) -> bool:
+    if usuario is None or usuario.rol not in ("importador", "asesor") or not usuario.importador_id:
+        return False
+    from services.asignacion import esta_asignada
+
+    cotizaciones = db.query(Cotizacion).filter(
+        Cotizacion.cotizacion_proveedor_archivo_id == archivo_id,
+        Cotizacion.fecha_publicacion.isnot(None),
+        ~Cotizacion.estado.in_(("en_revision", "devuelta", "rechazada_revision")),
+    ).all()
+    return any(
+        cot.importador_id == usuario.importador_id
+        if cot.modalidad == "dirigida"
+        else esta_asignada(db, usuario.importador_id, cot.id)
+        for cot in cotizaciones
+    )

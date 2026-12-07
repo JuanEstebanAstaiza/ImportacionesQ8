@@ -17,8 +17,15 @@ from models.chat import ConversacionChat, MensajeChat, TipoMensajeChat
 from models.configuracion import ConfiguracionPlataforma
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.orden import Orden
+from models.propuesta import Propuesta
 from models.usuario import Usuario
-from services.formulario_propuesta import FormularioPropuesta, calcular
+from services.formulario_propuesta import (
+    FORMAS_PAGO,
+    CondicionesPropuesta,
+    FormularioPropuesta,
+    calcular,
+    proyectar_datos_propuesta,
+)
 from utils.security import hash_password
 
 # El ejemplo del diseño: 600 perfumes a USD 4,80, logística USD 1.700, TRM 3.920.
@@ -26,6 +33,7 @@ FORMULARIO = {
     "precio_unitario_usd": 4.8, "cantidad": 600, "logistica_valor": 1700, "logistica_moneda": "USD",
     "trm": 3920, "iva_pct": 19,
     "bodega_ciudad": "Cali", "bodega_direccion": "Calle 10 # 5-20", "ciudad_destino": "Medellín",
+    "descargue": "Descargue coordinado en la dirección de entrega.",
     "entrega_modo": "cliente", "flete_aprox_cop": 220000,
     "via": "maritimo", "dias_min": 40, "dias_max": 50,
     "requiere_permisos": True, "permiso_cual": "Notificación sanitaria INVIMA", "permiso_gestiona": "importadora",
@@ -72,15 +80,107 @@ def _tarjetas(db, cotizacion):
     )
 
 
+def _configurar_pago(client, dueño, forma_pago="Pago contra entrega según el pedido"):
+    respuesta = client.get("/condiciones-propuesta", headers=auth_headers_for(dueño))
+    datos = respuesta.json()
+    datos.pop("configuradas")
+    datos["forma_pago"] = forma_pago
+    return client.put("/condiciones-propuesta", headers=auth_headers_for(dueño), json=datos)
+
+
 def test_el_calculo_da_lo_mismo_que_el_diseño():
     t = calcular(FormularioPropuesta(**FORMULARIO))
     assert t["producto_cop"] == 11_289_600 and t["logistica_cop"] == 6_664_000
     assert t["subtotal_cop"] == 17_953_600 and t["iva_cop"] == 3_411_184
     assert t["total_cop"] == 21_364_784 and t["unitario_cop"] == 35_608 and t["unitario_usd"] == 9.08
+    assert t["unitario_sin_iva_cop"] == 29_923
     # Entrega con valor fijo: se suma al subtotal. Logística en pesos: no se convierte.
     fijo = calcular(FormularioPropuesta(**{**FORMULARIO, "entrega_modo": "fijo", "entrega_valor_cop": 100_000,
                                            "logistica_moneda": "COP", "logistica_valor": 1_000_000, "iva_pct": 0}))
     assert fijo["total_cop"] == 11_289_600 + 1_000_000 + 100_000
+    empate = calcular(FormularioPropuesta(**{
+        **FORMULARIO, "precio_unitario_usd": 1, "cantidad": 1, "trm": 1,
+        "logistica_moneda": "COP", "logistica_valor": 0.5, "iva_pct": 0,
+    }))
+    assert empate["subtotal_cop"] == 2
+
+
+def test_las_formas_de_pago_historicas_se_leen_como_texto():
+    assert CondicionesPropuesta(forma_pago="50-50").forma_pago == FORMAS_PAGO["50-50"]
+
+
+def test_hitos_de_pago_son_por_propuesta_y_suman_cien():
+    formulario = FormularioPropuesta(**{
+        **FORMULARIO,
+        "hitos_pago": [
+            {
+                "nombre": "Inicio",
+                "porcentaje": 35,
+                "estado_condicion": "cotizacion_aceptada",
+                "condicion": "Al confirmar la orden",
+            },
+            {
+                "nombre": "Embarque",
+                "porcentaje": 65,
+                "estado_condicion": "transito_internacional",
+                "condicion": "Al compartir el soporte de embarque",
+            },
+        ],
+    })
+    assert [float(hito.porcentaje) for hito in formulario.hitos_pago] == [35, 65]
+
+    with pytest.raises(ValueError, match="sumar 100"):
+        FormularioPropuesta(**{
+            **FORMULARIO,
+            "hitos_pago": [
+                {"nombre": "Inicio", "porcentaje": 30, "estado_condicion": "cotizacion_aceptada",
+                 "condicion": "Al confirmar la orden"},
+                {"nombre": "Cierre", "porcentaje": 60, "estado_condicion": "entregado",
+                 "condicion": "Al entregar"},
+            ],
+        })
+
+
+def test_el_desglose_se_proyecta_por_rol_y_el_flag_historico_no_lo_comparte():
+    datos = {
+        "schema": "propuesta-v2",
+        "formulario": {
+            "precio_unitario_usd": 4.8,
+            "logistica_valor": 1700,
+            "logistica_moneda": "USD",
+            "trm": 3920,
+            "entrega_valor_cop": 100000,
+            "compartir_desglose_zarpi": True,
+            "mostrar_desglose": True,
+        },
+        "totales": {
+            "producto_usd": 2880,
+            "producto_cop": 11289600,
+            "logistica_cop": 6664000,
+            "entrega_cop": 100000,
+            "subtotal_cop": 18053600,
+            "iva_cop": 3420184,
+            "total_cop": 21473784,
+        },
+        "condiciones": {"forma_pago": "50-50"},
+    }
+
+    comprador = proyectar_datos_propuesta(datos, "solicitante")
+    assert "precio_unitario_usd" not in comprador["formulario"]
+    assert "logistica_valor" not in comprador["formulario"]
+    assert "trm" not in comprador["formulario"]
+    assert "producto_cop" not in comprador["totales"]
+    assert comprador["totales"]["total_cop"] == datos["totales"]["total_cop"]
+    assert comprador["totales"]["iva_cop"] == datos["totales"]["iva_cop"]
+    assert comprador["condiciones"] == datos["condiciones"]
+    assert proyectar_datos_propuesta(datos, "admin") is datos
+    assert proyectar_datos_propuesta(datos, "importador") is datos
+
+    no_compartido = {**datos, "formulario": {**datos["formulario"], "compartir_desglose_zarpi": False}}
+    assert "trm" not in proyectar_datos_propuesta(no_compartido, "admin")["formulario"]
+    historico = {**datos, "formulario": {"trm": 3920, "mostrar_desglose": True}}
+    assert "trm" not in proyectar_datos_propuesta(historico, "admin")["formulario"]
+    assert "trm" not in proyectar_datos_propuesta(datos, "designer")["formulario"]
 
 
 @pytest.mark.parametrize("cambio", [
@@ -102,21 +202,26 @@ def test_condiciones_de_la_empresa(client, db_session, escenario):
     assert r.status_code == 200 and r.json()["configuradas"] is False and r.json()["vigencia_dias"] == 15
 
     nuevas = {**r.json(), "bodega_ciudad": "Cali", "ciudades_entrega_incluida": ["Cali", "Yumbo", "cali"],
-              "vigencia_dias": 20, "forma_pago": "30-70"}
+              "vigencia_dias": 20, "forma_pago": "Pago por hitos acordados para cada pedido"}
     nuevas.pop("configuradas")
     assert client.put("/condiciones-propuesta", json=nuevas, headers=auth_headers_for(asesor)).status_code == 403
     assert client.put("/condiciones-propuesta", json=nuevas, headers=auth_headers_for(cliente)).status_code == 403
     r = client.put("/condiciones-propuesta", json=nuevas, headers=auth_headers_for(dueño))
     assert r.status_code == 200, r.text
     assert r.json()["configuradas"] is True and r.json()["ciudades_entrega_incluida"] == ["Cali", "Yumbo"]
+    assert r.json()["forma_pago"] == "Pago por hitos acordados para cada pedido"
 
     # Otra empresa no las ve: cada una tiene las suyas.
     _, otro = crear_empresa_importadora(db_session, nombre_empresa="Otra", email_dueño="dueno_otra@example.com")
     assert client.get("/condiciones-propuesta", headers=auth_headers_for(otro)).json()["configuradas"] is False
 
 
-def test_la_dueña_envia_y_el_cliente_la_recibe_en_el_chat(client, db_session, escenario):
-    importador, dueño, _, cliente, cotizacion = escenario
+def test_la_propuesta_no_abre_chat_antes_de_la_conexion(client, db_session, escenario, monkeypatch):
+    import config
+
+    monkeypatch.setattr(config, "CHAT_SOLO_TRAS_CONEXION", False)
+    _, dueño, _, cliente, cotizacion = escenario
+    assert _configurar_pago(client, dueño).status_code == 200
     r = client.post("/propuestas", headers=auth_headers_for(dueño),
                     json={"cotizacion_id": cotizacion.id, "formulario": FORMULARIO,
                           # Lo que mande el navegador como precio no cuenta.
@@ -127,29 +232,57 @@ def test_la_dueña_envia_y_el_cliente_la_recibe_en_el_chat(client, db_session, e
     assert p["tiempo_estimado_entrega"] == "De 40 a 50 días desde el anticipo, marítimo"
     datos = json.loads(p["condiciones_adicionales"])
     assert datos["schema"] == "propuesta-v2" and datos["totales"]["total_cop"] == 21_364_784
-    assert datos["condiciones"]["forma_pago"] == "50-50" and datos["vigencia_hasta"]
+    assert datos["condiciones"]["forma_pago"] == "Pago contra entrega según el pedido" and datos["vigencia_hasta"]
 
-    tarjetas = _tarjetas(db_session, cotizacion)
-    assert len(tarjetas) == 1
-    assert tarjetas[0].metadata_json["version"] == 1
-    assert tarjetas[0].metadata_json["propuesta"]["totales"]["total_cop"] == 21_364_784
-    assert "$21.364.784 con IVA" in tarjetas[0].contenido
+    assert _tarjetas(db_session, cotizacion) == []
+    assert db_session.query(ConversacionChat).filter_by(cotizacion_id=cotizacion.id).first() is None
+    assert client.post("/chat/iniciar", json={"propuesta_id": p["id"]}, headers=auth_headers_for(dueño)).status_code == 409
 
-    # El cliente la ve en su chat.
-    conv = db_session.query(ConversacionChat).filter(ConversacionChat.id == tarjetas[0].conversacion_id).first()
-    assert conv.solicitante_id == cliente.id
-    mensajes = client.get(f"/chat/conversaciones/{conv.id}/mensajes", headers=auth_headers_for(cliente)).json()
-    assert [m["tipo"] for m in mensajes] == ["propuesta"]
+    # Un registro histórico con la antigua casilla activa tampoco expone el
+    # desglose interno al comprador.
+    propuesta_db = db_session.query(Propuesta).filter(Propuesta.id == p["id"]).first()
+    datos_historicos = json.loads(propuesta_db.condiciones_adicionales)
+    datos_historicos["formulario"].pop("compartir_desglose_zarpi", None)
+    datos_historicos["formulario"]["mostrar_desglose"] = True
+    propuesta_db.condiciones_adicionales = json.dumps(datos_historicos, ensure_ascii=False)
+    db_session.commit()
 
-    # Editarla le manda la versión 2.
+    # El comprador y la empresa ven la misma propuesta comercial; solo la
+    # empresa conserva los componentes internos.
+    listado_cliente = client.get(f"/cotizaciones/{cotizacion.id}/propuestas", headers=auth_headers_for(cliente))
+    assert listado_cliente.status_code == 200, listado_cliente.text
+    datos_cliente = json.loads(listado_cliente.json()[0]["condiciones_adicionales"])
+    assert "precio_unitario_usd" not in datos_cliente["formulario"]
+    assert "mostrar_desglose" not in datos_cliente["formulario"]
+    assert "logistica_cop" not in datos_cliente["totales"]
+    assert datos_cliente["totales"]["total_cop"] == 21_364_784
+    assert datos_cliente["totales"]["iva_cop"] == 3_411_184
+    assert datos_cliente["totales"]["unitario_sin_iva_cop"] == 29_923
+
+    listado_empresa = client.get(f"/cotizaciones/{cotizacion.id}/propuestas", headers=auth_headers_for(dueño))
+    assert "precio_unitario_usd" in json.loads(listado_empresa.json()[0]["condiciones_adicionales"])["formulario"]
+    otro_cliente = _usuario(db_session, email="otro_cliente_primos@example.com", rol="solicitante")
+    assert client.get(
+        f"/cotizaciones/{cotizacion.id}/propuestas", headers=auth_headers_for(otro_cliente)
+    ).status_code == 404
+
+    conversaciones = client.get("/chat/conversaciones", headers=auth_headers_for(cliente))
+    assert conversaciones.status_code == 200
+    assert all(c.get("cotizacion_id") != cotizacion.id for c in conversaciones.json())
+
+    # Editarla actualiza la propuesta, pero no crea mensajes de chat.
     r = client.put(f"/propuestas/{p['id']}", headers=auth_headers_for(dueño),
                    json={"cotizacion_id": cotizacion.id, "formulario": {**FORMULARIO, "precio_unitario_usd": 4.5}})
     assert r.status_code == 200, r.text
-    assert [t.metadata_json["version"] for t in _tarjetas(db_session, cotizacion)] == [1, 2]
+    assert _tarjetas(db_session, cotizacion) == []
 
 
-def test_el_asesor_deja_borrador_y_la_dueña_lo_envia(client, db_session, escenario):
+def test_el_asesor_deja_borrador_y_la_dueña_lo_envia(client, db_session, escenario, monkeypatch):
+    import config
+
+    monkeypatch.setattr(config, "CHAT_SOLO_TRAS_CONEXION", False)
     _, dueño, asesor, _, cotizacion = escenario
+    assert _configurar_pago(client, dueño).status_code == 200
     cotizacion.asesor_asignado_id = asesor.id
     db_session.commit()
     r = client.post("/propuestas/borrador", headers=auth_headers_for(asesor),
@@ -157,19 +290,99 @@ def test_el_asesor_deja_borrador_y_la_dueña_lo_envia(client, db_session, escena
     assert r.status_code == 201, r.text
     assert _tarjetas(db_session, cotizacion) == []  # el borrador no le llega al cliente
     assert client.post(f"/propuestas/{r.json()['id']}/enviar", headers=auth_headers_for(dueño)).status_code == 200
-    assert len(_tarjetas(db_session, cotizacion)) == 1
+    assert _tarjetas(db_session, cotizacion) == []
+
+
+def test_editar_conserva_versiones_en_bitacora_sin_chat(client, db_session, escenario, monkeypatch):
+    import config
+    from models.evento import Evento
+
+    monkeypatch.setattr(config, "CHAT_SOLO_TRAS_CONEXION", True)
+    _, dueño, _, _, cotizacion = escenario
+    assert _configurar_pago(client, dueño).status_code == 200
+    headers = auth_headers_for(dueño)
+    payload = {"cotizacion_id": cotizacion.id, "formulario": FORMULARIO}
+    creada = client.post("/propuestas", headers=headers, json=payload)
+    assert creada.status_code == 201, creada.text
+    propuesta = creada.json()
+    ruta = f"/propuestas/{propuesta['id']}"
+    for precio in (4.5, 4.2):
+        respuesta = client.put(ruta, headers=headers, json={
+            **payload, "formulario": {**FORMULARIO, "precio_unitario_usd": precio},
+        })
+        assert respuesta.status_code == 200, respuesta.text
+
+    eventos = db_session.query(Evento).filter_by(propuesta_id=propuesta["id"], tipo="propuesta_editada").order_by(Evento.fecha).all()
+    versiones = [evento.datos["version_anterior"] for evento in eventos]
+    assert [version["version"] for version in versiones] == [1, 2]
+    assert [json.loads(version["condiciones_adicionales"])["formulario"]["precio_unitario_usd"] for version in versiones] == [4.8, 4.5]
+    assert versiones[0]["precio_ofrecido_usd"] == propuesta["precio_ofrecido_usd"]
+    assert _tarjetas(db_session, cotizacion) == []
+
+
+@pytest.mark.parametrize("solo_tras_conexion", [True, False])
+def test_la_version_elegida_no_se_puede_editar(client, escenario, monkeypatch, solo_tras_conexion):
+    import config
+
+    monkeypatch.setattr(config, "CHAT_SOLO_TRAS_CONEXION", solo_tras_conexion)
+    _, dueño, _, cliente, cotizacion = escenario
+    assert _configurar_pago(client, dueño).status_code == 200
+    headers = auth_headers_for(dueño)
+    creada = client.post("/propuestas", headers=headers,
+                         json={"cotizacion_id": cotizacion.id, "formulario": FORMULARIO})
+    assert creada.status_code == 201, creada.text
+    propuesta = creada.json()
+
+    eleccion = client.post(f"/propuestas/{propuesta['id']}/pre-aceptar",
+                           json={"aceptar": True}, headers=auth_headers_for(cliente))
+    assert eleccion.status_code == 200, eleccion.text
+    assert eleccion.json()["version_elegida"] == 1
+
+    edicion = client.put(
+        f"/propuestas/{propuesta['id']}",
+        headers=headers,
+        json={"cotizacion_id": cotizacion.id,
+              "formulario": {**FORMULARIO, "precio_unitario_usd": 4.5}},
+    )
+    assert edicion.status_code == 409
 
 
 def test_al_cerrar_la_orden_se_cobra_en_pesos(client, db_session, escenario):
     _, dueño, _, cliente, cotizacion = escenario
+    assert _configurar_pago(client, dueño).status_code == 200
     p = client.post("/propuestas", headers=auth_headers_for(dueño),
-                    json={"cotizacion_id": cotizacion.id, "formulario": FORMULARIO}).json()
-    client.post(f"/propuestas/{p['id']}/pre-aceptar", json={"aceptar": True}, headers=auth_headers_for(cliente))
-    r = client.post(f"/propuestas/{p['id']}/pre-aceptar", json={"aceptar": True}, headers=auth_headers_for(dueño))
+                    json={"cotizacion_id": cotizacion.id,
+                          "formulario": {**FORMULARIO, "compartir_desglose_zarpi": True}}).json()
+    eleccion_comprador = client.post(
+        f"/propuestas/{p['id']}/pre-aceptar", json={"aceptar": True}, headers=auth_headers_for(cliente)
+    )
+    assert eleccion_comprador.status_code == 200, eleccion_comprador.text
+    assert "trm" not in json.loads(eleccion_comprador.json()["condiciones_adicionales"])["formulario"]
+    r = client.post(
+        f"/propuestas/{p['id']}/pre-aceptar", json={"aceptar": True}, headers=auth_headers_for(dueño)
+    )
     assert r.status_code == 200 and r.json()["estado"] == "aceptada", r.text
+    assert "trm" in json.loads(r.json()["condiciones_adicionales"])["formulario"]
 
     orden = db_session.query(Orden).filter(Orden.cotizacion_id == cotizacion.id).first()
     assert json.loads(orden.condiciones_adicionales)["totales"]["total_cop"] == 21_364_784
+
+    respuesta_comprador = client.get(f"/ordenes/cotizacion/{cotizacion.id}", headers=auth_headers_for(cliente))
+    datos_comprador = json.loads(respuesta_comprador.json()["condiciones_adicionales"])
+    assert "trm" not in datos_comprador["formulario"]
+    assert datos_comprador["totales"]["total_cop"] == 21_364_784
+    respuesta_empresa = client.get(f"/ordenes/cotizacion/{cotizacion.id}", headers=auth_headers_for(dueño))
+    assert "trm" in json.loads(respuesta_empresa.json()["condiciones_adicionales"])["formulario"]
+
+    admin = _usuario(db_session, email="admin_privacidad@example.com", rol="admin")
+    ordenes_admin = client.get("/ordenes", headers=auth_headers_for(admin))
+    assert ordenes_admin.status_code == 200, ordenes_admin.text
+    orden_admin = next(item for item in ordenes_admin.json() if item["id"] == orden.id)
+    assert "trm" in json.loads(orden_admin["condiciones_adicionales"])["formulario"]
+
+    disenador = _usuario(db_session, email="disenador_privacidad@example.com", rol="designer")
+    assert client.get(f"/ordenes/{orden.id}", headers=auth_headers_for(disenador)).status_code == 403
+
     pago = next(m for m in db_session.query(MensajeChat).all()
                 if (m.metadata_json or {}).get("tipo_evento") == "solicitud_pago_orden"
                 and (m.metadata_json or {}).get("orden_id") == orden.id)
@@ -189,3 +402,19 @@ def test_ya_no_existe_la_calculadora(client, escenario):
     _, dueño, _, _, _ = escenario
     assert client.post("/chat/calculadora/calcular", json={"cantidad": 1, "precio_unitario": 1},
                        headers=auth_headers_for(dueño)).status_code in (404, 405)
+
+
+def test_sin_pago_y_sin_descargue_la_propuesta_no_ocupa_cupo(client, db_session, escenario):
+    _, dueño, _, _, cotizacion = escenario
+    sin_descargue = {**FORMULARIO}
+    sin_descargue.pop("descargue")
+    r = client.post("/propuestas", headers=auth_headers_for(dueño),
+                    json={"cotizacion_id": cotizacion.id, "formulario": sin_descargue})
+    assert r.status_code == 422
+    assert db_session.query(Propuesta).filter_by(cotizacion_id=cotizacion.id).count() == 0
+
+    r = client.post("/propuestas", headers=auth_headers_for(dueño),
+                    json={"cotizacion_id": cotizacion.id, "formulario": FORMULARIO})
+    assert r.status_code == 422
+    assert "forma de pago" in r.json()["detail"]
+    assert db_session.query(Propuesta).filter_by(cotizacion_id=cotizacion.id).count() == 0

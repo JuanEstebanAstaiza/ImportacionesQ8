@@ -248,7 +248,7 @@ def enviar_correo_notificacion(
 
 
 def enviar_correo_otp(destinatario: str, otp: str, proposito: str) -> bool:
-    """Envía OTP de verificación de email o de login tras inactividad prolongada."""
+    """Envía OTP de verificación de email o confirmación de inicio de sesión."""
     if proposito == "verificacion_email":
         asunto = "Verifica tu cuenta — Zarpi"
         cuerpo_texto = (
@@ -260,7 +260,7 @@ def enviar_correo_otp(destinatario: str, otp: str, proposito: str) -> bool:
     else:
         asunto = "Confirma tu inicio de sesión — Zarpi"
         cuerpo_texto = (
-            f"Detectamos un inicio de sesión tras un periodo de inactividad.\n\n"
+            f"Se requiere confirmar un inicio de sesión por seguridad.\n\n"
             f"Tu código de verificación es: {otp}\n"
             f"Caduca en {config.OTP_EXPIRE_MINUTES} minutos.\n\n"
             f"Si no fuiste tú, cambia tu contraseña de inmediato."
@@ -276,4 +276,28 @@ def enviar_correo_otp(destinatario: str, otp: str, proposito: str) -> bool:
         # Nunca en producción ni en tests.
         logger.warning("OTP de desarrollo para %s (%s): %s", destinatario, proposito, otp)
     return enviar_correo(destinatario, asunto, cuerpo_texto, cuerpo_html, buzon=BUZON_CODIGOS)
+
+
+def enviar_correo_acceso_nuevo(destinatario: str) -> bool:
+    """Avisa de un dispositivo nuevo y dirige al flujo existente de recuperación."""
+    enlace = f"{config.FRONTEND_URL}/?security=unknown"
+    titulo = "Nuevo inicio de sesión en Zarpi"
+    mensaje = (
+        "Se verificó un inicio de sesión desde un dispositivo nuevo. "
+        "Si no fuiste tú, usa este enlace para cambiar tu contraseña; "
+        "el cambio cerrará tus sesiones activas."
+    )
+    cuerpo_texto = f"{titulo}\n\n{mensaje}\n\nProteger mi cuenta: {enlace}\n\n— Zarpi"
+    cuerpo_html = construir_html_zarpi(
+        titulo,
+        f"<p>{escape(mensaje)}</p>"
+        f'<p><a href="{escape(enlace, quote=True)}" style="color:#4f46e5;">Proteger mi cuenta</a></p>',
+    )
+    return enviar_correo(
+        destinatario,
+        titulo,
+        cuerpo_texto,
+        cuerpo_html,
+        buzon=BUZON_POR_DEFECTO,
+    )
 

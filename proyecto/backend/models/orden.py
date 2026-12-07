@@ -41,6 +41,7 @@ class Orden(Base):
     precio_acordado_usd = Column(Float, nullable=False)
     tiempo_estimado_entrega = Column(String(100), nullable=True)
     condiciones_adicionales = Column(Text, nullable=True)
+    flujo_operativo_v2 = Column(Boolean, default=False, nullable=False)
     # Copia congelada de la marca de embarque en el momento de crear la orden
     # ("ctl-prendascontrol"). Se guarda y no se recalcula: si la empresa cambia
     # su prefijo más adelante, las cajas ya rotuladas y los documentos emitidos
@@ -118,6 +119,7 @@ class ComprobantePagoOrden(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
     orden_id = Column(String(36), ForeignKey("ordenes.id"), nullable=False, index=True)
+    hito_pago_id = Column(String(36), ForeignKey("hitos_pago_orden.id"), nullable=True, index=True)
     archivo_id = Column(String(36), ForeignKey("archivos.id"), nullable=False, index=True)
     subido_por = Column(String(36), ForeignKey("usuarios.id"), nullable=False)
     # Lo que declara el cliente.
@@ -128,4 +130,37 @@ class ComprobantePagoOrden(Base):
     motivo_rechazo = Column(String(300), nullable=True)
     revisado_por = Column(String(36), ForeignKey("usuarios.id"), nullable=True)
     revisado_en = Column(DateTime, nullable=True)
+    fecha_creacion = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class HitoPagoOrden(Base):
+    """Condición de pago congelada desde la propuesta aceptada."""
+    __tablename__ = "hitos_pago_orden"
+    __table_args__ = (
+        UniqueConstraint("orden_id", "numero", name="uq_hito_pago_orden_numero"),
+    )
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    orden_id = Column(String(36), ForeignKey("ordenes.id"), nullable=False, index=True)
+    numero = Column(Integer, nullable=False)
+    nombre = Column(String(100), nullable=False)
+    porcentaje = Column(Float, nullable=False)
+    monto_cop = Column(Integer, nullable=False)
+    estado_condicion = Column(String(30), nullable=False)
+    condicion = Column(String(500), nullable=False)
+    fecha_creacion = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class SoporteEtapaOrden(Base):
+    """Archivo de respaldo asociado a una etapa operativa de la orden."""
+    __tablename__ = "soportes_etapa_orden"
+    __table_args__ = (
+        UniqueConstraint("orden_id", "estado", "archivo_id", name="uq_soporte_etapa_archivo"),
+    )
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    orden_id = Column(String(36), ForeignKey("ordenes.id"), nullable=False, index=True)
+    estado = Column(String(30), nullable=False)
+    archivo_id = Column(String(36), ForeignKey("archivos.id"), nullable=False, index=True)
+    subido_por = Column(String(36), ForeignKey("usuarios.id"), nullable=False)
     fecha_creacion = Column(DateTime, nullable=False, default=datetime.utcnow)

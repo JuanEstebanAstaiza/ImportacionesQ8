@@ -1,13 +1,18 @@
 """Zarpi Maquilas (fase 1): registro de la maquiladora, expediente y verificación.
 
-Corre contra el Mongo real del compose (`MONGO_DB_MAQUILAS=zarpi_maquilas_test`),
-igual que Liquidaciones: GridFS y los índices únicos se prueban tal cual.
+Requiere una instancia Mongo dedicada y desechable autorizada explícitamente.
 """
 from uuid import uuid4
 
 import pytest
 
-from conftest import auth_headers_for, capturar_otp_envio, crear_usuario_con_token
+from conftest import (
+    MongoTestInfrastructureBlocked,
+    auth_headers_for,
+    capturar_otp_envio,
+    crear_usuario_con_token,
+    mongo_test_database,
+)
 from maquilas import db as mongo
 from models.usuario import Usuario
 
@@ -17,11 +22,15 @@ PDF = b"%PDF-1.4\n" + b"0" * 64
 
 @pytest.fixture(autouse=True)
 def mongo_maq():
-    base = mongo.obtener_db()
-    for nombre in base.list_collection_names():
-        base.drop_collection(nombre)
-    mongo.asegurar_indices(base)
-    yield base
+    try:
+        base = mongo_test_database("maquilas_fase1")
+    except MongoTestInfrastructureBlocked as exc:
+        pytest.skip(str(exc))
+    try:
+        mongo.asegurar_indices(base)
+        yield base
+    finally:
+        base.client.drop_database(base.name)
 
 
 def _registro(email=None, nit=None, **cambios):

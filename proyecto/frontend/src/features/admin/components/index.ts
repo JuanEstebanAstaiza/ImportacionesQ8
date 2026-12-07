@@ -1,4 +1,5 @@
 export { AdminSectionHeader } from "./AdminSectionHeader";
+export { AdminAltasImportadorasTab } from "./tabs/AdminAltasImportadorasTab";
 export { AdminAsignacionTab } from "./tabs/AdminAsignacionTab";
 export { AdminCertificacionesTab } from "./tabs/AdminCertificacionesTab";
 export { AdminCorreosTab } from "./tabs/AdminCorreosTab";

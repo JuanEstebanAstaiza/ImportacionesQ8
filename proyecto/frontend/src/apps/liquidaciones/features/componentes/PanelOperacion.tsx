@@ -1,24 +1,29 @@
 import { useEffect, useRef, useState } from "react";
 import { clsx } from "clsx";
-import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  CircleCheck, FileText, Hourglass, LifeBuoy, Loader2, Mail, MapPin, Phone, Send, ShieldCheck,
+  CircleCheck, FileText, Hourglass, LifeBuoy, Loader2, Mail, MapPin, PackageCheck, Phone, Send, ShieldCheck,
 } from "lucide-react";
 
 import { Button, Card, Textarea } from "@shared/ui/design-system";
 import { Modal } from "@shared/ui/kit/Modal";
 import { abrirArchivoEnPestana } from "@/utils/abrir-archivo";
 import { liquidacionesService } from "@/services/liquidaciones.service";
-import { businessService, type BackendChatAttachmentItem } from "@/services/business.service";
-import { useChatSocket } from "@/hooks/useChatSocket";
 import { InsigniaEstadoOperacion } from "@apps/liquidaciones/features/componentes/Insignias";
 import { FotoLote } from "@apps/liquidaciones/features/componentes/MediosLote";
 import { useAhora } from "@apps/liquidaciones/features/componentes/CuentaRegresiva";
 import { SubirArchivo } from "@apps/liquidaciones/features/componentes/SubirArchivo";
 import { AVISO_PAGO_DIRECTO, ENTREGAS, cantidad, cop, fechaHora, tiempoRestante } from "@apps/liquidaciones/features/constantes";
 import { useInvalidarLiquidaciones, useOperacion } from "@apps/liquidaciones/features/useLiquidaciones";
-import type { Contacto, DocumentoRef, LadoOperacion, MensajeOperacion } from "@apps/liquidaciones/features/tipos";
+import type { Contacto, DocumentoRef, EstadoEntrega, LadoOperacion, MensajeOperacion } from "@apps/liquidaciones/features/tipos";
+
+const ETIQUETAS_ENTREGA: Record<EstadoEntrega, string> = {
+  pendiente: "Pendiente",
+  listo_para_recoger: "Listo para recoger",
+  recogido: "Recogido",
+  despachado: "Despachado",
+  recibido: "Recibido",
+};
 
 function TarjetaContacto({ titulo, contacto, esYo }: { titulo: string; contacto: Contacto | null; esYo: boolean }) {
   return (
@@ -68,7 +73,7 @@ function ListaDocumentos({ titulo, documentos, vacio }: { titulo: string; docume
   );
 }
 
-function Burbuja({ mensaje, adjuntos }: { mensaje: MensajeOperacion; adjuntos: BackendChatAttachmentItem[] }) {
+function Burbuja({ mensaje }: { mensaje: MensajeOperacion }) {
   if (mensaje.tipo === "sistema") {
     const equipo = mensaje.autor === "equipo";
     return (
@@ -100,9 +105,9 @@ function Burbuja({ mensaje, adjuntos }: { mensaje: MensajeOperacion; adjuntos: B
             <FileText className="h-3 w-3" />{mensaje.archivo.nombre || "Ver documento"}
           </button>
         )}
-        {adjuntos.map((adjunto) => adjunto.storage_url && (
-          <button key={adjunto.archivo_id} type="button"
-            onClick={() => void abrirArchivoEnPestana(adjunto.storage_url!, adjunto.nombre)}
+        {mensaje.adjuntos?.map((adjunto) => (
+          <button key={adjunto.id} type="button"
+            onClick={() => void abrirArchivoEnPestana(adjunto.url, adjunto.nombre)}
             className="mt-1 flex items-center gap-1.5 text-xs underline underline-offset-2">
             <FileText className="h-3 w-3" />{adjunto.nombre}
           </button>
@@ -129,13 +134,6 @@ export function PanelOperacion({
   onReportar?: (referencia: string) => void;
 }) {
   const { data: op, isLoading, error } = useOperacion(operacionId);
-  // Adjuntos compartidos desde «Chats» o Documentos. Se recargan cuando llega un
-  // mensaje por el socket, en vez de consultarse cada pocos segundos.
-  const { data: adjuntos = [], error: errorAdjuntos, refetch: recargarAdjuntos } = useQuery({
-    queryKey: ["chat", "adjuntos", operacionId],
-    queryFn: () => businessService.listChatAttachments(operacionId),
-    enabled: Boolean(op),
-  });
   const invalidar = useInvalidarLiquidaciones();
   const ahora = useAhora();
   const [texto, setTexto] = useState("");
@@ -143,13 +141,22 @@ export function PanelOperacion({
   const [confirmar, setConfirmar] = useState<"vendido" | "cancelar" | null>(null);
   const [motivo, setMotivo] = useState("");
   const [accionando, setAccionando] = useState(false);
+  const [novedadAbierta, setNovedadAbierta] = useState(false);
+  const [textoNovedad, setTextoNovedad] = useState("");
+  const [enviandoNovedad, setEnviandoNovedad] = useState(false);
   const finChat = useRef<HTMLDivElement>(null);
   const totalMensajes = op?.mensajes.length ?? 0;
-  useChatSocket(operacionId, () => { void invalidar(); void recargarAdjuntos(); });
 
   useEffect(() => {
     finChat.current?.scrollIntoView({ block: "nearest" });
   }, [totalMensajes]);
+
+  useEffect(() => {
+    if (!op || modo === "equipo") return;
+    liquidacionesService.marcarLeida(operacionId).catch((e: unknown) => {
+      toast.error(e instanceof Error ? e.message : "No se pudo marcar la operación como leída");
+    });
+  }, [operacionId, modo, op?.estado]);
 
   if (isLoading) {
     return <div className="flex items-center justify-center py-16 text-sm text-muted-foreground"><Loader2 className="mr-2 h-4 w-4 animate-spin" />Cargando operación…</div>;
@@ -209,7 +216,55 @@ export function PanelOperacion({
     }
   }
 
+  async function adjuntarSoporte(archivoId: string) {
+    try {
+      await liquidacionesService.adjuntarSoporteEntrega(operacionId, archivoId);
+      toast.success("Soporte adjunto a la operación");
+      await invalidar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo adjuntar el soporte");
+    }
+  }
+
+  async function actualizarEntrega(estado: EstadoEntrega) {
+    try {
+      await liquidacionesService.actualizarEstadoEntrega(operacionId, estado);
+      toast.success(`Estado actualizado: ${ETIQUETAS_ENTREGA[estado]}`);
+      await invalidar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo actualizar la entrega");
+    }
+  }
+
+  async function enviarNovedad() {
+    if (!textoNovedad.trim()) return;
+    setEnviandoNovedad(true);
+    try {
+      await liquidacionesService.reportarNovedad(operacionId, textoNovedad.trim());
+      toast.success("Novedad registrada en el historial de la operación");
+      setTextoNovedad("");
+      setNovedadAbierta(false);
+      await invalidar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo registrar la novedad");
+    } finally {
+      setEnviandoNovedad(false);
+    }
+  }
+
   const plazo = tiempoRestante(op.vence_en, ahora);
+  const estadoEntrega = op.estado_entrega || "pendiente";
+  const accionEntrega: { estado: EstadoEntrega; etiqueta: string } | null = op.estado === "vendida"
+    ? op.lote.entrega === "comprador_recoge" && modo === "vendedor" && estadoEntrega === "pendiente"
+      ? { estado: "listo_para_recoger", etiqueta: "Marcar listo para recoger" }
+      : op.lote.entrega === "comprador_recoge" && modo === "comprador" && estadoEntrega === "listo_para_recoger"
+        ? { estado: "recogido", etiqueta: "Confirmar recogida" }
+        : op.lote.entrega === "vendedor_despacha" && modo === "vendedor" && estadoEntrega === "pendiente"
+          ? { estado: "despachado", etiqueta: "Marcar como despachado" }
+          : op.lote.entrega === "vendedor_despacha" && modo === "comprador" && estadoEntrega === "despachado"
+            ? { estado: "recibido", etiqueta: "Confirmar recepción" }
+            : null
+    : null;
 
   return (
     <div className="space-y-3">
@@ -257,14 +312,63 @@ export function PanelOperacion({
         </div>
       </Card>
 
+      <Card padding="sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold">Entrega y novedades</p>
+            <p className="text-xs text-muted-foreground">{ENTREGAS[op.lote.entrega]} · Estado: {ETIQUETAS_ENTREGA[estadoEntrega]}</p>
+          </div>
+          {accionEntrega && (
+            <Button size="sm" variant="acento" icon={<PackageCheck className="h-3.5 w-3.5" />}
+              onClick={() => void actualizarEntrega(accionEntrega.estado)}>
+              {accionEntrega.etiqueta}
+            </Button>
+          )}
+        </div>
+        {op.estado !== "vendida" && op.estado !== "cancelada" && op.estado !== "vencida" && (
+          <p className="mt-2 text-xs text-muted-foreground">El seguimiento de entrega comienza cuando el vendedor confirma la venta.</p>
+        )}
+        {op.historial_entrega.length > 0 && (
+          <ol className="mt-3 space-y-2 border-l border-border pl-3">
+            {op.historial_entrega.map((evento, indice) => (
+              <li key={`${evento.estado}-${evento.fecha}-${indice}`} className="text-xs">
+                <span className="font-medium">{ETIQUETAS_ENTREGA[evento.estado]}</span>
+                <span className="text-muted-foreground"> · {evento.lado === "comprador" ? "Comprador" : "Vendedor"} · {fechaHora(evento.fecha)}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+        {op.novedades.length > 0 && (
+          <div className="mt-4 border-t border-border pt-3">
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Novedades reportadas</p>
+            <ul className="space-y-2">
+              {op.novedades.map((novedad) => (
+                <li key={novedad.id} className="rounded-md bg-muted/60 p-2 text-xs">
+                  <p className="whitespace-pre-wrap break-words">{novedad.contenido}</p>
+                  <p className="mt-1 text-[10px] text-muted-foreground">{novedad.lado === "comprador" ? "Comprador" : "Vendedor"} · {fechaHora(novedad.fecha)}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div className="mt-3 border-t border-border pt-3">
+          <ListaDocumentos titulo="Documentos y soportes de entrega" documentos={op.soportes_entrega} vacio="Aún no hay soportes adjuntos." />
+          {!esEquipo && abierta && (
+            <div className="mt-2">
+              <SubirArchivo tipo="soporte_entrega" etiqueta="Adjuntar soporte" ayuda="PDF o imagen" maxMb={15}
+                onSubido={(a) => void adjuntarSoporte(a.id)} />
+            </div>
+          )}
+        </div>
+      </Card>
+
       <Card padding="none" className="flex flex-col">
         <div className="border-b border-border px-4 py-3">
           <p className="text-sm font-semibold">{esEquipo ? "Chat de la operación · monitoreo" : "Chat de la operación"}</p>
           <p className="text-xs text-muted-foreground">Queda registrado en Zarpi para las dos partes.</p>
         </div>
         <div className="max-h-[420px] min-h-[160px] space-y-3 overflow-y-auto px-4 py-3">
-          {errorAdjuntos && <p className="text-xs text-destructive">No se pudieron cargar los adjuntos del chat.</p>}
-          {op.mensajes.map((m) => <Burbuja key={m.id} mensaje={m} adjuntos={adjuntos.filter(a => a.mensaje_id === m.id)} />)}
+          {op.mensajes.map((m) => <Burbuja key={m.id} mensaje={m} />)}
           <div ref={finChat} />
         </div>
         {(esEquipo || (op.estado !== "cancelada" && op.estado !== "vencida")) && (
@@ -277,12 +381,12 @@ export function PanelOperacion({
               onChange={(e) => setTexto(e.target.value)}
               maxLength={2000}
               placeholder={esEquipo ? "Escribe como Soporte Zarpi (lo verán las dos partes)…" : "Escribe un mensaje…"}
-              className="h-10 flex-1 rounded-lg border border-border bg-white px-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="h-10 flex-1 rounded-lg border border-border bg-white px-3 text-sm focus:border-primary dark:focus:border-accent focus:outline-none focus:ring-2 focus:ring-primary/20 dark:focus:ring-accent/20"
             />
             <button
               type="submit"
               disabled={enviando || !texto.trim()}
-              className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent text-black transition disabled:opacity-50"
+              className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary dark:bg-accent text-white dark:text-black transition disabled:opacity-50"
               aria-label="Enviar"
             >
               {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
@@ -300,6 +404,9 @@ export function PanelOperacion({
             Reportar un problema
           </Button>
         )}
+        {!esEquipo && abierta && (
+          <Button variant="secondary" size="sm" onClick={() => setNovedadAbierta(true)}>Reportar novedad</Button>
+        )}
         {activa && (
           <Button variant="secondary" size="sm" onClick={() => setConfirmar("cancelar")}>Cancelar reserva</Button>
         )}
@@ -309,6 +416,18 @@ export function PanelOperacion({
           </Button>
         )}
       </div>
+
+      <Modal open={novedadAbierta} onClose={() => !enviandoNovedad && setNovedadAbierta(false)} title="Reportar novedad">
+        <p className="mb-3 text-sm text-muted-foreground">Describe lo ocurrido; el reporte quedará en el historial y será visible para la otra parte.</p>
+        <Textarea label="Descripción" rows={4} maxLength={2000} value={textoNovedad}
+          onChange={(e) => setTextoNovedad(e.target.value)} />
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setNovedadAbierta(false)} disabled={enviandoNovedad}>Cancelar</Button>
+          <Button variant="primary" loading={enviandoNovedad} disabled={!textoNovedad.trim()} onClick={() => void enviarNovedad()}>
+            Guardar novedad
+          </Button>
+        </div>
+      </Modal>
 
       <Modal
         open={confirmar !== null}

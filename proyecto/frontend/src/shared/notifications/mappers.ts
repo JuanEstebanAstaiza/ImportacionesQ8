@@ -1,4 +1,18 @@
 import type { AppNotification } from "@shared/notifications/types";
+import { productoDe, type Producto } from "@shared/suite/suite";
+
+function productoDeDatos(tipo: string, data: Record<string, unknown>, destino: AppNotification["destino"]): Producto {
+  if (tipo.startsWith("maquila_")) return "maquilas";
+  if (tipo.startsWith("liquidacion_")) return "liquidaciones";
+  const producto = data.producto ?? data.modulo;
+  if (producto === "importaciones" || producto === "liquidaciones" || producto === "maquilas") return producto;
+  return destino ? productoDe(destino) : "importaciones";
+}
+
+export function productoDeNotificacion(notification: Pick<AppNotification, "producto" | "destino">): Producto {
+  if (notification.producto) return notification.producto;
+  return notification.destino ? productoDe(notification.destino) : "importaciones";
+}
 
 /** A qué pantalla lleva un aviso de Zarpi Liquidaciones (tipos `liquidacion_*`). */
 function destinoLiquidaciones(tipo: string, data: Record<string, unknown>): Pick<AppNotification, "destino" | "destinoId"> {
@@ -63,6 +77,7 @@ export function mapBackendNotificationToUi(notification: { id: string; tipo: str
      ? `Tu cotización con ID ${cotizacionId} para la empresa ${company} ha sido aprobada. Se ha abierto un chat directo donde encontrarás las instrucciones y siguientes pasos para continuar.`
     : notification.mensaje;
   if (notification.tipo.startsWith("maquila_")) {
+    const destino = destinoMaquilas(notification.tipo, data);
     return {
       id: notification.id,
       type: "status",
@@ -70,10 +85,12 @@ export function mapBackendNotificationToUi(notification: { id: string; tipo: str
       body: notification.mensaje,
       date: formatShortDate(notification.fecha_creacion),
       read: notification.leida,
-      ...destinoMaquilas(notification.tipo, data),
+      producto: "maquilas",
+      ...destino,
     };
   }
   if (notification.tipo.startsWith("liquidacion_")) {
+    const destino = destinoLiquidaciones(notification.tipo, data);
     return {
       id: notification.id,
       type: "status",
@@ -81,9 +98,14 @@ export function mapBackendNotificationToUi(notification: { id: string; tipo: str
       body: notification.mensaje,
       date: formatShortDate(notification.fecha_creacion),
       read: notification.leida,
-      ...destinoLiquidaciones(notification.tipo, data),
+      producto: "liquidaciones",
+      ...destino,
     };
   }
+  const destino = notification.tipo === "tendencias" ? (notification.data?.evento === "para_disenar" ? "diseno" : "tendencias-enviar")
+    : notification.tipo === "reto" ? "reto"
+    : notification.tipo === "pagos" ? (notification.data?.evento === "comprobante_nuevo" ? "admin-pagos" : "pagos")
+    : notification.tipo === "catalogo" ? "catalogos" : undefined;
   return {
     id: notification.id,
     type: mapBackendNotificationTypeToUi(notification.tipo),
@@ -91,12 +113,10 @@ export function mapBackendNotificationToUi(notification: { id: string; tipo: str
     body,
     date: formatShortDate(notification.fecha_creacion),
     read: notification.leida,
+    producto: productoDeDatos(notification.tipo, data, destino),
     cotizacionId,
     conversationId,
     approval,
-    destino: notification.tipo === "tendencias" ? (notification.data?.evento === "para_disenar" ? "diseno" : "tendencias-enviar")
-      : notification.tipo === "reto" ? "reto"
-      : notification.tipo === "pagos" ? (notification.data?.evento === "comprobante_nuevo" ? "admin-pagos" : "pagos")
-      : notification.tipo === "catalogo" ? "catalogos" : undefined,
+    destino,
   };
 }

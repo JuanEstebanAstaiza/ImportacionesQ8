@@ -88,8 +88,9 @@ async function descargar(ruta: string, nombre?: string | null) {
   if (!r.ok) toast.error(r.motivo || "No se pudo descargar el comprobante.");
 }
 
-export function CargueDescarguePagos({ rol, cursoInicial, onCursoInicialUsado, carpetaInicial }: {
+export function CargueDescarguePagos({ rol, cursoInicial, onCursoInicialUsado, carpetaInicial, cotizacionesGratis = false }: {
   rol: string;
+  cotizacionesGratis?: boolean;
   /** Carpeta con la que abre (p. ej. «suscripcion» desde el muro de pago de Tendencias). */
   carpetaInicial?: TipoComprobante | null;
   /** Curso que se quiere comprar (viene de «Comprar acceso» en Cursos). */
@@ -101,7 +102,7 @@ export function CargueDescarguePagos({ rol, cursoInicial, onCursoInicialUsado, c
   const [cursos, setCursos] = useState<CursoPorPagar[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [carpeta, setCarpeta] = useState<TipoComprobante>(cursoInicial ? "curso" : carpetaInicial ?? "tokens");
+  const [carpeta, setCarpeta] = useState<TipoComprobante>(cursoInicial ? "curso" : carpetaInicial ?? (cotizacionesGratis ? "suscripcion" : "tokens"));
   const [cursoVentana, setCursoVentana] = useState<string | null>(cursoInicial ?? null);
 
   // `silencioso`: refresco tras subir; si falla no se tumba la vista, solo se avisa.
@@ -151,9 +152,24 @@ export function CargueDescarguePagos({ rol, cursoInicial, onCursoInicialUsado, c
     onCursoInicialUsado?.();
   };
 
-  // La carpeta de cursos aparece con el pago manual encendido (o si ya hay comprobantes de cursos).
+  const tendenciasGratis = Boolean(resumen?.tendencias_gratis);
+  const cursosGratis = Boolean(resumen?.cursos_gratis);
+  const cotizacionesGratisActivas = resumen?.cotizaciones_gratis_activas ?? cotizacionesGratis;
+  const puedePagar = Boolean(
+    !cotizacionesGratisActivas
+    || !tendenciasGratis
+    || resumen?.cursos_pago_manual,
+  );
   const conCursos = Boolean(resumen?.cursos_pago_manual) || listas.curso.length > 0;
-  const carpetas: TipoComprobante[] = conCursos ? ["tokens", "suscripcion", "curso", "reto"] : ["tokens", "suscripcion", "reto"];
+  const conTokens = !cotizacionesGratisActivas || listas.tokens.length > 0;
+  const conTendencias = !tendenciasGratis || listas.suscripcion.length > 0;
+  const carpetas: TipoComprobante[] = [
+    ...(conTokens ? ["tokens" as const] : []),
+    ...(conTendencias ? ["suscripcion" as const] : []),
+    ...(conCursos ? ["curso" as const] : []),
+    "reto",
+  ];
+  const carpetaVisible = carpetas.includes(carpeta) ? carpeta : carpetas[0];
   const cursoElegido = cursoVentana ? cursos.find((c) => c.id === cursoVentana) ?? null : null;
   const comprobanteDelCurso = cursoVentana
     ? listas.curso.find((c) => c.curso?.id === cursoVentana && c.estado !== "rechazado") ?? null
@@ -164,7 +180,9 @@ export function CargueDescarguePagos({ rol, cursoInicial, onCursoInicialUsado, c
       <div>
         <h2 className="text-lg font-semibold">Cargue y descargue de pagos</h2>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          Mientras habilitamos los pagos en línea, paga por transferencia y sube aquí tu comprobante. Lo revisamos y te acreditamos.
+          {puedePagar
+            ? "Mientras habilitamos los pagos en línea, paga por transferencia y sube aquí tu comprobante. Lo revisamos y te acreditamos."
+            : "Aquí puedes consultar tus saldos y comprobantes anteriores."}
         </p>
       </div>
 
@@ -182,35 +200,57 @@ export function CargueDescarguePagos({ rol, cursoInicial, onCursoInicialUsado, c
         </div>
       ) : resumen ? (
         <>
-          <Saldos resumen={resumen} />
-          <ComoPagar resumen={resumen} />
+          {cotizacionesGratisActivas && <p className="text-sm font-medium">Cotizar es gratis.</p>}
+          <Saldos resumen={resumen} cotizacionesGratis={cotizacionesGratisActivas} />
+          {puedePagar && <ComoPagar resumen={resumen} cotizacionesGratis={cotizacionesGratisActivas} />}
 
-          <div role="tablist" aria-label="Carpetas de pagos" className={`grid gap-2 sm:grid-cols-2 ${conCursos ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+          <div role="tablist" aria-label="Carpetas de pagos" className={`grid gap-2 sm:grid-cols-2 ${conCursos && conTendencias ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
             {carpetas.map((tipo) => (
               <TarjetaCarpeta
                 key={tipo}
                 tipo={tipo}
-                activa={carpeta === tipo}
+                activa={carpetaVisible === tipo}
                 comprobantes={listas[tipo]}
                 onElegir={() => setCarpeta(tipo)}
               />
             ))}
           </div>
 
-          <section role="tabpanel" aria-label={CARPETA_COMPROBANTE[carpeta]} className="rounded-xl border border-border bg-white p-4 shadow-sm">
+          <section role="tabpanel" aria-label={CARPETA_COMPROBANTE[carpetaVisible]} className="rounded-xl border border-border bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-center justify-between gap-2">
               <p className="flex min-w-0 items-center gap-2 text-base font-semibold">
                 <FolderOpen className="h-4 w-4 flex-shrink-0 text-amber-500" />
-                <span className="truncate">{CARPETA_COMPROBANTE[carpeta]}</span>
+                <span className="truncate">{CARPETA_COMPROBANTE[carpetaVisible]}</span>
               </p>
               <button type="button" onClick={() => void cargar()} disabled={cargando} aria-label="Actualizar" title="Actualizar" className={CLASE_BOTON_SECUNDARIO}>
                 <RefreshCw className={`h-3.5 w-3.5 ${cargando ? "animate-spin" : ""}`} />
               </button>
             </div>
 
-            {carpeta === "reto" ? (
+            {carpetaVisible === "reto" ? (
               <ListaComprobantes tipo="reto" comprobantes={listas.reto} />
-            ) : carpeta === "curso" ? (
+            ) : carpetaVisible === "tokens" && cotizacionesGratisActivas ? (
+              <div className="space-y-3">
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
+                  Las cotizaciones están gratis. No se reciben pagos nuevos por tokens.
+                </p>
+                <ListaComprobantes tipo="tokens" comprobantes={listas.tokens} />
+              </div>
+            ) : carpetaVisible === "suscripcion" && tendenciasGratis ? (
+              <div className="space-y-3">
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
+                  Tendencias está gratis. No se reciben pagos nuevos por suscripción.
+                </p>
+                <ListaComprobantes tipo="suscripcion" comprobantes={listas.suscripcion} />
+              </div>
+            ) : carpetaVisible === "curso" && cursosGratis ? (
+              <div className="space-y-3">
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
+                  Los cursos están gratis. No se reciben comprobantes de pago nuevos.
+                </p>
+                <ListaComprobantes tipo="curso" comprobantes={listas.curso} />
+              </div>
+            ) : carpetaVisible === "curso" ? (
               <div className="grid gap-5 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
                 {resumen.cursos_pago_manual ? (
                   <FormularioPagoCurso cursos={cursos} onSubido={() => cargar(true)} />
@@ -227,22 +267,22 @@ export function CargueDescarguePagos({ rol, cursoInicial, onCursoInicialUsado, c
               </div>
             ) : (
               <div className="grid gap-5 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-                {carpeta === "suscripcion" && rol !== "solicitante" ? (
+                {carpetaVisible === "suscripcion" && rol !== "solicitante" ? (
                   <p className="flex h-fit items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-200">
                     <Info className="mt-0.5 h-4 w-4 flex-shrink-0" />
                     La suscripción a Tendencias es para cuentas de comprador. Desde esta cuenta no puedes pagarla.
                   </p>
                 ) : (
                   <FormularioComprobante
-                    key={carpeta}
-                    tipo={carpeta}
+                    key={carpetaVisible}
+                    tipo={carpetaVisible}
                     resumen={resumen}
                     onSubido={() => cargar(true)}
                   />
                 )}
                 <div className="min-w-0">
                   <p className="mb-1 text-sm font-medium">Tus comprobantes</p>
-                  <ListaComprobantes tipo={carpeta} comprobantes={listas[carpeta]} />
+                  <ListaComprobantes tipo={carpetaVisible} comprobantes={listas[carpetaVisible]} />
                 </div>
               </div>
             )}
@@ -279,11 +319,11 @@ function TarjetaSaldo({ etiqueta, valor, icono: Icono, clase }: { etiqueta: stri
   );
 }
 
-function Saldos({ resumen }: { resumen: ResumenPagos }) {
+function Saldos({ resumen, cotizacionesGratis }: { resumen: ResumenPagos; cotizacionesGratis: boolean }) {
   const vigente = suscripcionVigente(resumen.suscripcion.vigente_hasta);
-  const conGratis = resumen.cotizaciones_gratis > 0;
-  const plan = resumen.plan;
-  const tarjetas = 2 + (conGratis ? 1 : 0) + (plan ? 1 : 0);
+  const conGratis = !cotizacionesGratis && resumen.cotizaciones_gratis > 0;
+  const plan = cotizacionesGratis ? null : resumen.plan;
+  const tarjetas = 1 + (cotizacionesGratis ? 0 : 1) + (conGratis ? 1 : 0) + (plan ? 1 : 0);
   const columnas = tarjetas === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : tarjetas === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2";
   return (
     <div className={`grid gap-3 ${columnas}`}>
@@ -299,12 +339,12 @@ function Saldos({ resumen }: { resumen: ResumenPagos }) {
             : "bg-muted text-muted-foreground"}
         />
       )}
-      <TarjetaSaldo
+      {!cotizacionesGratis && <TarjetaSaldo
         etiqueta="Tokens de cotización"
         valor={String(resumen.tokens)}
         icono={Coins}
         clase="bg-amber-100 text-amber-700 dark:!bg-accent/15 dark:text-accent"
-      />
+      />}
       {conGratis && (
         <TarjetaSaldo
           etiqueta="Cotizaciones gratis"
@@ -315,7 +355,7 @@ function Saldos({ resumen }: { resumen: ResumenPagos }) {
       )}
       <TarjetaSaldo
         etiqueta="Tendencias"
-        valor={vigente ? `Activa hasta ${fechaCorta(resumen.suscripcion.vigente_hasta)}` : "Sin suscripción"}
+        valor={resumen.tendencias_gratis ? "Gratis" : vigente ? `Activa hasta ${fechaCorta(resumen.suscripcion.vigente_hasta)}` : "Sin suscripción"}
         icono={TrendingUp}
         clase={vigente
           ? "bg-violet-100 text-violet-700 dark:bg-accent/15 dark:text-accent"
@@ -327,7 +367,7 @@ function Saldos({ resumen }: { resumen: ResumenPagos }) {
 
 /* ------------------------------------------------------------- cómo pagar */
 
-function ComoPagar({ resumen }: { resumen: ResumenPagos }) {
+function ComoPagar({ resumen, cotizacionesGratis }: { resumen: ResumenPagos; cotizacionesGratis: boolean }) {
   const [copiado, setCopiado] = useState(false);
   const { precio_cop: precioSuscripcion, dias } = resumen.suscripcion;
 
@@ -362,9 +402,9 @@ function ComoPagar({ resumen }: { resumen: ResumenPagos }) {
         <p className="rounded-lg bg-muted/60 p-3 text-sm text-muted-foreground">Pronto publicaremos los datos de pago.</p>
       )}
 
-      {(resumen.precio_token_cop != null || precioSuscripcion != null) && (
+      {((!cotizacionesGratis && resumen.precio_token_cop != null) || precioSuscripcion != null) && (
         <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-          {resumen.precio_token_cop != null && (
+          {!cotizacionesGratis && resumen.precio_token_cop != null && (
             <div className="rounded-lg border border-border px-3 py-2">
               <dt className="text-xs text-muted-foreground">Precio por token</dt>
               <dd className="font-semibold tabular-nums">{cop(resumen.precio_token_cop)}</dd>

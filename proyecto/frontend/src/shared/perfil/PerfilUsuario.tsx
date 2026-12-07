@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
+import { useAuth } from "@/hooks/useAuth";
 import {
   Building2,
   CheckCircle2,
@@ -233,6 +234,7 @@ function DatosPersonales({ perfil, onGuardar }: { perfil: MiPerfil; onGuardar: (
 // ── Contraseña ───────────────────────────────────────────────────────────────
 
 function CambiarContrasena() {
+  const { signOut } = useAuth();
   const [actual, setActual] = useState("");
   const [nueva, setNueva] = useState("");
   const [confirmar, setConfirmar] = useState("");
@@ -251,8 +253,9 @@ function CambiarContrasena() {
     setGuardando(true);
     try {
       await perfilService.cambiarContrasena(actual, nueva);
+      await signOut();
       setActual(""); setNueva(""); setConfirmar("");
-      toast.success("Cambiamos tu contraseña.");
+      toast.success("Cambiamos tu contraseña y cerramos las sesiones. Inicia sesión de nuevo.");
     } catch (err) {
       setError(mensajeError(err, "No pudimos cambiar la contraseña."));
     } finally {

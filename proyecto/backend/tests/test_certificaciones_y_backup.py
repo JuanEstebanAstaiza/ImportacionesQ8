@@ -102,7 +102,7 @@ class TestOtorgarYOrdenarCatalogo:
         assert len(otorgada.json()["certificaciones"]) == 1
 
         # El catálogo público ya la muestra con su sello.
-        catalogo = client.get("/importadores").json()
+        catalogo = client.get("/importadores", headers=headers).json()
         fila = next(item for item in catalogo if item["id"] == importador.id)
         assert fila["puntaje_publicidad"] == 30
         assert fila["certificaciones"][0]["nombre"] == certificacion["nombre"]
@@ -114,7 +114,7 @@ class TestOtorgarYOrdenarCatalogo:
         assert revocada.status_code == 200
         assert revocada.json()["puntaje_publicidad"] == 0
 
-        catalogo = client.get("/importadores").json()
+        catalogo = client.get("/importadores", headers=headers).json()
         fila = next(item for item in catalogo if item["id"] == importador.id)
         assert fila["certificaciones"] == []
 
@@ -168,7 +168,7 @@ class TestOtorgarYOrdenarCatalogo:
 
         client.delete(f"/admin/certificaciones/{certificacion['id']}", headers=headers)
 
-        fila = next(item for item in client.get("/importadores").json() if item["id"] == importador.id)
+        fila = next(item for item in client.get("/importadores", headers=headers).json() if item["id"] == importador.id)
         assert fila["certificaciones"] == []
         assert fila["puntaje_publicidad"] == 0
 
