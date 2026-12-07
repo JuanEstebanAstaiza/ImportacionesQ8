@@ -620,6 +620,11 @@ class CambioModulos(BaseModel):
     cotizaciones_abiertas: Optional[bool] = None
     cobro_cotizaciones: Optional[bool] = None
     pago_manual_cursos: Optional[bool] = None
+    gratuidad_cotizaciones: Optional[bool] = None
+    gratuidad_cursos: Optional[bool] = None
+    gratuidad_planes: Optional[bool] = None
+    gratuidad_tendencias: Optional[bool] = None
+    gratuidad_comisiones: Optional[bool] = None
     liquidaciones: Optional[bool] = None
     maquilas: Optional[bool] = None
 

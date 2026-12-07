@@ -106,21 +106,33 @@ def _nombres_importadoras(db: Session, importador_ids: List[str]) -> dict:
     return {None: NOMBRE_ZARPI, **{r[0]: r[1] for r in rows}}
 
 
+def _gratuidad_cursos_activa(db: Session) -> bool:
+    from services import modulos
+
+    return modulos.activo(db, "gratuidad_cursos")
+
+
 def _to_list_item(curso: Curso, nombres: Optional[dict] = None, db: Optional[Session] = None,
-                  pago_manual: bool = False) -> CursoListItem:
+                  pago_manual: bool = False, cursos_gratis: Optional[bool] = None) -> CursoListItem:
     nombre = None
     if nombres is not None:
         nombre = nombres.get(curso.importador_id)
     elif db is not None:
         nombre = _nombres_importadoras(db, [curso.importador_id]).get(curso.importador_id)
+    if cursos_gratis is not None:
+        gratis_global = cursos_gratis
+    elif db is not None:
+        gratis_global = _gratuidad_cursos_activa(db)
+    else:
+        gratis_global = False
     return CursoListItem(
         id=str(curso.id),
         slug=curso.slug,
         titulo=curso.titulo,
         descripcion=curso.descripcion or "",
         portada_url=curso.portada_url,
-        precio=float(curso.precio or 0),
-        modalidad=curso.modalidad or ModalidadCurso.pago.value,
+        precio=0.0 if gratis_global else float(curso.precio or 0),
+        modalidad=ModalidadCurso.gratis.value if gratis_global else (curso.modalidad or ModalidadCurso.pago.value),
         nivel=curso.nivel,
         categoria=curso.categoria,
         importador_id=curso.importador_id,
@@ -468,7 +480,11 @@ async def listar_cursos(
     cursos = query.offset(offset).limit(limit).all()
     nombres = _nombres_importadoras(db, [c.importador_id for c in cursos])
     manual = acceso_cursos.pago_manual_activo(db)
-    return [_to_list_item(c, nombres=nombres, pago_manual=manual) for c in cursos]
+    cursos_gratis = _gratuidad_cursos_activa(db)
+    return [
+        _to_list_item(c, nombres=nombres, db=db, pago_manual=manual, cursos_gratis=cursos_gratis)
+        for c in cursos
+    ]
 
 
 @router.get("/cursos/{id_o_slug}", response_model=CursoDetailResponse)
@@ -645,7 +661,7 @@ async def comprar_curso(
         id=str(uuid4()),
         curso_id=curso.id,
         usuario_id=usuario_id,
-        precio_pagado=float(curso.precio or 0),
+        precio_pagado=0.0 if _gratuidad_cursos_activa(db) else float(curso.precio or 0),
         fecha_compra=datetime.utcnow(),
     )
     db.add(compra)

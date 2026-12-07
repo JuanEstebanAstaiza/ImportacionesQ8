@@ -171,8 +171,13 @@ def _datos(crudo: str) -> dict:
 def listar_planes(db: Session = Depends(get_db)):
     """Planes activos con precio, IVA, lo que incluyen y cupos restantes."""
     from services import comprobantes
+    from services import modulos
 
-    return {"planes": svc.listar(db), "datos_pago": comprobantes.datos_pago(db)}
+    return {
+        "planes": svc.listar(db),
+        "datos_pago": comprobantes.datos_pago(db),
+        "gratuidad_activa": modulos.activo(db, "gratuidad_planes"),
+    }
 
 
 @router.post("/{clave}/inscripcion", status_code=status.HTTP_201_CREATED)
@@ -181,16 +186,20 @@ async def inscribirse(
     request: Request,
     clave: str,
     datos: str = Form(...),
-    comprobante: UploadFile = File(...),
+    comprobante: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
     current_user: Optional[dict] = Depends(get_optional_current_user),
 ):
-    """Inscripción con el comprobante de la transferencia. No exige sesión."""
+    """Inscripción pública; el comprobante se exige solo cuando el plan es pago."""
     limpios = _datos(datos)
     plan = svc.por_clave(db, clave)
-    contenido = await comprobante.read(svc.MAX_COMPROBANTE_BYTES + 1)
-    ins = svc.inscribir(db, plan, limpios, archivo_nombre=comprobante.filename or "comprobante",
-                        archivo=contenido, usuario=_usuario_opcional(db, current_user))
+    contenido = await comprobante.read(svc.MAX_COMPROBANTE_BYTES + 1) if comprobante else None
+    ins = svc.inscribir(
+        db, plan, limpios,
+        archivo_nombre=(comprobante.filename or "comprobante") if comprobante else None,
+        archivo=contenido,
+        usuario=_usuario_opcional(db, current_user),
+    )
     db.commit()
     return {"id": ins.id, "estado": ins.estado, "total_cop": ins.total_cop}
 

@@ -118,6 +118,11 @@ def test_comprobante_del_curso_llega_a_pagos_y_al_aprobar_da_acceso(client, db_s
 
 def test_los_tokens_siguen_pidiendo_cantidad_y_tambien_van_a_pagos(client, escenario, correos):
     _, admin_h, alumno, alumno_h = escenario
+    assert client.put(
+        "/admin/modulos",
+        json={"gratuidad_cotizaciones": False},
+        headers=admin_h,
+    ).status_code == 200
     c = client.post("/comprobantes", headers=alumno_h, json={
         "tipo": "tokens", "archivo_id": _subir(client, alumno_h), "cantidad": 10, "monto_cop": 150000}).json()
     copia = [x for x in correos if x["para"] == "pagos@zarpi.co"]
@@ -185,6 +190,30 @@ def test_curso_gratis_sigue_siendo_inscripcion_directa(client, db_session, escen
     db_session.commit()
     assert client.get(f"/cursos/{curso['id']}").json()["pago_manual"] is False
     assert client.post(f"/cursos/{curso['id']}/comprar", headers=alumno_h).status_code == 201
+
+
+def test_toggle_cursos_gratis_cambia_precio_y_bloquea_comprobantes(client, db_session, escenario):
+    curso, admin_h, _, alumno_h = escenario
+    _, otro_alumno_h = crear_usuario_con_token(db_session)
+    assert client.put("/admin/modulos", json={"gratuidad_cursos": True}, headers=admin_h).status_code == 200
+
+    detalle = client.get(f"/cursos/{curso['id']}", headers=alumno_h).json()
+    assert detalle["precio"] == 0 and detalle["modalidad"] == "gratis" and detalle["pago_manual"] is False
+    compra = client.post(f"/cursos/{curso['id']}/comprar", headers=alumno_h)
+    assert compra.status_code == 201 and compra.json()["precio_pagado"] == 0
+    assert client.get("/comprobantes/resumen", headers=alumno_h).json()["cursos_gratis"] is True
+    assert client.get("/comprobantes/cursos", headers=alumno_h).json() == []
+
+    archivo_id = _subir(client, otro_alumno_h)
+    comprobante = client.post("/comprobantes", headers=otro_alumno_h, json={
+        "tipo": "curso", "curso_id": curso["id"], "archivo_id": archivo_id,
+    })
+    assert comprobante.status_code == 410
+
+    assert client.put("/admin/modulos", json={"gratuidad_cursos": False}, headers=admin_h).status_code == 200
+    detalle = client.get(f"/cursos/{curso['id']}", headers=otro_alumno_h).json()
+    assert detalle["precio"] == 2_000_000 and detalle["pago_manual"] is True
+    assert client.post(f"/cursos/{curso['id']}/comprar", headers=otro_alumno_h).status_code == 402
 
 
 def test_correo_con_adjuntos_por_resend(monkeypatch):

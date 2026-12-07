@@ -8,10 +8,10 @@ import { planesService, pesos, type DatosInscripcion, type Plan } from "@/servic
 
 /**
  * Inscripción a un plan (`/planes/inscripcion?plan=importador`). Pública: la
- * persona todavía no tiene cuenta. Deja sus datos, acepta las condiciones y
- * sube el comprobante de la transferencia; el equipo lo verifica en
- * Admin › Planes y, al activarlo, le llega el acceso por correo. Sin cupos, se
- * muestra el formulario de la lista de espera (ListaEspera.tsx).
+ * persona todavía no tiene cuenta. Deja sus datos y acepta las condiciones;
+ * cuando el plan es pago, también sube el comprobante. El equipo lo revisa en
+ * Admin › Planes y, al activarlo, le llega el acceso por correo. Sin cupos,
+ * se muestra el formulario de la lista de espera (ListaEspera.tsx).
  */
 
 const TIPOS_DOCUMENTO = ["CC", "CE", "Pasaporte", "PPT", "DNI"];
@@ -41,6 +41,7 @@ export function InscripcionPlan({ claveInicial, onVolver, onVerPlanes, onCondici
 }) {
   const [planes, setPlanes] = useState<Plan[] | null>(null);
   const [datosPago, setDatosPago] = useState<string | null>(null);
+  const [gratuidadActiva, setGratuidadActiva] = useState(false);
   const [errorCarga, setErrorCarga] = useState(false);
   const [clave, setClave] = useState(() => claveInicial || claveDeLaUrl());
 
@@ -67,7 +68,7 @@ export function InscripcionPlan({ claveInicial, onVolver, onVerPlanes, onCondici
 
   useEffect(() => {
     planesService.listar()
-      .then((r) => { setPlanes(r.planes); setDatosPago(r.datos_pago); })
+      .then((r) => { setPlanes(r.planes); setDatosPago(r.datos_pago); setGratuidadActiva(r.gratuidad_activa); })
       .catch(() => setErrorCarga(true));
   }, []);
 
@@ -95,7 +96,7 @@ export function InscripcionPlan({ claveInicial, onVolver, onVerPlanes, onCondici
       setError("Escribe la razón social y el NIT de la empresa."); return;
     }
     if (sector.trim().length < 2) { setError("Elige tu sector."); return; }
-    if (!comprobante) { setError("Adjunta el comprobante de la transferencia."); return; }
+    if (!gratuidadActiva && !comprobante) { setError("Adjunta el comprobante de la transferencia."); return; }
     if (comprobante && comprobante.size > MAX_BYTES) { setError("El comprobante supera los 10 MB."); return; }
     if (!aceptoCondiciones || !aceptoDatos) { setError("Para continuar, acepta las condiciones y la autorización de datos."); return; }
 
@@ -114,7 +115,7 @@ export function InscripcionPlan({ claveInicial, onVolver, onVerPlanes, onCondici
     };
     setEnviando(true);
     try {
-      await planesService.inscribir(plan.clave, datos, comprobante);
+      await planesService.inscribir(plan.clave, datos, comprobante ?? undefined);
       setListo(true);
       window.scrollTo({ top: 0 });
     } catch (err) {
@@ -140,8 +141,9 @@ export function InscripcionPlan({ claveInicial, onVolver, onVerPlanes, onCondici
             <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-primary dark:text-accent" />
             <h1 className="text-xl font-bold">Recibimos tu inscripción</h1>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              Verificamos tu pago y activamos tu plan en máximo 2 horas en horario hábil. Te escribimos a {email.trim()} con
-              el acceso a tu cuenta.
+              {gratuidadActiva
+                ? `Revisaremos tu solicitud y los cupos antes de activar el acceso. Te escribimos a ${email.trim()}.`
+                : `Verificamos tu pago y activamos tu plan en máximo 2 horas en horario hábil. Te escribimos a ${email.trim()} con el acceso a tu cuenta.`}
             </p>
             <button type="button" onClick={onVolver} className="mt-6 h-10 rounded-lg bg-primary px-5 text-sm font-semibold text-white dark:bg-accent dark:text-accent-foreground">
               Volver al inicio
@@ -239,7 +241,11 @@ export function InscripcionPlan({ claveInicial, onVolver, onVerPlanes, onCondici
                 </div>
               </fieldset>
 
-              <fieldset className="space-y-3 rounded-2xl border border-border bg-card p-5">
+              {gratuidadActiva ? (
+                <p className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
+                  Este plan está disponible gratis. No necesitas transferir ni adjuntar un comprobante; el equipo revisará tu solicitud y los cupos antes de activar el acceso.
+                </p>
+              ) : <fieldset className="space-y-3 rounded-2xl border border-border bg-card p-5">
                 <legend className="px-1 text-sm font-semibold">Pago por transferencia</legend>
                 <p className="text-sm text-muted-foreground">
                   Transfiere <strong className="text-foreground">{pesos(plan.total_cop)}</strong> (IVA incluido) y adjunta el comprobante.
@@ -256,7 +262,7 @@ export function InscripcionPlan({ claveInicial, onVolver, onVerPlanes, onCondici
                   <span className="min-w-0 flex-1 truncate">{comprobante ? comprobante.name : "Adjuntar comprobante (PDF o imagen, máximo 10 MB)"}</span>
                   <input type="file" accept={ACCEPT} className="sr-only" onChange={(e) => setComprobante(e.target.files?.[0] ?? null)} />
                 </label>
-              </fieldset>
+              </fieldset>}
 
               <div className="space-y-3 text-sm">
                 <label className="flex items-start gap-2">

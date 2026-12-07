@@ -392,9 +392,9 @@ def configuracion_publica(db=Depends(get_db)):
     # Los módulos los enciende el admin en tiempo real (configuracion_plataforma).
     modulo_educativo = modulos.activo(db, "academico")
     registro_abierto = modulos.activo(db, "registro")
-    gratis_lanzamiento = app_config.COTIZACIONES_GRATIS_LANZAMIENTO
-    cobro_cotizaciones = not gratis_lanzamiento and modulos.activo(db, "cobro_cotizaciones")
-    solo_con_plan = not gratis_lanzamiento and modulos.activo(db, "solo_con_plan")
+    gratis_lanzamiento = modulos.activo(db, "gratuidad_cotizaciones")
+    cobro_cotizaciones = not gratis_lanzamiento
+    solo_con_plan = modulos.activo(db, "solo_con_plan")
     cotizaciones_abiertas = modulos.activo(db, "cotizaciones_abiertas")
     liquidaciones = modulos.activo(db, "liquidaciones")
     maquilas = modulos.activo(db, "maquilas")
@@ -405,6 +405,10 @@ def configuracion_publica(db=Depends(get_db)):
         "registro_abierto": registro_abierto,
         "cobro_cotizaciones": cobro_cotizaciones,
         "cotizaciones_gratis_lanzamiento": gratis_lanzamiento,
+        "cursos_gratis": modulos.activo(db, "gratuidad_cursos"),
+        "planes_gratis": modulos.activo(db, "gratuidad_planes"),
+        "tendencias_gratis": modulos.activo(db, "gratuidad_tendencias"),
+        "comisiones_gratis": modulos.activo(db, "gratuidad_comisiones"),
         # Solo publican solicitudes los cotizantes con plan vigente.
         "solo_con_plan": solo_con_plan,
         # Apagadas, el formulario solo ofrece la cotización dirigida.

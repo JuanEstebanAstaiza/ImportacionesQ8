@@ -5,6 +5,7 @@ from uuid import uuid4
 from models.comision import ComisionOrden, EventoComision, FraccionComision
 from models.documental import Archivo
 from models.orden import ComprobantePagoOrden, EstadoComprobanteOrden, Orden
+from conftest import crear_usuario_con_token
 from services.comisiones import (
     calcular_comision,
     causar_fracciones_pago_confirmado,
@@ -128,3 +129,22 @@ def test_comision_y_fracciones_son_idempotentes_y_solo_bloquean_por_vencidas(db_
 
     fraccion_inicial.estado = "pagada"
     assert not hay_deuda_vencida(db_session, orden.importador_id, ahora)
+
+
+def test_toggle_gratuidad_comisiones_omite_solo_cargos_nuevos(client, db_session):
+    admin_user, admin = crear_usuario_con_token(db_session, rol="admin")
+    orden = _orden(db_session)
+
+    r = client.put("/admin/modulos", json={"gratuidad_comisiones": True}, headers=admin)
+    assert r.status_code == 200 and r.json()["gratuidad_comisiones"]["activo"] is True
+    assert registrar_comision_orden(db_session, orden, admin_user.id) is None
+    assert db_session.query(ComisionOrden).filter_by(orden_id=orden.id).count() == 0
+
+    r = client.put("/admin/modulos", json={"gratuidad_comisiones": False}, headers=admin)
+    assert r.status_code == 200 and r.json()["gratuidad_comisiones"]["activo"] is False
+    comision = registrar_comision_orden(db_session, orden, admin_user.id)
+    assert comision is not None
+
+    assert client.put("/admin/modulos", json={"gratuidad_comisiones": True}, headers=admin).status_code == 200
+    assert registrar_comision_orden(db_session, orden, admin_user.id).id == comision.id
+    assert db_session.query(ComisionOrden).filter_by(orden_id=orden.id).count() == 1

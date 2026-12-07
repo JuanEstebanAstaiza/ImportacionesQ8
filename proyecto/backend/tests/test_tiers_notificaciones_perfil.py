@@ -76,7 +76,7 @@ def test_lanzamiento_no_cobra_ni_bloquea_por_tier_o_plan(client, db_session, mon
     monkeypatch.setattr(config, "COBRO_A_SOLICITANTES", True)
     activo_original = modulos.activo
     monkeypatch.setattr(modulos, "activo", lambda db, nombre: True if nombre in {
-        "cobro_cotizaciones", "solo_con_plan",
+        "cobro_cotizaciones",
     } else activo_original(db, nombre))
     empresa, _ = _empresa(db_session, tier="Gold")
     usuario, headers = _cotizante(db_session, puntos=0)
@@ -150,7 +150,13 @@ class TestDesbloqueoAlCrearCotizacion:
     @pytest.fixture(autouse=True)
     def modo_historico(self, monkeypatch):
         import config
+        from services import modulos
         monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
+        monkeypatch.setattr(config, "COBRO_COTIZACIONES_TOKENS", False)
+        activo_original = modulos.activo
+        monkeypatch.setattr(modulos, "activo", lambda db, nombre: False if nombre in {
+            "gratuidad_cotizaciones", "cobro_cotizaciones",
+        } else activo_original(db, nombre))
 
     def test_tier_suficiente_no_consume_puntos(self, client, db_session):
         importador, _ = _empresa(db_session, tier="Silver")
@@ -227,6 +233,11 @@ class TestDesbloqueoAlCrearCotizacion:
 
 
 class TestEndpointDesbloquear:
+    @pytest.fixture(autouse=True)
+    def modo_historico(self, monkeypatch):
+        import config
+        monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
+
     def _cotizacion_bloqueada(self, db_session, usuario, importador):
         cot = Cotizacion(
             id=str(uuid4()), solicitante_id=usuario.id, importador_id=importador.id, modalidad="dirigida",
@@ -437,10 +448,18 @@ class TestAdminTiers:
 # ==================== 3. Notificaciones ====================
 
 class TestNotificacionAlReclamar:
+    @pytest.fixture(autouse=True)
+    def publicacion_abierta(self, monkeypatch):
+        import config
+        monkeypatch.setattr(config, "PUBLICAR_SOLO_CON_PLAN", False)
+
     def test_reclamar_persiste_notificacion_con_cotizacion_y_chat(self, client, db_session):
         importador, dueño = _empresa(db_session)
         usuario, headers = _cotizante(db_session)
-        creada = client.post("/cotizaciones", json=_payload(importador.id), headers=headers).json()
+        respuesta = client.post("/cotizaciones", json=_payload(importador.id), headers=headers)
+        assert respuesta.status_code == 201, respuesta.text
+        creada = respuesta.json()
+        assert db_session.query(Cotizacion).filter_by(id=creada["id"]).count() == 1
 
         r = client.post(f"/cotizaciones/{creada['id']}/reclamar", headers=auth_headers_for(dueño))
         assert r.status_code == 200, r.text
@@ -469,7 +488,10 @@ class TestNotificacionAlReclamar:
 
         importador, dueño = _empresa(db_session)
         usuario, headers = _cotizante(db_session)
-        creada = client.post("/cotizaciones", json=_payload(importador.id), headers=headers).json()
+        respuesta = client.post("/cotizaciones", json=_payload(importador.id), headers=headers)
+        assert respuesta.status_code == 201, respuesta.text
+        creada = respuesta.json()
+        assert db_session.query(Cotizacion).filter_by(id=creada["id"]).count() == 1
         emitidas.clear()
 
         r = client.post(f"/cotizaciones/{creada['id']}/reclamar", headers=auth_headers_for(dueño))

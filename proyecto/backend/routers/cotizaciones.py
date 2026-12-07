@@ -773,10 +773,10 @@ async def crear_cotizacion(
     # también desbloquea la empresa de nivel superior: no se cobra dos veces.
     from services import modulos as modulos_svc
     from services import tokens_cotizacion
+    gratuidad_cotizaciones = modulos_svc.activo(db, "gratuidad_cotizaciones")
 
     # Acceso por lista cerrada: sin un plan vigente no se publica (Módulos › Solo publican con plan).
-    if (not config.COTIZACIONES_GRATIS_LANZAMIENTO
-            and solicitante.rol == "solicitante" and modulos_svc.activo(db, "solo_con_plan")
+    if (solicitante.rol == "solicitante" and modulos_svc.activo(db, "solo_con_plan")
             and not tokens_cotizacion.plan_vigente(solicitante)):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=tokens_cotizacion.MENSAJE_SIN_PLAN)
 
@@ -808,14 +808,15 @@ async def crear_cotizacion(
         if sum(c.estado != EstadoCotizacion.vencida.value for c in abiertas) >= 2:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ya tienes 2 solicitudes abiertas en curso. Espera a que termine una antes de crear otra.")
 
-    cobra_tokens = (not config.COTIZACIONES_GRATIS_LANZAMIENTO
+    cobra_tokens = (not gratuidad_cotizaciones
+                    and not config.COBRO_A_SOLICITANTES
                     and solicitante.rol == "solicitante" and modulos_svc.activo(db, "cobro_cotizaciones"))
     if cobra_tokens and tokens_cotizacion.saldo(solicitante) < 1:
         raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=tokens_cotizacion.MENSAJE_SIN_TOKENS)
 
     # Modelo actual: no se cobra al solicitante (natural/jurídica).
     # Si COBRO_A_SOLICITANTES=true, se restaura el débito de créditos al crear.
-    if config.COBRO_A_SOLICITANTES and not config.COTIZACIONES_GRATIS_LANZAMIENTO:
+    if config.COBRO_A_SOLICITANTES and not gratuidad_cotizaciones:
         from services.credito_wallet import obtener_wallet, debitar_atomico
 
         costo_creditos = (
@@ -905,7 +906,7 @@ async def crear_cotizacion(
         from services.tier_service import tier_insuficiente
 
         tier_requerido = importador.tier_minimo_requerido or "Bronze"
-        requiere_desbloqueo = (not config.COTIZACIONES_GRATIS_LANZAMIENTO
+        requiere_desbloqueo = (not gratuidad_cotizaciones
                                and tier_insuficiente(solicitante.tier, tier_requerido))
         if requiere_desbloqueo and int(solicitante.puntos_cotizacion or 0) < 1 and not cobra_tokens:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=MENSAJE_SIN_PUNTOS)
@@ -943,6 +944,7 @@ async def crear_cotizacion(
         cotizacion_proveedor_archivo_id=cotizacion_data.cotizacion_proveedor_archivo_id,
         shipping_mark_sufijo=cotizacion_data.shipping_mark_sufijo,
         costo_creditos=costo_creditos,
+        unidad_cobrada="gratis" if gratuidad_cotizaciones and solicitante.rol == "solicitante" else None,
         estado=EstadoCotizacion.en_revision.value,
     )
     

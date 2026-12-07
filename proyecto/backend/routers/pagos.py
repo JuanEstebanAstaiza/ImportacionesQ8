@@ -80,12 +80,14 @@ async def comprar_creditos(
     (quien cotiza). Solo se factura a empresas importadoras por contrato.
     Reactivar con COBRO_A_SOLICITANTES=true.
     """
-    if config.COTIZACIONES_GRATIS_LANZAMIENTO or not config.COBRO_A_SOLICITANTES:
+    from services import modulos
+
+    if modulos.activo(db, "gratuidad_cotizaciones") or not config.COBRO_A_SOLICITANTES:
         raise HTTPException(
             status_code=status.HTTP_410_GONE,
             detail=(
                 "La compra de créditos para compradores está deshabilitada. "
-                "Cotizar es gratis durante el lanzamiento."
+                "La gratuidad de cotizaciones está activada."
             ),
         )
 

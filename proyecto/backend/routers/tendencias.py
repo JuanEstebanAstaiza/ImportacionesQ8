@@ -70,7 +70,7 @@ def mi_acceso(db: Session = Depends(get_db), usuario: Usuario = Depends(usuario_
         "acceso_libre_hasta": libre_hasta.isoformat() + "Z" if libre_hasta else None,
         "precio_cop": precio,
         "dias_suscripcion": svc.dias_suscripcion(db),
-        "venta_habilitada": precio is not None and usuario.rol == "solicitante",
+        "venta_habilitada": precio is not None and usuario.rol == "solicitante" and not svc.es_gratis(db),
         "pago_simulado": bool(getattr(config, "WOMPI_SIMULATE", True)),
         "aviso_suscrito": aviso is not None,
     }
@@ -83,6 +83,9 @@ def iniciar_suscripcion(db: Session = Depends(get_db), usuario: Usuario = Depend
     if usuario.rol != "solicitante":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                             detail="La suscripción a Tendencias es para cuentas de comprador")
+    if svc.es_gratis(db):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="Tendencias está gratis y no recibe pagos de suscripción.")
     precio = svc.precio_suscripcion(db)
     if precio is None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
@@ -170,11 +173,13 @@ def ver_suscripcion(db: Session = Depends(get_db), current_user: dict = Depends(
 @router.put("/admin/suscripcion")
 def guardar_suscripcion(datos: ParametrosSuscripcion, db: Session = Depends(get_db),
                         current_user: dict = Depends(require_rol("admin"))):
+    from services import modulos
+
     uid = current_user["user_id"]
     configuracion.guardar(db, svc.CLAVE_PRECIO_COP, str(datos.precio_cop) if datos.precio_cop else None, uid)
     configuracion.guardar(db, svc.CLAVE_DIAS_SUSCRIPCION, str(datos.dias_suscripcion), uid)
     if datos.gratis is not None:
-        configuracion.guardar(db, svc.CLAVE_GRATIS, "1" if datos.gratis else "0", uid)
+        modulos.fijar(db, "gratuidad_tendencias", datos.gratis, uid)
         db.add(CambioTendencias(usuario_id=uid, accion="gratis_encendido" if datos.gratis else "gratis_apagado",
                                 datos={}))
     db.commit()

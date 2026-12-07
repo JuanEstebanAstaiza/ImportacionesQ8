@@ -166,7 +166,9 @@ from models.certificacion import Certificacion, CertificacionImportador  # noqa:
 from models.notificacion import Notificacion  # noqa: F401
 from models.recepcion_cotizacion import RecepcionCotizacion  # noqa: F401
 from models.evento import Evento  # noqa: F401
-from models.configuracion import ConfiguracionPlataforma  # noqa: F401
+from models.configuracion import (  # noqa: F401
+    CambioConfiguracionPlataforma, ConfiguracionPlataforma,
+)
 from models.tendencias import (  # noqa: F401
     AccesoTendencias, CambioTendencias, CierreFabricas, EdicionProducto, EdicionTendencias,
     GuardadoTendencia, ProductoTendencia, SuscripcionAvisoTendencias, Temporada,
@@ -776,6 +778,8 @@ def cleanup_test_db(db_session, isolate_test_filesystem):
 
         db_session.query(Notificacion).delete()
         db_session.query(InscripcionPlan).delete()
+        db_session.query(CambioConfiguracionPlataforma).delete()
+        db_session.query(ConfiguracionPlataforma).delete()
         # Los sellos referencian empresas y admins: van antes que ambos.
         db_session.query(CertificacionImportador).delete()
         db_session.query(Certificacion).delete()

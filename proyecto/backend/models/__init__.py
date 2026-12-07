@@ -46,7 +46,7 @@ from .landing import LandingBlock, LandingAlly, LandingNews
 from .tier import UmbralTierCotizante, MovimientoPuntoCotizacion
 from .recepcion_cotizacion import RecepcionCotizacion
 from .evento import Evento
-from .configuracion import ConfiguracionPlataforma
+from .configuracion import ConfiguracionPlataforma, CambioConfiguracionPlataforma
 from .tendencias import (
     EdicionTendencias, ProductoTendencia, EdicionProducto, Temporada, CierreFabricas,
     GuardadoTendencia, SuscripcionAvisoTendencias, AccesoTendencias, CambioTendencias,
@@ -81,6 +81,7 @@ __all__ = [
     "RecepcionCotizacion",
     "Evento",
     "ConfiguracionPlataforma",
+    "CambioConfiguracionPlataforma",
     "Propuesta",
     "PreguntaPropuesta",
     "AclaracionCotizacion",

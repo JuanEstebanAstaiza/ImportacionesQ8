@@ -177,7 +177,22 @@ class Cotizacion(Base):
     @property
     def bloqueada(self):
         import config
-        if config.COTIZACIONES_GRATIS_LANZAMIENTO:
+        session = object_session(self)
+        if self.unidad_cobrada == "gratis":
+            return False
+        if session is not None:
+            from services import configuracion
+
+            gratuidad_configurada = configuracion.obtener(
+                session,
+                "modulos.gratuidad_cotizaciones",
+            )
+            if gratuidad_configurada is not None:
+                if gratuidad_configurada == "1":
+                    return False
+            elif config.COTIZACIONES_GRATIS_LANZAMIENTO:
+                return False
+        elif config.COTIZACIONES_GRATIS_LANZAMIENTO:
             return False
         if self.desbloqueada_por_puntos:
             return False

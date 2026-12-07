@@ -139,7 +139,7 @@ export function PantallaPublica({activa,onLanding,onPlanes,onLogin,onRegister,on
                     }}
                     className="rounded-lg px-2 py-2.5 text-left text-sm font-medium text-foreground transition-colors hover:bg-primary/10 dark:hover:bg-accent/10"
                   >
-                    {section.key==="planes"&&cotizacionesGratisLanzamiento?"Cotizar gratis":section.label}
+                    {section.label}
                   </button>
                 );
               })}
@@ -181,9 +181,11 @@ const FAQ_A_QUIEN_PAGO:PreguntaLanding={q:"¿A quién le pago?",a:"Directamente 
 const FAQ_CUANTO_CUESTA_IMPORTAR:PreguntaLanding={q:"¿Cómo sé cuánto me va a costar importar?",a:"Cada propuesta indica el precio final puesto en Colombia, qué incluye, qué no y los tiempos estimados. Antes de aceptar, revisa el punto de entrega y los supuestos que podrían mover el precio."};
 // Lo que Zarpi no hace se dice aquí, solo como respuesta: la portada habla de lo que sí hace.
 const FAQ_HOME:PreguntaLanding[]=[FAQ_ZARPI_IMPORTA,FAQ_A_QUIEN_PAGO,FAQ_CUANTO_CUESTA_IMPORTAR];
-const FAQ_COMPLETA:PreguntaLanding[]=[
+const FAQ_COMPLETA=(cotizacionesGratis:boolean):PreguntaLanding[]=>[
   FAQ_ZARPI_IMPORTA,
-  {q:"¿Cuánto cuesta cotizar?",a:"Durante el lanzamiento, cotizar es gratis para compradores y empresas importadoras."},
+  {q:"¿Cuánto cuesta cotizar?",a:cotizacionesGratis
+    ?"Cotizar es gratis para compradores. Las empresas importadoras no pagan por responder solicitudes."
+    :"La publicación puede requerir créditos según la configuración vigente y tu plan. Las empresas importadoras no pagan por responder solicitudes."},
   FAQ_CUANTO_CUESTA_IMPORTAR,
   {q:"¿Qué significa “empresa verificada”?",a:"El sello indica que el equipo de Zarpi marcó el perfil como verificado. No es una garantía del resultado de una operación."},
   {q:"¿Estoy obligado a aceptar una propuesta?",a:"No. Revisas las propuestas y eliges solo si alguna te sirve."},
@@ -308,7 +310,7 @@ export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,o
   const menu=(
     <>
       {LANDING_TABS.map(section=>(
-        <button key={section.key} onClick={()=>irA(section.key)} className={claseMenu(activeTab===section.key)}>{section.key==="planes"&&cotizacionesGratisLanzamiento?"Cotizar gratis":section.label}</button>
+        <button key={section.key} onClick={()=>irA(section.key)} className={claseMenu(activeTab===section.key)}>{section.label}</button>
       ))}
     </>
   );
@@ -392,8 +394,11 @@ export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,o
             Tú dices qué importar.<br/>
             <DynamicAccentText>Zarpi encuentra quién lo trae.</DynamicAccentText>
           </h1>
-          <p className="text-lg text-background/75 max-w-4xl mx-auto leading-relaxed mb-8">
-            Publica lo que quieres importar y recibe propuestas de empresas importadoras, con precio final puesto en Colombia. Durante el lanzamiento, cotizar es gratis para compradores y empresas importadoras.
+            <p className="text-lg text-background/75 max-w-4xl mx-auto leading-relaxed mb-8">
+              Publica lo que quieres importar y recibe propuestas de empresas importadoras, con precio final puesto en Colombia.{" "}
+              {cotizacionesGratisLanzamiento
+                ? "Cotizar es gratis para compradores."
+                : "La publicación puede requerir créditos según tu plan y la configuración vigente."}
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Button variant="secondary" size="lg" icon={<UserRound className="w-4 h-4"/>} onClick={abrirAcceso} className="px-8 bg-accent text-accent-foreground border-accent hover:bg-accent/85">{textoAcceso}</Button>
@@ -441,19 +446,18 @@ export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,o
         </div>
       </section>
 
-      {cotizacionesGratisLanzamiento ? (
-        <section id="planes" className="scroll-mt-20 py-20 px-6 bg-muted relative overflow-hidden">
+      {cotizacionesGratisLanzamiento && (
+        <section id="cotizaciones-gratis" className="scroll-mt-20 py-20 px-6 bg-muted relative overflow-hidden">
           <div className="max-w-4xl mx-auto relative z-10 rounded-2xl border border-border bg-card/80 p-6 text-center sm:p-10">
-            <p className="text-xs uppercase tracking-[0.18em] text-primary dark:text-accent font-semibold mb-3">Durante el lanzamiento</p>
+            <p className="text-xs uppercase tracking-[0.18em] text-primary dark:text-accent font-semibold mb-3">Cotizaciones</p>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Cotizar es gratis</h2>
             <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-              Ni el comprador ni la empresa importadora pagan por cotizar durante el lanzamiento.
+              Publicar una solicitud no consume créditos ni requiere pago.
             </p>
           </div>
         </section>
-      ) : (
-        <SeccionPlanes onInscribirme={plan=>onInscribirse(plan.clave)} onCondiciones={()=>onPolicy("planes")} onAvisame={onListaEspera}/>
       )}
+      <SeccionPlanes onInscribirme={plan=>onInscribirse(plan.clave)} onCondiciones={()=>onPolicy("planes")} onAvisame={onListaEspera}/>
 
       {/* PARA EMPRESAS IMPORTADORAS */}
       <section className="py-20 px-6 bg-background relative overflow-hidden">
@@ -512,7 +516,7 @@ export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,o
           <nav aria-label="Enlaces del pie" className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-white/70">
             <button onClick={()=>irA("about")} className={enlacePie}>Quiénes somos</button>
             <button onClick={()=>irA("how-it-works")} className={enlacePie}>Cómo funciona</button>
-            <button onClick={irAPlanes} className={enlacePie}>{cotizacionesGratisLanzamiento?"Cotizar gratis":"Planes"}</button>
+            <button onClick={irAPlanes} className={enlacePie}>Planes</button>
             <button onClick={onTendencias} className={enlacePie}>Tendencias</button>
             <button onClick={()=>irA("contact")} className={enlacePie}>Contacto</button>
             <button onClick={()=>onPolicy("planes")} className={enlacePie}>Condiciones de los planes</button>
@@ -675,7 +679,7 @@ function LandingHowItWorksSection({onVerPlanes,onAplicarImportadora,cotizaciones
           <Card padding="lg" className="flex flex-col">
             <h2 className="text-base font-bold mb-3">Para quien importa</h2>
             <div className="flex-1"><ListaChequeo items={paraQuienImporta}/></div>
-            <Button variant="primary" className="mt-5 self-start dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/80" onClick={onVerPlanes}>{cotizacionesGratisLanzamiento?"Cotizar es gratis":"Ver planes"}</Button>
+            <Button variant="primary" className="mt-5 self-start dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/80" onClick={onVerPlanes}>Ver planes</Button>
           </Card>
           <Card padding="lg" className="flex flex-col">
             <h2 className="text-base font-bold mb-3">Para empresas importadoras</h2>
@@ -685,7 +689,7 @@ function LandingHowItWorksSection({onVerPlanes,onAplicarImportadora,cotizaciones
         </div>
         <div id="preguntas" className="scroll-mt-28 max-w-5xl mx-auto">
           <h2 className="text-2xl font-bold tracking-tight text-center mb-8">Preguntas frecuentes</h2>
-          <PreguntasLanding items={FAQ_COMPLETA}/>
+          <PreguntasLanding items={FAQ_COMPLETA(cotizacionesGratisLanzamiento)}/>
         </div>
       </div>
     </section>

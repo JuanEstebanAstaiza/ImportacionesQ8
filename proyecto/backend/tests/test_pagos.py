@@ -67,6 +67,7 @@ class TestComprarCreditos:
     ):
         monkeypatch.setattr(config, "COBRO_A_SOLICITANTES", True)
         monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
+        monkeypatch.setattr(config, "COBRO_COTIZACIONES_TOKENS", True)
         response = client.post(
             "/creditos/comprar",
             json={"monto_usd": 10.0},
@@ -98,6 +99,7 @@ class TestComprarCreditos:
     def test_comprar_creditos_monto_invalido_si_flag_activo(self, client, auth_headers_solicitante, monkeypatch):
         monkeypatch.setattr(config, "COBRO_A_SOLICITANTES", True)
         monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
+        monkeypatch.setattr(config, "COBRO_COTIZACIONES_TOKENS", True)
         response = client.post(
             "/creditos/comprar",
             json={"monto_usd": -5.0},

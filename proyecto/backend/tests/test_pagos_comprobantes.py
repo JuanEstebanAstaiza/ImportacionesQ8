@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from conftest import crear_usuario_con_token, registro_payload
-from models.configuracion import ConfiguracionPlataforma
+from models.configuracion import CambioConfiguracionPlataforma, ConfiguracionPlataforma
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.documental import Archivo, Carpeta
 from models.usuario import Usuario
@@ -111,6 +111,7 @@ def test_cada_cotizacion_consume_un_token_y_primero_las_gratis(client, db_sessio
 def test_comprobante_de_tokens_aprobado_acredita(client, db_session, monkeypatch):
     import config
     monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
+    monkeypatch.setattr(config, "COBRO_COTIZACIONES_TOKENS", True)
     admin_user, admin = crear_usuario_con_token(db_session, rol="admin")
     usuario, headers = crear_usuario_con_token(db_session)
     otro_user, otro = crear_usuario_con_token(db_session)
@@ -167,8 +168,51 @@ def test_comprobante_de_tokens_bloqueado_durante_lanzamiento(client, db_session,
     assert "gratis" in response.json()["detail"].lower()
 
 
+def test_toggle_gratuidad_cotizaciones_controla_tokens_y_guarda_auditoria(client, db_session, monkeypatch):
+    import config
+
+    monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
+    monkeypatch.setattr(config, "COBRO_COTIZACIONES_TOKENS", True)
+    monkeypatch.setattr(config, "COBRO_A_SOLICITANTES", False)
+    admin_user, admin = crear_usuario_con_token(db_session, rol="admin")
+    _, comprador = crear_usuario_con_token(db_session)
+    _modulo(client, admin, gratuidad_cotizaciones=False, solo_con_plan=False)
+
+    response = client.post("/cotizaciones", json=COTIZACION, headers=comprador)
+    assert response.status_code == 402
+
+    _modulo(client, admin, gratuidad_cotizaciones=True)
+    assert client.get("/configuracion-publica").json()["cotizaciones_gratis_lanzamiento"] is True
+    response = client.post("/cotizaciones", json=COTIZACION, headers=comprador)
+    assert response.status_code == 201, response.text
+
+    cotizacion = db_session.query(Cotizacion).filter_by(id=response.json()["id"]).one()
+    assert cotizacion.unidad_cobrada == "gratis"
+    cotizacion.tier_minimo_requerido = "Gold"
+    cotizacion.tier_solicitante_creacion = "Bronze"
+    cotizacion.estado = EstadoCotizacion.vencida.value
+    db_session.commit()
+    _modulo(client, admin, gratuidad_cotizaciones=False)
+    assert client.get("/configuracion-publica").json()["cotizaciones_gratis_lanzamiento"] is False
+    db_session.refresh(cotizacion)
+    assert cotizacion.bloqueada is False
+    assert client.post("/cotizaciones", json=COTIZACION, headers=comprador).status_code == 402
+
+    cambios = db_session.query(CambioConfiguracionPlataforma).filter_by(
+        clave="gratuidad_cotizaciones",
+    ).all()
+    assert {
+        (c.valor_anterior, c.valor_nuevo, c.usuario_id)
+        for c in cambios
+    } == {
+        ("0", "1", admin_user.id),
+        ("1", "0", admin_user.id),
+    }
+
+
 def test_comprobante_de_suscripcion_y_rechazo(client, db_session):
     _, admin = crear_usuario_con_token(db_session, rol="admin")
+    _modulo(client, admin, gratuidad_tendencias=False)
     usuario, headers = crear_usuario_con_token(db_session)
     a = client.post("/comprobantes", json={"tipo": "suscripcion", "archivo_id": _subir(client, headers)},
                     headers=headers).json()

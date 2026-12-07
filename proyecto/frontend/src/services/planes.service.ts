@@ -116,14 +116,14 @@ export function pesos(valor: number | null | undefined): string {
 }
 
 export const planesService = {
-  listar(): Promise<{ planes: Plan[]; datos_pago: string | null }> {
+  listar(): Promise<{ planes: Plan[]; datos_pago: string | null; gratuidad_activa: boolean }> {
     return apiRequest("/planes", { method: "GET" });
   },
 
-  inscribir(clave: string, datos: DatosInscripcion, comprobante: File): Promise<{ id: string; total_cop: number }> {
+  inscribir(clave: string, datos: DatosInscripcion, comprobante?: File): Promise<{ id: string; total_cop: number }> {
     const form = new FormData();
     form.append("datos", JSON.stringify(datos));
-    form.append("comprobante", comprobante);
+    if (comprobante) form.append("comprobante", comprobante);
     return apiRequest(`/planes/${encodeURIComponent(clave)}/inscripcion`, { method: "POST", body: form });
   },
 

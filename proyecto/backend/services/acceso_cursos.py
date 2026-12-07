@@ -2,8 +2,9 @@
 
 Con el módulo «Pago manual de cursos» encendido, un curso con precio no se
 compra directo: el usuario sube el comprobante en Pagos y, cuando el equipo lo
-aprueba, queda con acceso. El admin también puede dar (o quitar) el acceso a
-mano desde «Accesos a cursos», por ejemplo cuando el pago llegó por correo.
+aprueba, queda con acceso. La gratuidad global omite ese pago sin cambiar el
+precio configurado del curso. El admin también puede dar (o quitar) el acceso
+a mano desde «Accesos a cursos», por ejemplo cuando el pago llegó por correo.
 
 El acceso es la fila de `compras_curso` (la misma que deja la compra directa),
 así que el resto del LMS (contenido, progreso, certificado) no cambia.
@@ -27,7 +28,11 @@ from models.usuario import Usuario
 def pago_manual_activo(db: Session) -> bool:
     from services import modulos
 
-    return modulos.activo(db, "academico") and modulos.activo(db, "pago_manual_cursos")
+    return (
+        modulos.activo(db, "academico")
+        and modulos.activo(db, "pago_manual_cursos")
+        and not modulos.activo(db, "gratuidad_cursos")
+    )
 
 
 def requiere_comprobante(db: Session, curso: Curso) -> bool:

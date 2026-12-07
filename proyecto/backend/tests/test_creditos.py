@@ -111,6 +111,7 @@ class TestCobroSolicitanteOpcional:
 
     def test_con_flag_activo_exige_creditos(self, client, db_session, solicitante_sin_creditos, monkeypatch):
         monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
+        monkeypatch.setattr(config, "COBRO_COTIZACIONES_TOKENS", True)
         monkeypatch.setattr(config, "COBRO_A_SOLICITANTES", True)
         response = client.post(
             "/cotizaciones", json=_payload_cotizacion_abierta(), headers=_auth_headers(solicitante_sin_creditos)
@@ -119,6 +120,7 @@ class TestCobroSolicitanteOpcional:
 
     def test_con_flag_activo_descuenta(self, client, db_session, solicitante_con_creditos, monkeypatch):
         monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
+        monkeypatch.setattr(config, "COBRO_COTIZACIONES_TOKENS", True)
         monkeypatch.setattr(config, "COBRO_A_SOLICITANTES", True)
         saldo_inicial = solicitante_con_creditos.creditos_balance
         response = client.post(

@@ -131,6 +131,10 @@ def registrar_comision_orden(db: Session, orden: Orden, actor_user_id: str) -> O
     existente = db.query(ComisionOrden).filter(ComisionOrden.orden_id == orden.id).with_for_update().first()
     if existente:
         return existente
+    from services import modulos
+
+    if modulos.activo(db, "gratuidad_comisiones"):
+        return None
 
     datos = _datos_orden(orden)
     if datos is None:

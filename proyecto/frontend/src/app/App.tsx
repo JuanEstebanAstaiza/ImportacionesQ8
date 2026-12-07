@@ -143,7 +143,7 @@ const LandingMaquilas = lazy(() => import("@apps/maquilas/features/pantallas/Lan
 const RegistroMaquila = lazy(() => import("@apps/maquilas/features/pantallas/RegistroMaquila").then(m => ({ default: m.RegistroMaquila })));
 
 // Compatibilidad para las vistas de dominio que todavÃ­a consumen los contratos
-// pÃºblicos histÃ³ricos de App.tsx; la implementaciÃ³n vive en sus mÃ³dulos.
+// pÃºblicos histÃ³ricos de App.tsx; la implementaciÃ³n vive en sus módulos.
 export { Sidebar, AppHeader, PantallaPortal, Modal, USER, USER_IMPORTADORA, USER_ASESOR };
 
 /** Pantalla (y por tanto URL) de cada documento legal. */
@@ -1823,7 +1823,7 @@ export default function App() {
   />;
   // Las landings públicas enlazan las plataformas de la suite que estén encendidas.
   const irALiquidaciones=platformConfig.modulo_liquidaciones_habilitado?()=>goTo("liq-landing"):undefined;
-  if(screen==="landing" || (screen==="planes-inscripcion" && (platformConfigLoading || platformConfig.cotizaciones_gratis_lanzamiento)))return <LandingScreen destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} cotizacionesGratisLanzamiento={platformConfig.cotizaciones_gratis_lanzamiento} onLiquidaciones={irALiquidaciones} onLogin={()=>goTo("login")} onRegister={()=>goTo("register")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onInscribirse={clave=>{setPlanElegido(clave);goTo("planes-inscripcion");}} onListaEspera={()=>goTo("lista-espera")}/>;
+  if(screen==="landing" || (screen==="planes-inscripcion" && platformConfigLoading))return <LandingScreen destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} cotizacionesGratisLanzamiento={platformConfig.cotizaciones_gratis_lanzamiento} onLiquidaciones={irALiquidaciones} onLogin={()=>goTo("login")} onRegister={()=>goTo("register")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onInscribirse={clave=>{setPlanElegido(clave);goTo("planes-inscripcion");}} onListaEspera={()=>goTo("lista-espera")}/>;
   // Â«AvÃ­same cuando abraÂ» (secciÃ³n Planes): lista de espera de la apertura al pÃºblico.
   if(screen==="lista-espera")return <ListaEsperaApertura
     onVolver={()=>goTo(isAuthenticated?getHomeScreenForRole(userRole):"landing")}
@@ -1897,7 +1897,7 @@ export default function App() {
     if(screen==="admin-planes")return <PantallaPortal sb={sb} active="admin-planes" titulo="Planes"><PlanesAdmin/></PantallaPortal>;
     if(screen==="admin-presentaciones")return <PantallaPortal sb={sb} active="admin-presentaciones" titulo="Presentaciones de empresas"><RevisionPresentaciones/></PantallaPortal>;
     if(screen==="admin-cursos-accesos")return <PantallaPortal sb={sb} active="admin-cursos-accesos" titulo="Accesos a cursos"><AccesosCursos/></PantallaPortal>;
-    if(screen==="admin-modulos")return <PantallaPortal sb={sb} active="admin-modulos" titulo="MÃ³dulos"><ModulosPlataforma onCambio={recargarPlatformConfig}/></PantallaPortal>;
+    if(screen==="admin-modulos")return <PantallaPortal sb={sb} active="admin-modulos" titulo="Módulos"><ModulosPlataforma onCambio={recargarPlatformConfig}/></PantallaPortal>;
     if(screen==="diseno")return <PantallaPortal sb={sb} active="diseno" titulo="Diseño"><PanelDiseno/></PantallaPortal>;
     if(screen==="tendencias-aprobacion"){
       if(userRole!=="admin"&&!currentUserProfile?.es_curador)return unauthorizedFallback;

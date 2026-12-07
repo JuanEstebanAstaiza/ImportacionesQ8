@@ -152,15 +152,24 @@ export function CargueDescarguePagos({ rol, cursoInicial, onCursoInicialUsado, c
     onCursoInicialUsado?.();
   };
 
-  // La carpeta de cursos aparece con el pago manual encendido (o si ya hay comprobantes de cursos).
+  const tendenciasGratis = Boolean(resumen?.tendencias_gratis);
+  const cursosGratis = Boolean(resumen?.cursos_gratis);
+  const cotizacionesGratisActivas = resumen?.cotizaciones_gratis_activas ?? cotizacionesGratis;
+  const puedePagar = Boolean(
+    !cotizacionesGratisActivas
+    || !tendenciasGratis
+    || resumen?.cursos_pago_manual,
+  );
   const conCursos = Boolean(resumen?.cursos_pago_manual) || listas.curso.length > 0;
+  const conTokens = !cotizacionesGratisActivas || listas.tokens.length > 0;
+  const conTendencias = !tendenciasGratis || listas.suscripcion.length > 0;
   const carpetas: TipoComprobante[] = [
-    ...(!cotizacionesGratis ? ["tokens" as const] : []),
-    "suscripcion",
+    ...(conTokens ? ["tokens" as const] : []),
+    ...(conTendencias ? ["suscripcion" as const] : []),
     ...(conCursos ? ["curso" as const] : []),
     "reto",
   ];
-  const carpetaVisible = cotizacionesGratis && carpeta === "tokens" ? "suscripcion" : carpeta;
+  const carpetaVisible = carpetas.includes(carpeta) ? carpeta : carpetas[0];
   const cursoElegido = cursoVentana ? cursos.find((c) => c.id === cursoVentana) ?? null : null;
   const comprobanteDelCurso = cursoVentana
     ? listas.curso.find((c) => c.curso?.id === cursoVentana && c.estado !== "rechazado") ?? null
@@ -171,7 +180,9 @@ export function CargueDescarguePagos({ rol, cursoInicial, onCursoInicialUsado, c
       <div>
         <h2 className="text-lg font-semibold">Cargue y descargue de pagos</h2>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          Mientras habilitamos los pagos en línea, paga por transferencia y sube aquí tu comprobante. Lo revisamos y te acreditamos.
+          {puedePagar
+            ? "Mientras habilitamos los pagos en línea, paga por transferencia y sube aquí tu comprobante. Lo revisamos y te acreditamos."
+            : "Aquí puedes consultar tus saldos y comprobantes anteriores."}
         </p>
       </div>
 
@@ -189,11 +200,11 @@ export function CargueDescarguePagos({ rol, cursoInicial, onCursoInicialUsado, c
         </div>
       ) : resumen ? (
         <>
-          {cotizacionesGratis && <p className="text-sm font-medium">Cotizar es gratis durante el lanzamiento.</p>}
-          <Saldos resumen={resumen} cotizacionesGratis={cotizacionesGratis} />
-          <ComoPagar resumen={resumen} cotizacionesGratis={cotizacionesGratis} />
+          {cotizacionesGratisActivas && <p className="text-sm font-medium">Cotizar es gratis.</p>}
+          <Saldos resumen={resumen} cotizacionesGratis={cotizacionesGratisActivas} />
+          {puedePagar && <ComoPagar resumen={resumen} cotizacionesGratis={cotizacionesGratisActivas} />}
 
-          <div role="tablist" aria-label="Carpetas de pagos" className={`grid gap-2 sm:grid-cols-2 ${conCursos ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+          <div role="tablist" aria-label="Carpetas de pagos" className={`grid gap-2 sm:grid-cols-2 ${conCursos && conTendencias ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
             {carpetas.map((tipo) => (
               <TarjetaCarpeta
                 key={tipo}
@@ -218,6 +229,27 @@ export function CargueDescarguePagos({ rol, cursoInicial, onCursoInicialUsado, c
 
             {carpetaVisible === "reto" ? (
               <ListaComprobantes tipo="reto" comprobantes={listas.reto} />
+            ) : carpetaVisible === "tokens" && cotizacionesGratisActivas ? (
+              <div className="space-y-3">
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
+                  Las cotizaciones están gratis. No se reciben pagos nuevos por tokens.
+                </p>
+                <ListaComprobantes tipo="tokens" comprobantes={listas.tokens} />
+              </div>
+            ) : carpetaVisible === "suscripcion" && tendenciasGratis ? (
+              <div className="space-y-3">
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
+                  Tendencias está gratis. No se reciben pagos nuevos por suscripción.
+                </p>
+                <ListaComprobantes tipo="suscripcion" comprobantes={listas.suscripcion} />
+              </div>
+            ) : carpetaVisible === "curso" && cursosGratis ? (
+              <div className="space-y-3">
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
+                  Los cursos están gratis. No se reciben comprobantes de pago nuevos.
+                </p>
+                <ListaComprobantes tipo="curso" comprobantes={listas.curso} />
+              </div>
             ) : carpetaVisible === "curso" ? (
               <div className="grid gap-5 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
                 {resumen.cursos_pago_manual ? (
@@ -323,7 +355,7 @@ function Saldos({ resumen, cotizacionesGratis }: { resumen: ResumenPagos; cotiza
       )}
       <TarjetaSaldo
         etiqueta="Tendencias"
-        valor={vigente ? `Activa hasta ${fechaCorta(resumen.suscripcion.vigente_hasta)}` : "Sin suscripción"}
+        valor={resumen.tendencias_gratis ? "Gratis" : vigente ? `Activa hasta ${fechaCorta(resumen.suscripcion.vigente_hasta)}` : "Sin suscripción"}
         icono={TrendingUp}
         clase={vigente
           ? "bg-violet-100 text-violet-700 dark:bg-accent/15 dark:text-accent"

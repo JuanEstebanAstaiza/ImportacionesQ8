@@ -117,13 +117,46 @@ def test_inscripcion_sin_sesion_con_comprobante_llega_a_pagos(client, db_session
     assert "cupos_por_activar" not in importador and "cupos_activos" not in importador
     # No se puede mandar dos veces la misma.
     assert _inscribir(client).status_code == 409
-
     # Solo el admin descarga el comprobante.
+    ins = db_session.query(InscripcionPlan).one()
     url = f"/planes/admin/inscripciones/{ins.id}/comprobante"
     assert client.get(url).status_code in (401, 403)
     assert client.get(url, headers=admin_h).content == PNG
     fila = client.get("/planes/admin/inscripciones?estado=pendiente", headers=admin_h).json()[0]
     assert fila["sector"] == "Textil" and fila["interes"] is None
+
+
+def test_gratuidad_planes_omite_el_pago_y_conserva_revision_y_cupos(client, db_session, planes, correos):
+    _, admin = crear_usuario_con_token(db_session, rol="admin")
+    _modulo(client, admin, gratuidad_planes=True)
+
+    publico = client.get("/planes").json()
+    assert publico["gratuidad_activa"] is True
+    plan = next(item for item in publico["planes"] if item["clave"] == "vip")
+    assert (plan["precio_cop"], plan["iva_cop"], plan["total_cop"]) == (0, 0, 0)
+    assert plan["total_solicitud_adicional_cop"] == 29750
+
+    r = client.post(
+        "/planes/importador/inscripcion",
+        data={"datos": json.dumps(PERSONA)},
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["total_cop"] == 0
+    ins = db_session.query(InscripcionPlan).one()
+    assert ins.estado == "pendiente" and ins.comprobante_ruta is None and ins.total_cop == 0
+    pendiente = client.get("/planes/admin/inscripciones?estado=pendiente", headers=admin).json()[0]
+    assert pendiente["tiene_comprobante"] is False and pendiente["total_cop"] == 0
+
+    _modulo(client, admin, gratuidad_planes=False)
+    pagado = _inscribir(client, persona={**PERSONA, "email": "pagado@example.com"})
+    assert pagado.status_code == 201, pagado.text
+    assert pagado.json()["total_cop"] == 595000
+    assert db_session.query(InscripcionPlan).filter_by(email="pagado@example.com").one().comprobante_ruta
+
+    cambios = db_session.query(ConfiguracionPlataforma).filter(
+        ConfiguracionPlataforma.clave == "modulos.gratuidad_planes",
+    ).all()
+    assert cambios[-1].valor == "0"
 
 
 def test_valida_datos_y_archivo(client, planes, correos):
@@ -201,6 +234,12 @@ def test_avisame_cuando_abra_deja_en_lista_de_espera_con_lo_que_quiere_importar(
 
 def test_activar_crea_la_cuenta_y_acredita_el_plan(client, db_session, planes, correos):
     admin, admin_h = crear_usuario_con_token(db_session, rol="admin")
+    _modulo(
+        client,
+        admin_h,
+        gratuidad_cotizaciones=False,
+        gratuidad_planes=False,
+    )
     assert _inscribir(client, clave="vip").status_code == 201
     ins = db_session.query(InscripcionPlan).one()
 
@@ -299,6 +338,10 @@ def test_el_cobro_gasta_primero_el_plan_y_luego_los_tokens(client, db_session, p
     usuario.solicitudes_plan, usuario.plan_vence_en = 5, datetime.utcnow() - timedelta(days=1)
     db_session.commit()
     assert tokens_cotizacion.saldo(usuario) == 0
+    db_session.query(Cotizacion).filter(
+        Cotizacion.solicitante_id == usuario.id,
+    ).update({"estado": "vencida"})
+    db_session.commit()
     assert client.post("/cotizaciones", json=COTIZACION, headers=headers).status_code == 402
 
 
@@ -306,7 +349,7 @@ def test_con_lista_cerrada_solo_publica_quien_tiene_plan_vigente(client, db_sess
     import config
     monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
     _, admin_h = crear_usuario_con_token(db_session, rol="admin")
-    _modulo(client, admin_h, solo_con_plan=True)
+    _modulo(client, admin_h, solo_con_plan=True, gratuidad_cotizaciones=False)
     assert client.get("/configuracion-publica").json()["solo_con_plan"] is True
     usuario, headers = crear_usuario_con_token(db_session)
     usuario.puntos_cotizacion = 3  # tokens sueltos no bastan: hace falta el plan
@@ -332,6 +375,15 @@ def test_con_lista_cerrada_solo_publica_quien_tiene_plan_vigente(client, db_sess
     # Al abrir al público se apaga y vuelve a publicar cualquiera.
     _modulo(client, admin_h, solo_con_plan=False)
     assert client.post("/cotizaciones", json=COTIZACION, headers=headers).status_code == 201
+
+
+def test_gratuidad_de_cotizaciones_no_elude_el_requisito_de_plan(client, db_session):
+    _, admin_h = crear_usuario_con_token(db_session, rol="admin")
+    _, headers = crear_usuario_con_token(db_session)
+    _modulo(client, admin_h, solo_con_plan=True, gratuidad_cotizaciones=True)
+
+    r = client.post("/cotizaciones", json=COTIZACION, headers=headers)
+    assert r.status_code == 403 and "plan activo" in r.text
 
 
 def test_el_admin_apaga_las_cotizaciones_abiertas(client, db_session, planes):
