@@ -27,6 +27,7 @@ type Props = {
   onIrAImportaciones: () => void;
   /** Destinos del selector hacia el resto de apps de la suite. */
   destinosSuite?: Record<string, (() => void) | undefined>;
+  notificationCounts?: Record<string, number>;
 };
 
 const SECCIONES = [
@@ -114,7 +115,7 @@ function ListaConIcono({ items, icono }: { items: string[]; icono: ReactNode }) 
   );
 }
 
-export function LandingLiquidaciones({ autenticado, onIniciarSesion, onCrearCuenta, onEntrar, onPolicy, onIrAImportaciones, destinosSuite }: Props) {
+export function LandingLiquidaciones({ autenticado, onIniciarSesion, onCrearCuenta, onEntrar, onPolicy, onIrAImportaciones, destinosSuite, notificationCounts }: Props) {
   const destinos = { ...destinosSuite, importaciones: onIrAImportaciones };
 
   // Quien ya tiene sesión no necesita registrarse: cualquier llamado lo lleva adentro.
@@ -126,6 +127,7 @@ export function LandingLiquidaciones({ autenticado, onIniciarSesion, onCrearCuen
       appId="liquidaciones"
       nombre="Liquidaciones"
       destinos={destinos}
+      notificationCounts={notificationCounts}
       secciones={SECCIONES}
       autenticado={autenticado}
       onIniciarSesion={onIniciarSesion}

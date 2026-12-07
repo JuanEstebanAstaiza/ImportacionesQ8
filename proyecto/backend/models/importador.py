@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, Float, Boolean, DateTime, JSON
+from sqlalchemy import Boolean, Column, DateTime, Float, Integer, JSON, String, UniqueConstraint
 from uuid import uuid4
 from datetime import datetime
 import enum
@@ -10,10 +10,12 @@ class EstadoImportador(str, enum.Enum):
 
 class Importador(Base):
     __tablename__ = "importadores"
+    __table_args__ = (UniqueConstraint("nit", name="uq_importadores_nit"),)
 
     # Usar String(36) para UUID portable entre MySQL y SQLite
     id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
     nombre_empresa = Column(String(255), nullable=False)
+    nit = Column(String(50), nullable=True)
     logo_url = Column(String(500), nullable=True)
     especialidad_producto = Column(JSON, nullable=True)  # ["Textiles", "Electrónica"]
     paises_origen = Column(JSON, nullable=True)  # ["China", "Vietnam"]
@@ -31,6 +33,11 @@ class Importador(Base):
     # `estado`: una empresa puede estar activa sin estar verificada. Solo el
     # admin puede fijarlo (`POST /admin/importadores/{id}/verificar`).
     verificado = Column(Boolean, default=False, nullable=False)
+    estado_expediente = Column(String(30), default="verificada", server_default="verificada", nullable=False)
+    enviado_a_revision_en = Column(DateTime, nullable=True)
+    fecha_verificacion = Column(DateTime, nullable=True)
+    proxima_verificacion_en = Column(DateTime, nullable=True)
+    aviso_reverificacion_en = Column(DateTime, nullable=True)
     # Prefijo fijo de la empresa en el shipping mark de sus embarques (ej. "ctl").
     # Se combina con el sufijo que aporta cada cliente en su cotización para
     # rotular las cajas: "ctl" + "prendas control" → "ctl-prendascontrol".

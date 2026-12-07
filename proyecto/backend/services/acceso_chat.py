@@ -169,6 +169,9 @@ def puede_acceder(
             )
         return es_equipo_plataforma(rol)
 
+    if tipo_de(conversacion) == TipoConversacion.negociacion.value and not conversacion.orden_id:
+        return False
+
     if rol == "solicitante":
         return conversacion.solicitante_id == user_id
     if rol == "asesor":

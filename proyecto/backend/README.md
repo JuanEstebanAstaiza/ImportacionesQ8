@@ -75,6 +75,26 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8000
 
 El servidor estará disponible en `http://localhost:8000`
 
+## Ejecutar pruebas de forma segura
+
+Desde `proyecto/backend`, ejecuta `pytest`. Cada ejecución crea una base SQLite
+y un directorio de archivos temporales propios; Redis se reemplaza por un doble.
+Las pruebas con MongoDB/GridFS se omiten salvo que se autorice explícitamente
+una instancia **dedicada y desechable**. No uses la URL ni el almacenamiento de
+desarrollo o producción:
+
+```powershell
+$env:ZARPI_TEST_MONGO_URL = "mongodb://<instancia-dedicada>"
+$env:ZARPI_TEST_MONGO_ISOLATED = "1"
+pytest tests/test_liquidaciones.py tests/test_maquilas.py tests/test_maquilas_fase2.py
+```
+
+La autorización debe limitarse a una instancia cuyo almacenamiento también
+esté aislado. Las pruebas generan un nombre de base nuevo por ejecución y
+módulo, y eliminan únicamente esa base. Si no existe esa infraestructura,
+ejecuta las pruebas locales sin esas variables: las integraciones reales quedan
+marcadas como omitidas, no se inicia ningún servicio automáticamente.
+
 ## Documentación de la API (Swagger UI)
 
 Acceder a `http://localhost:8000/docs` para ver la documentación interactiva de la API con Swagger UI.

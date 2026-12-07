@@ -19,6 +19,7 @@ export type Screen =
   | "landing"
   | "login"
   | "register"
+  | "accept-invitation"
   | "reset-password"
   | "policy-data"
   | "policy-terms"
@@ -43,12 +44,14 @@ export type Screen =
   | "courses"
   | "imp-dashboard"
   | "imp-profile"
+  | "imp-expediente"
   | "imp-advisors"
   | "imp-quotes"
   | "adv-dashboard"
   | "adv-available"
   | "adv-my-quotes"
   | "admin-dashboard"
+  | "admin-comisiones"
   | "admin-empresas"
   | "admin-usuarios"
   | "admin-cotizantes"
@@ -56,6 +59,7 @@ export type Screen =
   | "admin-certificaciones"
   | "admin-respaldos"
   | "admin-asignacion"
+  | "admin-solicitudes"
   | "admin-landing"
   | "admin-correos"
   | "create-response"
@@ -65,6 +69,7 @@ export type Screen =
   | "tendencias"
   | "catalogos"
   | "imp-catalogos"
+  | "imp-zarpi-account"
   | "tendencia-detalle"
   | "tendencias-enviar"
   | "tendencias-aprobacion"
@@ -88,6 +93,7 @@ export type Screen =
 
 export type AdminTab =
   | "metricas"
+  | "comisiones"
   | "empresas"
   | "asignacion"
   | "usuarios"
@@ -102,6 +108,7 @@ export type AdminTab =
 
 export const ADMIN_TAB_BY_PATH: Record<string, AdminTab> = {
   "/admin": "metricas",
+  "/admin/comisiones": "comisiones",
   "/admin/empresas": "empresas",
   "/admin/asignacion": "asignacion",
   "/admin/usuarios": "usuarios",
@@ -138,6 +145,7 @@ export const RUTAS: Ruta[] = [
   { screen: "landing", path: "/" },
   { screen: "login", path: "/login" },
   { screen: "register", path: "/registro" },
+  { screen: "accept-invitation", path: "/aceptar-invitacion" },
   { screen: "reset-password", path: "/restablecer-password" },
   { screen: "policy-data", path: "/politica-de-datos" },
   { screen: "policy-terms", path: "/terminos" },
@@ -202,7 +210,9 @@ export const RUTAS: Ruta[] = [
   { screen: "imp-quotes", path: "/empresa/cotizaciones" },
   { screen: "imp-advisors", path: "/empresa/asesores" },
   { screen: "imp-profile", path: "/empresa/perfil" },
+  { screen: "imp-expediente", path: "/empresa/expediente" },
   { screen: "imp-catalogos", path: "/empresa/catalogos" },
+  { screen: "imp-zarpi-account", path: "/empresa/cuenta-zarpi" },
 
   // Asesor
   { screen: "adv-dashboard", path: "/asesor" },
@@ -212,6 +222,7 @@ export const RUTAS: Ruta[] = [
 
   // Administración de la plataforma
   { screen: "admin-dashboard", path: "/admin" },
+  { screen: "admin-comisiones", path: "/admin/comisiones" },
   { screen: "admin-empresas", path: "/admin/empresas" },
   { screen: "admin-usuarios", path: "/admin/usuarios" },
   { screen: "admin-cotizantes", path: "/admin/cotizantes" },
@@ -219,6 +230,7 @@ export const RUTAS: Ruta[] = [
   { screen: "admin-certificaciones", path: "/admin/certificaciones" },
   { screen: "admin-respaldos", path: "/admin/respaldos" },
   { screen: "admin-asignacion", path: "/admin/asignacion" },
+  { screen: "admin-solicitudes", path: "/admin/solicitudes" },
   { screen: "admin-landing", path: "/admin/landing" },
   { screen: "admin-correos", path: "/admin/correos" },
   { screen: "admin-tipografia", path: "/admin/tipografia" },

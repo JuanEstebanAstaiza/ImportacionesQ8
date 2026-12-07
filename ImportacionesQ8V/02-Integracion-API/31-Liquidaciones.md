@@ -41,6 +41,7 @@ en_revision → publicado → reservado → vendido
    Entra como `en_revision`.
 3. **Revisión.** El equipo (admin o soporte) recorre el checklist y **aprueba**, lo que publica el lote y fija `cierra_en`, o lo **rechaza** con motivos. Un lote rechazado se corrige y se reenvía.
 4. **Reserva.** «El primero en dar clic se lo lleva»:
+   - La ficha muestra una confirmación con los datos compartidos, el plazo configurado y el pago directo antes de solicitar la reserva. Las fotos se amplían al pulsarlas.
    - Es una actualización condicional atómica del lote, más un índice único parcial: una sola operación `activa` por lote. El segundo comprador recibe **409**.
    - Abre la operación, con los contactos visibles para las dos partes y el chat registrado.
    - El vendedor tiene **48 h** para marcar el lote como vendido.

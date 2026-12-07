@@ -135,6 +135,19 @@ def test_la_empresa_rechaza_el_comprobante_y_el_cliente_envia_otro(client, db_se
     assert [x["estado"] for x in pagos["comprobantes"]] == ["pendiente", "rechazado"]
 
 
+def test_resumen_devuelve_total_cop_de_la_propuesta_aceptada(client, db_session, escenario):
+    import json
+
+    orden, cliente = escenario["orden"], escenario["cliente"]
+    orden.condiciones_adicionales = json.dumps({
+        "schema": "propuesta-v2", "totales": {"total_cop": 29041950},
+    })
+    db_session.commit()
+    respuesta = client.get(f"/ordenes/{orden.id}/pagos", headers=auth_headers_for(cliente))
+    assert respuesta.status_code == 200
+    assert respuesta.json()["total_acordado_cop"] == 29041950
+
+
 def test_solo_el_cliente_envia_y_solo_la_empresa_confirma(client, db_session, escenario):
     orden, cliente, dueño, asesor = escenario["orden"], escenario["cliente"], escenario["dueño"], escenario["asesor"]
 
@@ -169,3 +182,116 @@ def test_solo_el_cliente_envia_y_solo_la_empresa_confirma(client, db_session, es
     db_session.add(intruso)
     db_session.commit()
     assert client.get(f"/ordenes/{orden.id}/pagos", headers=auth_headers_for(intruso)).status_code == 403
+
+
+def test_pagos_por_hitos_validan_montos_y_soporte_antes_de_avanzar(client, db_session, escenario):
+    import json
+
+    orden, cliente, dueño = escenario["orden"], escenario["cliente"], escenario["dueño"]
+    orden.flujo_operativo_v2 = True
+    orden.condiciones_adicionales = json.dumps({
+        "schema": "propuesta-v2",
+        "totales": {"total_cop": 1_000_000},
+        "formulario": {"hitos_pago": [
+            {
+                "nombre": "Inicio",
+                "porcentaje": 40,
+                "estado_condicion": "cotizacion_aceptada",
+                "condicion": "Al confirmar la operación",
+            },
+            {
+                "nombre": "Embarque",
+                "porcentaje": 60,
+                "estado_condicion": "transito_internacional",
+                "condicion": "Al compartir el soporte de embarque",
+            },
+        ]},
+    })
+    from services.pagos_orden import crear_hitos_pago_orden
+
+    crear_hitos_pago_orden(db_session, orden)
+    db_session.commit()
+    h_cliente, h_dueño = auth_headers_for(cliente), auth_headers_for(dueño)
+
+    resumen = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()
+    assert [h["monto_cop"] for h in resumen["hitos_pago"]] == [400_000, 600_000]
+    assert resumen["puede_subir"] is True
+    archivo_pago = _archivo(db_session, cliente.id, "anticipo.pdf")
+    hito_inicial = resumen["hitos_pago"][0]["id"]
+    assert client.post(
+        f"/ordenes/{orden.id}/pagos",
+        json={"archivo_id": archivo_pago.id, "hito_pago_id": hito_inicial, "monto_cop": 399_999},
+        headers=h_cliente,
+    ).status_code == 422
+    comprobante = client.post(
+        f"/ordenes/{orden.id}/pagos",
+        json={"archivo_id": archivo_pago.id, "hito_pago_id": hito_inicial, "monto_cop": 400_000},
+        headers=h_cliente,
+    )
+    assert comprobante.status_code == 201, comprobante.text
+    assert client.post(
+        f"/ordenes/{orden.id}/pagos/{comprobante.json()['id']}/confirmar",
+        headers=h_dueño,
+    ).status_code == 200
+    resumen = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()
+    assert resumen["total_pagado_cop"] == 400_000
+    assert resumen["saldo_pendiente_cop"] == 600_000
+    assert resumen["pago_confirmado"] is False
+    assert client.put(
+        f"/ordenes/{orden.id}/estado",
+        json={"estado": "en_produccion"},
+        headers=h_dueño,
+    ).status_code == 409
+
+    soporte_produccion = _archivo(db_session, dueño.id, "produccion.pdf")
+    respuesta = client.post(
+        f"/ordenes/{orden.id}/soportes",
+        json={"archivo_id": soporte_produccion.id, "estado": "en_produccion"},
+        headers=h_dueño,
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    from services.pagos_orden import puede_ver_archivo
+
+    assert puede_ver_archivo(
+        db_session, soporte_produccion.id, cliente.id, "solicitante", None,
+    )
+    assert client.put(
+        f"/ordenes/{orden.id}/estado",
+        json={"estado": "en_produccion"},
+        headers=h_dueño,
+    ).status_code == 200
+
+    soporte_transito = _archivo(db_session, dueño.id, "embarque.pdf")
+    assert client.post(
+        f"/ordenes/{orden.id}/soportes",
+        json={"archivo_id": soporte_transito.id, "estado": "transito_internacional"},
+        headers=h_dueño,
+    ).status_code == 201
+    assert client.put(
+        f"/ordenes/{orden.id}/estado",
+        json={"estado": "transito_internacional"},
+        headers=h_dueño,
+    ).status_code == 200
+
+    resumen = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()
+    hito_embarque = resumen["hitos_pago"][1]
+    assert resumen["puede_subir"] is True and hito_embarque["disponible"] is True
+    archivo_final = _archivo(db_session, cliente.id, "saldo.pdf")
+    comprobante_final = client.post(
+        f"/ordenes/{orden.id}/pagos",
+        json={
+            "archivo_id": archivo_final.id,
+            "hito_pago_id": hito_embarque["id"],
+            "monto_cop": 600_000,
+        },
+        headers=h_cliente,
+    )
+    assert comprobante_final.status_code == 201, comprobante_final.text
+    assert client.post(
+        f"/ordenes/{orden.id}/pagos/{comprobante_final.json()['id']}/confirmar",
+        headers=h_dueño,
+    ).status_code == 200
+    resumen = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()
+    assert resumen["total_pagado_cop"] == 1_000_000
+    assert resumen["saldo_pendiente_cop"] == 0
+    assert resumen["pago_confirmado"] is True

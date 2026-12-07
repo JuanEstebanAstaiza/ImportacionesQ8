@@ -38,6 +38,11 @@ def ver_condiciones(db: Session = Depends(get_db),
 def guardar_condiciones(datos: fp.CondicionesPropuesta, db: Session = Depends(get_db),
                         current_user: dict = Depends(require_rol("importador"))):
     importador_id = _empresa(current_user)
+    if not datos.forma_pago:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Indica las condiciones de pago de tu empresa.",
+        )
     fp.guardar_condiciones(db, importador_id, datos, current_user.get("user_id"))
     db.commit()
     return _respuesta(db, importador_id)

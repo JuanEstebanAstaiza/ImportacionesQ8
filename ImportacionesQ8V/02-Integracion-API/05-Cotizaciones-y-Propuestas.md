@@ -440,10 +440,15 @@ Array de `PropuestaResponse`:
 
 ### `PUT /cotizaciones/{cotizacion_id}/propuestas/aceptar`
 
-- **Resumen:** Aceptar Propuesta
+- **Resumen:** Ruta heredada deshabilitada
 - **Auth:** Bearer JWT
-- **Códigos:** 200, 422
+- **Códigos:** 409, 422
 - **Path params:** `cotizacion_id`
+
+Esta ruta ya no acepta una propuesta ni abre un chat; responde `409`. El flujo
+vigente usa `POST /propuestas/{propuesta_id}/pre-aceptar` para que ambas partes
+confirmen. La orden y el chat de Conexión se crean después de la confirmación
+mutua.
 
 **Body (`PropuestaAceptadaRequest`)**
 

@@ -34,7 +34,7 @@ El evento se guarda **en la misma transacción** que el cambio de estado: o qued
 | `solicitud_cancelada` | El admin aprueba una recreación por error | Ídem |
 | `propuesta_enviada` | Envío directo o envío de un borrador | Precio total de la propuesta (USD) |
 | `propuesta_editada` | Edición de una propuesta ya enviada | Nuevo precio |
-| `propuesta_en_negociacion` | El cliente abre la negociación (una vez por propuesta) | Precio |
+| `propuesta_en_negociacion` | Evento histórico; el flujo actual abre el chat al crear la orden tras la confirmación mutua | Precio |
 | `propuesta_preaceptada` | Cada marca o retiro de pre-aceptación (lado en `datos`) | Precio |
 | `propuesta_aceptada` | Doble aceptación: se crea el pedido | Precio |
 | `propuesta_descartada` | El cliente eligió otra propuesta (con motivo) | Precio de la descartada |

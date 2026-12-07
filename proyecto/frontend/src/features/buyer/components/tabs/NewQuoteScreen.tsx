@@ -49,10 +49,10 @@ export function Stepper({current}:{current:number}) {
   );
 }
 
-export interface QuoteFormState {productName:string;description:string;referenceLink:string;productPhotoUrls:string[];country:string;productLine:string;quality:string;customization:string;purpose:"ecommerce"|"corporativo";minQuantity:string;unit:"unidades"|"m3";targetPrice:string;targetPriceCurrency:string;incoterm:string;notes:string;shippingMarkSufijo:string;deliveryCity:string;}
+export interface QuoteFormState {productName:string;description:string;referenceLink:string;productPhotoUrls:string[];country:string;productLine:string;quality:string;customization:string;purpose:"ecommerce"|"corporativo";minQuantity:string;unit:"unidades"|"m3";targetPrice:string;targetPriceCurrency:string;incoterm:string;notes:string;shippingMarkSufijo:string;deliveryCity:string;tieneProveedor:""|"si"|"no";proveedorArchivoId:string;}
 /** Igual que `MAX_FOTOS_PRODUCTO` en backend/schemas/cotizacion.py. */
 const MAX_FOTOS_PRODUCTO=10;
-const EMPTY_FORM:QuoteFormState={productName:"",description:"",referenceLink:"",productPhotoUrls:[],country:"",productLine:"",quality:"",customization:"",purpose:"ecommerce",minQuantity:"",unit:"unidades",targetPrice:"",targetPriceCurrency:"USD",incoterm:"DDP",notes:"",shippingMarkSufijo:"",deliveryCity:""};
+const EMPTY_FORM:QuoteFormState={productName:"",description:"",referenceLink:"",productPhotoUrls:[],country:"",productLine:"",quality:"",customization:"",purpose:"ecommerce",minQuantity:"",unit:"unidades",targetPrice:"",targetPriceCurrency:"USD",incoterm:"DDP",notes:"",shippingMarkSufijo:"",deliveryCity:"",tieneProveedor:"",proveedorArchivoId:""};
 const PRICE_CURRENCIES=["USD","EUR","COP","MXN","CLP","PEN","GBP"];
 const TIER_ORDER:Record<string,number>={Bronze:0,Silver:1,Gold:2,"Élite":3};
 const POSITIVE_DECIMAL_INPUT = /^\d*\.?\d*$/;
@@ -62,7 +62,7 @@ function normalizeTargetPriceInput(value: string): string {
 }
 function parseTargetPriceCurrency(value:string|undefined|null):string { const clean=(value||"").trim().toUpperCase(); if(!clean) return "USD"; return PRICE_CURRENCIES.includes(clean)?clean:"USD"; }
 
-function Step1({modalidad,setModalidad,selectedId,setSelectedId,preselectedId,importers,permiteAbierta=true}:{modalidad:"dirigida"|"abierta"|null;setModalidad:(m:"dirigida"|"abierta")=>void;selectedId:string|null;setSelectedId:(id:string|null)=>void;preselectedId?:string;importers:Importer[];permiteAbierta?:boolean}) {
+function Step1({modalidad,setModalidad,selectedId,setSelectedId,preselectedId,importers,permiteAbierta=true,abiertasEnCurso}:{modalidad:"dirigida"|"abierta"|null;setModalidad:(m:"dirigida"|"abierta")=>void;selectedId:string|null;setSelectedId:(id:string|null)=>void;preselectedId?:string;importers:Importer[];permiteAbierta?:boolean;abiertasEnCurso:number}) {
   const [cs,setCs]=useState("");const[cc,setCc]=useState("");const[ccat,setCcat]=useState("");const[cr,setCr]=useState("");
   const fi=importers.filter(imp=>{const ms=!cs||imp.name.toLowerCase().includes(cs.toLowerCase());
     const mc=!cc||imp.country===cc;
@@ -76,21 +76,22 @@ function Step1({modalidad,setModalidad,selectedId,setSelectedId,preselectedId,im
       {/* SELECCIÓN DE MODALIDAD (la abierta se apaga en Admin › Módulos) */}
       {!permiteAbierta && (
         <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-          Por ahora las cotizaciones se envían a una empresa importadora que elijas. Las abiertas no están disponibles.
+          Por ahora las solicitudes se envían a una empresa importadora que elijas. Las abiertas no están disponibles.
         </p>
       )}
+      {permiteAbierta && <p className="text-xs text-muted-foreground">Tienes {abiertasEnCurso} de 2 solicitudes abiertas en curso.{abiertasEnCurso>=2 && " Espera a que termine una antes de crear otra."}</p>}
       <div className={clsx("grid grid-cols-1 gap-4", permiteAbierta && "sm:grid-cols-2")}>
         {[
           {
             m: "dirigida" as const,
             icon: Building2,
-            title: "Cotización dirigida",
+            title: "Solicitud dirigida",
             desc: "Elige una empresa importadora específica para enviar directamente tu solicitud.",
           },
           {
             m: "abierta" as const,
             icon: Globe,
-            title: "Cotización abierta",
+            title: "Solicitud abierta",
             desc: "La solicitud se distribuirá automáticamente entre importadores compatibles.",
           },
         ].filter(({ m }) => permiteAbierta || m !== "abierta").map(({ m, icon: Icon, title, desc }) => {
@@ -99,12 +100,13 @@ function Step1({modalidad,setModalidad,selectedId,setSelectedId,preselectedId,im
             <button
               key={m}
               type="button"
+              disabled={m==="abierta" && abiertasEnCurso>=2}
               onClick={() => {
                 setModalidad(m);
                 if (m === "abierta") setSelectedId(null);
               }}
               className={clsx(
-                "p-4 rounded-xl border-2 text-left transition-all duration-200 hover:shadow-md",
+                "p-4 rounded-xl border-2 text-left transition-all duration-200 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed",
                 seleccionada
                   ? "border-primary dark:border-accent bg-primary/5 dark:bg-accent/10 shadow-md text-foreground"
                   : "border-border bg-card hover:border-primary/40 dark:hover:border-accent/50 text-foreground"
@@ -266,10 +268,6 @@ function Step1({modalidad,setModalidad,selectedId,setSelectedId,preselectedId,im
                           </>
                         )}
                       </div>
-                      <div className="flex items-center gap-1 text-muted-foreground">
-                        <Clock className="w-3 h-3" />
-                        <span>{imp.responseTime}</span>
-                      </div>
                     </div>
 
                     {/* Botón de Selección */}
@@ -362,8 +360,7 @@ function RightPanel({
           <div className="space-y-1.5 pt-3 border-t border-border">
             {[
               ["Miembro desde", si.memberSince],
-              ["Proyectos", si.projects.toString()],
-              ["Respuesta", si.responseTime],
+              ["Operaciones entregadas", si.projects > 0 ? si.projects.toString() : "Sin operaciones todavía"],
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between">
                 <span className="text-xs text-muted-foreground">{k}</span>
@@ -373,10 +370,10 @@ function RightPanel({
           </div>
         </Card>
 
-        {/* Asesor */}
+        {/* Contacto de la importadora */}
         <Card padding="md" className="bg-card border-border text-card-foreground">
           <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-            Asesor
+            Contacto de la importadora
           </h3>
           <div className="flex items-start gap-2.5 mb-3">
             <Avatar
@@ -399,7 +396,7 @@ function RightPanel({
               size="sm"
               className="flex-1 justify-center"
               onClick={() =>
-                toast.info("El chat se habilita al enviar la cotización.")
+                toast.info("El chat se habilita al enviar la solicitud.")
               }
             />
           </div>
@@ -441,7 +438,7 @@ function RightPanel({
                 i: Send,
                 t: "Tu solicitud llega a importadores activos compatibles.",
               },
-              { i: Users, t: "Múltiples empresas enviarán propuestas." },
+              { i: Users, t: "Las importadoras compatibles pueden enviar propuestas." },
               {
                 i: CheckCircle2,
                 t: "Compara y decide con cuál continuar.",
@@ -538,7 +535,7 @@ function Step2({
             <p className="text-sm font-medium mb-1.5 text-foreground">
               Fotos{" "}
               <span className="text-xs text-muted-foreground font-normal">
-                (opcional, hasta {MAX_FOTOS_PRODUCTO})
+                (obligatorio, al menos 1 y hasta {MAX_FOTOS_PRODUCTO})
               </span>
             </p>
             <div
@@ -614,6 +611,17 @@ function Step2({
                 </span>
               </div>
             </div>
+          </div>
+          <div className="space-y-2">
+            <label htmlFor="tiene-proveedor" className="text-sm font-medium">¿Ya tienes proveedor en el exterior? *</label>
+            <select id="tiene-proveedor" className="w-full rounded-lg border border-border bg-background p-2 text-sm" value={form.tieneProveedor} onChange={(e) => setForm((prev) => ({...prev, tieneProveedor: e.target.value as QuoteFormState["tieneProveedor"], proveedorArchivoId: ""}))}>
+              <option value="">Selecciona una opción</option><option value="si">Sí, adjunto su cotización</option><option value="no">No, necesito que lo consigan</option>
+            </select>
+            {form.tieneProveedor === "si" && <div className="flex items-center gap-2">
+              <DocumentUploadButton label={form.proveedorArchivoId ? "Cambiar cotización" : "Adjuntar cotización"} origen="cotizacion" onUploaded={(archivo) => setForm((prev) => ({...prev, proveedorArchivoId: archivo.id}))} onError={(mensaje) => toast.error(mensaje)} />
+              {form.proveedorArchivoId && <span className="text-xs">Archivo adjunto</span>}
+            </div>}
+            {form.tieneProveedor === "si" && <p className="text-xs text-muted-foreground">Zarpi revisará el archivo antes de compartirlo con las importadoras.</p>}
           </div>
           <Input
             label="Nombre del producto"
@@ -935,7 +943,7 @@ function Step3Dirigida({form,importer,confirmed,setConfirmed}:{form:QuoteFormSta
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 mb-2"><CheckCircle2 className="w-5 h-5 text-primary"/><h2 className="text-base font-semibold">Revisa tu solicitud</h2></div>
-      {[{title:"Empresa",icon:Building2,rows:[["Importadora",importer.name],["Especialidad",importer.specialty]]},{title:"Asesor",icon:UserRound,rows:[["Nombre",importer.advisor.name],["Cargo",importer.advisor.role]]},{title:"Producto",icon:Tag,rows:[["Nombre",form.productName||"—"],["País",form.country||"—"],["Calidad",form.quality||"—"]]},{title:"Importación",icon:MapPin,rows:[["Propósito",form.purpose==="ecommerce"?"Ecommerce":"Corporativo"],["Cantidad",form.minQuantity?cantidadConUnidad(form.minQuantity,form.unit):"—"],["Precio objetivo",form.targetPrice ? `${form.targetPrice} ${form.targetPriceCurrency || "USD"}` : "—"],["Incoterm",form.incoterm || "DDP"]]}].map(({title,icon:Icon,rows})=>(
+      {[{title:"Empresa",icon:Building2,rows:[["Importadora",importer.name],["Especialidad",importer.specialty]]},{title:"Contacto de la importadora",icon:UserRound,rows:[["Nombre",importer.advisor.name],["Cargo",importer.advisor.role]]},{title:"Producto",icon:Tag,rows:[["Nombre",form.productName||"—"],["País",form.country||"—"],["Calidad",form.quality||"—"]]},{title:"Importación",icon:MapPin,rows:[["Propósito",form.purpose==="ecommerce"?"Ecommerce":"Corporativo"],["Cantidad",form.minQuantity?cantidadConUnidad(form.minQuantity,form.unit):"—"],["Precio objetivo",form.targetPrice ? `${form.targetPrice} ${form.targetPriceCurrency || "USD"}` : "—"],["Incoterm",form.incoterm || "DDP"]]}].map(({title,icon:Icon,rows})=>(
         <Card key={title} padding="md"><h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3 flex items-center gap-1.5"><Icon className="w-3.5 h-3.5"/>{title}</h3><div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">{rows.map(([k,v])=><div key={k}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-medium mt-0.5">{v}</p></div>)}</div></Card>
       ))}
       <label className="flex items-start gap-3 cursor-pointer"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} className="mt-0.5 w-4 h-4 rounded border-border text-primary focus:ring-primary/40 cursor-pointer"/><span className="text-sm leading-relaxed">Confirmo que la información es correcta y autorizo el envío de esta solicitud.</span></label>
@@ -946,9 +954,9 @@ function Step3Dirigida({form,importer,confirmed,setConfirmed}:{form:QuoteFormSta
 function Step3Abierta() {
   return (
     <div className="space-y-4">
-      <div><h2 className="text-base font-semibold">Solicitudes abiertas</h2><p className="text-sm text-muted-foreground mt-1">Una vez envíes, los importadores comenzarán a responder.</p></div>
-      <Card padding="none"><div className="py-16 flex flex-col items-center text-center gap-3"><div className="w-12 h-12 rounded-2xl bg-muted flex items-center justify-center"><ClipboardList className="w-6 h-6 text-muted-foreground/40"/></div><p className="font-medium text-sm">Todavía no hay propuestas</p><p className="text-xs text-muted-foreground">Aparecerán aquí cuando los importadores respondan.</p></div></Card>
-      <Card padding="md" className="border-primary dark:border-accent bg-primary/50 dark:bg-accent/50"><div className="flex gap-3"><Info className="w-4 h-4 text-primary dark:text-accent flex-shrink-0 mt-0.5"/><div><p className="text-xs font-semibold text-primary dark:text-accent mb-1.5">Información importante</p>{["La cotización se convierte en operación al aceptar una propuesta.","La solicitud deja de estar disponible para los demás importadores."].map((t,i)=><div key={i} className="flex items-start gap-1.5"><span className="text-primary dark:text-accent text-xs mt-0.5">•</span><p className="text-xs text-primary dark:text-accent leading-relaxed">{t}</p></div>)}</div></div></Card>
+      <div><h2 className="text-base font-semibold">Solicitudes abiertas</h2><p className="text-sm text-muted-foreground mt-1">Una vez envíes, las importadoras comenzarán a responder.</p></div>
+      <Card padding="none"><div className="py-16 flex flex-col items-center text-center gap-3"><div className="w-12 h-12 rounded-2xl bg-muted flex items-center justify-center"><ClipboardList className="w-6 h-6 text-muted-foreground/40"/></div><p className="font-medium text-sm">Todavía no hay propuestas</p><p className="text-xs text-muted-foreground">Aparecerán aquí cuando las importadoras respondan.</p></div></Card>
+      <Card padding="md" className="border-primary dark:border-accent bg-primary/50 dark:bg-accent/50"><div className="flex gap-3"><Info className="w-4 h-4 text-primary dark:text-accent flex-shrink-0 mt-0.5"/><div><p className="text-xs font-semibold text-primary dark:text-accent mb-1.5">Información importante</p>{["La solicitud se convierte en operación al aceptar una propuesta.","La solicitud deja de estar disponible para las demás importadoras."].map((t,i)=><div key={i} className="flex items-start gap-1.5"><span className="text-primary dark:text-accent text-xs mt-0.5">•</span><p className="text-xs text-primary dark:text-accent leading-relaxed">{t}</p></div>)}</div></div></Card>
     </div>
   );
 }
@@ -965,7 +973,7 @@ export interface OrigenSolicitud {
   catalogoProductoId?:string;
 }
 
-export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubmitQuote,creditos,cotizanteTier="Bronze",prefill,origen=null,cobroTokens=false,cotizacionesGratis=0,solicitudesPlan=0,sinPlan=false,permiteAbierta=true,onIrAPagos,onVerPlanes}:{onBack:()=>void;sb:SidebarCtrl;preselectedImporterId?:string;importers:Importer[];onSubmitQuote:(payload:CreateCotizacionPayload,desbloquear?:boolean)=>Promise<void>;creditos:number;cotizanteTier?:string;prefill?:Partial<QuoteFormState>;origen?:OrigenSolicitud|null;cobroTokens?:boolean;cotizacionesGratis?:number;solicitudesPlan?:number;sinPlan?:boolean;permiteAbierta?:boolean;onIrAPagos?:()=>void;onVerPlanes?:()=>void}) {
+export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubmitQuote,creditos,cotizanteTier="Bronze",prefill,origen=null,cobroTokens=false,cotizacionesGratis=0,solicitudesPlan=0,sinPlan=false,permiteAbierta=true,abiertasEnCurso=0,onIrAPagos,onVerPlanes}:{onBack:()=>void;sb:SidebarCtrl;preselectedImporterId?:string;importers:Importer[];onSubmitQuote:(payload:CreateCotizacionPayload,desbloquear?:boolean)=>Promise<void>;creditos:number;cotizanteTier?:string;prefill?:Partial<QuoteFormState>;origen?:OrigenSolicitud|null;cobroTokens?:boolean;cotizacionesGratis?:number;solicitudesPlan?:number;sinPlan?:boolean;permiteAbierta?:boolean;abiertasEnCurso?:number;onIrAPagos?:()=>void;onVerPlanes?:()=>void}) {
   const [step,setStep]=useState(1);
   // Sin cotizaciones abiertas (Admin › Módulos) la única modalidad es la dirigida.
   const [modalidad,setModalidad]=useState<"dirigida"|"abierta"|null>(preselectedImporterId||!permiteAbierta?"dirigida":null);
@@ -988,8 +996,9 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
   const si=importers.find(i=>i.id===selectedId)??null;
   const tierCotizante = cotizanteTier;
   const tierRequerido = si?.tierMinimoRequerido || "Bronze";
+  const cobroTokensActivo = cobroTokens && sb.cotizacionesGratisLanzamiento === false;
   // Con el cobro por tokens, el token de la cotización también desbloquea la empresa de nivel superior.
-  const tierBloqueado = !cobroTokens && Boolean(modalidad === "dirigida" && si && (TIER_ORDER[tierCotizante] ?? 0) < (TIER_ORDER[tierRequerido] ?? 0));
+  const tierBloqueado = sb.cotizacionesGratisLanzamiento === false && !cobroTokensActivo && Boolean(modalidad === "dirigida" && si && (TIER_ORDER[tierCotizante] ?? 0) < (TIER_ORDER[tierRequerido] ?? 0));
   const saldoTokens = creditos + cotizacionesGratis + solicitudesPlan;
   // Se gastan en este orden: gratis del reto, solicitudes del plan y tokens sueltos.
   const partesSaldo = [
@@ -997,7 +1006,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
     solicitudesPlan > 0 ? `${solicitudesPlan} ${solicitudesPlan===1?"solicitud":"solicitudes"} del plan` : "",
     `${creditos} ${creditos===1?"token":"tokens"}`,
   ].filter(Boolean);
-  const sinTokens = cobroTokens && saldoTokens < 1;
+  const sinTokens = cobroTokensActivo && saldoTokens < 1;
   const navigate=useCallback((ns:number,dir:"fwd"|"back")=>{setDirection(dir);setVisible(false);setPendingStep(ns);},[]);
   useEffect(()=>{if(!visible&&pendingStep!==null){const t=setTimeout(()=>{setStep(pendingStep);setPendingStep(null);setVisible(true);setStepError("");},180);return()=>clearTimeout(t);}},[visible,pendingStep]);
   // El backend exige una descripcion de al menos 10 caracteres. Se comprueba
@@ -1008,10 +1017,13 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
   function goNext(){
     if(step===1){
       if(!modalidad){setStepError("Selecciona una modalidad.");return;}
+      if(modalidad==="abierta"&&abiertasEnCurso>=2){setStepError("Ya tienes 2 solicitudes abiertas en curso. Espera a que termine una antes de crear otra.");return;}
       if(modalidad==="dirigida"&&!selectedId){setStepError("Selecciona una empresa importadora.");return;}
     }
     if(step===2){
       if(!form.productName.trim()){setStepError("El nombre del producto es requerido.");return;}
+      if(!form.productPhotoUrls.length){setStepError("Adjunta al menos una foto del producto.");return;}
+      if(!form.tieneProveedor || (form.tieneProveedor==="si"&&!form.proveedorArchivoId)){setStepError("Indica si tienes proveedor y adjunta su cotización si corresponde.");return;}
       const descripcion=form.description.trim();
       if(descripcion.length<DESCRIPCION_MINIMA){
         setStepError(`Describe el producto con al menos ${DESCRIPCION_MINIMA} caracteres (llevas ${descripcion.length}).`);
@@ -1021,6 +1033,8 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
       if(!form.productLine){setStepError("Selecciona la linea de producto.");return;}
       if(!form.incoterm){setStepError("Selecciona el incoterm.");return;}
       if(form.deliveryCity.trim().length<2){setStepError("Escribe la ciudad de entrega.");return;}
+      const cantidad=Number(form.minQuantity.replace(",","."));
+      if(!Number.isFinite(cantidad)||cantidad<=0||(form.unit==="unidades"&&!Number.isInteger(cantidad))){setStepError("Indica una cantidad mayor a cero; las unidades deben ser enteras.");return;}
     }
     setStepError("");
     navigate(step+1,"fwd");
@@ -1030,6 +1044,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
     if(modalidad==="dirigida"&&!confirmed){setStepError("Debes confirmar la información.");return;}
     if(!modalidad){setStepError("Selecciona una modalidad.");return;}
     if(modalidad==="abierta"&&!permiteAbierta){setStepError("Por ahora las cotizaciones abiertas están desactivadas: elige una empresa importadora.");return;}
+    if(modalidad==="abierta"&&abiertasEnCurso>=2){setStepError("Ya tienes 2 solicitudes abiertas en curso. Espera a que termine una antes de crear otra.");return;}
     if(tierBloqueado && !forceUnlock){
       setStepError(`Esta empresa requiere nivel ${tierRequerido} o superior. Tu nivel actual es ${tierCotizante}.`);
       return;
@@ -1049,10 +1064,10 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
       return;
     }
 
-    const parsedMinQuantity=form.unit==="m3"
-      ?Number.parseFloat(String(form.minQuantity).replace(",","."))
-      :Number.parseInt(form.minQuantity,10);
-    if(!Number.isFinite(parsedMinQuantity)||parsedMinQuantity<=0||(form.unit==="unidades"&&parsedMinQuantity<1)){setStepError("La cantidad mínima debe ser mayor a 0.");return;}
+    if(!form.productPhotoUrls.length){setStepError("Adjunta al menos una foto del producto.");setStep(2);return;}
+    if(!form.tieneProveedor || (form.tieneProveedor==="si"&&!form.proveedorArchivoId)){setStepError("Indica si tienes proveedor y adjunta su cotización si corresponde.");setStep(2);return;}
+    const parsedMinQuantity=Number(form.minQuantity.replace(",","."));
+    if(!Number.isFinite(parsedMinQuantity)||parsedMinQuantity<=0||(form.unit==="unidades"&&!Number.isInteger(parsedMinQuantity))){setStepError("Indica una cantidad mayor a cero; las unidades deben ser enteras.");setStep(2);return;}
 
     const quality=String(form.quality||"").toLowerCase();
     const tipoCalidad:CreateCotizacionPayload["tipo_calidad"]=quality.includes("econ")
@@ -1085,6 +1100,8 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
       notas_adicionales:form.notes||undefined,
       shipping_mark_sufijo:form.shippingMarkSufijo.trim()||undefined,
       ciudad_entrega:form.deliveryCity.trim()||undefined,
+      tiene_proveedor:form.tieneProveedor==="si",
+      cotizacion_proveedor_archivo_id:form.tieneProveedor==="si"?form.proveedorArchivoId:undefined,
       tier_minimo_requerido: modalidad === "dirigida" ? tierRequerido : "Bronze",
       ...(origen?.origen==="tendencias"?{
         origen:"tendencias" as const,
@@ -1104,7 +1121,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
       await onSubmitQuote(payload, tierBloqueado && forceUnlock);
       setSubmitted(true);
     }catch(error){
-      setStepError(error instanceof Error?error.message:"No se pudo crear la cotización.");
+      setStepError(error instanceof Error?error.message:"No se pudo crear la solicitud.");
     }finally{
       setSubmitting(false);
     }
@@ -1123,18 +1140,18 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
               </div>
               <div>
                 <h2 className="text-lg font-semibold">Solicitud enviada</h2>
-                <p className="text-sm text-muted-foreground mt-1 leading-relaxed">Tu cotización ha sido registrada exitosamente.</p>
+                <p className="text-sm text-muted-foreground mt-1 leading-relaxed">Tu solicitud está en revisión. Te avisaremos cuando se publique.</p>
               </div>
-              <Button variant="primary" onClick={onBack}>Ver mis cotizaciones</Button>
+              <Button variant="primary" onClick={onBack}>Ver mis solicitudes</Button>
             </div>
           </div>
         ) : (
-          <main className="flex-1 overflow-hidden px-6 pt-6 pb-4 flex flex-col min-h-0">
+          <main className="flex-1 overflow-hidden px-4 pt-6 pb-4 flex flex-col min-h-0 sm:px-6">
             {/* Header del Formulario / Stepper (Fijos arriba) */}
             <div className="flex-shrink-0">
-              <Breadcrumb items={[{label:"Inicio",onClick:onBack},{label:"Cotizaciones",onClick:onBack},{label:"Nueva cotización"}]}/>
-              <h1 className="text-xl font-semibold mt-3">Nueva cotización</h1>
-              <p className="text-sm text-muted-foreground mt-1 mb-4">Solicita una nueva cotización para importar productos desde proveedores internacionales.</p>
+              <Breadcrumb items={[{label:"Inicio",onClick:onBack},{label:"Solicitudes",onClick:onBack},{label:"Nueva solicitud"}]}/>
+              <h1 className="text-xl font-semibold mt-3">Nueva solicitud</h1>
+              <p className="text-sm text-muted-foreground mt-1 mb-4">Solicita propuestas a empresas importadoras para traer tus productos.</p>
               <div className="mb-4"><Stepper current={step}/></div>
             </div>
 
@@ -1161,9 +1178,9 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
                   )}
                   <div style={slideStyle}>
                     {step===1 && dirigidaFija && (
-                      <Card padding="md"><div className="flex items-start gap-3"><Lock className="w-4 h-4 text-primary dark:text-accent flex-shrink-0 mt-0.5"/><div><p className="text-sm font-semibold">Cotización dirigida a {origen?.nombreEmpresa||"la importadora que lo recomienda"}</p><p className="text-xs text-muted-foreground mt-1">Este producto lo recomendó esa importadora, así que la solicitud va solo a ella. Para pedir propuestas a otras empresas, crea una cotización nueva desde Cotizaciones.</p></div></div></Card>
+                      <Card padding="md"><div className="flex items-start gap-3"><Lock className="w-4 h-4 text-primary dark:text-accent flex-shrink-0 mt-0.5"/><div><p className="text-sm font-semibold">Solicitud dirigida a {origen?.nombreEmpresa||"la importadora que lo recomienda"}</p><p className="text-xs text-muted-foreground mt-1">Este producto lo recomendó esa importadora, así que la solicitud va solo a ella. Para pedir propuestas a otras empresas, crea una solicitud nueva desde Solicitudes.</p></div></div></Card>
                     )}
-                    {step===1 && !dirigidaFija && <Step1 modalidad={modalidad} setModalidad={m=>{setModalidad(m);setDesbloquearPorCredito(false);setStepError("");}} selectedId={selectedId} setSelectedId={(id)=>{setSelectedId(id);setDesbloquearPorCredito(false);setStepError("");}} preselectedId={preselectedImporterId} importers={importers} permiteAbierta={permiteAbierta}/>}
+                    {step===1 && !dirigidaFija && <Step1 modalidad={modalidad} setModalidad={m=>{setModalidad(m);setDesbloquearPorCredito(false);setStepError("");}} selectedId={selectedId} setSelectedId={(id)=>{setSelectedId(id);setDesbloquearPorCredito(false);setStepError("");}} preselectedId={preselectedImporterId} importers={importers} permiteAbierta={permiteAbierta} abiertasEnCurso={abiertasEnCurso}/>}
                     {step===2 && <Step2 form={form} setForm={setForm} importer={si} onProductPhotoUploaded={(fileItem)=>setForm(prev=>{
                       const url=toApiPath(fileItem.storage_url||`/documentos/archivos/${fileItem.id}/descargar`);
                       if(prev.productPhotoUrls.length>=MAX_FOTOS_PRODUCTO||prev.productPhotoUrls.includes(url))return prev;
@@ -1187,6 +1204,9 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
               </div>
             </div>
 
+            {sb.cotizacionesGratisLanzamiento !== false && (
+              <p className="mt-3 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-xs">Cotizar es gratis</p>
+            )}
             {sinPlan && (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-accent/30 dark:bg-accent/10">
                 <p className="text-xs text-amber-900 dark:text-accent">
@@ -1198,7 +1218,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
               </div>
             )}
 
-            {cobroTokens && !sinPlan && (
+            {cobroTokensActivo && !sinPlan && (
               <div className={clsx("mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5",
                 sinTokens ? "border-amber-200 bg-amber-50 dark:border-accent/30 dark:bg-accent/10" : "border-border bg-muted/40")}>
                 <p className={clsx("text-xs", sinTokens ? "font-semibold text-amber-900 dark:text-accent" : "text-muted-foreground")}>
@@ -1262,7 +1282,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
                       }}
                       className="w-full sm:w-auto justify-center dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/90"
                     >
-                      {tierBloqueado ? "Solicitar cotización" : "Solicitar cotización"}
+                      Solicitar propuestas
                     </Button>
                   )}
                 </div>

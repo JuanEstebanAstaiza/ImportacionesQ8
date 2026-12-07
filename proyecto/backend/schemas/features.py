@@ -77,6 +77,16 @@ class EvidenciaImportadorResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class EvidenciaImportadorPublicaResponse(BaseModel):
+    id: str
+    tipo: str
+    titulo: str
+    descripcion: Optional[str]
+    url: str
+
+    model_config = {"from_attributes": True}
+
+
 class RevisarEvidenciaRequest(BaseModel):
     estado: Literal["aprobada", "rechazada"]
     nota_revision: Optional[str] = None

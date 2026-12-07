@@ -14,6 +14,8 @@ import pytest
 
 from conftest import auth_headers_for, crear_empresa_importadora, crear_usuario_con_token
 from models.chat import ConversacionChat, MensajeChat, TipoConversacion
+from models.cotizacion import Cotizacion, EstadoCotizacion
+from models.orden import EstadoOrden, Orden
 from models.usuario import Usuario
 from utils.security import hash_password
 
@@ -34,10 +36,23 @@ def chat_del_asesor(db_session):
                       nombre="Julián", apellido="Vega", importador_id=importador.id)
     cliente = _usuario(db_session, email="cliente_lados@example.com", rol="solicitante",
                        nombre="Paula", apellido="Restrepo")
+    cotizacion = Cotizacion(
+        id=str(uuid4()), solicitante_id=cliente.id, importador_id=importador.id,
+        modalidad="dirigida", pais_importacion="China", nombre_producto="Producto Chat",
+        descripcion_cliente="Solicitud de prueba con Conexión confirmada",
+        linea_producto="Textiles", tipo_calidad="estandar", cantidad_minima=10,
+        incoterm="FOB", estado=EstadoCotizacion.orden_activa,
+    )
+    orden = Orden(
+        id=str(uuid4()), cotizacion_id=cotizacion.id, importador_id=importador.id,
+        solicitante_id=cliente.id, estado=EstadoOrden.cotizacion_aceptada,
+        precio_acordado_usd=1.0,
+    )
     conv = ConversacionChat(id=str(uuid4()), tipo=TipoConversacion.negociacion.value,
+                            cotizacion_id=cotizacion.id, orden_id=orden.id,
                             solicitante_id=cliente.id, importador_usuario_id=asesor.id,
                             importador_id=importador.id)
-    db_session.add(conv)
+    db_session.add_all([cotizacion, orden, conv])
     ahora = datetime.utcnow()
     for i, (autor, texto) in enumerate([(cliente, "Hola, ¿precio?"), (asesor, "Te cotizo hoy"),
                                         (dueño, "Le damos prioridad")]):

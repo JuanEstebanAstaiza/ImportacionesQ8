@@ -8,11 +8,14 @@ import type {
   ResendOtpRequest,
   ResendOtpResponse,
   ResetPasswordRequest,
+  RegisterImporterRequest,
   RegisterRequest,
   RegisterResponse,
+  AcceptInvitationRequest,
   VerifyEmailRequest,
 } from "@/types/auth";
 import { apiRequest } from "@/services/api-client";
+import { getDeviceToken } from "@/services/device-id";
 
 export const authService = {
   register(payload: RegisterRequest): Promise<RegisterResponse> {
@@ -22,10 +25,31 @@ export const authService = {
     });
   },
 
+  registerImporter(payload: RegisterImporterRequest): Promise<RegisterResponse> {
+    return apiRequest<RegisterResponse>("/auth/register-importador", {
+      method: "POST",
+      body: payload,
+    });
+  },
+
+  acceptInvitation(payload: AcceptInvitationRequest): Promise<{ mensaje: string; email: string }> {
+    return apiRequest<{ mensaje: string; email: string }>("/auth/aceptar-invitacion", {
+      method: "POST",
+      body: payload,
+    });
+  },
+
+  logoutAll(token?: string): Promise<void> {
+    return apiRequest<void>("/auth/logout-all", {
+      method: "POST",
+      token,
+    });
+  },
+
   login(payload: LoginRequest): Promise<LoginResponse> {
     return apiRequest<LoginResponse>("/auth/login", {
       method: "POST",
-      body: payload,
+      body: { ...payload, device_token: getDeviceToken() },
     });
   },
 
@@ -60,7 +84,7 @@ export const authService = {
   verifyEmail(payload: VerifyEmailRequest): Promise<LoginResponse> {
     return apiRequest<LoginResponse>("/auth/verificar-email", {
       method: "POST",
-      body: payload,
+      body: { ...payload, device_token: getDeviceToken() },
     });
   },
 

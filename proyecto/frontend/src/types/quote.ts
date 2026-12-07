@@ -1,4 +1,4 @@
-export type QuoteStatus = "created" | "directed" | "open" | "accepted" | "active-order" | "rejected-importer";
+export type QuoteStatus = "created" | "review" | "returned" | "rejected-review" | "directed" | "open" | "responses" | "accepted" | "active-order" | "rejected-importer" | "expired";
 export type QuoteMode = "Dirigida" | "Abierta";
 export type ResponseStatus = "resp-nueva" | "resp-vista" | "resp-aceptada" | "resp-rechazada";
 export type ResponseFrom = "responses" | "quote-detail";
@@ -34,6 +34,8 @@ export interface Quote {
   shippingMarkSufijo?: string | null;
   /** Ciudad a la que el comprador quiere el producto. */
   deliveryCity?: string | null;
+  tieneProveedor?: boolean | null;
+  cotizacionProveedorArchivoId?: string | null;
   /** Por qué la rechazó la empresa a la que iba dirigida. */
   motivoRechazo?: string | null;
   customFields?: Record<string, unknown> | null;
@@ -42,4 +44,8 @@ export interface Quote {
   solicitanteTier?: string;
   solicitantePuntosCotizacion?: number;
   bloqueada?: boolean;
+  abiertaEnCurso?: boolean;
+  fechaLimitePropuestas?: string | null;
+  plazoSuspendidoEn?: string | null;
+  aclaracionesPreviasHabilitadas?: boolean;
 }

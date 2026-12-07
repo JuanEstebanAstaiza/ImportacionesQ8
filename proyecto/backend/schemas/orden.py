@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Optional, List, Literal
 from datetime import datetime
 
 class EstadoOrdenItem(BaseModel):
@@ -57,8 +57,17 @@ class ResolverDisputaRequest(BaseModel):
 
 class ComprobantePagoOrdenCreate(BaseModel):
     archivo_id: str
+    hito_pago_id: Optional[str] = None
     monto_cop: Optional[int] = Field(None, ge=0, le=100_000_000_000)
     nota: Optional[str] = Field(None, max_length=500)
+
+
+class SoporteEtapaOrdenCreate(BaseModel):
+    archivo_id: str
+    estado: Literal[
+        "en_produccion", "transito_internacional", "aduana_nacionalizacion",
+        "bodega_local", "entregado",
+    ]
 
 class RechazoComprobanteOrden(BaseModel):
     motivo: str = Field(..., min_length=5, max_length=300)

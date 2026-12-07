@@ -11,12 +11,14 @@ from datetime import datetime
 import config
 from schemas.orden import (
     OrdenResponse, EstadoOrdenUpdate, DocumentoOrdenItem, DocumentoOrdenCreate,
-    ReportarProblemaRequest, ResolverDisputaRequest, ComprobantePagoOrdenCreate, RechazoComprobanteOrden
+    ReportarProblemaRequest, ResolverDisputaRequest, ComprobantePagoOrdenCreate, RechazoComprobanteOrden,
+    SoporteEtapaOrdenCreate,
 )
 from models.orden import Orden, HistorialEstadosOrden, DocumentoOrden, EstadoOrden, TipoDocumentoOrden
 from models.usuario import Usuario
 from models.usuario import ROLES_PLATAFORMA
 from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in
+from services.formulario_propuesta import proyectar_condiciones_adicionales
 
 logger = logging.getLogger("importacionesq8")
 
@@ -153,7 +155,7 @@ async def listar_ordenes(
             estado=o.estado.value if isinstance(o.estado, EstadoOrden) else o.estado,
             precio_acordado_usd=o.precio_acordado_usd,
             tiempo_estimado_entrega=o.tiempo_estimado_entrega,
-            condiciones_adicionales=o.condiciones_adicionales,
+            condiciones_adicionales=proyectar_condiciones_adicionales(o.condiciones_adicionales, rol),
             shipping_mark=o.shipping_mark,
             en_disputa=o.en_disputa,
             motivo_disputa=o.motivo_disputa,
@@ -226,7 +228,9 @@ async def listar_ordenes_activas_importador(
             estado=o.estado.value if isinstance(o.estado, EstadoOrden) else o.estado,
             precio_acordado_usd=o.precio_acordado_usd,
             tiempo_estimado_entrega=o.tiempo_estimado_entrega,
-            condiciones_adicionales=o.condiciones_adicionales,
+            condiciones_adicionales=proyectar_condiciones_adicionales(
+                o.condiciones_adicionales, current_user.get("rol")
+            ),
             shipping_mark=o.shipping_mark,
             en_disputa=o.en_disputa,
             motivo_disputa=o.motivo_disputa,
@@ -299,6 +303,8 @@ async def obtener_orden(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="No tienes acceso a esta operación"
         )
+    if rol not in ("solicitante", "importador", "asesor", *ROLES_PLATAFORMA):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No tienes acceso a esta operación")
     
     return OrdenResponse(
         id=str(orden.id),
@@ -310,7 +316,7 @@ async def obtener_orden(
         estado=orden.estado.value if isinstance(orden.estado, EstadoOrden) else orden.estado,
         precio_acordado_usd=orden.precio_acordado_usd,
         tiempo_estimado_entrega=orden.tiempo_estimado_entrega,
-        condiciones_adicionales=orden.condiciones_adicionales,
+        condiciones_adicionales=proyectar_condiciones_adicionales(orden.condiciones_adicionales, rol),
         shipping_mark=orden.shipping_mark,
         en_disputa=orden.en_disputa,
         motivo_disputa=orden.motivo_disputa,
@@ -397,12 +403,18 @@ async def actualizar_estado_orden(
             detail=f"Transición de estado inválida: {estado_actual} → {nuevo_estado_valor}. Estados permitidos: {estados_permitidos}"
         )
 
-    # Sin pago confirmado no hay producción (se fabrique o ya esté hecho).
-    if nuevo_estado_valor == EstadoOrden.en_produccion.value:
-        from services import pagos_orden
+    from services import pagos_orden
 
-        if not pagos_orden.pago_confirmado(db, orden_id_str):
+    if orden.flujo_operativo_v2:
+        if not pagos_orden.pagos_de_etapa_confirmados(db, orden, estado_actual):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=pagos_orden.MENSAJE_FALTA_PAGO)
+        if not pagos_orden.soporte_de_etapa_presente(db, orden_id_str, nuevo_estado_valor):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Adjunta el soporte de la etapa antes de actualizar el estado de la operación.",
+            )
+    elif nuevo_estado_valor == EstadoOrden.en_produccion.value and not pagos_orden.pago_confirmado(db, orden_id_str):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=pagos_orden.MENSAJE_FALTA_PAGO)
     
     # Actualizar el estado de la orden
     orden.estado = nuevo_estado_valor
@@ -531,6 +543,25 @@ async def agregar_documento_orden(
         tipo=nuevo_documento.tipo.value if isinstance(nuevo_documento.tipo, TipoDocumentoOrden) else nuevo_documento.tipo
     )
 
+
+@router.post("/{orden_id}/soportes", status_code=status.HTTP_201_CREATED)
+def agregar_soporte_etapa_orden(
+    orden_id: str,
+    datos: SoporteEtapaOrdenCreate,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol_in("importador", "asesor")),
+):
+    """Adjunta un archivo propio de la empresa a la siguiente etapa de la operación."""
+    from services import pagos_orden
+
+    orden = pagos_orden.orden_visible(db, _id_orden(orden_id), current_user)
+    usuario = db.query(Usuario).filter(Usuario.id == str(current_user["user_id"])).first()
+    soporte = pagos_orden.agregar_soporte(
+        db, orden, usuario, archivo_id=datos.archivo_id, estado=datos.estado,
+    )
+    db.commit()
+    return pagos_orden.soporte_a_dict(db, soporte)
+
 # ==================== Pago del cliente a la empresa ====================
 # Cada orden tiene su carpeta de pagos en la gestión documental del cliente; ahí
 # sube el comprobante y la empresa lo confirma. Ver services/pagos_orden.py.
@@ -571,7 +602,8 @@ def enviar_comprobante_orden(
     orden = pagos_orden.orden_visible(db, _id_orden(orden_id), current_user)
     usuario = db.query(Usuario).filter(Usuario.id == str(current_user["user_id"])).first()
     comprobante = pagos_orden.subir(
-        db, orden, usuario, archivo_id=datos.archivo_id, monto_cop=datos.monto_cop, nota=datos.nota,
+        db, orden, usuario, archivo_id=datos.archivo_id, monto_cop=datos.monto_cop,
+        nota=datos.nota, hito_pago_id=datos.hito_pago_id,
     )
     db.commit()
     return pagos_orden.a_dict(db, comprobante)
@@ -662,6 +694,8 @@ async def obtener_orden_por_cotizacion(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="No tienes acceso a esta operación"
         )
+    if rol not in ("solicitante", "importador", "asesor", *ROLES_PLATAFORMA):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No tienes acceso a esta operación")
     
     return OrdenResponse(
         id=str(orden.id),
@@ -673,7 +707,7 @@ async def obtener_orden_por_cotizacion(
         estado=orden.estado.value if isinstance(orden.estado, EstadoOrden) else orden.estado,
         precio_acordado_usd=orden.precio_acordado_usd,
         tiempo_estimado_entrega=orden.tiempo_estimado_entrega,
-        condiciones_adicionales=orden.condiciones_adicionales,
+        condiciones_adicionales=proyectar_condiciones_adicionales(orden.condiciones_adicionales, rol),
         shipping_mark=orden.shipping_mark,
         en_disputa=orden.en_disputa,
         motivo_disputa=orden.motivo_disputa,

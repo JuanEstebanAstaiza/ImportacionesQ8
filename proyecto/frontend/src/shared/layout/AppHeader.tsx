@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type AnimationEvent } from "react";
+import { flushSync } from "react-dom";
 import { Bell, HelpCircle, Info, MessageCircle, Moon, Sun, WalletCards } from "lucide-react";
 
 import { Avatar, NotifIcon } from "@shared/ui/design-system";
@@ -6,7 +7,7 @@ import { SuiteWheelSwitcher } from "@shared/suite/SuiteWheelSwitcher";
 import { useAuth } from "@/hooks/useAuth";
 import type { SidebarCtrl } from "@/types/portal";
 import { resolveApiUrl } from "@/services/api-client";
-import { useBrandTheme } from "@/hooks/useBrandTheme";
+import { reproducirTransicionCircular, useBrandTheme, type TransitionOrigin } from "@/hooks/useBrandTheme";
 
 function initialsFromName(name: string): string {
   const words = (name || "")
@@ -26,6 +27,14 @@ export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { us
   // Estado para el popover de créditos
   const [showCreditosModal, setShowCreditosModal] = useState(false);
   const creditosRef = useRef<HTMLDivElement>(null);
+  const notificationButtonRef = useRef<HTMLButtonElement>(null);
+  const pendingNotificationActionRef = useRef<(() => void) | null>(null);
+  const bellTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [shakingBell, setShakingBell] = useState(false);
+
+  useEffect(() => () => {
+    if (bellTimeoutRef.current !== null) clearTimeout(bellTimeoutRef.current);
+  }, []);
 
   const count = sb?.notifCount ?? notifCount;
   const handler = sb?.onNotif ?? onNotif;
@@ -42,6 +51,45 @@ export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { us
   const authUserPhoto = (authUser as { foto_url?: string | null } | null)?.foto_url || "";
   const displayPhotoUrl = authUserPhoto || sb?.profilePhotoUrl || user.photoUrl || "";
   const creditos = Number((authUser as { puntos_cotizacion?: number } | null)?.puntos_cotizacion ?? 0);
+
+  function abrirNotificaciones() {
+    if (!handler) return;
+    const button = notificationButtonRef.current;
+    if (!button) {
+      handler();
+      return;
+    }
+
+    const bounds = button.getBoundingClientRect();
+    const origin: TransitionOrigin = {
+      clientX: bounds.left + bounds.width / 2,
+      clientY: bounds.top + bounds.height / 2,
+      currentTarget: button,
+    };
+    const navegar = () => reproducirTransicionCircular(() => flushSync(handler), origin);
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      navegar();
+      return;
+    }
+    if (pendingNotificationActionRef.current) return;
+    pendingNotificationActionRef.current = navegar;
+    setShakingBell(true);
+    bellTimeoutRef.current = setTimeout(finalizarSacudida, 700);
+  }
+
+  function finalizarSacudida() {
+    if (bellTimeoutRef.current !== null) clearTimeout(bellTimeoutRef.current);
+    bellTimeoutRef.current = null;
+    setShakingBell(false);
+    const action = pendingNotificationActionRef.current;
+    pendingNotificationActionRef.current = null;
+    action?.();
+  }
+
+  function terminarSacudida(event: AnimationEvent<SVGSVGElement>) {
+    if (event.animationName === "zarpi-bell-ring") finalizarSacudida();
+  }
 
   // Cierre automático al hacer clic fuera del badge/popover
   useEffect(() => {
@@ -62,10 +110,14 @@ export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { us
           <SuiteWheelSwitcher
             actual={sb.producto}
             destinos={Object.fromEntries(sb.productos.map(({ clave }) => [clave, () => sb.onProducto?.(clave)]))}
+            notificationCounts={sb.suiteNotificationCounts}
           />
         )}
         {/* Los créditos son de Importaciones: en otro producto de la suite no aplican. */}
-        {authUser?.rol === "solicitante" && (sb?.producto ?? "importaciones") === "importaciones" && (
+        {authUser?.rol === "solicitante" && (sb?.producto ?? "importaciones") === "importaciones" && sb?.cotizacionesGratisLanzamiento !== false && (
+          <span className="rounded-full border border-border px-3 py-1 text-xs font-semibold">Cotizar es gratis</span>
+        )}
+        {authUser?.rol === "solicitante" && (sb?.producto ?? "importaciones") === "importaciones" && sb?.cotizacionesGratisLanzamiento === false && (
           <div className="relative" ref={creditosRef}>
             <button
               type="button"
@@ -120,12 +172,12 @@ export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { us
       {/* LADO DERECHO */}
       <div className="flex items-center gap-1">
         <div className="relative">
-          <button onClick={handler} title="Notificaciones" aria-label={count > 0 ? `Notificaciones, ${count} sin leer` : "Notificaciones"} className="w-8 h-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
-            <Bell className="w-4 h-4"/>
+          <button ref={notificationButtonRef} type="button" onClick={abrirNotificaciones} title="Notificaciones" aria-label={count > 0 ? `Notificaciones, ${count} sin leer` : "Notificaciones"} className="w-8 h-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+            <Bell onAnimationEnd={terminarSacudida} className={`w-4 h-4${shakingBell ? " zarpi-bell-shake" : ""}`}/>
           </button>
           {count > 0 && (
             <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center leading-none pointer-events-none">
-              {count > 9 ? "9+" : count}
+              {count}
             </span>
           )}
         </div>

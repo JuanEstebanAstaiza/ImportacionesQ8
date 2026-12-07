@@ -1,0 +1,130 @@
+from datetime import datetime, timedelta
+import json
+from uuid import uuid4
+
+from models.comision import ComisionOrden, EventoComision, FraccionComision
+from models.documental import Archivo
+from models.orden import ComprobantePagoOrden, EstadoComprobanteOrden, Orden
+from services.comisiones import (
+    calcular_comision,
+    causar_fracciones_pago_confirmado,
+    distribuir_fracciones_proporcionales,
+    hay_deuda_vencida,
+    registrar_objecion,
+    registrar_comision_orden,
+    resolver_objecion,
+)
+from services.formulario_propuesta import ESQUEMA
+from utils.dias_habiles import fin_dias_habiles
+
+
+def _orden(db, *, subtotal_cop=24_405_000, total_cop=100_000_000):
+    orden = Orden(
+        id=str(uuid4()),
+        cotizacion_id=str(uuid4()),
+        importador_id=str(uuid4()),
+        solicitante_id=str(uuid4()),
+        precio_acordado_usd=100.0,
+        condiciones_adicionales=json.dumps({
+            "schema": ESQUEMA,
+            "totales": {"subtotal_cop": subtotal_cop, "total_cop": total_cop},
+        }),
+    )
+    db.add(orden)
+    db.flush()
+    return orden
+
+
+def test_comision_marginal_respeta_ejemplo_y_limites():
+    assert calcular_comision(24_405_000)[0] == 1_132_150
+    assert calcular_comision(20_000_000)[0] == 1_000_000
+    assert calcular_comision(20_000_100)[0] == 1_000_003
+    assert calcular_comision(100_000_000)[0] == 3_400_000
+    assert calcular_comision(100_000_050)[0] == 3_400_001
+
+
+def test_fracciones_30_40_30_suman_base_e_iva_completos():
+    asignaciones = distribuir_fracciones_proporcionales(
+        1_132_150,
+        215_109,
+        1_000,
+        [300, 400, 300],
+    )
+
+    assert [base for base, _ in asignaciones] == [339_645, 452_860, 339_645]
+    assert sum(base for base, _ in asignaciones) == 1_132_150
+    assert sum(iva for _, iva in asignaciones) == 215_109
+
+
+def test_comision_y_fracciones_son_idempotentes_y_solo_bloquean_por_vencidas(db_session):
+    orden = _orden(db_session)
+    actor_id = str(uuid4())
+
+    comision = registrar_comision_orden(db_session, orden, actor_id)
+    repetida = registrar_comision_orden(db_session, orden, actor_id)
+    assert repetida.id == comision.id
+    assert db_session.query(ComisionOrden).filter_by(orden_id=orden.id).count() == 1
+
+    inicio = datetime(2026, 1, 5, 12, 0)
+    comprobantes = []
+    for indice, monto in enumerate((30_000_000, 40_000_000, 30_000_000)):
+        comprobante = ComprobantePagoOrden(
+            id=str(uuid4()),
+            orden_id=orden.id,
+            archivo_id=str(uuid4()),
+            subido_por=str(uuid4()),
+            monto_cop=monto,
+            estado=EstadoComprobanteOrden.confirmado.value,
+            revisado_por=actor_id,
+            revisado_en=inicio + timedelta(days=indice),
+        )
+        db_session.add(comprobante)
+        db_session.flush()
+        comprobantes.append(comprobante)
+        causar_fracciones_pago_confirmado(db_session, orden, comprobante, actor_id)
+
+    causar_fracciones_pago_confirmado(db_session, orden, comprobantes[-1], actor_id)
+    fracciones = db_session.query(FraccionComision).filter_by(comision_id=comision.id).all()
+    fraccion_inicial = db_session.query(FraccionComision).filter_by(
+        comprobante_id=comprobantes[0].id,
+    ).one()
+    assert len(fracciones) == 3
+    assert sum(fraccion.base_comision_cop for fraccion in fracciones) == 1_132_150
+    assert sum(fraccion.iva_cop for fraccion in fracciones) == 215_109
+    assert fraccion_inicial.vence_en == fin_dias_habiles(inicio, 2)
+    assert db_session.query(EventoComision).filter_by(tipo="fraccion_causada").count() == 3
+
+    ahora = inicio + timedelta(days=2)
+    fraccion_inicial.vence_en = ahora - timedelta(seconds=1)
+    assert hay_deuda_vencida(db_session, orden.importador_id, ahora)
+    soporte = Archivo(
+        id=str(uuid4()),
+        owner_user_id=actor_id,
+        nombre="soporte.pdf",
+        extension="pdf",
+        mime_type="application/pdf",
+        tipo_recurso="comprobante",
+    )
+    db_session.add(soporte)
+    db_session.flush()
+    objecion = registrar_objecion(
+        db_session,
+        fraccion_inicial,
+        actor_user_id=actor_id,
+        motivo="Revisar el valor registrado.",
+        soporte=soporte,
+    )
+    assert objecion.estado == "pendiente"
+    assert hay_deuda_vencida(db_session, orden.importador_id, ahora)
+
+    resolver_objecion(
+        db_session,
+        objecion,
+        actor_user_id=actor_id,
+        resolucion="El soporte fue revisado.",
+    )
+    assert objecion.estado == "resuelta"
+    assert hay_deuda_vencida(db_session, orden.importador_id, ahora)
+
+    fraccion_inicial.estado = "pagada"
+    assert not hay_deuda_vencida(db_session, orden.importador_id, ahora)

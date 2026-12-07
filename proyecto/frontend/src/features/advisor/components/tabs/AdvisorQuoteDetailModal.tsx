@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { CheckCircle2, MessageCircle, ExternalLink, Tag, Receipt, Paperclip } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CheckCircle2, ExternalLink, Tag, Receipt, Paperclip } from "lucide-react";
 
 import { Quote } from "@/types/quote";
 
@@ -10,10 +10,12 @@ import { Button, Card } from "@shared/ui/design-system";
 // De este archivo ya solo se usan las buenas prácticas por rol: la FAQ vive
 // ahora en la base de datos, mantenida por el equipo de soporte.
 
-import { type BackendPropuesta } from "@/services/business.service";
+import { businessService, type BackendPropuesta } from "@/services/business.service";
 
 import { safeHttpUrl } from "@/utils/safe-url";
 import { cantidadConUnidad } from "@/utils/formatos";
+import { formatFechaColombia } from "@/utils/format";
+import { abrirArchivoEnPestana } from "@/utils/abrir-archivo";
 
 import { PerfilPublicoCotizanteCard } from "@apps/importaciones/features/cotizante/PerfilPublicoCotizanteCard";
 import { TierBadge } from "@apps/importaciones/features/cotizante/TierBadge";
@@ -35,11 +37,16 @@ import { Modal } from "@shared/ui/kit/Modal";
 import { GaleriaFotosProducto } from "@apps/importaciones/features/quotes/components/GaleriaFotosProducto";
 import { findCustomFieldValue } from "@/utils/profile";
 import { getQuoteAttachmentLinks } from "@/utils/quote-attachments";
-import type { ChatConv } from "@/types/chat";
+import { PreguntasPropuesta } from "@apps/importaciones/features/propuestas/PreguntasPropuesta";
+import { AclaracionesSolicitud } from "@apps/importaciones/features/propuestas/AclaracionesSolicitud";
 
-export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,proposal,negotiationChat,onConfirmProposal,onOpenChat}:{quote:Quote|null;open:boolean;onClose:()=>void;onAccept?:()=>Promise<void>;accepting?:boolean;proposal?:BackendPropuesta;negotiationChat?:ChatConv;onConfirmProposal?:(propuestaId:string)=>Promise<void>;onOpenChat?:(conversationId:string)=>void}) {
+export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,proposal,onConfirmProposal,onProposalDeclined}:{quote:Quote|null;open:boolean;onClose:()=>void;onAccept?:()=>Promise<void>;accepting?:boolean;proposal?:BackendPropuesta;onConfirmProposal?:(propuestaId:string)=>Promise<void>;onProposalDeclined?:()=>Promise<void>}) {
   const [confirmingProposal, setConfirmingProposal] = useState(false);
   const [confirmationError, setConfirmationError] = useState("");
+  const [decliningProposal, setDecliningProposal] = useState(false);
+  const [showDecline, setShowDecline] = useState(false);
+  const [declineReason, setDeclineReason] = useState("");
+  useEffect(() => { setShowDecline(false); setDeclineReason(""); setConfirmationError(""); }, [open, quote?.id]);
   if (!quote) {
     return null;
   }
@@ -113,35 +120,42 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,p
             {dato("Propósito", proposito)}
             {dato("Cantidad", cantidadConUnidad(quote.minQuantity, quote.unit))}
             {dato("Ciudad de entrega", quote.deliveryCity)}
+            {dato("Proveedor", quote.tieneProveedor == null ? "Sin indicar" : quote.tieneProveedor ? "Ya tiene proveedor" : "Necesita proveedor")}
             {dato("Precio objetivo", quote.targetPrice && quote.targetPrice !== "N/A" ? quote.targetPrice : "Sin precio objetivo")}
             {dato("Incoterm", quote.incoterm)}
             {dato("Shipping mark", <span className="font-mono">{quote.shippingMark || quote.shippingMarkSufijo || "Sin marca"}</span>)}
             {extras.map(([k, v]) => dato(k, v))}
             {dato("Notas", quote.notes, "col-span-2 sm:col-span-3")}
           </div>
+          {quote.cotizacionProveedorArchivoId && <Button variant="secondary" size="sm" className="mt-4" onClick={() => { void abrirArchivoEnPestana(`/documentos/archivos/${quote.cotizacionProveedorArchivoId}/descargar`).then((r) => { if (!r.ok) setConfirmationError(r.motivo || "No se pudo abrir el archivo."); }).catch((e) => setConfirmationError(e instanceof Error ? e.message : "No se pudo abrir el archivo.")); }}>Ver cotización del proveedor</Button>}
+          {confirmationError && <p role="alert" className="text-sm text-destructive">{confirmationError}</p>}
         </Card>
 
-        <PerfilPublicoCotizanteCard solicitanteId={quote.requesterId} />
+        {proposal?.estado === "aceptada" && <PerfilPublicoCotizanteCard solicitanteId={quote.requesterId} />}
+        {quote.plazoSuspendidoEn
+          ? <p className="text-sm text-muted-foreground">El plazo para recibir propuestas está suspendido mientras el comprador responde una aclaración.</p>
+          : quote.fechaLimitePropuestas && <p className="text-sm text-muted-foreground">Propuestas hasta el {formatFechaColombia(quote.fechaLimitePropuestas)}, al final del día en Colombia.</p>}
+        {quote.aclaracionesPreviasHabilitadas && (
+          <AclaracionesSolicitud
+            cotizacionId={quote.id}
+            lado="empresa"
+            puedePreguntar={["directed", "open", "responses"].includes(quote.status) && (!proposal || proposal.estado === "borrador")}
+          />
+        )}
+        {proposal && proposal.estado !== "borrador" && (
+          <Card padding="md"><PreguntasPropuesta propuestaId={proposal.id} lado="empresa" editable={proposal.estado==="pendiente"}/></Card>
+        )}
 
         {proposal?.estado==="pendiente" && proposal.preaceptada_por_solicitante && !proposal.preaceptada_por_empresa && onConfirmProposal && (
           <Card padding="md" className="border-amber-300 bg-amber-50 dark:border-accent/40 dark:!bg-accent/10">
             <div className="flex items-start gap-3">
               <CheckCircle2 className="w-5 h-5 text-amber-700 dark:text-accent flex-shrink-0 mt-0.5" />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-amber-900 dark:!text-accent">El comprador ya aceptó la propuesta</p>
-                <p className="text-xs text-amber-800 dark:!text-accent mt-0.5">Revisa la negociación y confirma para crear la operación.</p>
+                <p className="text-sm font-semibold text-amber-900 dark:!text-accent">El comprador eligió tu propuesta</p>
+                <p className="text-xs text-amber-800 dark:!text-accent mt-0.5">Al confirmar se crea la operación y se abre la Conexión con el comprador.</p>
+                {proposal.confirmar_hasta && <p className="text-xs text-amber-800 dark:!text-accent mt-0.5">Confirma hasta el {formatFechaColombia(proposal.confirmar_hasta)} (hora de Colombia).</p>}
+                <p className="text-xs text-amber-800 dark:!text-accent mt-0.5">Tres elecciones sin confirmar en 12 meses suspenden tu participación en la rotación por 30 días.</p>
                 <div className="flex flex-wrap gap-2 mt-3">
-                  {negotiationChat && onOpenChat && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon={<MessageCircle className="w-3.5 h-3.5" />}
-                      onClick={() => onOpenChat(negotiationChat.id)}
-                      className=" dark:!border-accent/40"
-                    >
-                      Ver negociación
-                    </Button>
-                  )}
                   <Button
                     variant="primary"
                     size="sm"
@@ -160,7 +174,24 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,p
                   >
                     Confirmar y crear operación
                   </Button>
+                  {onProposalDeclined && <Button variant="secondary" size="sm" onClick={()=>setShowDecline(true)}>No puedo cumplirla</Button>}
                 </div>
+                {showDecline && onProposalDeclined && (
+                  <div className="mt-3 space-y-2">
+                    <label className="block text-xs font-medium" htmlFor="motivo-no-confirmar">¿Por qué no puedes cumplirla?</label>
+                    <textarea id="motivo-no-confirmar" value={declineReason} onChange={e=>setDeclineReason(e.target.value)} maxLength={1000} className="w-full rounded border border-border bg-background p-2 text-sm" />
+                    <p className="text-xs text-muted-foreground">No incluyas teléfonos, correos, enlaces ni redes sociales.</p>
+                    <Button variant="secondary" size="sm" loading={decliningProposal} disabled={!declineReason.trim()} onClick={()=>{
+                      setConfirmationError("");
+                      setDecliningProposal(true);
+                      void businessService.declineSelectedProposal(proposal.id, declineReason.trim())
+                        .then(onProposalDeclined)
+                        .then(onClose)
+                        .catch(error=>setConfirmationError(error instanceof Error ? error.message : "No se pudo registrar el motivo."))
+                        .finally(()=>setDecliningProposal(false));
+                    }}>Confirmar que no puedo</Button>
+                  </div>
+                )}
                 {confirmationError && <p role="alert" className="text-xs text-destructive mt-2">{confirmationError}</p>}
               </div>
             </div>
@@ -176,7 +207,7 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,p
               onClick={() => { void onAccept(); }}
               className="dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/90"
             >
-              Aceptar y abrir chat
+              Tomar solicitud
             </Button>
           </div>
         )}

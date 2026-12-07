@@ -9,7 +9,29 @@
 export type ModoEntrega = "incluida" | "fijo" | "cliente";
 export type Via = "maritimo" | "aereo";
 export type IvaPct = 0 | 5 | 19;
-export type FormaPago = "50-50" | "30-70" | "100";
+export type EstadoHitoPago =
+  | "cotizacion_aceptada"
+  | "en_produccion"
+  | "transito_internacional"
+  | "aduana_nacionalizacion"
+  | "bodega_local"
+  | "entregado";
+
+export interface HitoPagoPropuesta {
+  nombre: string;
+  porcentaje: number;
+  estado_condicion: EstadoHitoPago;
+  condicion: string;
+}
+
+export const ESTADOS_HITO_PAGO: Array<{ value: EstadoHitoPago; label: string }> = [
+  { value: "cotizacion_aceptada", label: "Al aceptar la operación" },
+  { value: "en_produccion", label: "En producción" },
+  { value: "transito_internacional", label: "En tránsito internacional" },
+  { value: "aduana_nacionalizacion", label: "En aduana / nacionalización" },
+  { value: "bodega_local", label: "Al llegar a bodega local" },
+  { value: "entregado", label: "Al entregar" },
+];
 
 export interface RangoDias { minimo: number; maximo: number; }
 
@@ -23,7 +45,7 @@ export interface CondicionesPropuesta {
   tiempo_aereo: RangoDias;
   vigencia_dias: number;
   iva_pct: IvaPct;
-  forma_pago: FormaPago;
+  forma_pago: string;
   seguro_incluido: boolean;
   tolerancia_pct: number;
   dias_reclamo: number;
@@ -41,6 +63,9 @@ export interface FormularioPropuesta {
   bodega_ciudad: string;
   bodega_direccion: string | null;
   ciudad_destino: string;
+  descargue: string;
+  responsable_operativo: string | null;
+  agencia: string | null;
   entrega_modo: ModoEntrega;
   entrega_valor_cop: number | null;
   flete_aprox_cop: number | null;
@@ -51,8 +76,21 @@ export interface FormularioPropuesta {
   permiso_cual: string | null;
   permiso_gestiona: "importadora" | "cliente";
   nota: string | null;
-  mostrar_desglose: boolean;
+  compartir_desglose_zarpi: boolean;
+  hitos_pago?: HitoPagoPropuesta[];
 }
+
+type CamposPrivadosFormulario =
+  | "precio_unitario_usd"
+  | "logistica_valor"
+  | "logistica_moneda"
+  | "trm"
+  | "entrega_valor_cop"
+  | "compartir_desglose_zarpi";
+
+export type FormularioPropuestaLeido =
+  Omit<FormularioPropuesta, CamposPrivadosFormulario> &
+  Partial<Pick<FormularioPropuesta, CamposPrivadosFormulario>>;
 
 export interface TotalesPropuesta {
   producto_usd: number;
@@ -62,26 +100,42 @@ export interface TotalesPropuesta {
   subtotal_cop: number;
   iva_cop: number;
   total_cop: number;
+  unitario_sin_iva_cop?: number;
   unitario_cop: number;
   unitario_usd: number;
   total_usd: number;
 }
 
+type ComponentesPrivadosTotales =
+  | "producto_usd"
+  | "producto_cop"
+  | "logistica_cop"
+  | "entrega_cop";
+
+export type TotalesPropuestaLeidos =
+  Omit<TotalesPropuesta, ComponentesPrivadosTotales> &
+  Partial<Pick<TotalesPropuesta, ComponentesPrivadosTotales>>;
+
 /** Lo que el backend guarda en `condiciones_adicionales` (schema "propuesta-v2"). */
 export interface DatosPropuesta {
   schema: "propuesta-v2";
-  formulario: FormularioPropuesta;
-  totales: TotalesPropuesta;
+  formulario: FormularioPropuestaLeido;
+  totales: TotalesPropuestaLeidos;
   condiciones: CondicionesPropuesta;
   vigencia_hasta: string;
   variacion_maxima_pct: number;
 }
 
-export const FORMAS_PAGO: Record<FormaPago, string> = {
+export const FORMAS_PAGO: Record<string, string> = {
   "50-50": "50 % de anticipo y 50 % al llegar a bodega",
   "30-70": "30 % de anticipo y 70 % antes del despacho",
   "100": "100 % anticipado",
 };
+
+export function formaPago(valor: string | null | undefined): string {
+  const texto = valor?.trim() ?? "";
+  return (FORMAS_PAGO[texto] ?? texto) || "No definida";
+}
 
 export const VIAS: Record<Via, string> = { maritimo: "marítimo", aereo: "aéreo" };
 
@@ -91,12 +145,12 @@ export const IGUAL_PARA_TODAS = [
   `Precio cerrado en pesos, con IVA. Variación máxima de ${VARIACION_MAXIMA_PCT} % por supuestos declarados y con aprobación del cliente.`,
   "Punto de entrega exacto en cada propuesta.",
   "Propuesta completa en máximo 3 días hábiles.",
-  "Documentos al cliente: factura electrónica, constancia de entrega y, si la pide, copia de la declaración de importación con levante.",
+  "Documentos de la operación y constancia de entrega; los documentos fiscales o de importación dependen de lo aplicable y de la validación legal.",
   "Pagos solo a tu cuenta registrada en Zarpi.",
   "Métricas de cumplimiento calculadas con la misma fórmula para todas.",
 ];
 export const DOCUMENTOS_AL_CLIENTE =
-  "factura electrónica, constancia de entrega y, a solicitud, copia de la declaración de importación con levante";
+  "Se compartirán los soportes y la constancia de entrega; los documentos fiscales o de importación dependen de lo aplicable y de la validación legal";
 
 /**
  * Número escrito a la colombiana o a la inglesa: «1.700», «4,80», «3.920»,
@@ -158,6 +212,7 @@ export function calcular(f: FormularioPropuesta): TotalesPropuesta {
     subtotal_cop: Math.round(subtotal),
     iva_cop: Math.round(iva),
     total_cop: Math.round(total),
+    unitario_sin_iva_cop: Math.round(subtotal / f.cantidad),
     unitario_cop: Math.round(total / f.cantidad),
     unitario_usd: Math.round((total / f.cantidad / f.trm) * 100) / 100,
     total_usd: Math.round((total / f.trm) * 100) / 100,
@@ -174,7 +229,10 @@ export function leerPropuesta(texto: string | null | undefined): DatosPropuesta 
   try {
     const datos = JSON.parse(texto) as Partial<DatosPropuesta> | null;
     if (datos && datos.schema === "propuesta-v2" && datos.totales && datos.formulario && datos.condiciones) {
-      return datos as DatosPropuesta;
+      const formulario = { ...datos.formulario } as FormularioPropuestaLeido & { mostrar_desglose?: boolean };
+      delete formulario.mostrar_desglose;
+      formulario.compartir_desglose_zarpi = formulario.compartir_desglose_zarpi === true;
+      return { ...datos, formulario } as DatosPropuesta;
     }
   } catch {
     // Texto libre de las propuestas anteriores.
@@ -199,7 +257,7 @@ export function sumarDias(dias: number): string {
 }
 
 /** Cómo termina la entrega, en las palabras del diseño. */
-export function resumenEntrega(f: FormularioPropuesta, empresa: string): string {
+export function resumenEntrega(f: FormularioPropuestaLeido, empresa: string): string {
   if (f.entrega_modo === "cliente") {
     const aprox = f.flete_aprox_cop && f.flete_aprox_cop > 0 ? `, aprox. ${pesos(f.flete_aprox_cop)}` : "";
     return `Puesto en la bodega de ${empresa} en ${f.bodega_ciudad}. A ${f.ciudad_destino} va por transportadora y el flete lo pagas al recibir${aprox}.`;
@@ -213,15 +271,15 @@ export function resumenEntrega(f: FormularioPropuesta, empresa: string): string 
 export function incluyeYNo(d: DatosPropuesta): { incluye: string[]; noIncluye: string[] } {
   const f = d.formulario;
   const incluye = ["compra en China", "flete internacional"];
-  if (d.condiciones.seguro_incluido) incluye.push("seguro");
-  incluye.push("nacionalización");
   const noIncluye: string[] = [];
+  if (d.condiciones.seguro_incluido) incluye.push("seguro");
+  else noIncluye.push("seguro");
+  incluye.push("nacionalización");
   if (f.requiere_permisos && f.permiso_cual) {
     (f.permiso_gestiona === "importadora" ? incluye : noIncluye).push(f.permiso_cual.toLowerCase());
   }
   if (f.entrega_modo === "cliente") noIncluye.push(`el flete de ${f.bodega_ciudad} a ${f.ciudad_destino}`);
   else incluye.push(`entrega en ${f.ciudad_destino}`);
-  incluye.push("factura electrónica");
   return { incluye, noIncluye };
 }
 
@@ -234,7 +292,7 @@ export const CONDICIONES_POR_DEFECTO: CondicionesPropuesta = {
   tiempo_aereo: { minimo: 15, maximo: 20 },
   vigencia_dias: 15,
   iva_pct: 19,
-  forma_pago: "50-50",
+  forma_pago: "",
   seguro_incluido: true,
   tolerancia_pct: 3,
   dias_reclamo: 3,
@@ -249,7 +307,7 @@ export const CONDICIONES_POR_DEFECTO: CondicionesPropuesta = {
 /** Las condiciones completas, en líneas, para «Ver todas» y la tarjeta del cliente. */
 export function lineasCondiciones(c: CondicionesPropuesta, empresa: string): string[] {
   return [
-    `Pago: ${FORMAS_PAGO[c.forma_pago]}, solo a la cuenta de ${empresa} registrada en Zarpi.`,
+    `Pago: ${formaPago(c.forma_pago)}, solo a la cuenta de ${empresa} registrada en Zarpi.`,
     c.seguro_incluido ? "Seguro de transporte incluido." : "Seguro de transporte no incluido.",
     `Tolerancia de cantidad: ±${numeroEnCampo(c.tolerancia_pct)} %.`,
     `Faltantes o daños: el cliente los reporta hasta ${c.dias_reclamo} días hábiles después de la entrega.`,

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 const THEME_STORAGE_KEY = "zarpi-theme";
 const THEME_EVENT = "zarpi-theme-change";
-type TransitionOrigin = {
+export type TransitionOrigin = {
   clientX: number;
   clientY: number;
   currentTarget?: {
@@ -14,6 +14,42 @@ type TransitionOrigin = {
     };
   };
 };
+
+export function reproducirTransicionCircular(
+  update: () => void,
+  origin: TransitionOrigin,
+  transitionName = "ripple",
+) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    update();
+    return;
+  }
+
+  const transitions = document as Document & {
+    startViewTransition?: (update: () => void) => { finished: Promise<void> };
+  };
+  if (!transitions.startViewTransition) {
+    update();
+    return;
+  }
+
+  const bounds = origin.currentTarget?.getBoundingClientRect();
+  const x = bounds ? bounds.left + bounds.width / 2 : origin.clientX;
+  const y = bounds ? bounds.top + bounds.height / 2 : origin.clientY;
+  const radius = Math.hypot(
+    Math.max(x, window.innerWidth - x),
+    Math.max(y, window.innerHeight - y)
+  );
+  document.documentElement.style.setProperty("--zarpi-theme-x", `${x}px`);
+  document.documentElement.style.setProperty("--zarpi-theme-y", `${y}px`);
+  document.documentElement.style.setProperty("--zarpi-theme-radius", `${radius}px`);
+  document.documentElement.dataset.themeTransition = transitionName;
+
+  const view = transitions.startViewTransition(update);
+  void view.finished.finally(() => {
+    delete document.documentElement.dataset.themeTransition;
+  });
+}
 
 function applyTheme(isDark: boolean) {
   document.documentElement.classList.toggle("dark", isDark);
@@ -59,30 +95,8 @@ export function useBrandTheme() {
       window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: next }));
     };
 
-    const transitions = document as Document & {
-      startViewTransition?: (update: () => void) => { finished: Promise<void> };
-    };
-
-    if (origin && transitions.startViewTransition) {
-      const bounds = origin.currentTarget?.getBoundingClientRect();
-      const x = bounds ? bounds.left + bounds.width / 2 : origin.clientX;
-      const y = bounds ? bounds.top + bounds.height / 2 : origin.clientY;
-      const radius = Math.hypot(
-        Math.max(x, window.innerWidth - x),
-        Math.max(y, window.innerHeight - y)
-      );
-      document.documentElement.style.setProperty("--zarpi-theme-x", `${x}px`);
-      document.documentElement.style.setProperty("--zarpi-theme-y", `${y}px`);
-      document.documentElement.style.setProperty("--zarpi-theme-radius", `${radius}px`);
-      document.documentElement.dataset.themeTransition = next ? "dark" : "light";
-
-      const view = transitions.startViewTransition(change);
-      view.finished.finally(() => {
-        delete document.documentElement.dataset.themeTransition;
-      });
-    } else {
-      change();
-    }
+    if (origin) reproducirTransicionCircular(change, origin, next ? "dark" : "light");
+    else change();
   }
 
   return { dark, toggleTheme };

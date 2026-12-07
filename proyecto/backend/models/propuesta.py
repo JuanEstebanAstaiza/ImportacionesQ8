@@ -50,6 +50,9 @@ class Propuesta(Base):
     # pase a "aceptada" y se cree la Orden automáticamente (ver routers/cotizaciones.py).
     preaceptada_por_solicitante = Column(Boolean, default=False, nullable=False)
     preaceptada_por_empresa = Column(Boolean, default=False, nullable=False)
+    elegida_en = Column(DateTime, nullable=True)
+    confirmar_hasta = Column(DateTime, nullable=True)
+    version_elegida = Column(Integer, nullable=True)
 
     # Restricción única: un importador solo puede enviar UNA propuesta por cotización
     __table_args__ = (
@@ -64,6 +67,8 @@ class Propuesta(Base):
     def contacto_asesor(self):
         """Contacto de quien redactó esta propuesta (asesor) o, en su defecto, el
         dueño de la empresa que la envió."""
+        if self.estado != EstadoPropuesta.aceptada.value:
+            return None
         session = object_session(self)
         if session is None:
             return None
@@ -91,3 +96,14 @@ class Propuesta(Base):
 
     def __repr__(self):
         return f"<Propuesta(id={self.id}, cotizacion_id={self.cotizacion_id}, importador_id={self.importador_id}, estado={self.estado})>"
+
+
+class PreguntaPropuesta(Base):
+    __tablename__ = "preguntas_propuesta"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    propuesta_id = Column(String(36), ForeignKey("propuestas.id"), nullable=False, index=True)
+    pregunta = Column(Text, nullable=False)
+    fecha_pregunta = Column(DateTime, nullable=False, default=datetime.utcnow)
+    respuesta = Column(Text, nullable=True)
+    fecha_respuesta = Column(DateTime, nullable=True)

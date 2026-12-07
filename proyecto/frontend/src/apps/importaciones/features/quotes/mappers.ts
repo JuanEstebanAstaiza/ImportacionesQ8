@@ -14,16 +14,26 @@ function backendEstadoToUi(estado: string): Quote["status"] {
   switch (estado) {
     case "creada":
       return "created";
+    case "en_revision":
+      return "review";
+    case "devuelta":
+      return "returned";
+    case "rechazada_revision":
+      return "rejected-review";
     case "dirigida":
       return "directed";
     case "abierta":
       return "open";
+    case "propuestas_recibidas":
+      return "responses";
     case "aceptada":
       return "accepted";
     case "orden_activa":
       return "active-order";
     case "rechazada":
       return "rejected-importer";
+    case "vencida":
+      return "expired";
     default:
       return "created";
   }
@@ -66,11 +76,17 @@ export function mapBackendQuoteToUi(cot: BackendCotizacion, importers: Importer[
     shippingMark: cot.shipping_mark ?? null,
     shippingMarkSufijo: cot.shipping_mark_sufijo ?? null,
     deliveryCity: cot.ciudad_entrega ?? null,
+    tieneProveedor: cot.tiene_proveedor ?? null,
+    cotizacionProveedorArchivoId: cot.cotizacion_proveedor_archivo_id ?? null,
     customFields: cot.campos_personalizados_valores ?? null,
-    requesterId: cot.solicitante_id,
+    requesterId: cot.solicitante_id ?? undefined,
     tierMinimoRequerido: cot.tier_minimo_requerido ?? "Bronze",
     solicitanteTier: cot.solicitante_tier ?? "Bronze",
     solicitantePuntosCotizacion: cot.solicitante_puntos_cotizacion ?? 0,
     bloqueada: Boolean(cot.bloqueada),
+    abiertaEnCurso: cot.modalidad === "abierta" && ["creada", "en_revision", "devuelta", "abierta", "propuestas_recibidas", "cotizacion_aceptada"].includes(cot.estado),
+    fechaLimitePropuestas: cot.fecha_limite_propuestas ?? null,
+    plazoSuspendidoEn: cot.plazo_suspendido_en ?? null,
+    aclaracionesPreviasHabilitadas: cot.aclaraciones_previas_habilitadas ?? false,
   };
 }

@@ -20,9 +20,11 @@ type ImporterDashboardProps = {
 export type ImporterRoute =
   | "imp-dashboard"
   | "imp-profile"
+  | "imp-expediente"
   | "imp-advisors"
   | "imp-quotes"
-  | "imp-catalogos";
+  | "imp-catalogos"
+  | "imp-zarpi-account";
 
 /** Sub-router del portal de empresas importadoras. */
 export function ImporterDashboard(props: ImporterDashboardProps) {
@@ -31,9 +33,11 @@ export function ImporterDashboard(props: ImporterDashboardProps) {
     case "imp-dashboard":
       return <ImporterDashboardTab sb={props.sb} companyName={props.companyName} quotes={props.quotes ?? []} advisors={props.advisors ?? []} chats={props.chats ?? []} />;
     case "imp-profile":
+    case "imp-expediente":
     case "imp-advisors":
     case "imp-quotes":
     case "imp-catalogos":
+    case "imp-zarpi-account":
       return props.views?.[route] ?? null;
     default:
       return null;

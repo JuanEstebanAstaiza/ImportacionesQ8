@@ -15,6 +15,7 @@ export interface PlatformConfig {
   registro_abierto: boolean;
   /** Cada cotización consume 1 token. */
   cobro_cotizaciones: boolean;
+  cotizaciones_gratis_lanzamiento: boolean;
   /** Solo publican solicitudes los cotizantes con plan vigente (lista cerrada). */
   solo_con_plan: boolean;
   /** Apagadas, el formulario de cotización solo ofrece la dirigida. */
@@ -35,6 +36,7 @@ const DEFAULT_CONFIG: PlatformConfig = {
   modulo_educativo_habilitado: true,
   registro_abierto: true,
   cobro_cotizaciones: false,
+  cotizaciones_gratis_lanzamiento: true,
   solo_con_plan: false,
   cotizaciones_abiertas: true,
   modulo_liquidaciones_habilitado: true,

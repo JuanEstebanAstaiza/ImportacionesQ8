@@ -57,6 +57,7 @@ export interface SidebarCtrl {
   navItems: NavItem[];
   onNotif?: () => void;
   notifCount?: number;
+  suiteNotificationCounts?: Record<string, number>;
   onChat?: () => void;
   chatCount?: number;
   onHelp?: () => void;
@@ -81,5 +82,7 @@ export interface SidebarCtrl {
   producto?: string;
   onProducto?: (clave: string) => void;
   onLogout?: () => void;
+  onLogoutAll?: () => void;
   onProfile?: () => void;
+  cotizacionesGratisLanzamiento?: boolean;
 }

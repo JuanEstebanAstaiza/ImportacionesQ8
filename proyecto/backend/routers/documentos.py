@@ -45,6 +45,7 @@ from schemas.documental import (
     ResourceTagAssign,
 )
 from services import acceso_chat
+from services.altas_importadores import filtro_verificacion_vigente
 from services.documental_service import (
     carpeta_por_origen,
     clonar_archivo_para_chat,
@@ -929,6 +930,7 @@ def _es_imagen_publica_de_empresa(db: Session, archivo_id: str) -> bool:
         db.query(Importador.id)
         .filter(
             Importador.estado == "activo",
+            filtro_verificacion_vigente(),
             or_(
                 Importador.logo_url.like(patron),
                 # `perfil_publico` es JSON: en MySQL y SQLite se busca el id como
@@ -961,6 +963,7 @@ def _es_imagen_publica_de_empresa(db: Session, archivo_id: str) -> bool:
         .join(Importador, Importador.id == EvidenciaImportador.importador_id)
         .filter(
             Importador.estado == "activo",
+            filtro_verificacion_vigente(),
             EvidenciaImportador.estado == EstadoEvidenciaImportador.aprobada.value,
             EvidenciaImportador.url.like(patron),
         )
@@ -1120,6 +1123,13 @@ async def descargar_archivo(
             or _tiene_acceso_por_curso(db, archivo_id, current_user)
             or _es_foto_de_producto_visible(db, archivo_id, user_id)
         )
+
+    if not allowed and current_user is not None:
+        from models.usuario import Usuario
+        from services.catalogos import es_cotizacion_proveedor_visible
+
+        usuario = db.query(Usuario).filter(Usuario.id == _current_user_id(current_user)).first()
+        allowed = es_cotizacion_proveedor_visible(db, archivo_id, usuario)
 
     if not allowed:
         if current_user is None:

@@ -19,6 +19,7 @@ interface ForgotPasswordFormProps {
   isPending: boolean;
   successEmail?: string;
   errorMessage?: string;
+  securityNotice?: boolean;
   onSubmit: (values: ForgotPasswordFormValues) => void;
   onBackToLogin: () => void;
 }
@@ -28,6 +29,7 @@ export function ForgotPasswordForm({
   isPending,
   successEmail,
   errorMessage,
+  securityNotice = false,
   onSubmit,
   onBackToLogin,
 }: ForgotPasswordFormProps) {
@@ -60,8 +62,14 @@ export function ForgotPasswordForm({
   return (
     <Card className="border-border shadow-sm">
       <CardHeader className="space-y-2 text-center">
-        <CardTitle className="text-xl font-semibold tracking-tight">Recuperar acceso</CardTitle>
-        <CardDescription>Te enviaremos un enlace a tu correo</CardDescription>
+        <CardTitle className="text-xl font-semibold tracking-tight">
+          {securityNotice ? "Protege tu cuenta" : "Recuperar acceso"}
+        </CardTitle>
+        <CardDescription>
+          {securityNotice
+            ? "Si no reconoces el inicio de sesión, cambia tu contraseña para cerrar las sesiones activas."
+            : "Te enviaremos un enlace a tu correo"}
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <form className="space-y-4" noValidate onSubmit={form.handleSubmit(onSubmit)}>

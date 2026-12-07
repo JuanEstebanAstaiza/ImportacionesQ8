@@ -1,5 +1,4 @@
-"""Tests del chat de negociación (Fase 4): creación de conversación al aceptar
-una propuesta, mensajes REST, autorización de conversación (IDOR) y WebSocket."""
+"""Tests de chat: cierre antes de la Conexión, mensajes REST, permisos y WebSocket."""
 import pytest
 from uuid import uuid4
 from datetime import datetime
@@ -9,6 +8,7 @@ from models.usuario import Usuario
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.propuesta import Propuesta, EstadoPropuesta
 from models.chat import ConversacionChat, MensajeChat
+from models.orden import EstadoOrden, Orden
 from utils.security import hash_password, create_access_token
 from conftest import crear_empresa_importadora, auth_headers_for
 
@@ -52,8 +52,7 @@ def empresa(db_session):
 
 @pytest.fixture()
 def cotizacion_aceptada_con_asesor(db_session, solicitante, empresa):
-    """Cotización dirigida, reclamada por un asesor y con propuesta aceptada:
-    dispara la creación automática de la conversación de chat con ESE asesor."""
+    """Cotización con asesor y propuesta pendiente para probar la ruta heredada."""
     importador, dueño = empresa
     asesor = Usuario(
         id=str(uuid4()), email="trab_chat@example.com", password_hash=hash_password("123456789"),
@@ -82,12 +81,34 @@ def cotizacion_aceptada_con_asesor(db_session, solicitante, empresa):
     return cotizacion, asesor
 
 
-class TestCreacionConversacionAlAceptar:
-    def test_aceptar_propuesta_crea_conversacion_con_asesor_asignado(
+def _crear_conversacion_conexion(db_session, solicitante, importador, dueño):
+    cotizacion = Cotizacion(
+        id=str(uuid4()), solicitante_id=solicitante.id, importador_id=importador.id,
+        modalidad="dirigida", pais_importacion="China", nombre_producto="Producto Chat",
+        descripcion_cliente="Solicitud de prueba con Conexión confirmada",
+        linea_producto="Textiles", tipo_calidad="estandar", cantidad_minima=10,
+        incoterm="FOB", estado=EstadoCotizacion.orden_activa,
+    )
+    orden = Orden(
+        id=str(uuid4()), cotizacion_id=cotizacion.id, importador_id=importador.id,
+        solicitante_id=solicitante.id, estado=EstadoOrden.cotizacion_aceptada,
+        precio_acordado_usd=1.0,
+    )
+    conversacion = ConversacionChat(
+        id=str(uuid4()), cotizacion_id=cotizacion.id, orden_id=orden.id,
+        solicitante_id=solicitante.id, importador_usuario_id=dueño.id,
+    )
+    db_session.add_all([cotizacion, orden, conversacion])
+    db_session.commit()
+    return conversacion
+
+
+class TestNegociacionAntesDeLaConexion:
+    def test_ruta_heredada_no_abre_conversacion(
         self, client, db_session, solicitante, empresa, cotizacion_aceptada_con_asesor
     ):
-        importador, dueño = empresa
-        cotizacion, asesor = cotizacion_aceptada_con_asesor
+        importador, _dueño = empresa
+        cotizacion, _asesor = cotizacion_aceptada_con_asesor
         token = create_access_token(str(solicitante.id), "solicitante")
 
         response = client.put(
@@ -95,17 +116,13 @@ class TestCreacionConversacionAlAceptar:
             json={"importador_id": str(importador.id)},
             headers={"Authorization": f"Bearer {token}"}
         )
-        assert response.status_code == status.HTTP_200_OK
-
-        conversacion = db_session.query(ConversacionChat).filter(
+        assert response.status_code == status.HTTP_409_CONFLICT
+        assert db_session.query(ConversacionChat).filter(
             ConversacionChat.cotizacion_id == str(cotizacion.id)
-        ).first()
-        assert conversacion is not None
-        assert conversacion.importador_usuario_id == str(asesor.id)
-        assert conversacion.solicitante_id == str(solicitante.id)
+        ).first() is None
 
-    def test_aceptar_propuesta_sin_asesor_asigna_al_dueño(self, client, db_session, solicitante, empresa):
-        importador, dueño = empresa
+    def test_ruta_heredada_sin_asesor_tampoco_abre_conversacion(self, client, db_session, solicitante, empresa):
+        importador, _dueño = empresa
         cotizacion = Cotizacion(
             id=str(uuid4()), solicitante_id=solicitante.id, importador_id=importador.id,
             modalidad="dirigida", pais_importacion="China", nombre_producto="Producto Sin Asesor",
@@ -128,22 +145,16 @@ class TestCreacionConversacionAlAceptar:
             json={"importador_id": str(importador.id)},
             headers={"Authorization": f"Bearer {token}"}
         )
-        assert response.status_code == status.HTTP_200_OK
-
-        conversacion = db_session.query(ConversacionChat).filter(
+        assert response.status_code == status.HTTP_409_CONFLICT
+        assert db_session.query(ConversacionChat).filter(
             ConversacionChat.cotizacion_id == str(cotizacion.id)
-        ).first()
-        assert conversacion is not None
-        assert conversacion.importador_usuario_id == str(dueño.id)
+        ).first() is None
 
 
 def test_archivo_personal_y_no_leidos(client, db_session, solicitante, otro_solicitante, empresa):
-    _, dueño = empresa
-    conversacion = ConversacionChat(
-        id=str(uuid4()), solicitante_id=solicitante.id, importador_usuario_id=dueño.id,
-        archivada_por={str(solicitante.id): True},
-    )
-    db_session.add(conversacion)
+    importador, dueño = empresa
+    conversacion = _crear_conversacion_conexion(db_session, solicitante, importador, dueño)
+    conversacion.archivada_por = {str(solicitante.id): True}
     db_session.commit()
     url = f"/chat/conversaciones/{conversacion.id}/archivado"
     h_cliente, h_empresa = auth_headers_for(solicitante), auth_headers_for(dueño)
@@ -176,12 +187,7 @@ def test_archivo_personal_y_no_leidos(client, db_session, solicitante, otro_soli
 class TestMensajesRest:
     def test_solicitante_puede_leer_y_enviar_mensajes(self, client, db_session, solicitante, empresa):
         importador, dueño = empresa
-        conversacion = ConversacionChat(
-            id=str(uuid4()), cotizacion_id=str(uuid4()), solicitante_id=solicitante.id,
-            importador_usuario_id=dueño.id
-        )
-        db_session.add(conversacion)
-        db_session.commit()
+        conversacion = _crear_conversacion_conexion(db_session, solicitante, importador, dueño)
 
         token = create_access_token(str(solicitante.id), "solicitante")
         headers = {"Authorization": f"Bearer {token}"}
@@ -199,12 +205,7 @@ class TestMensajesRest:
 
     def test_usuario_de_otra_conversacion_no_puede_leer_mensajes(self, client, db_session, solicitante, otro_solicitante, empresa):
         importador, dueño = empresa
-        conversacion = ConversacionChat(
-            id=str(uuid4()), cotizacion_id=str(uuid4()), solicitante_id=solicitante.id,
-            importador_usuario_id=dueño.id
-        )
-        db_session.add(conversacion)
-        db_session.commit()
+        conversacion = _crear_conversacion_conexion(db_session, solicitante, importador, dueño)
 
         token_ajeno = create_access_token(str(otro_solicitante.id), "solicitante")
         response = client.get(
@@ -218,12 +219,7 @@ class TestMensajesRest:
         otro_importador, otro_dueño = crear_empresa_importadora(
             db_session, nombre_empresa="Empresa Chat Ajena", email_dueño="ajena_chat@example.com"
         )
-        conversacion = ConversacionChat(
-            id=str(uuid4()), cotizacion_id=str(uuid4()), solicitante_id=solicitante.id,
-            importador_usuario_id=dueño.id
-        )
-        db_session.add(conversacion)
-        db_session.commit()
+        conversacion = _crear_conversacion_conexion(db_session, solicitante, importador, dueño)
 
         response = client.post(
             f"/chat/conversaciones/{conversacion.id}/mensajes",
@@ -239,12 +235,7 @@ class TestMensajesRest:
 
     def test_listar_mis_conversaciones(self, client, db_session, solicitante, empresa):
         importador, dueño = empresa
-        conversacion = ConversacionChat(
-            id=str(uuid4()), cotizacion_id=str(uuid4()), solicitante_id=solicitante.id,
-            importador_usuario_id=dueño.id
-        )
-        db_session.add(conversacion)
-        db_session.commit()
+        conversacion = _crear_conversacion_conexion(db_session, solicitante, importador, dueño)
 
         token = create_access_token(str(solicitante.id), "solicitante")
         response = client.get("/chat/conversaciones", headers={"Authorization": f"Bearer {token}"})
@@ -255,12 +246,7 @@ class TestMensajesRest:
 class TestWebSocketChat:
     def test_websocket_sin_token_es_rechazado(self, client, db_session, solicitante, empresa):
         importador, dueño = empresa
-        conversacion = ConversacionChat(
-            id=str(uuid4()), cotizacion_id=str(uuid4()), solicitante_id=solicitante.id,
-            importador_usuario_id=dueño.id
-        )
-        db_session.add(conversacion)
-        db_session.commit()
+        conversacion = _crear_conversacion_conexion(db_session, solicitante, importador, dueño)
 
         with pytest.raises(Exception):
             with client.websocket_connect(f"/ws/chat/{conversacion.id}"):
@@ -270,12 +256,7 @@ class TestWebSocketChat:
         """Sin Redis disponible, el WebSocket degrada a eco directo al propio emisor
         (confirmación de envío), en vez de esperar el reenvío vía Pub/Sub."""
         importador, dueño = empresa
-        conversacion = ConversacionChat(
-            id=str(uuid4()), cotizacion_id=str(uuid4()), solicitante_id=solicitante.id,
-            importador_usuario_id=dueño.id
-        )
-        db_session.add(conversacion)
-        db_session.commit()
+        conversacion = _crear_conversacion_conexion(db_session, solicitante, importador, dueño)
 
         import config
         original_redis = config.redis_client
@@ -299,12 +280,7 @@ class TestWebSocketChat:
 
     def test_websocket_usuario_no_autorizado_es_rechazado(self, client, db_session, solicitante, otro_solicitante, empresa):
         importador, dueño = empresa
-        conversacion = ConversacionChat(
-            id=str(uuid4()), cotizacion_id=str(uuid4()), solicitante_id=solicitante.id,
-            importador_usuario_id=dueño.id
-        )
-        db_session.add(conversacion)
-        db_session.commit()
+        conversacion = _crear_conversacion_conexion(db_session, solicitante, importador, dueño)
 
         token_ajeno = create_access_token(str(otro_solicitante.id), "solicitante")
         with pytest.raises(Exception):

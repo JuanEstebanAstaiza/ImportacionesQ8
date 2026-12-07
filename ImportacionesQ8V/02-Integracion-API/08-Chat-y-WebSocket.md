@@ -739,3 +739,12 @@ Array de `MensajeChatResponse`:
 | `expires_in_seconds` | `integer` | no |  |
 
 ---
+# Chat de operación
+
+El chat de negociación y los datos de contacto solo se habilitan después de que
+el comprador elija una propuesta y la importadora la confirme. Los hilos
+anteriores sin operación no aparecen en la bandeja y no permiten lectura ni
+escritura. `CHAT_SOLO_TRAS_CONEXION` se conserva por compatibilidad, pero no
+permite habilitar chat previo a la confirmación. Los canales de soporte y del
+equipo mantienen sus reglas de acceso. Mientras F siga pendiente, el intercambio
+de PDF se mantiene por el chat de Conexión; no se activa firma digital.

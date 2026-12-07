@@ -16,19 +16,20 @@ function mapProposalEstadoToResponseStatus(estado: string): ResponseStatus {
 }
 
 export function mapBackendProposalToUiResponse(p: BackendPropuesta): QuoteResponse {
+  const datos = leerPropuesta(p.condiciones_adicionales);
   return {
     id: p.id,
     importerId: p.importador_id,
     quoteId: p.cotizacion_id,
-    price: leerPropuesta(p.condiciones_adicionales) ? `${pesosCop(leerPropuesta(p.condiciones_adicionales)!.totales.total_cop)} COP con IVA` : `${p.precio_ofrecido_usd} USD`,
+    price: datos ? `${pesosCop(datos.totales.total_cop)} COP con IVA` : `${p.precio_ofrecido_usd} USD`,
     deliveryTime: p.tiempo_estimado_entrega,
     incoterm: p.incoterm,
-    date: formatShortDate(new Date().toISOString()),
+    date: p.fecha_envio ? formatShortDate(p.fecha_envio) : "Fecha no disponible",
     status: mapProposalEstadoToResponseStatus(p.estado),
-    moq: "N/A",
+    moq: p.cantidad != null ? String(p.cantidad) : "No indicada",
     origin: "N/A",
     production: "N/A",
-    customization: p.condiciones_adicionales || "Sin personalización",
-    observations: p.condiciones_adicionales || "Sin observaciones",
+    customization: "No indicada",
+    observations: datos ? (datos.formulario.nota || "Sin observaciones") : (p.condiciones_adicionales || "Sin observaciones"),
   };
 }

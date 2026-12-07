@@ -50,6 +50,8 @@ def avisar(
     """
     if sql is None:
         return
+    titulo = f"Liquidaciones · {titulo}"
+    data = {**(data or {}), "modulo": "liquidaciones"}
     destinatarios = list(usuarios or [])
     if cuenta:
         destinatarios += usuarios_de_cuenta(sql, cuenta)

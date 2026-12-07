@@ -202,7 +202,7 @@ class TestFichaPublicaDeLaEmpresa:
         # El `/api` es prefijo del proxy de Vite: se guarda la ruta del backend.
         assert respuesta.json()["logo_url"] == "/documentos/archivos/abc-123/descargar"
 
-        leido = client.get(f"/importadores/{importador.id}").json()
+        leido = client.get(f"/importadores/{importador.id}", headers=auth_headers_for(dueño)).json()
         assert leido["logo_url"] == "/documentos/archivos/abc-123/descargar"
         perfil = leido["perfil_publico"]
         assert perfil["website"] == "https://empresa-a.example.com"
@@ -255,16 +255,16 @@ class TestFichaPublicaDeLaEmpresa:
 class TestProyectosCompletados:
     """`proyectos_completados` es la trayectoria que ve el solicitante."""
 
-    def test_cero_sin_ordenes_entregadas(self, client, empresa_a):
+    def test_cero_sin_ordenes_entregadas(self, client, empresa_a, solicitante):
         importador, _ = empresa_a
-        assert client.get(f"/importadores/{importador.id}").json()["proyectos_completados"] == 0
+        assert client.get(f"/importadores/{importador.id}", headers=auth_headers_for(solicitante)).json()["proyectos_completados"] == 0
 
     def test_cuenta_solo_las_ordenes_entregadas(self, client, db_session, empresa_a, solicitante):
         importador, _ = empresa_a
         _orden_entregada(db_session, importador.id, solicitante.id)
         _orden_entregada(db_session, importador.id, solicitante.id)
 
-        ficha = client.get(f"/importadores/{importador.id}").json()
+        ficha = client.get(f"/importadores/{importador.id}", headers=auth_headers_for(solicitante)).json()
         assert ficha["proyectos_completados"] == 2
 
         # Una orden en curso no es un proyecto completado.
@@ -272,13 +272,13 @@ class TestProyectosCompletados:
         en_curso.estado = EstadoOrden.en_produccion.value
         db_session.commit()
 
-        assert client.get(f"/importadores/{importador.id}").json()["proyectos_completados"] == 2
+        assert client.get(f"/importadores/{importador.id}", headers=auth_headers_for(solicitante)).json()["proyectos_completados"] == 2
 
     def test_no_se_mezclan_entre_empresas(self, client, db_session, empresa_a, empresa_b, solicitante):
         importador_a, _ = empresa_a
         importador_b, _ = empresa_b
         _orden_entregada(db_session, importador_a.id, solicitante.id)
 
-        catalogo = {fila["id"]: fila for fila in client.get("/importadores").json()}
+        catalogo = {fila["id"]: fila for fila in client.get("/importadores", headers=auth_headers_for(solicitante)).json()}
         assert catalogo[str(importador_a.id)]["proyectos_completados"] == 1
         assert catalogo[str(importador_b.id)]["proyectos_completados"] == 0

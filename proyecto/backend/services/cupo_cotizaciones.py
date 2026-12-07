@@ -107,7 +107,7 @@ def registrar_recepcion(
             )
 
 
-def registrar_reparto_abierta(db: Session, *, cotizacion_id: str, entregadas: Iterable[str], omitidas: Iterable[str]) -> None:
+def registrar_reparto_abierta(db: Session, *, cotizacion_id: str, entregadas: Iterable[str], omitidas: Iterable[str], confirmar: bool = True) -> None:
     """Deja constancia del reparto de una abierta. Idempotente ante reintentos."""
     for importador_id in entregadas:
         registrar_recepcion(db, importador_id=importador_id, cotizacion_id=cotizacion_id, modalidad="abierta")
@@ -115,6 +115,9 @@ def registrar_reparto_abierta(db: Session, *, cotizacion_id: str, entregadas: It
         registrar_recepcion(
             db, importador_id=importador_id, cotizacion_id=cotizacion_id, modalidad="abierta", entregada=False,
         )
+    if not confirmar:
+        db.flush()
+        return
     try:
         db.commit()
     except IntegrityError:

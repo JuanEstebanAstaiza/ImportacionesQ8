@@ -1,12 +1,14 @@
 /** Tipos de Zarpi Liquidaciones, espejo de lo que sirve `/liquidaciones/*`. */
 
 export type Condicion = "nuevo" | "devolucion" | "empaque_abierto" | "con_averias";
-export type Entrega = "vendedor_despacha" | "comprador_recoge";
+export type Entrega = "vendedor_despacha" | "comprador_recoge" | "ambas";
+export type MetodoEntrega = Exclude<Entrega, "ambas">;
+export type EstadoEntrega = "pendiente" | "listo_para_recoger" | "recogido" | "despachado" | "recibido";
 export type UnidadVenta = "unidades" | "juegos" | "cajas" | "paquetes" | "pares" | "kilos";
 export type EstadoLote = "en_revision" | "publicado" | "rechazado" | "reservado" | "vendido" | "cerrado_sin_venta";
 export type EstadoOperacion = "activa" | "vendida" | "cancelada" | "vencida";
 export type LadoOperacion = "comprador" | "vendedor" | "equipo";
-export type TipoArchivo = "foto" | "video" | "ficha_tecnica" | "comprobante_pago" | "factura" | "rut";
+export type TipoArchivo = "foto" | "video" | "ficha_tecnica" | "comprobante_pago" | "factura" | "soporte_entrega" | "rut";
 export type BucketLiquidaciones = "medios" | "documentos";
 
 export interface MedioRef {
@@ -61,6 +63,7 @@ export interface Lote {
   rechazo?: { motivos: string[]; nota: string | null; fecha: string | null } | null;
   cuenta_vendedor?: string;
   mi_operacion_id?: string | null;
+  aviso_disponibilidad_suscrito?: boolean;
   /** Solo en «Mis liquidaciones»: la reserva viva del lote. */
   operacion?: { id: string; vence_en: string } | null;
 }
@@ -128,6 +131,22 @@ export interface OperacionResumen {
   cerrada_en: string | null;
   total_mensajes: number;
   ultimo_mensaje_en: string | null;
+  estado_entrega?: EstadoEntrega;
+  historial_entrega?: Array<{ estado: EstadoEntrega; lado: LadoOperacion; fecha: string }>;
+  novedades?: Array<{ id: string; contenido: string; lado: LadoOperacion; fecha: string }>;
+}
+
+export interface ConversacionLiquidacion {
+  id: string;
+  modulo: "liquidaciones";
+  lado: "comprador" | "vendedor";
+  operacion: string;
+  lote_nombre: string;
+  contraparte: string | null;
+  estado: EstadoOperacion;
+  no_leidos: number;
+  ultimo_mensaje: string;
+  ultima_fecha: string | null;
 }
 
 export interface MensajeOperacion {
@@ -145,6 +164,9 @@ export interface Operacion extends OperacionResumen {
   contactos: { vendedor: Contacto | null; comprador: Contacto | null };
   comprobantes_pago: DocumentoRef[];
   facturas: DocumentoRef[];
+  soportes_entrega: DocumentoRef[];
+  historial_entrega: Array<{ estado: EstadoEntrega; lado: LadoOperacion; fecha: string }>;
+  novedades: Array<{ id: string; contenido: string; lado: LadoOperacion; fecha: string }>;
   mensajes: MensajeOperacion[];
 }
 

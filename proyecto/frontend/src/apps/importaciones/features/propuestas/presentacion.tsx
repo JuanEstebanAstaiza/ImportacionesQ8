@@ -32,12 +32,16 @@ export function leerCondicionesPropuesta(texto: string | null | undefined): { de
   return { ...vacio, descripcion: texto };
 }
 
-export function PrecioPropuesta({ propuesta, trm, tamano = "sm" }: { propuesta: BackendPropuesta; trm?: number | null; tamano?: "sm" | "base" }) {
+export function PrecioPropuesta({ propuesta, tamano = "sm" }: { propuesta: BackendPropuesta; tamano?: "sm" | "base" }) {
   const nueva = leerPropuesta(propuesta.condiciones_adicionales);
   const clase = clsx("font-semibold", tamano === "base" ? "text-base" : "text-sm");
   if (nueva) return <><p className={clase}>{pesosCop(nueva.totales.total_cop)}</p><p className="text-[11px] text-muted-foreground">con IVA · {pesosCop(nueva.totales.unitario_cop)} por unidad</p></>;
-  const precio = `$${Math.round(propuesta.precio_ofrecido_usd * (trm || 1)).toLocaleString("es-CO")} COP`;
-  return <><p className={clase}>US${propuesta.precio_ofrecido_usd.toLocaleString("es-CO")}</p>{trm ? <p className="text-[11px] text-muted-foreground">≈ {precio}</p> : null}</>;
+  return (
+    <>
+      <p className={clase}>USD {propuesta.precio_ofrecido_usd.toLocaleString("es-CO")}</p>
+      <p className="text-[11px] text-muted-foreground">Moneda original; sin conversión exacta a COP.</p>
+    </>
+  );
 }
 
 export type { MotivoEleccion };

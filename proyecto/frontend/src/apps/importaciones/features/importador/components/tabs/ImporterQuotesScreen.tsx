@@ -49,15 +49,15 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
   const [asignando,setAsignando]=useState<Quote|null>(null);
   const [mensaje,setMensaje]=useState("");
   const [confirmando,setConfirmando]=useState("");
-  // La conversacion de una cotizacion solo existe cuando ya se abrio la
-  // negociacion; hasta entonces no hay chat al que llevar al usuario.
-  // Tras crearse la orden el mismo hilo pasa a tipo "orden", asi que se buscan
-  // los dos: es la misma conversacion con el cliente.
-  const chatDe=(quoteId:string)=>chats.find((c)=>(c.type==="cotizacion"||c.type==="orden")&&(c.refId===quoteId||c.quoteId===quoteId));
+  // Solo mostrar el hilo después de que ambas partes confirmen y exista la Conexión.
+  const chatDe=(quoteId:string)=>{
+    const quote=quotes.find((item)=>item.id===quoteId);
+    const proposal=proposalsByQuoteId[quoteId];
+    if(proposal?.estado!=="aceptada"&&quote?.status!=="active-order")return undefined;
+    return chats.find((c)=>(c.type==="cotizacion"||c.type==="orden")&&(c.refId===quoteId||c.quoteId===quoteId));
+  };
 
-  // El cliente ya aceptó y falta la firma de la empresa: hasta que la cuenta
-  // dueña confirme, no hay orden. Es el paso donde revisa la negociación que
-  // dejó su asesor en el chat.
+  // El comprador eligió y falta la confirmación de la empresa; todavía no hay Conexión.
   const esperandoConfirmacion=quotes.filter((q)=>{
     const p=proposalsByQuoteId[q.id];
     return p&&p.estado==="pendiente"&&p.preaceptada_por_solicitante&&!p.preaceptada_por_empresa;
@@ -94,9 +94,10 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
     const mf=filter==="todas"||
       (filter==="dirigidas"&&q.mode==="Dirigida")||
       (filter==="abiertas"&&q.mode==="Abierta")||
-      (filter==="disponibles"&&q.status==="created")||
+      (filter==="disponibles"&&(q.status==="created"||q.status==="open"))||
       (filter==="asignadas"&&q.status==="directed")||
-      (filter==="respondidas"&&(q.status==="accepted"||q.status==="active-order"));
+      (filter==="respondidas"&&(q.status==="responses"||q.status==="accepted"||q.status==="active-order"))||
+      (filter==="vencidas"&&q.status==="expired");
     return ms&&mf;
   });
   return (
@@ -106,8 +107,8 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
         <AppHeader user={USER_IMPORTADORA} sb={sb}/>
         <main className="flex-1 overflow-y-auto px-6 py-6 space-y-5">
           <div>
-            <Breadcrumb items={[{label:"Inicio",onClick:()=>sb.onNav("imp-dashboard")},{label:"Cotizaciones"}]}/>
-            <h1 className="text-xl font-semibold mt-3">Cotizaciones recibidas</h1>
+            <Breadcrumb items={[{label:"Inicio",onClick:()=>sb.onNav("imp-dashboard")},{label:"Solicitudes"}]}/>
+            <h1 className="text-xl font-semibold mt-3">Solicitudes recibidas</h1>
           </div>
 
           {esperandoConfirmacion.length>0&&(
@@ -115,13 +116,12 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
               <div className="px-5 py-3 border-b border-amber-200 bg-amber-50 dark:!bg-accent/10">
                 <p className="font-semibold text-sm text-amber-900 dark:!text-accent">Esperan tu confirmación</p>
                 <p className="text-xs text-amber-800 dark:!text-accent mt-0.5">
-                  El cliente aceptó lo que negoció tu asesor. Revisa el chat y confirma para crear la operación.
+                  El comprador eligió tu propuesta. Revísala y confirma para abrir la conexión.
                 </p>
               </div>
               <div className="divide-y divide-border">
                 {esperandoConfirmacion.map((q)=>{
                   const propuesta=proposalsByQuoteId[q.id];
-                  const chat=chatDe(q.id);
                   return (
                     <div key={q.id} className="flex items-center gap-3 px-5 py-3 flex-wrap">
                       <div className="flex-1 min-w-0">
@@ -130,12 +130,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                           {q.code} · {leerPropuesta(propuesta.condiciones_adicionales) ? `${pesosCop(leerPropuesta(propuesta.condiciones_adicionales)!.totales.total_cop)} con IVA` : `US$${propuesta.precio_ofrecido_usd}`} · {propuesta.tiempo_estimado_entrega} · {propuesta.incoterm}
                         </p>
                       </div>
-                      <Button variant="secondary" size="sm" icon={<MessageCircle className="w-3.5 h-3.5"/>}
-                        disabled={!chat}
-                        title={chat?"Revisar la negociación del asesor":"Todavía no hay chat de esta cotización"}
-                        onClick={()=>{if(chat) onOpenChat(chat.id);}}>
-                        Ver negociación
-                      </Button>
+                      <Button variant="secondary" size="sm" onClick={()=>setDetalle(q)}>Ver propuesta y preguntas</Button>
                       <Button variant="primary" size="sm" icon={<CheckCircle2 className="w-3.5 h-3.5"/>}
                         loading={confirmando===propuesta.id}
                         onClick={()=>{void confirmar(q);}}>
@@ -162,7 +157,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-xs text-muted-foreground uppercase tracking-wide">
-                  <th className="text-left px-5 py-3 font-medium">Cotización</th>
+                  <th className="text-left px-5 py-3 font-medium">Solicitud</th>
                   <th className="text-left px-3 py-3 font-medium hidden md:table-cell">Modalidad</th>
                   <th className="text-left px-3 py-3 font-medium hidden sm:table-cell">Fecha</th>
                   <th className="text-left px-3 py-3 font-medium">Estado</th>
@@ -183,8 +178,8 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                       <div className="flex items-center justify-end gap-1">
                         <Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<Eye className="w-3.5 h-3.5"/>} title="Ver detalle" onClick={()=>setDetalle(q)}/>
                         <Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<Users className="w-3.5 h-3.5"/>} title="Asignar asesor" onClick={()=>setAsignando(q)}/>
-                        <Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<MessageCircle className="w-3.5 h-3.5"/>} title={chatDe(q.id)?"Abrir chat":"Todavia no hay chat: se abre al iniciar la negociacion"} disabled={!chatDe(q.id)} onClick={()=>{const c=chatDe(q.id); if(c) onOpenChat(c.id);}}/>
-                        {(q.status === "created" || q.status === "directed" || q.status === "open")&&<Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<X className="w-3.5 h-3.5"/>} title="Rechazar cotización" onClick={()=>setRechazando(q)}/>}
+                        <Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<MessageCircle className="w-3.5 h-3.5"/>} title={chatDe(q.id)?"Abrir chat":"El chat se habilita después de la confirmación mutua"} disabled={!chatDe(q.id)} onClick={()=>{const c=chatDe(q.id); if(c) onOpenChat(c.id);}}/>
+                        {(q.status === "created" || q.status === "directed" || q.status === "open")&&<Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<X className="w-3.5 h-3.5"/>} title="Rechazar solicitud" onClick={()=>setRechazando(q)}/>}
                         <Button variant="primary" size="sm" icon={<Send className="w-3.5 h-3.5"/>} onClick={()=>onRespond(q.id)}>Responder</Button>
                       </div>
                     </td>
@@ -192,7 +187,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                 ))}
               </tbody>
             </table>
-            {filtered.length===0&&<div className="py-12 text-center text-sm text-muted-foreground">No hay cotizaciones para este filtro.</div>}
+            {filtered.length===0&&<div className="py-12 text-center text-sm text-muted-foreground">No hay solicitudes para este filtro.</div>}
             <ModalRechazoCotizacion cotizacion={rechazando} onCerrar={()=>setRechazando(null)} onRechazada={onRechazada}/>
           </Card>
           {mensaje&&<div className="p-3 rounded-lg border border-border bg-muted/40 text-sm">{mensaje}</div>}
@@ -203,9 +198,8 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
         open={Boolean(detalle)}
         onClose={()=>setDetalle(null)}
         proposal={detalle ? proposalsByQuoteId[detalle.id] : undefined}
-        negotiationChat={detalle ? chatDe(detalle.id) : undefined}
         onConfirmProposal={onConfirmProposal}
-        onOpenChat={onOpenChat}
+        onProposalDeclined={onRechazada}
       />
       <Modal open={Boolean(asignando)} onClose={()=>setAsignando(null)} title="Asignar asesor">
         <p className="text-sm text-muted-foreground mb-4">

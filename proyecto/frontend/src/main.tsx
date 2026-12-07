@@ -1,5 +1,6 @@
 
   import { createRoot } from "react-dom/client";
+  import { Suspense } from "react";
   import App from "./app/App.tsx";
   import { AppProviders } from "./app/providers/AppProviders.tsx";
   import { Toaster } from "@shared/ui/kit/sonner.tsx";
@@ -12,7 +13,7 @@
 
    createRoot(document.getElementById("root")!).render(
     <AppProviders>
-      <App />
+      <Suspense fallback={<div role="status">Cargando...</div>}><App /></Suspense>
       <Toaster />
     </AppProviders>,
    );

@@ -35,6 +35,7 @@ interface AuthContextValue {
   signIn: (payload: LoginRequest) => Promise<LoginResponse>;
   verifyLoginOtp: (payload: LoginOtpRequest, email: string) => Promise<LoginResponse>;
   signOut: () => Promise<void>;
+  signOutEverywhere: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
   /** Vuelve a pedir `/usuarios/me`: saldo de puntos y tier cambian en el servidor. */
   refreshUser: () => Promise<void>;
@@ -151,6 +152,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await clearSession();
   }, [clearSession]);
 
+  const signOutEverywhere = useCallback(async () => {
+    const activeToken = getStoredToken();
+    try {
+      if (activeToken) {
+        await authService.logoutAll(activeToken);
+      }
+    } finally {
+      await clearSession();
+    }
+  }, [clearSession]);
+
   useEffect(() => {
     function handleSessionExpired() {
       void clearSession();
@@ -189,10 +201,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn,
       verifyLoginOtp,
       signOut,
+      signOutEverywhere,
       requestPasswordReset,
       refreshUser,
     }),
-    [token, user, appRole, signIn, verifyLoginOtp, signOut, requestPasswordReset, refreshUser, meQuery.isLoading],
+    [token, user, appRole, signIn, verifyLoginOtp, signOut, signOutEverywhere, requestPasswordReset, refreshUser, meQuery.isLoading],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

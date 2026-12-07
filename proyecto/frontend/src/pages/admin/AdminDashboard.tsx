@@ -21,10 +21,12 @@ import type { TipoDocumento as TipoDocumentoMaquila } from "@apps/maquilas/featu
 
 import { toApiPath } from "@/services/api-client";
 import type { BackendImporter } from "@/services/business.service";
+import { ComisionesAdminTab } from "@/pages/admin/ComisionesAdminTab";
 import { adminTabFromPath, type AdminTab } from "@/app/rutas";
 import {
   AdminSectionHeader,
   AdminAsignacionTab,
+  AdminAltasImportadorasTab,
   AdminCertificacionesTab,
   AdminCorreosTab,
   AdminCotizantesTab,
@@ -120,6 +122,7 @@ export interface AdminDashboardProps {
  */
 const ADMIN_SECTION_HINTS: Record<AdminTab, { label: string; hint: string }> = {
   metricas: { label: "Resumen", hint: "Cómo va la plataforma" },
+  comisiones: { label: "Comisiones", hint: "Comisiones causadas, fracciones, vencimientos y objeciones" },
   empresas: { label: "Empresas", hint: "Alta y estado de importadoras" },
   usuarios: { label: "Usuarios", hint: "Cuentas, roles y acceso" },
   cotizantes: { label: "Cotizantes", hint: "Tiers, umbrales y puntos" },
@@ -1012,17 +1015,21 @@ export function AdminDashboard({ onRefreshGlobal, section }: AdminDashboardProps
       ) : null}
 
       {tab === "metricas" ? <AdminMetricasTab /> : null}
+      {tab === "comisiones" ? <ComisionesAdminTab /> : null}
 
       {tab === "empresas" ? (
-        <AdminEmpresasTab
-          sectionRef={companiesSectionRef}
-          companies={companies}
-          ownerEmailByCompanyId={ownerEmailByCompanyId}
-          companyUiDetails={companyUiDetails}
-          isLoading={isLoading}
-          onToggleCompanyStatus={(company) => void handleToggleCompanyStatus(company)}
-          onOpenVerificationFile={(companyId) => void handleOpenVerificationFile(companyId)}
-        />
+        <>
+          <AdminEmpresasTab
+            sectionRef={companiesSectionRef}
+            companies={companies}
+            ownerEmailByCompanyId={ownerEmailByCompanyId}
+            companyUiDetails={companyUiDetails}
+            isLoading={isLoading}
+            onToggleCompanyStatus={(company) => void handleToggleCompanyStatus(company)}
+            onOpenVerificationFile={(companyId) => void handleOpenVerificationFile(companyId)}
+          />
+          <AdminAltasImportadorasTab />
+        </>
       ) : null}
 
       {tab === "usuarios" ? (

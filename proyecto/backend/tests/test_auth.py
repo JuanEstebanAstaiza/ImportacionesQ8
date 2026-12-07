@@ -28,11 +28,12 @@ class TestRegisterUser:
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json()["requiere_verificacion"] is True
 
-    def test_register_persona_natural_sin_documento_falla(self, client):
+    def test_register_persona_natural_sin_documento_permitido(self, client, monkeypatch):
+        capturar_otp_envio(monkeypatch)
         payload = registro_payload("sindoc@example.com")
         payload["numero_documento"] = None
         response = client.post("/auth/register", json=payload)
-        assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+        assert response.status_code == status.HTTP_201_CREATED
 
     def test_register_persona_juridica_sin_nit_falla(self, client):
         payload = registro_payload("sinnit@example.com", tipo_persona="juridica")
@@ -93,6 +94,15 @@ class TestVerificacionEmailOtp:
         assert data["rol"] == "solicitante"
         assert data["requiere_otp"] is False
 
+    def test_otp_expira_en_diez_minutos(self, client, monkeypatch, db_session):
+        registrar_verificado(client, monkeypatch, "otp-expira@example.com")
+        from models.otp import CodigoOtp
+
+        codigo = db_session.query(CodigoOtp).filter(
+            CodigoOtp.proposito == "verificacion_email"
+        ).first()
+        assert abs((codigo.expira_en - codigo.fecha_creacion).total_seconds() - 600) < 1
+
     def test_otp_incorrecto_falla(self, client, monkeypatch):
         capturar_otp_envio(monkeypatch)
         client.post("/auth/register", json=registro_payload("badotp@example.com"))
@@ -109,10 +119,11 @@ class TestVerificacionEmailOtp:
 
 class TestLoginUser:
     def test_login_success(self, client, monkeypatch):
-        registrar_verificado(client, monkeypatch, "login@example.com")
+        registrado = registrar_verificado(client, monkeypatch, "login@example.com")
         response = client.post("/auth/login", json={
             "email": "login@example.com",
-            "password": "ClaveSegura1"
+            "password": "ClaveSegura1",
+            "device_token": registrado["device_token"],
         })
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
@@ -153,14 +164,18 @@ class TestLoginUser:
         assert "desactivada" in response.json()["detail"]
 
     def test_login_tardio_requiere_otp(self, client, monkeypatch, db_session):
-        registrar_verificado(client, monkeypatch, "tardio@example.com")
+        registrado = registrar_verificado(client, monkeypatch, "tardio@example.com")
         from models.usuario import Usuario
         usuario = db_session.query(Usuario).filter(Usuario.email == "tardio@example.com").first()
         usuario.ultimo_login_at = datetime.utcnow() - timedelta(hours=73)
         db_session.commit()
 
         capturado = capturar_otp_envio(monkeypatch)
-        login = client.post("/auth/login", json={"email": "tardio@example.com", "password": "ClaveSegura1"})
+        login = client.post("/auth/login", json={
+            "email": "tardio@example.com",
+            "password": "ClaveSegura1",
+            "device_token": registrado["device_token"],
+        })
         assert login.status_code == 200
         body = login.json()
         assert body["requiere_otp"] is True
@@ -176,6 +191,145 @@ class TestLoginUser:
         assert ok.status_code == 200
         assert ok.json()["access_token"]
         assert ok.json()["requiere_otp"] is False
+
+    def test_dispositivo_nuevo_pide_otp_avisa_y_luego_es_reconocido(self, client, monkeypatch):
+        registrar_verificado(client, monkeypatch, "dispositivo@example.com")
+        capturado = capturar_otp_envio(monkeypatch)
+        avisos = []
+        monkeypatch.setattr(
+            "services.auth_service.enviar_correo_acceso_nuevo",
+            lambda email: avisos.append(email) or True,
+        )
+        device_token = "b" * 64
+        login = client.post("/auth/login", json={
+            "email": "dispositivo@example.com",
+            "password": "ClaveSegura1",
+            "device_token": device_token,
+        })
+        assert login.status_code == status.HTTP_200_OK
+        assert login.json()["requiere_otp"] is True
+        assert capturado["otp"]
+
+        verificado = client.post("/auth/login/verificar-otp", json={
+            "challenge_token": login.json()["challenge_token"],
+            "otp": capturado["otp"],
+        })
+        assert verificado.status_code == status.HTTP_200_OK
+        assert verificado.json()["access_token"]
+        assert avisos == ["dispositivo@example.com"]
+
+        segundo = client.post("/auth/login", json={
+            "email": "dispositivo@example.com",
+            "password": "ClaveSegura1",
+            "device_token": device_token,
+        })
+        assert segundo.status_code == status.HTTP_200_OK
+        assert segundo.json()["requiere_otp"] is False
+
+    def test_equipo_zarpi_requiere_otp_en_cada_ingreso(self, client, monkeypatch, db_session):
+        from conftest import crear_usuario_con_token
+
+        user, _ = crear_usuario_con_token(
+            db_session,
+            rol="admin",
+            email="admin-otp@example.com",
+            password="ClaveSegura1",
+        )
+        user.ultimo_login_at = datetime.utcnow()
+        db_session.commit()
+        capturado = capturar_otp_envio(monkeypatch)
+        device_token = "c" * 64
+
+        for _ in range(2):
+            login = client.post("/auth/login", json={
+                "email": user.email,
+                "password": "ClaveSegura1",
+                "device_token": device_token,
+            })
+            assert login.status_code == status.HTTP_200_OK
+            assert login.json()["requiere_otp"] is True
+            verificado = client.post("/auth/login/verificar-otp", json={
+                "challenge_token": login.json()["challenge_token"],
+                "otp": capturado["otp"],
+            })
+            assert verificado.status_code == status.HTTP_200_OK
+            assert verificado.json()["access_token"]
+
+    def test_otp_invalido_se_bloquea_tras_cinco_intentos(self, client, monkeypatch):
+        registrar_verificado(client, monkeypatch, "intentos@example.com")
+        capturado = capturar_otp_envio(monkeypatch)
+        login = client.post("/auth/login", json={
+            "email": "intentos@example.com",
+            "password": "ClaveSegura1",
+            "device_token": "d" * 64,
+        })
+        challenge = login.json()["challenge_token"]
+        otp_incorrecto = "000000" if capturado["otp"] != "000000" else "000001"
+        for _ in range(5):
+            respuesta = client.post("/auth/login/verificar-otp", json={
+                "challenge_token": challenge,
+                "otp": otp_incorrecto,
+            })
+            assert respuesta.status_code == status.HTTP_400_BAD_REQUEST
+        bloqueado = client.post("/auth/login/verificar-otp", json={
+            "challenge_token": challenge,
+            "otp": capturado["otp"],
+        })
+        assert bloqueado.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_reenvio_otp_requiere_challenge_y_respeta_espera(self, client, monkeypatch, db_session):
+        registrar_verificado(client, monkeypatch, "reenvio@example.com")
+        capturado = capturar_otp_envio(monkeypatch)
+        login = client.post("/auth/login", json={
+            "email": "reenvio@example.com",
+            "password": "ClaveSegura1",
+            "device_token": "e" * 64,
+        })
+        body = login.json()
+        sin_challenge = client.post("/auth/reenviar-otp", json={
+            "email": "reenvio@example.com",
+            "proposito": "login_tardio",
+        })
+        assert sin_challenge.status_code == status.HTTP_400_BAD_REQUEST
+
+        from models.otp import CodigoOtp
+        from utils.security import hash_token
+        challenge_hash = hash_token(body["challenge_token"])
+        otp_row = db_session.query(CodigoOtp).filter(
+            CodigoOtp.challenge_token_hash == challenge_hash
+        ).first()
+        otp_row.fecha_creacion = datetime.utcnow() - timedelta(seconds=61)
+        db_session.commit()
+
+        challenge = body["challenge_token"]
+        from models.otp import CodigoOtp
+
+        for _ in range(5):
+            otp_row = db_session.query(CodigoOtp).filter(
+                CodigoOtp.challenge_token_hash == hash_token(challenge)
+            ).first()
+            otp_row.fecha_creacion = datetime.utcnow() - timedelta(seconds=61)
+            db_session.commit()
+            permitido = client.post("/auth/reenviar-otp", json={
+                "email": "reenvio@example.com",
+                "proposito": "login_tardio",
+                "challenge_token": challenge,
+            })
+            assert permitido.status_code == status.HTTP_200_OK
+            challenge = permitido.json()["challenge_token"]
+
+        otp_row = db_session.query(CodigoOtp).filter(
+            CodigoOtp.challenge_token_hash == hash_token(challenge)
+        ).first()
+        otp_row.fecha_creacion = datetime.utcnow() - timedelta(seconds=61)
+        db_session.commit()
+        bloqueado = client.post("/auth/reenviar-otp", json={
+            "email": "reenvio@example.com",
+            "proposito": "login_tardio",
+            "challenge_token": challenge,
+        })
+        assert bloqueado.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+        assert capturado["otp"]
 
 
 class TestRefreshToken:
@@ -196,6 +350,39 @@ class TestLogout:
         data = registrar_verificado(client, monkeypatch, "logout@example.com")
         response = client.post("/auth/logout", headers={"Authorization": f"Bearer {data['access_token']}"})
         assert response.status_code == status.HTTP_204_NO_CONTENT
+
+    def test_logout_all_revoca_todos_los_tokens(self, client, monkeypatch):
+        data = registrar_verificado(client, monkeypatch, "logout-all@example.com")
+        response = client.post(
+            "/auth/logout-all",
+            headers={"Authorization": f"Bearer {data['access_token']}"},
+        )
+        assert response.status_code == status.HTTP_204_NO_CONTENT
+        current = client.get(
+            "/usuarios/me",
+            headers={"Authorization": f"Bearer {data['access_token']}"},
+        )
+        assert current.status_code == status.HTTP_401_UNAUTHORIZED
+
+    def test_sesion_interna_expira_a_las_doce_horas(self, client, db_session):
+        from conftest import crear_usuario_con_token
+        from datetime import timezone
+        from utils.security import create_access_token_for_session
+
+        user, _ = crear_usuario_con_token(
+            db_session, rol="admin", email="admin-expira@example.com"
+        )
+        token = create_access_token_for_session(
+            user.id,
+            user.rol,
+            session_version=user.session_version,
+            session_started_at=datetime.now(timezone.utc) - timedelta(hours=13),
+        )
+        respuesta = client.get(
+            "/usuarios/me",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert respuesta.status_code == status.HTTP_401_UNAUTHORIZED
 
 
 class TestLegalPlaceholders:

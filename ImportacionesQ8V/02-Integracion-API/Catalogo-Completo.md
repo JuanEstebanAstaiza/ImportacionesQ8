@@ -102,7 +102,7 @@ Total: **212** operaciones REST exportadas desde OpenAPI (generado el 2026-10-03
 | `POST` | `/cotizaciones/{cotizacion_id}/desbloquear` | Cotizaciones | JWT | Desbloquear Cotizacion Por Punto |
 | `GET` | `/cotizaciones/{cotizacion_id}/matching-status` | Cotizaciones | JWT | Obtener Estado Matching |
 | `GET` | `/cotizaciones/{cotizacion_id}/propuestas` | Cotizaciones | JWT | Listar Propuestas |
-| `PUT` | `/cotizaciones/{cotizacion_id}/propuestas/aceptar` | Cotizaciones | JWT | Aceptar Propuesta |
+| `PUT` | `/cotizaciones/{cotizacion_id}/propuestas/aceptar` | Cotizaciones | JWT | Ruta heredada deshabilitada (409) |
 | `POST` | `/cotizaciones/{cotizacion_id}/reclamar` | Cotizaciones | JWT | Reclamar Cotizacion |
 | `POST` | `/cotizaciones/{cotizacion_id}/solicitar-recreacion` | Cotizaciones | JWT | Solicitar Recreacion |
 | `POST` | `/cotizaciones/{cotizacion_id}/vista` | Cotizaciones | JWT | Marcar Cotizacion Vista |

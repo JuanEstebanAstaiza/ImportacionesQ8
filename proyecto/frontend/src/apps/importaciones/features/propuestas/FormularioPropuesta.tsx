@@ -6,11 +6,12 @@ import { businessService } from "@/services/business.service";
 
 import {
   CONDICIONES_POR_DEFECTO,
-  FORMAS_PAGO,
+  ESTADOS_HITO_PAGO,
   VARIACION_MAXIMA_PCT,
   calcular,
   dolares,
   fechaCorta,
+  formaPago,
   leerNumero,
   lineasCondiciones,
   numeroEnCampo,
@@ -21,6 +22,7 @@ import {
   type CondicionesPropuesta,
   type DatosPropuesta,
   type FormularioPropuesta as Formulario,
+  type EstadoHitoPago,
   type IvaPct,
   type ModoEntrega,
   type Via,
@@ -139,6 +141,9 @@ export function FormularioPropuesta({
   const [bodegaDireccion, setBodegaDireccion] = useState("");
   const [cambiandoBodega, setCambiandoBodega] = useState(false);
   const [destino, setDestino] = useState(cotizacion.ciudad || "");
+  const [descargue, setDescargue] = useState("");
+  const [responsableOperativo, setResponsableOperativo] = useState("");
+  const [agencia, setAgencia] = useState("");
   const [entrega, setEntrega] = useState<ModoEntrega>("cliente");
   const [entregaValor, setEntregaValor] = useState("");
   const [fleteAprox, setFleteAprox] = useState("");
@@ -151,7 +156,10 @@ export function FormularioPropuesta({
   const [verCondiciones, setVerCondiciones] = useState(false);
   const [conNota, setConNota] = useState(false);
   const [nota, setNota] = useState("");
-  const [desglose, setDesglose] = useState(false);
+  const [compartirDesgloseZarpi, setCompartirDesgloseZarpi] = useState(false);
+  const [hitosPago, setHitosPago] = useState<Array<{
+    nombre: string; porcentaje: string; estado_condicion: EstadoHitoPago; condicion: string;
+  }>>([]);
 
   // Condiciones de la empresa y TRM del día; una propuesta guardada manda.
   useEffect(() => {
@@ -170,12 +178,15 @@ export function FormularioPropuesta({
         setPrecio(numeroEnCampo(f.precio_unitario_usd));
         setCantidad(numeroEnCampo(f.cantidad));
         setLogistica(numeroEnCampo(f.logistica_valor));
-        setLogisticaMoneda(f.logistica_moneda);
+        setLogisticaMoneda(f.logistica_moneda || "USD");
         setTrm(numeroEnCampo(f.trm));
         setIva(f.iva_pct);
         setBodegaCiudad(f.bodega_ciudad);
         setBodegaDireccion(f.bodega_direccion || "");
         setDestino(f.ciudad_destino);
+        setDescargue(f.descargue || "");
+        setResponsableOperativo(f.responsable_operativo || "");
+        setAgencia(f.agencia || "");
         setEntrega(f.entrega_modo);
         setEntregaValor(numeroEnCampo(f.entrega_valor_cop));
         setFleteAprox(numeroEnCampo(f.flete_aprox_cop));
@@ -187,7 +198,11 @@ export function FormularioPropuesta({
         setPermisoGestiona(f.permiso_gestiona);
         setNota(f.nota || "");
         setConNota(Boolean(f.nota));
-        setDesglose(f.mostrar_desglose);
+        setCompartirDesgloseZarpi(f.compartir_desglose_zarpi === true);
+        setHitosPago((f.hitos_pago || []).map((h) => ({
+          ...h,
+          porcentaje: numeroEnCampo(h.porcentaje),
+        })));
         return;
       }
       setTrm(tasa?.valor ? numeroEnCampo(Math.round(tasa.valor)) : "");
@@ -213,6 +228,22 @@ export function FormularioPropuesta({
   const tiempoOk = n.min > 0 && n.max >= n.min;
   const rangoMal = n.min > 0 && n.max > 0 && n.max < n.min;
   const destinoOk = destino.trim().length >= 2 && bodegaCiudad.trim().length >= 2;
+  const hitosNumericos = hitosPago.map((hito) => leerNumero(hito.porcentaje));
+  const precisionHitosValida = hitosPago.every((hito) => /^\d{1,3}(?:[.,]\d{1,2})?$/.test(hito.porcentaje.trim()));
+  const porcentajesHitosValidos = hitosPago.length === 0 || (
+    precisionHitosValida && hitosPago.every((hito, i) => {
+      const porcentaje = hitosNumericos[i];
+      return porcentaje !== undefined && Number.isFinite(porcentaje) && porcentaje > 0
+        && hito.nombre.trim().length >= 2 && hito.condicion.trim().length >= 2;
+    })
+    && Math.abs(Number(hitosNumericos.reduce((suma, porcentaje) => suma + porcentaje, 0).toFixed(2)) - 100) < 0.001
+    && hitosPago.every((hito, i) => {
+      const anterior = hitosPago[i - 1];
+      return i === 0 || (anterior !== undefined
+        && ESTADOS_HITO_PAGO.findIndex((estado) => estado.value === hito.estado_condicion)
+          >= ESTADOS_HITO_PAGO.findIndex((estado) => estado.value === anterior.estado_condicion));
+    })
+  );
 
   const formulario: Formulario | null = precioOk && entregaOk
     ? {
@@ -225,6 +256,9 @@ export function FormularioPropuesta({
         bodega_ciudad: bodegaCiudad.trim(),
         bodega_direccion: bodegaDireccion.trim() || null,
         ciudad_destino: destino.trim(),
+        descargue: descargue.trim(),
+        responsable_operativo: responsableOperativo.trim() || null,
+        agencia: agencia.trim() || null,
         entrega_modo: entrega,
         entrega_valor_cop: entrega === "fijo" ? n.entrega : null,
         flete_aprox_cop: entrega === "cliente" && n.flete > 0 ? n.flete : null,
@@ -235,7 +269,13 @@ export function FormularioPropuesta({
         permiso_cual: permisos === "si" ? permisoCual.trim() || null : null,
         permiso_gestiona: permisoGestiona,
         nota: conNota ? nota.trim() || null : null,
-        mostrar_desglose: desglose,
+        compartir_desglose_zarpi: compartirDesgloseZarpi,
+        hitos_pago: hitosPago.map((hito, i) => ({
+          nombre: hito.nombre.trim(),
+          porcentaje: hitosNumericos[i],
+          estado_condicion: hito.estado_condicion,
+          condicion: hito.condicion.trim(),
+        })),
       }
     : null;
   const totales = formulario ? calcular(formulario) : null;
@@ -243,10 +283,13 @@ export function FormularioPropuesta({
   const falta: string[] = [];
   if (!precioOk) falta.push("precio");
   if (!destinoOk) falta.push("ciudad de entrega");
+  if (descargue.trim().length < 2) falta.push("condiciones de descargue");
   if (!entregaOk) falta.push("valor de la entrega");
   if (!tiempoOk) falta.push("tiempo de entrega");
+  if (!condiciones?.forma_pago.trim()) falta.push("forma de pago de la empresa");
   if (permisos === null) falta.push("registros y permisos");
   else if (permisos === "si" && permisoCual.trim().length < 2) falta.push("cuál permiso");
+  if (!porcentajesHitosValidos) falta.push("hitos de pago completos y porcentajes que sumen 100 %");
   const completa = falta.length === 0 && formulario !== null;
 
   if (!condiciones) {
@@ -265,7 +308,7 @@ export function FormularioPropuesta({
     setDiasMax(String(rango.maximo));
   };
   const resumenCondiciones = [
-    FORMAS_PAGO[condiciones.forma_pago],
+    formaPago(condiciones.forma_pago),
     condiciones.seguro_incluido ? "seguro incluido" : "sin seguro",
     `válida ${condiciones.vigencia_dias} días`,
     "cancelación por etapa",
@@ -364,6 +407,22 @@ export function FormularioPropuesta({
               ? `Tu entrega termina al despachar desde ${bodegaCiudad || "tu bodega"}. La guía de la transportadora es la constancia.`
               : `Tu entrega termina en la dirección del cliente en ${ciudadDestino}, con la constancia de recepción.`}
           </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Etiqueta texto="Condiciones de descargue" ayuda="Indica lo acordado para recibir y descargar la mercancía.">
+              <textarea className={`${CLASE_INPUT} h-auto min-h-[72px] py-2`} value={descargue}
+                onChange={(e) => setDescargue(e.target.value)} maxLength={300} placeholder="Describe quién y cómo descarga" />
+            </Etiqueta>
+            <div className="space-y-4">
+              <Etiqueta texto="Responsable operativo (si aplica; sin datos de contacto)">
+                <input className={CLASE_INPUT} value={responsableOperativo} onChange={(e) => setResponsableOperativo(e.target.value)}
+                  maxLength={200} placeholder="Nombre o cargo" />
+              </Etiqueta>
+              <Etiqueta texto="Agencia (si aplica)">
+                <input className={CLASE_INPUT} value={agencia} onChange={(e) => setAgencia(e.target.value)}
+                  maxLength={200} placeholder="Nombre de la agencia" />
+              </Etiqueta>
+            </div>
+          </div>
         </Seccion>
 
         <Seccion numero={3} titulo="Tiempo de entrega">
@@ -406,11 +465,78 @@ export function FormularioPropuesta({
           <p className="text-xs text-muted-foreground">Lo que no se declare aquí no se le puede cobrar después al cliente.</p>
         </Seccion>
 
+        <Seccion numero={5} titulo="Pagos por etapas (opcional)">
+          <p className="text-sm text-muted-foreground">
+            Define solo las etapas y porcentajes acordados para esta propuesta. No hay porcentajes preestablecidos.
+            Si no agregas etapas, se conserva el pago total acordado como hasta ahora.
+          </p>
+          {hitosPago.map((hito, indice) => (
+            <div key={indice} className="rounded-lg border border-border p-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Etiqueta texto={`Etapa ${indice + 1}`}>
+                  <input className={CLASE_INPUT} value={hito.nombre} maxLength={100}
+                    onChange={(e) => setHitosPago((actuales) => actuales.map((item, i) =>
+                      i === indice ? { ...item, nombre: e.target.value } : item))}
+                    placeholder="Nombre acordado" />
+                </Etiqueta>
+                <Etiqueta texto="Porcentaje acordado">
+                  <input className={CLASE_INPUT} inputMode="decimal" value={hito.porcentaje}
+                    maxLength={6}
+                    onChange={(e) => setHitosPago((actuales) => actuales.map((item, i) =>
+                      i === indice ? { ...item, porcentaje: e.target.value } : item))}
+                    placeholder="Sin valor predeterminado" />
+                </Etiqueta>
+                <Etiqueta texto="Se habilita cuando la operación esté">
+                  <select className={CLASE_INPUT} value={hito.estado_condicion}
+                    onChange={(e) => setHitosPago((actuales) => actuales.map((item, i) =>
+                      i === indice ? { ...item, estado_condicion: e.target.value as EstadoHitoPago } : item))}>
+                    {ESTADOS_HITO_PAGO.map((estado) => (
+                      <option key={estado.value} value={estado.value}>{estado.label}</option>
+                    ))}
+                  </select>
+                </Etiqueta>
+                <Etiqueta texto="Condición acordada">
+                  <input className={CLASE_INPUT} value={hito.condicion} maxLength={500}
+                    onChange={(e) => setHitosPago((actuales) => actuales.map((item, i) =>
+                      i === indice ? { ...item, condicion: e.target.value } : item))}
+                    placeholder="Describe la condición acordada" />
+                </Etiqueta>
+              </div>
+              <button type="button" className="mt-2 text-xs font-medium text-destructive"
+                onClick={() => setHitosPago((actuales) => actuales.filter((_, i) => i !== indice))}>
+                Quitar etapa
+              </button>
+            </div>
+          ))}
+          {hitosPago.length > 0 && (
+            <p className={clsx("text-xs", porcentajesHitosValidos ? "text-muted-foreground" : "text-destructive")}>
+              Porcentajes definidos: {hitosNumericos.filter(Number.isFinite).reduce((suma, porcentaje) => suma + porcentaje, 0).toFixed(2)} % · deben sumar 100 % y seguir el orden de las etapas.
+            </p>
+          )}
+          {hitosPago.length < 10 && (
+            <button type="button" className="text-sm font-semibold text-primary hover:underline dark:text-accent"
+              onClick={() => setHitosPago((actuales) => [...actuales, {
+                nombre: "",
+                porcentaje: "",
+                estado_condicion: actuales[actuales.length - 1]?.estado_condicion || "cotizacion_aceptada",
+                condicion: "",
+              }])}>
+              + Agregar etapa acordada
+            </button>
+          )}
+        </Seccion>
+
         <section className="rounded-xl border border-border bg-card p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="text-sm font-semibold">Condiciones de {empresa}</p>
               <p className="mt-0.5 text-xs text-muted-foreground">{resumenCondiciones}</p>
+              {!condiciones.forma_pago.trim() && (
+                <p role="alert" className="mt-2 text-xs text-amber-800 dark:text-amber-200">
+                  Falta declarar la forma de pago.
+                  {onEditarCondiciones && <> <button type="button" onClick={onEditarCondiciones} className="font-semibold underline">Configurarla en Mi empresa</button>.</>}
+                </p>
+              )}
             </div>
             <button type="button" onClick={() => setVerCondiciones((v) => !v)} className="text-xs font-semibold text-primary hover:underline dark:text-accent">
               {verCondiciones ? "Ocultar" : "Ver todas"}
@@ -446,8 +572,12 @@ export function FormularioPropuesta({
           <p className="mt-2 text-3xl font-bold tracking-tight">{totales ? pesos(totales.total_cop) : "—"}</p>
           <p className="text-xs text-muted-foreground">Total en pesos, IVA incluido</p>
           <p className="mt-1 text-sm">
+            <strong>{totales ? pesos(totales.unitario_sin_iva_cop) : "—"}</strong>{" "}
+            <span className="text-muted-foreground">por unidad sin IVA</span>
+          </p>
+          <p className="mt-1 text-sm">
             <strong>{totales ? pesos(totales.unitario_cop) : "—"}</strong>{" "}
-            <span className="text-muted-foreground">por unidad · ≈ {totales ? dolares(totales.unitario_usd) : "—"}</span>
+            <span className="text-muted-foreground">por unidad con IVA · ≈ {totales ? dolares(totales.unitario_usd) : "—"}</span>
           </p>
           {!completa && (
             <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
@@ -490,9 +620,12 @@ export function FormularioPropuesta({
           </div>
 
           <label className="mt-4 flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={desglose} onChange={(e) => setDesglose(e.target.checked)} />
-            Mostrarle el desglose al cliente
+            <input type="checkbox" checked={compartirDesgloseZarpi} onChange={(e) => setCompartirDesgloseZarpi(e.target.checked)} />
+            Compartir el desglose interno con Zarpi
           </label>
+          <p className="mt-1 text-xs text-muted-foreground">
+            No se muestra al comprador. El equipo de Zarpi solo puede consultarlo si lo compartes.
+          </p>
           <p className="mt-3 text-xs text-muted-foreground">
             Precio cerrado en pesos. Una vez aceptada, la propuesta solo puede variar hasta {VARIACION_MAXIMA_PCT} % por los
             supuestos declarados y con aprobación del cliente.

@@ -1,15 +1,19 @@
 """Zarpi Liquidaciones: lotes, revisión, reserva, operación y archivos en MongoDB.
 
-Corre contra el Mongo real del compose (`MONGO_DB=zarpi_liquidaciones_test`):
-el módulo depende de GridFS, del índice único parcial y de
-`find_one_and_update`, que un simulador no garantiza igual.
+Requiere una instancia Mongo dedicada y desechable autorizada explícitamente.
 """
 from datetime import datetime, timedelta
 from uuid import uuid4
 
 import pytest
 
-from conftest import crear_empresa_importadora, crear_usuario_con_token, auth_headers_for
+from conftest import (
+    MongoTestInfrastructureBlocked,
+    auth_headers_for,
+    crear_empresa_importadora,
+    crear_usuario_con_token,
+    mongo_test_database,
+)
 from liquidaciones import db as mongo
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
@@ -19,17 +23,15 @@ MP4 = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * (3 * 1024 * 1024)
 
 @pytest.fixture(autouse=True)
 def mongo_liq():
-    base = mongo.obtener_db()
-    if base.name != "zarpi_liquidaciones_test" and not base.name.startswith("zarpi_liquidaciones_test_"):
-        pytest.fail(
-            f"Las pruebas de Liquidaciones eliminan colecciones; MONGO_DB debe ser "
-            f"'zarpi_liquidaciones_test' o empezar por 'zarpi_liquidaciones_test_', no '{base.name}'.",
-            pytrace=False,
-        )
-    for nombre in base.list_collection_names():
-        base.drop_collection(nombre)
-    mongo.asegurar_indices(base)
-    yield base
+    try:
+        base = mongo_test_database("liquidaciones")
+    except MongoTestInfrastructureBlocked as exc:
+        pytest.skip(str(exc))
+    try:
+        mongo.asegurar_indices(base)
+        yield base
+    finally:
+        base.client.drop_database(base.name)
 
 
 @pytest.fixture()

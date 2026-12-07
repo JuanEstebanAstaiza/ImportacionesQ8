@@ -35,6 +35,14 @@ class AsesorPublicoResponse(BaseModel):
     rol: str
 
 
+class ImportadorCatalogoPublico(BaseModel):
+    id: str
+    nombre_empresa: str
+    ciudad: Optional[str] = None
+    especialidad_producto: List[str]
+    verificado: bool
+
+
 class ImportadorResponse(BaseModel):
     id: str
     nombre_empresa: str
@@ -42,7 +50,7 @@ class ImportadorResponse(BaseModel):
     # Sellos que la plataforma le otorgó y su peso agregado. `puntaje_publicidad`
     # es lo que ordena el catálogo del solicitante.
     certificaciones: List["CertificacionOtorgadaResponse"] = Field(default_factory=list)
-    puntaje_publicidad: float = 0.0
+    puntaje_publicidad: Optional[float] = 0.0
     # Órdenes que la empresa llevó hasta "entregado". La ficha pública lo enseña
     # como "N proyectos"; antes el frontend dibujaba un 0 fijo para todas.
     proyectos_completados: int = 0
@@ -50,8 +58,8 @@ class ImportadorResponse(BaseModel):
     asesores: List[AsesorPublicoResponse] = Field(default_factory=list)
     especialidad_producto: List[str]
     paises_origen: List[str]
-    calificacion_promedio: float
-    tiempo_respuesta_promedio: str
+    calificacion_promedio: Optional[float]
+    tiempo_respuesta_promedio: Optional[str]
     capacidad_volumen: Optional[int]
     perfil_publico: Optional[Dict[str, Any]] = None
     estado: str  # "activo" o "inactivo"

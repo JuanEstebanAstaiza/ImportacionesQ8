@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, object_session
@@ -13,15 +13,22 @@ from schemas.cotizacion import (
     CotizacionCreate, CotizacionResponse, PropuestaCreate, PropuestaResponse,
     PropuestaAceptadaRequest, PreaceptarPropuestaRequest, ImportadorPendienteResponse, MatchingStatusResponse,
     RechazoCotizacionRequest,
+    NoConfirmarPropuestaRequest,
+    TextoPreguntaPropuesta, PreguntaPropuestaResponse, TextoAclaracionCotizacion,
+    AclaracionCotizacionResponse, RevisionCotizacionRequest, ReenvioCotizacionRequest,
+    PendienteVencimientoResponse,
 )
 from schemas.credito import SolicitarRecreacionRequest, SolicitudRecreacionResponse
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.usuario import Usuario
 from models.usuario import ROLES_PLATAFORMA
-from models.propuesta import Propuesta, EstadoPropuesta
+from models.propuesta import Propuesta, EstadoPropuesta, PreguntaPropuesta
+from models.aclaracion_cotizacion import AclaracionCotizacion
 from models.importador import Importador
 from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in
 from utils.categorias import categoria_en
+from services.formulario_propuesta import proyectar_condiciones_adicionales
+from services.altas_importadores import filtro_verificacion_vigente
 
 logger = logging.getLogger("importacionesq8")
 
@@ -36,6 +43,260 @@ router = APIRouter(prefix="/cotizaciones", tags=["Cotizaciones"])
 
 # Router independiente para /propuestas (no anidado bajo /cotizaciones) - ver Tarea 2.1
 propuestas_router = APIRouter(prefix="/propuestas", tags=["Propuestas"])
+
+
+def _propuesta_para_preguntas(db: Session, propuesta_id: str, user: dict) -> Propuesta:
+    propuesta = db.query(Propuesta).filter(Propuesta.id == propuesta_id).first()
+    if not propuesta or propuesta.estado == EstadoPropuesta.borrador.value:
+        raise HTTPException(status_code=404, detail="Propuesta no encontrada")
+    cotizacion = db.query(Cotizacion).filter(Cotizacion.id == propuesta.cotizacion_id).first()
+    comprador = user["rol"] == "solicitante" and cotizacion and cotizacion.solicitante_id == user["user_id"]
+    empresa = user["rol"] in ("importador", "asesor") and user.get("importador_id") == propuesta.importador_id
+    if not comprador and not empresa:
+        raise HTTPException(status_code=404, detail="Propuesta no encontrada")
+    return propuesta
+
+
+@propuestas_router.get("/{propuesta_id}/preguntas", response_model=List[PreguntaPropuestaResponse])
+def listar_preguntas_propuesta(propuesta_id: str, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    _propuesta_para_preguntas(db, propuesta_id, current_user)
+    return db.query(PreguntaPropuesta).filter(PreguntaPropuesta.propuesta_id == propuesta_id).order_by(
+        PreguntaPropuesta.fecha_pregunta, PreguntaPropuesta.id
+    ).all()
+
+
+@propuestas_router.post("/{propuesta_id}/preguntas", response_model=PreguntaPropuestaResponse, status_code=201)
+def crear_pregunta_propuesta(propuesta_id: str, datos: TextoPreguntaPropuesta, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    propuesta = _propuesta_para_preguntas(db, propuesta_id, current_user)
+    if current_user["rol"] != "solicitante":
+        raise HTTPException(status_code=403, detail="Solo el comprador puede hacer preguntas.")
+    if propuesta.estado != EstadoPropuesta.pendiente.value:
+        raise HTTPException(status_code=409, detail="Solo se puede preguntar sobre propuestas pendientes.")
+    from utils.dias_habiles import fin_dias_habiles
+
+    pregunta = PreguntaPropuesta(propuesta_id=propuesta.id, pregunta=datos.texto, fecha_pregunta=datetime.utcnow())
+    plazo = fin_dias_habiles(pregunta.fecha_pregunta, 1)
+    db.add(pregunta)
+    from services.notificacion_service import crear_notificacion
+    for cuenta in _cuentas_de_empresa(db, propuesta.importador_id):
+        crear_notificacion(
+            db, usuario_id=str(cuenta.id), tipo="propuesta", titulo="Nueva pregunta sobre tu propuesta",
+            mensaje=f"El comprador hizo una pregunta. Responde hasta el {(plazo - timedelta(hours=5)):%d/%m/%Y} al final del día en Colombia.",
+            data={"cotizacion_id": str(propuesta.cotizacion_id), "propuesta_id": str(propuesta.id), "responder_hasta": plazo.isoformat()},
+        )
+    db.commit()
+    db.refresh(pregunta)
+    return pregunta
+
+
+@propuestas_router.post("/{propuesta_id}/preguntas/{pregunta_id}/responder", response_model=PreguntaPropuestaResponse)
+def responder_pregunta_propuesta(propuesta_id: str, pregunta_id: str, datos: TextoPreguntaPropuesta, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    propuesta = _propuesta_para_preguntas(db, propuesta_id, current_user)
+    if current_user["rol"] not in ("importador", "asesor"):
+        raise HTTPException(status_code=403, detail="Solo la importadora puede responder.")
+    if propuesta.estado != EstadoPropuesta.pendiente.value:
+        raise HTTPException(status_code=409, detail="Solo se puede responder sobre propuestas pendientes.")
+    pregunta = db.query(PreguntaPropuesta).filter(
+        PreguntaPropuesta.id == pregunta_id, PreguntaPropuesta.propuesta_id == propuesta_id
+    ).first()
+    if not pregunta:
+        raise HTTPException(status_code=404, detail="Pregunta no encontrada")
+    actualizadas = db.query(PreguntaPropuesta).filter(
+        PreguntaPropuesta.id == pregunta_id, PreguntaPropuesta.respuesta.is_(None)
+    ).update({"respuesta": datos.texto, "fecha_respuesta": datetime.utcnow()}, synchronize_session=False)
+    if not actualizadas:
+        raise HTTPException(status_code=409, detail="La pregunta ya fue respondida.")
+    from services.notificacion_service import crear_notificacion
+    crear_notificacion(
+        db, usuario_id=str(propuesta.cotizacion.solicitante_id), tipo="propuesta",
+        titulo="Respondieron tu pregunta", mensaje="La importadora respondió tu pregunta sobre la propuesta.",
+        data={"cotizacion_id": str(propuesta.cotizacion_id), "propuesta_id": str(propuesta.id)},
+    )
+    db.commit()
+    db.refresh(pregunta)
+    return pregunta
+
+
+def _cotizacion_para_aclaracion(db: Session, cotizacion_id: str, user: dict) -> Cotizacion:
+    cotizacion = db.query(Cotizacion).filter(Cotizacion.id == cotizacion_id).first()
+    if not cotizacion:
+        raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+
+    if user.get("rol") == "solicitante":
+        if str(cotizacion.solicitante_id) != str(user.get("user_id")):
+            raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+        return cotizacion
+
+    importador_id = user.get("importador_id")
+    if user.get("rol") not in ("importador", "asesor") or not importador_id:
+        raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+    _validar_publicada_empresa(cotizacion)
+    if cotizacion.modalidad == "dirigida":
+        if str(cotizacion.importador_id) != str(importador_id):
+            raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+    elif cotizacion.modalidad == "abierta":
+        _validar_asignada(cotizacion, str(importador_id), db)
+    else:
+        raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+    return cotizacion
+
+
+@router.get("/{cotizacion_id}/aclaraciones", response_model=List[AclaracionCotizacionResponse])
+def listar_aclaraciones_cotizacion(
+    cotizacion_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    cotizacion = _cotizacion_para_aclaracion(db, cotizacion_id, current_user)
+    consulta = db.query(AclaracionCotizacion).filter(
+        AclaracionCotizacion.cotizacion_id == cotizacion.id
+    )
+    if current_user.get("rol") in ("importador", "asesor"):
+        consulta = consulta.filter(AclaracionCotizacion.importador_id == str(current_user["importador_id"]))
+    return consulta.order_by(AclaracionCotizacion.fecha_pregunta, AclaracionCotizacion.id).all()
+
+
+@router.post(
+    "/{cotizacion_id}/aclaraciones",
+    response_model=AclaracionCotizacionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def crear_aclaracion_cotizacion(
+    cotizacion_id: str,
+    datos: TextoAclaracionCotizacion,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    if not config.ACLARACIONES_PREVIAS_HABILITADAS:
+        raise HTTPException(status_code=409, detail="Las aclaraciones previas todavía no están habilitadas.")
+    if current_user.get("rol") not in ("importador", "asesor") or not current_user.get("importador_id"):
+        raise HTTPException(status_code=403, detail="Solo una importadora asignada puede solicitar una aclaración.")
+
+    cotizacion = db.query(Cotizacion).filter(
+        Cotizacion.id == cotizacion_id
+    ).with_for_update().first()
+    if not cotizacion:
+        raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+    _cotizacion_para_aclaracion(db, cotizacion_id, current_user)
+    if cotizacion.estado not in (
+        EstadoCotizacion.dirigida.value,
+        EstadoCotizacion.abierta.value,
+        EstadoCotizacion.propuestas_recibidas.value,
+    ):
+        raise HTTPException(status_code=409, detail="La solicitud ya no recibe aclaraciones previas.")
+
+    from services.plazo_solicitud import vencio_recepcion
+
+    ahora = datetime.utcnow()
+    if vencio_recepcion(cotizacion, ahora):
+        raise HTTPException(status_code=409, detail="El plazo para responder la solicitud ya terminó.")
+    segundos_restantes = None
+    if cotizacion.modalidad == "dirigida" and cotizacion.plazo_suspendido_en is None and cotizacion.fecha_limite_propuestas:
+        segundos_restantes = (cotizacion.fecha_limite_propuestas - ahora).total_seconds()
+        if segundos_restantes <= 0:
+            raise HTTPException(status_code=409, detail="El plazo para responder la solicitud ya terminó.")
+    importador_id = str(current_user["importador_id"])
+    propuesta_enviada = db.query(Propuesta.id).filter(
+        Propuesta.cotizacion_id == cotizacion.id,
+        Propuesta.importador_id == importador_id,
+        Propuesta.estado != EstadoPropuesta.borrador.value,
+    ).first()
+    if propuesta_enviada:
+        raise HTTPException(status_code=409, detail="Tu empresa ya envió una propuesta para esta solicitud.")
+
+    aclaracion = AclaracionCotizacion(
+        cotizacion_id=str(cotizacion.id),
+        importador_id=importador_id,
+        pregunta=datos.texto,
+        fecha_pregunta=ahora,
+    )
+    db.add(aclaracion)
+    if segundos_restantes is not None:
+        cotizacion.plazo_suspendido_en = ahora
+        cotizacion.plazo_restante_segundos = segundos_restantes
+
+    from services.eventos import TiposEvento, registrar_evento
+    from services.notificacion_service import crear_notificacion
+
+    db.flush()
+    registrar_evento(
+        db, TiposEvento.ACLARACION_SOLICITADA, cotizacion_id=cotizacion.id,
+        importador_id=importador_id, usuario=current_user,
+        datos={"aclaracion_id": str(aclaracion.id)},
+    )
+    crear_notificacion(
+        db, usuario_id=str(cotizacion.solicitante_id), tipo="cotizacion",
+        titulo="Nueva aclaración sobre tu solicitud",
+        mensaje="Una importadora hizo una pregunta sobre tu solicitud.",
+        data={"cotizacion_id": str(cotizacion.id), "aclaracion_id": str(aclaracion.id)},
+    )
+    db.commit()
+    db.refresh(aclaracion)
+    return aclaracion
+
+
+@router.post(
+    "/{cotizacion_id}/aclaraciones/{aclaracion_id}/responder",
+    response_model=AclaracionCotizacionResponse,
+)
+def responder_aclaracion_cotizacion(
+    cotizacion_id: str,
+    aclaracion_id: str,
+    datos: TextoAclaracionCotizacion,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    cotizacion = db.query(Cotizacion).filter(
+        Cotizacion.id == cotizacion_id
+    ).with_for_update().first()
+    if not cotizacion:
+        raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+    _cotizacion_para_aclaracion(db, cotizacion_id, current_user)
+    if current_user.get("rol") != "solicitante":
+        raise HTTPException(status_code=403, detail="Solo el comprador puede responder.")
+    aclaracion = db.query(AclaracionCotizacion).filter(
+        AclaracionCotizacion.id == aclaracion_id,
+        AclaracionCotizacion.cotizacion_id == cotizacion.id,
+    ).with_for_update().first()
+    if not aclaracion:
+        raise HTTPException(status_code=404, detail="Aclaración no encontrada")
+    if aclaracion.respuesta is not None:
+        raise HTTPException(status_code=409, detail="La aclaración ya fue respondida.")
+
+    ahora = datetime.utcnow()
+    aclaracion.respuesta = datos.texto
+    aclaracion.fecha_respuesta = ahora
+    aclaracion.respondida_por_usuario_id = str(current_user["user_id"])
+    db.flush()
+    quedan_pendientes = db.query(AclaracionCotizacion.id).filter(
+        AclaracionCotizacion.cotizacion_id == cotizacion.id,
+        AclaracionCotizacion.respuesta.is_(None),
+    ).first()
+    if not quedan_pendientes and cotizacion.plazo_suspendido_en is not None:
+        if cotizacion.plazo_restante_segundos is None:
+            raise HTTPException(status_code=409, detail="No se pudo reanudar el plazo de la solicitud.")
+        cotizacion.fecha_limite_propuestas = ahora + timedelta(seconds=max(0, cotizacion.plazo_restante_segundos))
+        cotizacion.plazo_suspendido_en = None
+        cotizacion.plazo_restante_segundos = None
+
+    from services.eventos import TiposEvento, registrar_evento
+    from services.notificacion_service import crear_notificacion
+
+    registrar_evento(
+        db, TiposEvento.ACLARACION_RESPONDIDA, cotizacion_id=cotizacion.id,
+        importador_id=aclaracion.importador_id, usuario=current_user,
+        datos={"aclaracion_id": str(aclaracion.id)},
+    )
+    for cuenta in _cuentas_de_empresa(db, aclaracion.importador_id):
+        crear_notificacion(
+            db, usuario_id=str(cuenta.id), tipo="cotizacion",
+            titulo="Respondieron tu aclaración",
+            mensaje="El comprador respondió una pregunta sobre la solicitud.",
+            data={"cotizacion_id": str(cotizacion.id), "aclaracion_id": str(aclaracion.id)},
+        )
+    db.commit()
+    db.refresh(aclaracion)
+    return aclaracion
 
 
 MENSAJE_SIN_PUNTOS = "Nivel insuficiente y sin créditos"
@@ -64,6 +325,19 @@ def _empresa_puede_responder_abierta(empresa: Optional[Importador], cotizacion: 
         return False
     return categoria_en(cotizacion.linea_producto, empresa.especialidad_producto)
 
+
+def _validar_adjunto_proveedor(db: Session, archivo_id: Optional[str], usuario_id: str) -> None:
+    if not archivo_id:
+        return
+    from models.documental import Archivo
+
+    archivo = db.query(Archivo).filter(
+        Archivo.id == archivo_id, Archivo.owner_user_id == usuario_id, Archivo.deleted_at.is_(None)
+    ).first()
+    if not archivo:
+        raise HTTPException(status_code=422, detail="La cotización del proveedor no existe o no pertenece al comprador.")
+
+
 def _vista_para_empresa(cotizacion: Cotizacion, importador_id: Optional[str]) -> CotizacionResponse:
     """La cotización tal como la puede ver una empresa: propuestas selladas.
 
@@ -73,6 +347,19 @@ def _vista_para_empresa(cotizacion: Cotizacion, importador_id: Optional[str]) ->
     otra negociando.
     """
     vista = CotizacionResponse.model_validate(cotizacion)
+    if not (
+        cotizacion.orden and cotizacion.orden.importador_id == importador_id
+    ):
+        import json
+        from utils.contacto_prohibido import contiene_contacto
+
+        vista.solicitante_id = None
+        for campo in ("nombre_producto", "descripcion_cliente", "notas_adicionales", "link_referencia"):
+            texto = getattr(vista, campo)
+            if texto and contiene_contacto(texto):
+                setattr(vista, campo, None if campo == "link_referencia" else "[Contenido oculto por incluir posibles datos de contacto]")
+        if vista.campos_personalizados_valores and contiene_contacto(json.dumps(vista.campos_personalizados_valores, ensure_ascii=False)):
+            vista.campos_personalizados_valores = None
     if cotizacion.modalidad != "abierta" or not importador_id:
         return vista
 
@@ -119,6 +406,9 @@ async def listar_cotizaciones(
     rol = current_user["rol"]
     
     if rol == "solicitante":
+        from services.plazo_solicitud import vencer_solicitudes
+
+        vencer_solicitudes(db, datetime.utcnow(), solicitante_id=user_id_str)
         # Solicitante ve solo sus propias cotizaciones
         cotizaciones = db.query(Cotizacion).filter(
             Cotizacion.solicitante_id == user_id_str
@@ -131,7 +421,7 @@ async def listar_cotizaciones(
         # Importador ve cotizaciones dirigidas a él + abiertas disponibles para propuestas
         cotizaciones = db.query(Cotizacion).filter(
             or_(
-                Cotizacion.importador_id == importador_id_str,  # Dirigidas
+                and_(Cotizacion.importador_id == importador_id_str, ~Cotizacion.estado.in_(["en_revision", "devuelta", "rechazada_revision"])),
                 and_(
                     Cotizacion.modalidad == "abierta",
                     Cotizacion.estado.in_([
@@ -170,6 +460,62 @@ async def listar_cotizaciones(
     
     return cotizaciones
 
+@router.get("/revision/pendientes", response_model=List[CotizacionResponse])
+def solicitudes_por_revisar(db: Session = Depends(get_db), current_user: dict = Depends(require_rol("admin"))):
+    return db.query(Cotizacion).filter(
+        Cotizacion.estado == EstadoCotizacion.en_revision.value
+    ).order_by(Cotizacion.fecha_creacion).all()
+
+
+@router.get("/revision/por-vencer", response_model=List[PendienteVencimientoResponse])
+def pendientes_por_vencer(db: Session = Depends(get_db), current_user: dict = Depends(require_rol("admin"))):
+    from utils.dias_habiles import fin_dias_habiles
+    from services.plazo_solicitud import vencer_solicitudes
+
+    ahora = datetime.utcnow()
+    vencer_solicitudes(db, ahora)
+    limite = fin_dias_habiles(ahora, 1)
+    resultado = []
+    solicitudes = db.query(Cotizacion).filter(
+        Cotizacion.estado.in_(("abierta", "dirigida", "propuestas_recibidas")),
+        Cotizacion.fecha_limite_propuestas.isnot(None),
+        Cotizacion.fecha_limite_propuestas > ahora,
+        Cotizacion.fecha_limite_propuestas <= limite,
+        Cotizacion.plazo_suspendido_en.is_(None),
+    ).all()
+    for cotizacion in solicitudes:
+        resultado.append(PendienteVencimientoResponse(
+            tipo="recepcion", id=cotizacion.id, cotizacion_id=cotizacion.id,
+            producto=cotizacion.nombre_producto, fecha_limite=cotizacion.fecha_limite_propuestas,
+        ))
+    elecciones = db.query(Propuesta, Cotizacion).join(Cotizacion, Cotizacion.id == Propuesta.cotizacion_id).filter(
+        Propuesta.estado == EstadoPropuesta.pendiente.value,
+        Propuesta.preaceptada_por_solicitante.is_(True),
+        Propuesta.preaceptada_por_empresa.is_(False),
+        Propuesta.confirmar_hasta.isnot(None),
+        Propuesta.confirmar_hasta <= limite,
+    ).all()
+    for propuesta, cotizacion in elecciones:
+        resultado.append(PendienteVencimientoResponse(
+            tipo="eleccion", id=propuesta.id, cotizacion_id=cotizacion.id,
+            producto=cotizacion.nombre_producto, fecha_limite=propuesta.confirmar_hasta,
+        ))
+    preguntas = db.query(PreguntaPropuesta, Cotizacion).join(
+        Propuesta, Propuesta.id == PreguntaPropuesta.propuesta_id
+    ).join(Cotizacion, Cotizacion.id == Propuesta.cotizacion_id).filter(
+        PreguntaPropuesta.respuesta.is_(None), Propuesta.estado == EstadoPropuesta.pendiente.value,
+        PreguntaPropuesta.fecha_pregunta <= limite,
+    ).all()
+    for pregunta, cotizacion in preguntas:
+        fecha_limite = fin_dias_habiles(pregunta.fecha_pregunta, 1)
+        if fecha_limite <= limite:
+            resultado.append(PendienteVencimientoResponse(
+                tipo="pregunta", id=pregunta.id, cotizacion_id=cotizacion.id,
+                producto=cotizacion.nombre_producto, fecha_limite=fecha_limite,
+            ))
+    return sorted(resultado, key=lambda item: item.fecha_limite)
+
+
 # ==================== Pool de cotizaciones de la empresa y reclamo (Fase 1) ====================
 # NOTA: "/pool-empresa" es un segmento literal y debe registrarse ANTES de
 # "/{cotizacion_id}" para que FastAPI no lo capture como un cotizacion_id.
@@ -195,6 +541,7 @@ async def listar_pool_empresa(
     query = db.query(Cotizacion).filter(
         Cotizacion.asesor_asignado_id.is_(None),
         Cotizacion.estado != EstadoCotizacion.rechazada.value,
+        ~Cotizacion.estado.in_(["en_revision", "devuelta", "rechazada_revision"]),
         or_(
             Cotizacion.importador_id == importador_id_str,
             and_(
@@ -216,53 +563,6 @@ async def listar_pool_empresa(
         _vista_para_empresa(c, importador_id_str) for c in cotizaciones_candidatas
         if c.importador_id == importador_id_str or str(c.id) in asignadas
     ]
-
-def _asegurar_chat_negociacion(
-    db: Session,
-    *,
-    cotizacion: Cotizacion,
-    importador_usuario_id: str,
-    mensaje_sistema: Optional[str] = None,
-):
-    """Devuelve el hilo solicitante ↔ empresa de esta cotización, creándolo si no existe.
-
-    Hay tres momentos que necesitan el hilo abierto (el asesor reclama, el
-    cliente pide negociar, la propuesta se cierra) y antes cada uno lo creaba por
-    su cuenta con criterios ligeramente distintos. Con un único sitio, el hilo
-    siempre nace igual y nunca se duplica: `cotizacion_id` es único en la tabla.
-    """
-    from uuid import uuid4 as gen_uuid
-
-    from models.chat import ConversacionChat, MensajeChat, TipoConversacion, TipoMensajeChat
-
-    conversacion = db.query(ConversacionChat).filter(
-        ConversacionChat.cotizacion_id == cotizacion.id
-    ).first()
-
-    if conversacion:
-        return conversacion
-
-    conversacion = ConversacionChat(
-        id=str(gen_uuid()),
-        tipo=TipoConversacion.negociacion.value,
-        cotizacion_id=cotizacion.id,
-        solicitante_id=cotizacion.solicitante_id,
-        importador_usuario_id=importador_usuario_id,
-    )
-    db.add(conversacion)
-    db.flush()
-
-    if mensaje_sistema:
-        db.add(MensajeChat(
-            id=str(gen_uuid()),
-            conversacion_id=conversacion.id,
-            remitente_id=importador_usuario_id,
-            contenido=mensaje_sistema,
-            tipo=TipoMensajeChat.sistema.value,
-        ))
-
-    return conversacion
-
 
 @router.post("/{cotizacion_id}/reclamar", response_model=CotizacionResponse)
 async def reclamar_cotizacion(
@@ -292,6 +592,7 @@ async def reclamar_cotizacion(
     if not cotizacion:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cotización no encontrada")
 
+    _validar_publicada_empresa(cotizacion)
     # La cotización debe pertenecer a la empresa (dirigida) o ser abierta;
     # en ambos casos debe seguir sin reclamar.
     if cotizacion.importador_id and cotizacion.importador_id != importador_id_str:
@@ -314,45 +615,19 @@ async def reclamar_cotizacion(
             detail="Esta cotización ya fue reclamada por otro miembro de la empresa"
         )
 
-    # El chat nace aquí, no cuando el cliente se decide a escribir: quien reclama
-    # es quien va a negociar, y sin canal abierto el solicitante no tenía forma
-    # de discutir condiciones antes de aceptar.
-    from models.usuario import Usuario
-
-    quien = db.query(Usuario).filter(Usuario.id == user_id_str).first()
-    empresa = db.query(Importador).filter(Importador.id == importador_id_str).first()
-    nombre_quien = (quien.nombre or quien.email) if quien else "Un asesor"
-    nombre_empresa = empresa.nombre_empresa if empresa else "la empresa importadora"
-
-    conversacion = _asegurar_chat_negociacion(
-        db,
-        cotizacion=cotizacion,
-        importador_usuario_id=user_id_str,
-        mensaje_sistema=(
-            f"{nombre_quien}, de {nombre_empresa}, tomó esta cotización y abrió el "
-            f"canal para negociar las condiciones."
-        ),
-    )
-
     from services.notificacion_service import notificar as _notificar_usuario
 
     _notificar_usuario(
         db,
         usuario_id=cotizacion.solicitante_id,
         tipo="negociacion",
-        titulo="Un asesor tomó tu cotización",
-        mensaje=(
-            f"{nombre_quien} ({nombre_empresa}) atenderá «{cotizacion.nombre_producto}». "
-            f"Ya puedes escribirle por el chat."
-        ),
-        # `conversacion_id` permite abrir el chat directo desde la notificación
-        # (y queda como columna en la tabla). Se emite en tiempo real tras el commit.
+        titulo="Una importadora está revisando tu solicitud",
+        mensaje=f"Una importadora está revisando «{cotizacion.nombre_producto}».",
         data={
             "cotizacion_id": cotizacion_id_str,
             "importador_id": importador_id_str,
-            "conversacion_id": str(conversacion.id),
         },
-        enlace_relativo="/chats",
+        enlace_relativo="/cotizaciones",
     )
 
     # Quien reclama ya la vio, aunque haya sido desde la lista.
@@ -384,6 +659,7 @@ async def marcar_cotizacion_vista(
     importador_id = current_user.get("importador_id")
     if not cotizacion:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cotización no encontrada")
+    _validar_publicada_empresa(cotizacion)
     if cotizacion.importador_id != importador_id and not (
         cotizacion.modalidad == "abierta" and esta_asignada(db, importador_id, cotizacion.id)
     ):
@@ -434,6 +710,8 @@ async def obtener_cotizacion(
     
     # Importador/asesor solo puede ver si es dirigida a su empresa o es una
     # abierta que tiene asignada.
+    if rol in ("importador", "asesor"):
+        _validar_publicada_empresa(cotizacion)
     if rol in ("importador", "asesor") and cotizacion.importador_id != current_user.get("importador_id"):
         from services.asignacion import esta_asignada
 
@@ -479,7 +757,10 @@ async def crear_cotizacion(
 
     user_id_str = str(UUID(current_user["user_id"]))  # Convertir a string para SQLite
 
-    solicitante = db.query(Usuario).filter(Usuario.id == user_id_str).first()
+    solicitante_query = db.query(Usuario).filter(Usuario.id == user_id_str)
+    if cotizacion_data.modalidad == "abierta":
+        solicitante_query = solicitante_query.with_for_update()
+    solicitante = solicitante_query.first()
     if not solicitante:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
 
@@ -494,7 +775,8 @@ async def crear_cotizacion(
     from services import tokens_cotizacion
 
     # Acceso por lista cerrada: sin un plan vigente no se publica (Módulos › Solo publican con plan).
-    if (solicitante.rol == "solicitante" and modulos_svc.activo(db, "solo_con_plan")
+    if (not config.COTIZACIONES_GRATIS_LANZAMIENTO
+            and solicitante.rol == "solicitante" and modulos_svc.activo(db, "solo_con_plan")
             and not tokens_cotizacion.plan_vigente(solicitante)):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=tokens_cotizacion.MENSAJE_SIN_PLAN)
 
@@ -505,13 +787,35 @@ async def crear_cotizacion(
             detail="Por ahora las cotizaciones abiertas están desactivadas: elige una empresa importadora.",
         )
 
-    cobra_tokens = solicitante.rol == "solicitante" and modulos_svc.activo(db, "cobro_cotizaciones")
+    if cotizacion_data.modalidad == "abierta":
+        abiertas = db.query(Cotizacion).filter(
+            Cotizacion.solicitante_id == user_id_str,
+            Cotizacion.modalidad == "abierta",
+            Cotizacion.estado.in_([
+                EstadoCotizacion.creada.value,
+                EstadoCotizacion.en_revision.value,
+                EstadoCotizacion.devuelta.value,
+                EstadoCotizacion.abierta.value,
+                EstadoCotizacion.propuestas_recibidas.value,
+                EstadoCotizacion.cotizacion_aceptada.value,
+            ]),
+        ).with_for_update().all()
+        from services.plazo_solicitud import vencer_sin_propuestas
+
+        ahora = datetime.utcnow()
+        for abierta in abiertas:
+            vencer_sin_propuestas(db, abierta, ahora)
+        if sum(c.estado != EstadoCotizacion.vencida.value for c in abiertas) >= 2:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ya tienes 2 solicitudes abiertas en curso. Espera a que termine una antes de crear otra.")
+
+    cobra_tokens = (not config.COTIZACIONES_GRATIS_LANZAMIENTO
+                    and solicitante.rol == "solicitante" and modulos_svc.activo(db, "cobro_cotizaciones"))
     if cobra_tokens and tokens_cotizacion.saldo(solicitante) < 1:
         raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=tokens_cotizacion.MENSAJE_SIN_TOKENS)
 
     # Modelo actual: no se cobra al solicitante (natural/jurídica).
     # Si COBRO_A_SOLICITANTES=true, se restaura el débito de créditos al crear.
-    if config.COBRO_A_SOLICITANTES:
+    if config.COBRO_A_SOLICITANTES and not config.COTIZACIONES_GRATIS_LANZAMIENTO:
         from services.credito_wallet import obtener_wallet, debitar_atomico
 
         costo_creditos = (
@@ -535,6 +839,7 @@ async def crear_cotizacion(
     from services.origen_cotizacion import validar_origen
 
     campos_origen = validar_origen(db, solicitante, cotizacion_data)
+    _validar_adjunto_proveedor(db, cotizacion_data.cotizacion_proveedor_archivo_id, user_id_str)
 
     # Validar modalidad dirigida
     if cotizacion_data.modalidad == "dirigida" and not cotizacion_data.importador_id:
@@ -556,7 +861,8 @@ async def crear_cotizacion(
         from models.importador import Importador
         importador = db.query(Importador).filter(
             Importador.id == importador_id_str,  # Usar string para SQLite
-            Importador.estado == "activo"
+            Importador.estado == "activo",
+            filtro_verificacion_vigente(),
         ).first()
         
         if not importador:
@@ -596,24 +902,11 @@ async def crear_cotizacion(
                     detail=f"Faltan campos obligatorios del formulario de la empresa: {', '.join(faltantes)}"
                 )
 
-        # Cupo diario de la empresa. Se bloquea su fila para que dos cotizaciones
-        # simultáneas no pasen las dos con el último hueco libre; la recepción se
-        # registra en esta misma transacción.
-        if importador.limite_cotizaciones_diarias is not None:
-            from services.cupo_cotizaciones import cupo_agotado, recibidas_hoy
-
-            db.query(Importador).filter(Importador.id == importador_id_str).with_for_update().first()
-            recibidas = recibidas_hoy(db, [importador_id_str]).get(importador_id_str, 0)
-            if cupo_agotado(importador.limite_cotizaciones_diarias, recibidas):
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=MENSAJE_CUPO_AGOTADO.format(empresa=importador.nombre_empresa),
-                )
-
         from services.tier_service import tier_insuficiente
 
         tier_requerido = importador.tier_minimo_requerido or "Bronze"
-        requiere_desbloqueo = tier_insuficiente(solicitante.tier, tier_requerido)
+        requiere_desbloqueo = (not config.COTIZACIONES_GRATIS_LANZAMIENTO
+                               and tier_insuficiente(solicitante.tier, tier_requerido))
         if requiere_desbloqueo and int(solicitante.puntos_cotizacion or 0) < 1 and not cobra_tokens:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=MENSAJE_SIN_PUNTOS)
 
@@ -646,9 +939,11 @@ async def crear_cotizacion(
         moneda_precio_objetivo=(cotizacion_data.precio_objetivo_moneda or "USD").upper(),
         incoterm=(cotizacion_data.incoterm or "DDP").upper(),
         notas_adicionales=cotizacion_data.notas_adicionales,
+        tiene_proveedor=cotizacion_data.tiene_proveedor,
+        cotizacion_proveedor_archivo_id=cotizacion_data.cotizacion_proveedor_archivo_id,
         shipping_mark_sufijo=cotizacion_data.shipping_mark_sufijo,
         costo_creditos=costo_creditos,
-        estado="dirigida" if cotizacion_data.modalidad == "dirigida" else "abierta"
+        estado=EstadoCotizacion.en_revision.value,
     )
     
     db.add(nuevo_cotizacion)
@@ -665,16 +960,6 @@ async def crear_cotizacion(
     from services.origen_cotizacion import contar_solicitud
 
     contar_solicitud(db, campos_origen)
-
-    if nuevo_cotizacion.modalidad == "dirigida" and nuevo_cotizacion.importador_id:
-        from services.cupo_cotizaciones import registrar_recepcion
-
-        registrar_recepcion(
-            db,
-            importador_id=str(UUID(nuevo_cotizacion.importador_id)),
-            cotizacion_id=nuevo_cotizacion.id,
-            modalidad="dirigida",
-        )
 
     if config.COBRO_A_SOLICITANTES and wallet is not None and costo_creditos > 0:
         from services.credito_wallet import debitar_atomico
@@ -719,28 +1004,137 @@ async def crear_cotizacion(
     db.refresh(nuevo_cotizacion)
     db.refresh(solicitante)
     
-    # Si es cotización abierta, ejecutar el motor de matching (después del commit para tener ID)
-    importadores_notificables = []
-    if cotizacion_data.modalidad == "abierta":
-        from services.matching_service import matching_cotizacion_abierta as mc
-        importadores_notificables = mc(
-            str(nuevo_cotizacion.id),
-            nuevo_cotizacion.pais_importacion,
-            nuevo_cotizacion.linea_producto,
-            db
-        ) or []
-
-    # Aviso a las empresas que pueden responderla (in-app + WhatsApp + correo).
-    try:
-        _notificar_cotizacion_en_pool(db, cotizacion=nuevo_cotizacion, importadores=importadores_notificables)
-        db.commit()
-    except Exception:
-        db.rollback()
-        logger.warning("No se pudo notificar la nueva cotización %s a las empresas", nuevo_cotizacion.id)
-
     return nuevo_cotizacion
 
+
+@router.post("/{cotizacion_id}/revision", response_model=CotizacionResponse)
+def revisar_cotizacion(
+    cotizacion_id: str, datos: RevisionCotizacionRequest,
+    db: Session = Depends(get_db), current_user: dict = Depends(require_rol("admin")),
+):
+    from services.eventos import evento_solicitud
+    from services.notificacion_service import crear_notificacion
+
+    cotizacion = db.query(Cotizacion).filter(Cotizacion.id == cotizacion_id).with_for_update().first()
+    if not cotizacion:
+        raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+    if cotizacion.estado != EstadoCotizacion.en_revision.value:
+        raise HTTPException(status_code=409, detail="La solicitud ya no está en revisión.")
+
+    empresas = []
+    if datos.accion == "publicar":
+        from utils.dias_habiles import fin_dias_habiles
+
+        if not cotizacion.foto_producto or not cotizacion.ciudad_entrega:
+            raise HTTPException(status_code=409, detail="La solicitud necesita foto y ciudad de entrega; devuélvela para completar.")
+        if cotizacion.tiene_proveedor is None:
+            raise HTTPException(status_code=409, detail="La solicitud debe indicar si tiene proveedor; devuélvela para completar.")
+        if cotizacion.tiene_proveedor:
+            if not cotizacion.cotizacion_proveedor_archivo_id:
+                raise HTTPException(status_code=409, detail="Falta la cotización del proveedor.")
+            _validar_adjunto_proveedor(db, cotizacion.cotizacion_proveedor_archivo_id, cotizacion.solicitante_id)
+            if not datos.proveedor_revisado:
+                raise HTTPException(status_code=409, detail="Revisa el adjunto y confirma que no contiene datos de contacto antes de publicarlo.")
+        if cotizacion.modalidad == "dirigida":
+            from services.cupo_cotizaciones import cupo_agotado, recibidas_hoy, registrar_recepcion
+
+            empresa = db.query(Importador).filter(Importador.id == cotizacion.importador_id).with_for_update().first()
+            if not empresa or empresa.estado != "activo":
+                raise HTTPException(status_code=409, detail="La importadora elegida ya no está activa.")
+            if not categoria_en(datos.categoria, empresa.especialidad_producto):
+                raise HTTPException(status_code=409, detail="La categoría no corresponde a la importadora elegida.")
+            if cupo_agotado(empresa.limite_cotizaciones_diarias, recibidas_hoy(db, [empresa.id]).get(str(empresa.id), 0)):
+                raise HTTPException(status_code=409, detail=MENSAJE_CUPO_AGOTADO.format(empresa=empresa.nombre_empresa))
+        cotizacion.linea_producto = datos.categoria
+        cotizacion.fecha_publicacion = datetime.utcnow()
+        cotizacion.fecha_limite_propuestas = fin_dias_habiles(cotizacion.fecha_publicacion, 3)
+        cotizacion.estado = EstadoCotizacion.dirigida.value if cotizacion.modalidad == "dirigida" else EstadoCotizacion.abierta.value
+        cotizacion.motivo_rechazo = None
+        db.flush()
+        if cotizacion.modalidad == "dirigida":
+            registrar_recepcion(db, importador_id=cotizacion.importador_id, cotizacion_id=cotizacion.id, modalidad="dirigida")
+        else:
+            from services.matching_service import matching_cotizacion_abierta
+
+            empresas = matching_cotizacion_abierta(
+                cotizacion.id, cotizacion.pais_importacion, cotizacion.linea_producto, db, confirmar=False
+            )
+        titulo, mensaje = "Solicitud publicada", "Tu solicitud fue publicada y ya puede recibir propuestas."
+    else:
+        cotizacion.estado = EstadoCotizacion.devuelta.value if datos.accion == "devolver" else EstadoCotizacion.rechazada_revision.value
+        cotizacion.motivo_rechazo = datos.mensaje
+        titulo = "Solicitud devuelta para completar" if datos.accion == "devolver" else "Solicitud rechazada"
+        mensaje = datos.mensaje
+
+    evento_solicitud(
+        db, f"solicitud_{datos.accion}", cotizacion, usuario=current_user,
+        estado_anterior=EstadoCotizacion.en_revision.value, estado_nuevo=cotizacion.estado,
+        motivo_detalle=datos.mensaje, datos={"proveedor_revisado": datos.proveedor_revisado},
+    )
+    crear_notificacion(
+        db, usuario_id=cotizacion.solicitante_id, tipo="cotizacion", titulo=titulo, mensaje=mensaje,
+        data={"cotizacion_id": str(cotizacion.id)},
+    )
+    db.commit()
+    db.refresh(cotizacion)
+
+    from services.notificacion_service import _despachar_canales_externos
+    _despachar_canales_externos(
+        db, usuario_id=cotizacion.solicitante_id, titulo=titulo, mensaje=mensaje,
+        enlace_relativo="/cotizaciones", whatsapp=False,
+    )
+    if datos.accion == "publicar":
+        try:
+            _notificar_cotizacion_en_pool(db, cotizacion=cotizacion, importadores=empresas)
+            db.commit()
+        except Exception:
+            db.rollback()
+            logger.exception("No se pudo notificar la publicación de la solicitud %s", cotizacion.id)
+    return cotizacion
+
+
+@router.put("/{cotizacion_id}/reenviar", response_model=CotizacionResponse)
+def reenviar_cotizacion(
+    cotizacion_id: str, datos: ReenvioCotizacionRequest,
+    db: Session = Depends(get_db), current_user: dict = Depends(require_rol("solicitante")),
+):
+    from services.eventos import evento_solicitud
+
+    cotizacion = db.query(Cotizacion).filter(
+        Cotizacion.id == cotizacion_id, Cotizacion.solicitante_id == current_user["user_id"]
+    ).with_for_update().first()
+    if not cotizacion:
+        raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+    if cotizacion.estado != EstadoCotizacion.devuelta.value:
+        raise HTTPException(status_code=409, detail="Solo puedes reenviar una solicitud devuelta.")
+    if cotizacion.unidad_cantidad == "unidades" and not datos.cantidad_minima.is_integer():
+        raise HTTPException(status_code=422, detail="La cantidad en unidades debe ser un número entero.")
+    _validar_adjunto_proveedor(db, datos.cotizacion_proveedor_archivo_id, cotizacion.solicitante_id)
+    cotizacion.nombre_producto = datos.nombre_producto
+    cotizacion.descripcion_cliente = datos.descripcion_cliente
+    cotizacion.cantidad_minima = datos.cantidad_minima
+    cotizacion.fotos_producto = datos.fotos_producto
+    cotizacion.foto_producto = datos.fotos_producto[0]
+    cotizacion.campos_personalizados_valores = _con_ciudad_entrega(cotizacion.campos_personalizados_valores, datos.ciudad_entrega)
+    cotizacion.tiene_proveedor = datos.tiene_proveedor
+    cotizacion.cotizacion_proveedor_archivo_id = datos.cotizacion_proveedor_archivo_id
+    cotizacion.estado = EstadoCotizacion.en_revision.value
+    cotizacion.motivo_rechazo = None
+    evento_solicitud(
+        db, "solicitud_reenviada", cotizacion, usuario=current_user,
+        estado_anterior=EstadoCotizacion.devuelta.value, estado_nuevo=cotizacion.estado,
+    )
+    db.commit()
+    db.refresh(cotizacion)
+    return cotizacion
+
+
 # ==================== Endpoints de Propuestas (Tarea 2.1) ====================
+
+def _validar_publicada_empresa(cotizacion: Cotizacion):
+    if cotizacion.estado in ("en_revision", "devuelta", "rechazada_revision"):
+        raise HTTPException(status_code=404, detail="Cotización no encontrada")
+
 
 def _validar_asignada(cotizacion: Cotizacion, importador_id_str: str, db: Session):
     """Una abierta solo la responde una empresa a la que se le asignó.
@@ -749,6 +1143,7 @@ def _validar_asignada(cotizacion: Cotizacion, importador_id_str: str, db: Sessio
     no Redis: así la regla es la misma en producción y en desarrollo, y no
     depende de que Redis siga teniendo el reparto.
     """
+    _validar_publicada_empresa(cotizacion)
     from services.asignacion import esta_asignada
     from services.cupo_cotizaciones import fue_omitida
 
@@ -820,9 +1215,12 @@ def _campos_propuesta(db: Session, propuesta: PropuestaCreate, importador_id: st
     """Precio, tiempo, incoterm y condiciones de la propuesta. Con el formulario
     nuevo los calcula el servidor (services/formulario_propuesta.py)."""
     if propuesta.formulario is not None:
-        from services.formulario_propuesta import armar
+        from services.formulario_propuesta import CondicionesPropuestaIncompletas, armar
 
-        return armar(db, propuesta.formulario, importador_id)
+        try:
+            return armar(db, propuesta.formulario, importador_id)
+        except CondicionesPropuestaIncompletas as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     return {
         "precio_ofrecido_usd": propuesta.precio_ofrecido_usd,
         "tiempo_estimado_entrega": propuesta.tiempo_estimado_entrega,
@@ -831,24 +1229,6 @@ def _campos_propuesta(db: Session, propuesta: PropuestaCreate, importador_id: st
         "cantidad": propuesta.cantidad,
         "moq_unit": propuesta.moq_unit,
     }
-
-
-def _publicar_propuesta_en_chat(db: Session, propuesta_db: Propuesta, cotizacion: Cotizacion, remitente_id: str) -> None:
-    """La tarjeta de la propuesta en el chat del comprador. Best-effort: si
-    falla, la propuesta ya quedó guardada y el comprador la ve en su cotización."""
-    from routers.chat import _publicar_mensaje
-    from services.formulario_propuesta import publicar_en_chat
-
-    try:
-        mensaje = publicar_en_chat(db, propuesta_db, cotizacion, remitente_id)
-        db.commit()
-    except Exception:
-        db.rollback()
-        logger.warning("No se pudo publicar en el chat la propuesta %s", propuesta_db.id, exc_info=True)
-        return
-    if mensaje is not None:
-        db.refresh(mensaje)
-        _publicar_mensaje(mensaje)
 
 
 def _notificar_propuesta_enviada(db: Session, *, cotizacion: Cotizacion, importador_id: Optional[str]) -> None:
@@ -913,14 +1293,19 @@ def _notificar_cotizacion_en_pool(db: Session, *, cotizacion: Cotizacion, import
     if cotizacion.modalidad == "dirigida" and cotizacion.importador_id:
         destino = [str(cotizacion.importador_id)]
 
+    from utils.contacto_prohibido import contiene_contacto
+
     etiqueta = "dirigida a tu empresa" if cotizacion.modalidad == "dirigida" else "abierta que encaja con tu especialidad"
+    producto = cotizacion.nombre_producto
+    if contiene_contacto(producto):
+        producto = "producto con información reservada"
     for importador_id in destino:
         _notificar_empresa(
             db,
             importador_id=importador_id,
             tipo="cotizacion",
             titulo="Tienes una nueva solicitud de cotización",
-            mensaje=f"Cotización {etiqueta}: {cotizacion.nombre_producto}.",
+            mensaje=f"Cotización {etiqueta}: {producto}.",
             data={"cotizacion_id": str(cotizacion.id), "modalidad": cotizacion.modalidad},
             enlace_relativo="/cotizaciones",
         )
@@ -976,13 +1361,17 @@ async def enviar_propuesta(
     cotizacion = db.query(Cotizacion).filter(
         Cotizacion.id == cotizacion_id_str,
         Cotizacion.estado.in_(["abierta", "propuestas_recibidas", "dirigida"])
-    ).first()
+    ).with_for_update().first()
     
     if not cotizacion:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Cotización no encontrada o no está abierta a propuestas"
         )
+
+    from services.plazo_solicitud import vencio_recepcion
+    if vencio_recepcion(cotizacion, datetime.utcnow()):
+        raise HTTPException(status_code=409, detail="El plazo para enviar propuestas terminó.")
 
     if cotizacion.modalidad == "dirigida":
         if cotizacion.importador_id != importador_id_str:
@@ -1072,8 +1461,6 @@ async def enviar_propuesta(
         db.rollback()
         logger.warning("No se pudo notificar la propuesta enviada de %s", importador_id_str)
 
-    _publicar_propuesta_en_chat(db, nueva_propuesta, cotizacion, user_id_str)
-    
     # 7. Actualizar estado en Redis (best-effort, después de confirmar en la base de datos).
     # Si Redis falla aquí ya no se debe revertir la propuesta, que ya quedó persistida en MySQL/SQLite.
     if config.redis_client:
@@ -1208,10 +1595,29 @@ async def editar_propuesta(
     if propuesta_db.importador_id != current_user.get("importador_id"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No autorizado sobre esta propuesta")
 
+    db.query(Cotizacion).filter(Cotizacion.id == propuesta_db.cotizacion_id).with_for_update().first()
+    db.refresh(propuesta_db, with_for_update=True)
     if propuesta_db.estado not in (EstadoPropuesta.borrador.value, EstadoPropuesta.pendiente.value):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Solo se puede editar una propuesta en borrador o pendiente")
 
+    if propuesta_db.preaceptada_por_solicitante:
+        raise HTTPException(status_code=409, detail="No puedes editar una propuesta elegida mientras espera confirmación.")
+
     campos = _campos_propuesta(db, propuesta, propuesta_db.importador_id)
+    version_anterior = None
+    if propuesta_db.estado == EstadoPropuesta.pendiente.value:
+        version_anterior = {
+            "version": (propuesta_db.revisiones or 0) + 1,
+            "precio_ofrecido_usd": propuesta_db.precio_ofrecido_usd,
+            "tiempo_estimado_entrega": propuesta_db.tiempo_estimado_entrega,
+            "incoterm": propuesta_db.incoterm,
+            "condiciones_adicionales": propuesta_db.condiciones_adicionales,
+            "cantidad": propuesta_db.cantidad,
+            "moq_unit": propuesta_db.moq_unit,
+            "creado_por_usuario_id": propuesta_db.creado_por_usuario_id,
+            "fecha_envio": propuesta_db.fecha_envio.isoformat() if propuesta_db.fecha_envio else None,
+            "fecha_modificacion": propuesta_db.fecha_modificacion.isoformat() if propuesta_db.fecha_modificacion else None,
+        }
     propuesta_db.precio_ofrecido_usd = campos["precio_ofrecido_usd"]
     propuesta_db.tiempo_estimado_entrega = campos["tiempo_estimado_entrega"]
     propuesta_db.incoterm = campos["incoterm"]
@@ -1223,6 +1629,9 @@ async def editar_propuesta(
     # Una edición reinicia la pre-aceptación mutua: cualquier cambio debe volver a confirmarse
     propuesta_db.preaceptada_por_solicitante = False
     propuesta_db.preaceptada_por_empresa = False
+    propuesta_db.elegida_en = None
+    propuesta_db.confirmar_hasta = None
+    propuesta_db.version_elegida = None
 
     # Solo cuenta para la bitácora lo que ve el cliente: retocar un borrador no
     # cambia nada del negocio todavía.
@@ -1239,17 +1648,11 @@ async def editar_propuesta(
             evento_propuesta(
                 db, TiposEvento.PROPUESTA_EDITADA, propuesta_db, cotizacion, usuario=current_user,
                 estado_nuevo=EstadoPropuesta.pendiente.value,
+                datos={"version_anterior": version_anterior},
             )
 
     db.commit()
     db.refresh(propuesta_db)
-
-    # El comprador ya la tenía: la versión nueva le llega como otra tarjeta.
-    if propuesta_db.estado == EstadoPropuesta.pendiente.value:
-        cotizacion = db.query(Cotizacion).filter(Cotizacion.id == propuesta_db.cotizacion_id).first()
-        if cotizacion is not None:
-            _publicar_propuesta_en_chat(db, propuesta_db, cotizacion, str(PyUUID(current_user["user_id"])))
-            db.refresh(propuesta_db)
 
     return propuesta_db
 
@@ -1282,9 +1685,16 @@ async def enviar_borrador_propuesta(
     if propuesta_db.estado != EstadoPropuesta.borrador.value:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Solo se puede enviar una propuesta en estado borrador")
 
-    cotizacion = db.query(Cotizacion).filter(Cotizacion.id == propuesta_db.cotizacion_id).first()
+    cotizacion = db.query(Cotizacion).filter(Cotizacion.id == propuesta_db.cotizacion_id).with_for_update().first()
     if not cotizacion:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cotización no encontrada")
+
+    db.refresh(propuesta_db, with_for_update=True)
+    if propuesta_db.estado != EstadoPropuesta.borrador.value:
+        raise HTTPException(status_code=400, detail="Solo se puede enviar una propuesta en estado borrador")
+    from services.plazo_solicitud import vencio_recepcion
+    if cotizacion.estado not in ("abierta", "dirigida", "propuestas_recibidas") or vencio_recepcion(cotizacion, datetime.utcnow()):
+        raise HTTPException(status_code=409, detail="El plazo para enviar propuestas terminó.")
 
     _validar_asignada(cotizacion, propuesta_db.importador_id, db)
     _validar_congruencia_categoria(cotizacion, propuesta_db.importador_id, db)
@@ -1306,8 +1716,6 @@ async def enviar_borrador_propuesta(
     _notificar_propuesta_enviada(db, cotizacion=cotizacion, importador_id=propuesta_db.importador_id)
 
     db.commit()
-    db.refresh(propuesta_db)
-    _publicar_propuesta_en_chat(db, propuesta_db, cotizacion, str(PyUUID(current_user["user_id"])))
     db.refresh(propuesta_db)
 
     if config.redis_client and cotizacion.modalidad == "abierta":
@@ -1432,11 +1840,14 @@ async def listar_propuestas(
             precio_ofrecido_usd=p.precio_ofrecido_usd,
             tiempo_estimado_entrega=p.tiempo_estimado_entrega,
             incoterm=p.incoterm,
-            condiciones_adicionales=p.condiciones_adicionales,
+            condiciones_adicionales=proyectar_condiciones_adicionales(p.condiciones_adicionales, rol),
             estado=p.estado.value if isinstance(p.estado, EstadoPropuesta) else p.estado,
             creado_por_usuario_id=p.creado_por_usuario_id,
             preaceptada_por_solicitante=p.preaceptada_por_solicitante,
             preaceptada_por_empresa=p.preaceptada_por_empresa,
+            elegida_en=p.elegida_en,
+            confirmar_hasta=p.confirmar_hasta,
+            version_elegida=p.version_elegida,
             cantidad=p.cantidad,
             fecha_envio=p.fecha_envio,
             revisiones=p.revisiones or 0,
@@ -1522,137 +1933,13 @@ async def obtener_estado_matching(
 async def aceptar_propuesta(
     cotizacion_id: str,
     solicitud: PropuestaAceptadaRequest,
-    db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol("solicitante"))
+    current_user: dict = Depends(require_rol("solicitante")),
 ):
-    """
-    Abre la negociación con la empresa de una propuesta: crea (o reutiliza) el
-    chat con el asesor asignado (o el dueño, si nadie la reclamó) para que
-    ambas partes negocien antes de la aceptación definitiva.
-
-    **Este endpoint NO acepta la propuesta de forma definitiva.** Desde la
-    Semana 4, una propuesta solo queda aceptada mediante doble aceptación
-    mutua: ver `POST /propuestas/{propuesta_id}/pre-aceptar`. Este paso previo
-    solo habilita el canal de chat para negociar condiciones antes de que
-    ambas partes confirmen.
-
-    - **cotizacion_id**: ID de la cotización (UUID)
-    - **importador_id**: ID del importador cuya propuesta se quiere negociar
-    """
-    from uuid import UUID as PyUUID
-    
-    user_id_str = str(PyUUID(current_user["user_id"]))  # Convertir a string para SQLite
-    
-    try:
-        cotizacion_id_str = str(PyUUID(cotizacion_id))  # Validar UUID
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="ID de cotización inválido"
-        )
-    
-    # Verificar que el solicitante es el dueño de la cotización
-    cotizacion = db.query(Cotizacion).filter(
-        Cotizacion.id == cotizacion_id_str,
-        Cotizacion.solicitante_id == user_id_str
-    ).first()
-    
-    if not cotizacion:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Cotización no encontrada"
-        )
-    
-    # Verificar que la cotización está en estado "propuestas_recibidas"
-    if cotizacion.estado != EstadoCotizacion.propuestas_recibidas.value:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="La cotización no tiene propuestas pendientes para negociar"
-        )
-    
-    # Verificar que la propuesta existe y es del importador indicado
-    try:
-        importador_id_str = str(PyUUID(solicitud.importador_id))  # Validar UUID
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="ID de importador inválido"
-        )
-    
-    propuesta = db.query(Propuesta).filter(
-        Propuesta.cotizacion_id == cotizacion_id_str,
-        Propuesta.importador_id == importador_id_str,
-        Propuesta.estado == EstadoPropuesta.pendiente.value
-    ).first()
-    
-    if not propuesta:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Propuesta no encontrada o ya fue aceptada/rechazada"
-        )
-
-    # Notificación persistente + Redis (best-effort) al asesor asignado.
-    if cotizacion.asesor_asignado_id:
-        from services.notificacion_service import crear_notificacion_best_effort
-        from services.pdf_document_service import generate_order_documents
-        crear_notificacion_best_effort(
-            db,
-            usuario_id=cotizacion.asesor_asignado_id,
-            tipo="negociacion",
-            titulo="El comprador quiere negociar",
-            mensaje="Se abrió el canal de chat de una cotización que reclamaste.",
-            data={
-                "tipo": "negociacion_iniciada",
-                "cotizacion_id": cotizacion_id_str,
-                "importador_id": importador_id_str,
-            },
-        )
-    if config.redis_client and cotizacion.asesor_asignado_id:
-        try:
-            config.redis_client.publish(
-                f"asesor:{cotizacion.asesor_asignado_id}:notificaciones",
-                str({
-                    "tipo": "negociacion_iniciada",
-                    "cotizacion_id": cotizacion_id_str,
-                    "importador_id": importador_id_str
-                })
-            )
-        except Exception:
-            logger.warning("No se pudo notificar al asesor asignado de la cotización %s", cotizacion_id_str)
-
-    # El hilo normalmente ya existe (se abre al reclamar la cotización). Esto
-    # cubre el caso de la propuesta enviada directamente por la cuenta dueña,
-    # donde nadie pasó por el reclamo.
-    from models.usuario import Usuario as UsuarioModel
-
-    importador_usuario_id = cotizacion.asesor_asignado_id
-    if not importador_usuario_id:
-        dueño = db.query(UsuarioModel).filter(
-            UsuarioModel.importador_id == importador_id_str,
-            UsuarioModel.rol == "importador"
-        ).first()
-        importador_usuario_id = str(dueño.id) if dueño else None
-
-    if importador_usuario_id:
-        _asegurar_chat_negociacion(
-            db,
-            cotizacion=cotizacion,
-            importador_usuario_id=importador_usuario_id,
-        )
-
-    from services.eventos import Evento, TiposEvento, evento_propuesta
-
-    # Una vez por propuesta: el cliente puede volver a pulsar "Negociar".
-    ya_en_negociacion = db.query(Evento.id).filter(
-        Evento.tipo == TiposEvento.PROPUESTA_EN_NEGOCIACION,
-        Evento.propuesta_id == str(propuesta.id),
-    ).first()
-    if not ya_en_negociacion:
-        evento_propuesta(db, TiposEvento.PROPUESTA_EN_NEGOCIACION, propuesta, cotizacion, usuario=current_user)
-    db.commit()
-
-    db.refresh(cotizacion)
-    return cotizacion
+    """Ruta heredada: la negociación solo se abre tras la confirmación mutua."""
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="El chat se abre después de que ambas partes confirmen la propuesta elegida.",
+    )
 
 
 @router.post("/{cotizacion_id}/desbloquear", response_model=CotizacionResponse)
@@ -1694,6 +1981,64 @@ async def desbloquear_cotizacion_por_punto(
     return cotizacion
 
 
+@propuestas_router.post("/{propuesta_id}/no-confirmar", response_model=PropuestaResponse)
+async def no_confirmar_propuesta(
+    propuesta_id: str,
+    solicitud: NoConfirmarPropuestaRequest,
+    current_user: dict = Depends(require_rol("importador")),
+    db: Session = Depends(get_db),
+):
+    propuesta = db.query(Propuesta).filter(Propuesta.id == propuesta_id).first()
+    if not propuesta:
+        raise HTTPException(status_code=404, detail="Propuesta no encontrada")
+    if propuesta.importador_id != current_user.get("importador_id"):
+        raise HTTPException(status_code=403, detail="No autorizado sobre esta propuesta")
+    cotizacion = db.query(Cotizacion).filter(Cotizacion.id == propuesta.cotizacion_id).with_for_update().first()
+    if not cotizacion:
+        raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+    db.refresh(propuesta, with_for_update=True)
+    if propuesta.estado != EstadoPropuesta.pendiente.value or not propuesta.preaceptada_por_solicitante:
+        raise HTTPException(status_code=409, detail="La propuesta no está esperando confirmación.")
+    from services.plazo_eleccion import vencer_eleccion
+
+    if vencer_eleccion(db, cotizacion, propuesta, datetime.utcnow()):
+        db.commit()
+        raise HTTPException(status_code=409, detail="El plazo para confirmar esta elección venció.")
+
+    propuesta.preaceptada_por_solicitante = False
+    propuesta.preaceptada_por_empresa = False
+    propuesta.estado = EstadoPropuesta.rechazada.value
+    cotizacion.motivo_eleccion = None
+    cotizacion.motivo_eleccion_detalle = None
+    from services.eventos import registrar_evento
+    from services.notificacion_service import notificar
+
+    ahora = datetime.utcnow()
+    registrar_evento(
+        db, "propuesta_no_confirmada", cotizacion_id=cotizacion.id, propuesta_id=propuesta.id,
+        importador_id=propuesta.importador_id, usuario=current_user,
+        estado_anterior=EstadoPropuesta.pendiente.value, estado_nuevo=EstadoPropuesta.rechazada.value,
+        motivo_detalle=solicitud.motivo, datos={"version_elegida": propuesta.version_elegida}, fecha=ahora,
+    )
+    from services.suspension_rotacion import registrar_fallo
+
+    registrar_fallo(db, propuesta.importador_id, ahora)
+    notificar(
+        db, usuario_id=cotizacion.solicitante_id, tipo="propuesta",
+        titulo="La importadora no puede confirmar la propuesta",
+        mensaje=f"Motivo: {solicitud.motivo}. Puedes elegir otra propuesta disponible.",
+        data={"cotizacion_id": str(cotizacion.id), "propuesta_id": str(propuesta.id)},
+        enlace_relativo="/cotizaciones",
+    )
+    db.commit()
+    db.refresh(propuesta)
+    respuesta = PropuestaResponse.model_validate(propuesta)
+    respuesta.condiciones_adicionales = proyectar_condiciones_adicionales(
+        propuesta.condiciones_adicionales, current_user.get("rol")
+    )
+    return respuesta
+
+
 @propuestas_router.post("/{propuesta_id}/pre-aceptar", response_model=PropuestaResponse)
 async def pre_aceptar_propuesta(
     propuesta_id: str,
@@ -1707,8 +2052,8 @@ async def pre_aceptar_propuesta(
 
     - El **solicitante** dueño de la cotización marca/revierte el lado "solicitante".
     - Solo la cuenta **dueña** (rol `importador`) marca/revierte el lado
-      "empresa": el asesor negocia, pero quien compromete a la empresa es su
-      representante, que revisa el chat de la negociación antes de confirmar.
+      "empresa": el asesor puede preparar la propuesta, pero la confirmación
+      que abre la Conexión corresponde a su representante.
 
     Cuando ambos lados quedan en `True` (sin importar el orden), la propuesta
     se finaliza automáticamente en la misma transacción:
@@ -1717,9 +2062,9 @@ async def pre_aceptar_propuesta(
       empresa ganadora (también en modalidad abierta, donde antes quedaba NULL).
     - Se crea la **Orden automáticamente** (sin pago de por medio: la plataforma
       solo conecta, no se responsabiliza del cumplimiento entre las partes).
-    - El chat **sigue con el asesor** que negoció, pero cambia de asunto: pasa a
-      ser el seguimiento del embarque. La empresa lo coordina con él por el
-      canal interno (`POST /chat/interno`).
+    - Se crea el chat de la Conexión asociado a la orden, solo después de ambas
+      confirmaciones. La empresa coordina internamente con su asesor por
+      `POST /chat/interno`.
 
     Mientras el otro lado no haya aceptado, cualquiera de las dos partes puede
     revertir su propia marca (`aceptar: false`). Una vez finalizada (ambos lados
@@ -1747,9 +2092,13 @@ async def pre_aceptar_propuesta(
             detail="Solo se puede pre-aceptar una propuesta enviada (pendiente); si ya fue aceptada, quedó bloqueada"
         )
 
-    cotizacion = db.query(Cotizacion).filter(Cotizacion.id == propuesta.cotizacion_id).first()
+    cotizacion = db.query(Cotizacion).filter(Cotizacion.id == propuesta.cotizacion_id).with_for_update().first()
     if not cotizacion:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cotización no encontrada")
+
+    db.refresh(propuesta, with_for_update=True)
+    if propuesta.estado != EstadoPropuesta.pendiente.value:
+        raise HTTPException(status_code=400, detail="La propuesta ya no está pendiente.")
 
     rol = current_user["rol"]
     lado = None
@@ -1757,17 +2106,14 @@ async def pre_aceptar_propuesta(
     if rol == "solicitante" and cotizacion.solicitante_id == user_id_str:
         lado = "solicitante"
     elif rol == "importador" and current_user.get("importador_id") == propuesta.importador_id:
-        # La confirmación de la empresa la da la cuenta dueña, no el asesor: es
-        # el paso en el que la empresa revisa la negociación de su asesor (el
-        # chat queda como evidencia) antes de comprometerse con la orden.
+        # La confirmación de la empresa la da la cuenta dueña, no el asesor.
         lado = "empresa"
     elif rol == "asesor" and current_user.get("importador_id") == propuesta.importador_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=(
                 "La aceptación final la confirma la cuenta dueña de la empresa. "
-                "Tu negociación queda registrada en el chat y es lo que revisará "
-                "antes de cerrar la operación."
+                "El chat se habilita cuando ambas partes confirman."
             )
         )
 
@@ -1776,6 +2122,37 @@ async def pre_aceptar_propuesta(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="No autorizado para pre-aceptar esta propuesta"
         )
+
+    if lado == "empresa" and solicitud.aceptar:
+        from services.comisiones import hay_deuda_vencida
+
+        if hay_deuda_vencida(db, propuesta.importador_id):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="La cuenta de la importadora tiene una fracción de comisión vencida e impaga.",
+            )
+
+    from services.plazo_eleccion import vencer_eleccion
+
+    if vencer_eleccion(db, cotizacion, propuesta, datetime.utcnow()):
+        if lado == "empresa":
+            db.commit()
+            raise HTTPException(status_code=409, detail="El plazo para confirmar esta elección venció.")
+
+    if lado == "empresa" and solicitud.aceptar and not propuesta.preaceptada_por_solicitante:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="El comprador debe elegir la propuesta antes de que la empresa la confirme.")
+
+    if lado == "solicitante" and solicitud.aceptar:
+        otra_elegida = db.query(Propuesta).filter(
+            Propuesta.cotizacion_id == cotizacion.id,
+            Propuesta.id != propuesta.id,
+            Propuesta.estado == EstadoPropuesta.pendiente.value,
+            Propuesta.preaceptada_por_solicitante.is_(True),
+        ).with_for_update().first()
+        if otra_elegida and vencer_eleccion(db, cotizacion, otra_elegida, datetime.utcnow()):
+            otra_elegida = None
+        if otra_elegida:
+            raise HTTPException(status_code=409, detail="Ya elegiste otra propuesta. Retira esa elección antes de elegir una distinta.")
 
     if lado == "empresa" and (solicitud.motivo_eleccion or solicitud.motivo_detalle):
         raise HTTPException(
@@ -1786,7 +2163,18 @@ async def pre_aceptar_propuesta(
     from services.eventos import TiposEvento, evento_propuesta
 
     if lado == "solicitante":
+        era_elegida = propuesta.preaceptada_por_solicitante
         propuesta.preaceptada_por_solicitante = solicitud.aceptar
+        if solicitud.aceptar and not era_elegida:
+            propuesta.version_elegida = (propuesta.revisiones or 0) + 1
+            from utils.dias_habiles import fin_dias_habiles
+
+            propuesta.elegida_en = datetime.utcnow()
+            propuesta.confirmar_hasta = fin_dias_habiles(propuesta.elegida_en, 2)
+        elif not solicitud.aceptar:
+            propuesta.elegida_en = None
+            propuesta.confirmar_hasta = None
+            propuesta.version_elegida = None
         # Por qué eligió esta propuesta: se convierte en el motivo de descarte
         # de las demás cuando la orden se cierre. Si retira la aceptación, el
         # motivo deja de valer.
@@ -1810,53 +2198,16 @@ async def pre_aceptar_propuesta(
             mensaje=(
                 f"Cotización de {cotizacion.nombre_producto}. "
                 + (
-                    "Revisa el chat de la negociación y confírmala desde la cuenta de la empresa para cerrar la operación."
+                    ("Confirma la propuesta desde la cuenta de la empresa para abrir la Conexión."
+                     + (f" Plazo: {(propuesta.confirmar_hasta - timedelta(hours=5)):%d/%m/%Y} al final del día (hora de Colombia)." if propuesta.confirmar_hasta else ""))
                     if solicitud.aceptar
-                    else "La negociación sigue abierta."
+                    else "La elección quedó retirada. Puedes elegir otra propuesta disponible."
                 )
             ),
-            data={"cotizacion_id": str(cotizacion.id), "propuesta_id": str(propuesta.id)},
+            data={"cotizacion_id": str(cotizacion.id), "propuesta_id": str(propuesta.id),
+                  "confirmar_hasta": propuesta.confirmar_hasta.isoformat() if solicitud.aceptar and propuesta.confirmar_hasta else None},
             enlace_relativo="/cotizaciones",
         )
-        if solicitud.aceptar:
-            conversacion = db.query(ConversacionChat).filter(
-                ConversacionChat.cotizacion_id == cotizacion.id
-            ).first()
-            if not conversacion:
-                dueño = db.query(UsuarioModel).filter(
-                    UsuarioModel.importador_id == propuesta.importador_id,
-                    UsuarioModel.rol == "importador",
-                ).first()
-                responsable_id = cotizacion.asesor_asignado_id or (str(dueño.id) if dueño else None)
-                if responsable_id:
-                    conversacion = ConversacionChat(
-                        id=str(gen_uuid()),
-                        cotizacion_id=cotizacion.id,
-                        solicitante_id=cotizacion.solicitante_id,
-                        importador_usuario_id=responsable_id,
-                    )
-                    db.add(conversacion)
-                    db.flush()
-            if conversacion and not any(
-                (mensaje.metadata_json or {}).get("tipo_evento") == "comprador_acepto_propuesta"
-                for mensaje in conversacion.mensajes
-            ):
-                db.add(MensajeChat(
-                    id=str(gen_uuid()),
-                    conversacion_id=conversacion.id,
-                    remitente_id=user_id_str,
-                    contenido=(
-                        "El comprador aceptó la propuesta. "
-                        "La operación queda pendiente de la confirmación de la empresa; "
-                        "pueden continuar la coordinación por este chat."
-                    ),
-                    tipo=TipoMensajeChat.sistema,
-                    metadata_json={
-                        "tipo_evento": "comprador_acepto_propuesta",
-                        "cotizacion_id": str(cotizacion.id),
-                        "propuesta_id": str(propuesta.id),
-                    },
-                ))
     else:
         propuesta.preaceptada_por_empresa = solicitud.aceptar
         from services.notificacion_service import notificar as _notificar_usuario
@@ -1875,7 +2226,16 @@ async def pre_aceptar_propuesta(
 
     evento_propuesta(
         db, TiposEvento.PROPUESTA_PREACEPTADA, propuesta, cotizacion, usuario=current_user,
-        datos={"lado": lado, "aceptar": solicitud.aceptar},
+        datos={"lado": lado, "aceptar": solicitud.aceptar, "version_elegida": propuesta.version_elegida,
+               "confirmar_hasta": propuesta.confirmar_hasta.isoformat() if propuesta.confirmar_hasta else None,
+               "condiciones_elegidas": {
+                   "precio_ofrecido_usd": propuesta.precio_ofrecido_usd,
+                   "tiempo_estimado_entrega": propuesta.tiempo_estimado_entrega,
+                   "incoterm": propuesta.incoterm,
+                   "condiciones_adicionales": propuesta.condiciones_adicionales,
+                   "cantidad": propuesta.cantidad,
+                   "moq_unit": propuesta.moq_unit,
+               } if lado == "solicitante" and solicitud.aceptar and not era_elegida else None},
         motivo=solicitud.motivo_eleccion if lado == "solicitante" and solicitud.aceptar else None,
         motivo_detalle=(solicitud.motivo_detalle or None) if lado == "solicitante" and solicitud.aceptar else None,
     )
@@ -1937,10 +2297,14 @@ async def pre_aceptar_propuesta(
                 precio_acordado_usd=propuesta.precio_ofrecido_usd,
                 tiempo_estimado_entrega=propuesta.tiempo_estimado_entrega,
                 condiciones_adicionales=propuesta.condiciones_adicionales,
-                shipping_mark=marca
+                shipping_mark=marca,
+                flujo_operativo_v2=True,
             )
             db.add(nueva_orden)
             db.flush()
+            from services.pagos_orden import crear_hitos_pago_orden
+
+            crear_hitos_pago_orden(db, nueva_orden)
             db.add(HistorialEstadosOrden(
                 orden_id=nueva_orden.id,
                 estado_anterior=None,
@@ -1962,6 +2326,10 @@ async def pre_aceptar_propuesta(
             except Exception:
                 logger.warning("No se pudo crear la carpeta de pagos de la orden %s", nueva_orden.id)
 
+        from services.comisiones import registrar_comision_orden
+
+        registrar_comision_orden(db, nueva_orden, user_id_str)
+
         evento_propuesta(
             db, TiposEvento.PROPUESTA_ACEPTADA, propuesta, cotizacion, usuario=current_user,
             estado_anterior=EstadoPropuesta.pendiente.value, estado_nuevo=EstadoPropuesta.aceptada.value,
@@ -1980,20 +2348,29 @@ async def pre_aceptar_propuesta(
         except Exception:
             logger.warning("No se pudieron generar documentos PDF automáticos para la orden %s", nueva_orden.id)
 
-        # El mismo hilo cambia de asunto: deja de ser la negociación de la
-        # cotización y pasa a ser el seguimiento del embarque. Lo sigue
-        # atendiendo el asesor que negoció —es quien conoce el trato— y no el
-        # dueño, que solo entra a confirmar y a supervisar.
+        # La conversación de la Conexión se crea solo después de ambas confirmaciones.
         dueño = db.query(UsuarioModel).filter(
             UsuarioModel.importador_id == propuesta.importador_id,
             UsuarioModel.rol == "importador"
         ).first()
         dueño_id = str(dueño.id) if dueño else None
-        responsable_id = cotizacion.asesor_asignado_id or dueño_id
+        asesor_ganador = db.query(UsuarioModel).filter(
+            UsuarioModel.id == cotizacion.asesor_asignado_id,
+            UsuarioModel.importador_id == propuesta.importador_id,
+        ).first() if cotizacion.asesor_asignado_id else None
+        responsable_id = str(asesor_ganador.id) if asesor_ganador else dueño_id
+        if not asesor_ganador:
+            cotizacion.asesor_asignado_id = None
+            nueva_orden.asesor_asignado_id = None
 
         conversacion = db.query(ConversacionChat).filter(
             ConversacionChat.cotizacion_id == cotizacion.id
         ).first()
+
+        if conversacion and not conversacion.orden_id:
+            conversacion.cotizacion_id = None
+            db.flush()
+            conversacion = None
 
         if not conversacion and responsable_id:
             conversacion = ConversacionChat(
@@ -2077,7 +2454,11 @@ async def pre_aceptar_propuesta(
     db.commit()
     db.refresh(propuesta)
 
-    return propuesta
+    respuesta = PropuestaResponse.model_validate(propuesta)
+    respuesta.condiciones_adicionales = proyectar_condiciones_adicionales(
+        propuesta.condiciones_adicionales, current_user.get("rol")
+    )
+    return respuesta
 
 # ==================== Rechazo de una cotización por la empresa ====================
 

@@ -1,12 +1,10 @@
-"""Ciclo de vida del chat: reclamo → negociación → orden → seguimiento.
+"""Ciclo de vida del chat: doble confirmación → Conexión → seguimiento.
 
 El recorrido que cubre este archivo:
 
-1. El asesor reclama la cotización y el canal con el cliente queda abierto solo
-   con eso, sin que ninguna de las dos partes tenga que pedirlo.
-2. Negocian por ese hilo; el cliente acepta.
-3. La confirmación final la da la cuenta dueña, que revisa el chat del asesor.
-4. Creada la orden, el hilo sigue con el asesor y pasa a ser el del embarque.
+1. Reclamar una cotización no abre el canal con el cliente.
+2. Elegir la propuesta tampoco abre el canal; la empresa debe confirmar.
+3. La doble confirmación crea la orden y el chat de Conexión.
 5. La empresa coordina al asesor por un canal interno que el cliente no ve, y
    el asesor mueve el estado de la orden.
 """
@@ -104,7 +102,7 @@ def _con_propuesta(db_session, cotizacion, importador_id):
 
 
 class TestChatAlReclamar:
-    def test_reclamar_abre_el_canal_con_el_cliente(self, client, db_session, solicitante, empresa, asesor):
+    def test_reclamar_no_abre_el_canal_con_el_cliente(self, client, db_session, solicitante, empresa, asesor):
         importador, _dueño = empresa
         cotizacion = _crear_cotizacion(db_session, solicitante, importador.id)
 
@@ -114,42 +112,26 @@ class TestChatAlReclamar:
         conversacion = db_session.query(ConversacionChat).filter(
             ConversacionChat.cotizacion_id == cotizacion.id
         ).first()
-        assert conversacion is not None
-        assert conversacion.tipo == TipoConversacion.negociacion.value
-        assert conversacion.importador_usuario_id == str(asesor.id)
-        assert conversacion.solicitante_id == str(solicitante.id)
+        assert conversacion is None
 
-    def test_el_cliente_ve_el_hilo_sin_haber_hecho_nada(self, client, db_session, solicitante, empresa, asesor):
+    def test_el_cliente_no_ve_un_chat_antes_de_la_conexion(self, client, db_session, solicitante, empresa, asesor):
         importador, _dueño = empresa
         cotizacion = _crear_cotizacion(db_session, solicitante, importador.id)
         client.post(f"/cotizaciones/{cotizacion.id}/reclamar", headers=auth_headers_for(asesor))
 
         response = client.get("/chat/conversaciones", headers=auth_headers_for(solicitante))
         assert response.status_code == 200
-        hilos = response.json()
-        assert len(hilos) == 1
-        assert hilos[0]["cotizacion_id"] == str(cotizacion.id)
-        # Quien pregunta es el cliente, así que la contraparte es el asesor.
-        assert hilos[0]["contraparte_nombre"] == "Asesor Flujo"
+        assert response.json() == []
 
-    def test_deja_un_mensaje_de_sistema_explicando_quien_atiende(self, client, db_session, solicitante, empresa, asesor):
+    def test_reclamar_no_deja_mensajes_de_chat(self, client, db_session, solicitante, empresa, asesor):
         importador, _dueño = empresa
         cotizacion = _crear_cotizacion(db_session, solicitante, importador.id)
         client.post(f"/cotizaciones/{cotizacion.id}/reclamar", headers=auth_headers_for(asesor))
 
-        conversacion = db_session.query(ConversacionChat).filter(
-            ConversacionChat.cotizacion_id == cotizacion.id
-        ).first()
-        mensaje = db_session.query(MensajeChat).filter(
-            MensajeChat.conversacion_id == conversacion.id,
-            MensajeChat.tipo == TipoMensajeChat.sistema.value,
-        ).first()
-        assert mensaje is not None
-        assert "Asesor Flujo" in mensaje.contenido
-        assert "Empresa Flujo Chat" in mensaje.contenido
+        assert db_session.query(MensajeChat).count() == 0
 
     def test_reclamar_no_duplica_un_hilo_existente(self, client, db_session, solicitante, empresa, asesor):
-        """El hilo puede existir ya si el dueño respondió antes por su cuenta."""
+        """Un hilo heredado no se duplica y permanece inaccesible sin orden."""
         importador, dueño = empresa
         cotizacion = _crear_cotizacion(db_session, solicitante, importador.id)
         db_session.add(ConversacionChat(
@@ -161,6 +143,10 @@ class TestChatAlReclamar:
 
         response = client.post(f"/cotizaciones/{cotizacion.id}/reclamar", headers=auth_headers_for(asesor))
         assert response.status_code == 200
+        assert client.get(
+            f"/chat/conversaciones/{db_session.query(ConversacionChat).filter_by(cotizacion_id=cotizacion.id).one().id}/mensajes",
+            headers=auth_headers_for(solicitante),
+        ).status_code == 403
 
         hilos = db_session.query(ConversacionChat).filter(
             ConversacionChat.cotizacion_id == cotizacion.id
@@ -169,13 +155,14 @@ class TestChatAlReclamar:
 
 
 class TestSeguimientoTrasLaOrden:
-    def test_el_hilo_pasa_a_ser_el_del_embarque(self, client, db_session, solicitante, empresa, asesor):
+    def test_la_conexion_crea_el_chat_solo_tras_ambas_confirmaciones(self, client, db_session, solicitante, empresa, asesor):
         importador, dueño = empresa
         cotizacion = _crear_cotizacion(db_session, solicitante, importador.id)
         client.post(f"/cotizaciones/{cotizacion.id}/reclamar", headers=auth_headers_for(asesor))
         propuesta = _con_propuesta(db_session, cotizacion, importador.id)
 
         client.post(f"/propuestas/{propuesta.id}/pre-aceptar", json={"aceptar": True}, headers=auth_headers_for(solicitante))
+        assert db_session.query(ConversacionChat).filter_by(cotizacion_id=cotizacion.id).first() is None
         client.post(f"/propuestas/{propuesta.id}/pre-aceptar", json={"aceptar": True}, headers=auth_headers_for(dueño))
 
         orden = db_session.query(Orden).filter(Orden.cotizacion_id == cotizacion.id).first()
@@ -185,7 +172,7 @@ class TestSeguimientoTrasLaOrden:
         conversacion = db_session.query(ConversacionChat).filter(
             ConversacionChat.cotizacion_id == cotizacion.id
         ).first()
-        # Mismo hilo, mismo interlocutor, nuevo asunto.
+        # La conversación nace ligada a la orden, después de la confirmación mutua.
         assert conversacion.orden_id == orden.id
         assert conversacion.importador_usuario_id == str(asesor.id)
 

@@ -9,7 +9,7 @@ from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.propuesta import Propuesta, EstadoPropuesta
 from models.chat import ConversacionChat
 from utils.security import hash_password
-from conftest import crear_empresa_importadora, auth_headers_for
+from conftest import crear_asesor_equipo, crear_empresa_importadora, auth_headers_for
 
 
 @pytest.fixture()
@@ -80,7 +80,7 @@ def empresa_con_propuesta(db_session, solicitante):
 
 
 class TestIniciarChat:
-    def test_asesor_inicia_chat_con_propuesta(self, client, empresa_con_propuesta, solicitante):
+    def test_asesor_no_inicia_chat_antes_de_la_confirmacion_mutua(self, client, db_session, empresa_con_propuesta, solicitante):
         _, _, asesor, cotizacion, propuesta = empresa_con_propuesta
         r = client.post(
             "/chat/iniciar",
@@ -90,27 +90,12 @@ class TestIniciarChat:
             },
             headers=auth_headers_for(asesor),
         )
-        assert r.status_code == status.HTTP_201_CREATED
-        data = r.json()
-        assert data["cotizacion_id"] == str(cotizacion.id)
-        assert data["solicitante_id"] == str(solicitante.id)
-        assert data["importador_usuario_id"] == str(asesor.id)
-        assert data["ultimo_mensaje"] is not None
-        assert "propuesta" in data["ultimo_mensaje"]["contenido"].lower() or data["ultimo_mensaje"]["contenido"]
+        assert r.status_code == status.HTTP_409_CONFLICT
+        assert db_session.query(ConversacionChat).filter_by(cotizacion_id=cotizacion.id).first() is None
 
-        # Idempotente: reutiliza conversación
-        r2 = client.post(
-            "/chat/iniciar",
-            json={"cotizacion_id": str(cotizacion.id)},
-            headers=auth_headers_for(asesor),
-        )
-        assert r2.status_code == 201
-        assert r2.json()["id"] == data["id"]
-
-        # Notificación al solicitante
-        notif = client.get("/notificaciones", headers=auth_headers_for(solicitante))
-        assert notif.status_code == 200
-        assert notif.json()["no_leidas"] >= 1
+        respuesta = client.get("/notificaciones", headers=auth_headers_for(solicitante))
+        assert respuesta.status_code == 200
+        assert respuesta.json()["no_leidas"] == 0
 
     def test_solicitante_no_puede_iniciar(self, client, empresa_con_propuesta, solicitante):
         _, _, _, _, propuesta = empresa_con_propuesta
@@ -127,13 +112,8 @@ class TestHardDeleteAsesor:
         importador, dueño = crear_empresa_importadora(
             db_session, email_dueño="dueño_del@example.com"
         )
-        crear = client.post(
-            "/importadores/asesores",
-            json={"email": "asesor_del@example.com", "password": "ClaveSegura1", "nombre": "Temp"},
-            headers=auth_headers_for(dueño),
-        )
-        assert crear.status_code == 201
-        asesor_id = crear.json()["id"]
+        asesor = crear_asesor_equipo(db_session, importador.id, "asesor_del@example.com", "Temp")
+        asesor_id = asesor.id
 
         r = client.delete(
             f"/importadores/asesores/{asesor_id}",

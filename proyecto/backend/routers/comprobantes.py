@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+import config
 from models.usuario import Usuario
 from services import comprobantes as svc
 from services import tendencias as tendencias_svc
@@ -109,6 +110,11 @@ def mis_comprobantes(tipo: Optional[Literal["tokens", "suscripcion", "reto", "cu
 def subir(datos: NuevoComprobante, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
     """Registra un comprobante ya subido a gestión documental (`archivo_id`).
     Queda pendiente hasta que el admin lo revise."""
+    if datos.tipo == "tokens" and config.COTIZACIONES_GRATIS_LANZAMIENTO:
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail="No se reciben pagos por tokens mientras cotizar sea gratis durante el lanzamiento.",
+        )
     usuario = _usuario(db, current_user)
     c = svc.crear(db, usuario, tipo=datos.tipo, archivo_id=datos.archivo_id, cantidad=datos.cantidad,
                   monto_cop=datos.monto_cop, nota=datos.nota, curso_id=datos.curso_id)

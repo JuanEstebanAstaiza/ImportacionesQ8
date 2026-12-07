@@ -278,7 +278,9 @@ def test_el_admin_edita_los_planes(client, db_session, planes):
         "viejo", "empresa", "importador", "vip"]
 
 
-def test_el_cobro_gasta_primero_el_plan_y_luego_los_tokens(client, db_session, planes):
+def test_el_cobro_gasta_primero_el_plan_y_luego_los_tokens(client, db_session, planes, monkeypatch):
+    import config
+    monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
     _, admin_h = crear_usuario_con_token(db_session, rol="admin")
     _modulo(client, admin_h, cobro_cotizaciones=True)
     usuario, headers = crear_usuario_con_token(db_session)
@@ -300,7 +302,9 @@ def test_el_cobro_gasta_primero_el_plan_y_luego_los_tokens(client, db_session, p
     assert client.post("/cotizaciones", json=COTIZACION, headers=headers).status_code == 402
 
 
-def test_con_lista_cerrada_solo_publica_quien_tiene_plan_vigente(client, db_session, planes):
+def test_con_lista_cerrada_solo_publica_quien_tiene_plan_vigente(client, db_session, planes, monkeypatch):
+    import config
+    monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
     _, admin_h = crear_usuario_con_token(db_session, rol="admin")
     _modulo(client, admin_h, solo_con_plan=True)
     assert client.get("/configuracion-publica").json()["solo_con_plan"] is True

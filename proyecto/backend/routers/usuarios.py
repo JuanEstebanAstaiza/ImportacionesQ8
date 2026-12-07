@@ -13,6 +13,7 @@ from models.documental import Archivo
 from schemas.usuario import CambioContrasena, UsuarioMeResponse, UsuarioMeUpdate, CotizacionAsignadaItem
 from utils.limiter import RATE_LIMIT_CAMBIO_CONTRASENA, limiter
 from utils.security import hash_password, verify_password
+from services.session_service import invalidar_sesiones_usuario
 from schemas.cotizante import CotizantePerfilPublicoResponse
 from utils.dependencies import get_db, get_current_user, require_rol_in
 
@@ -43,10 +44,18 @@ async def obtener_mi_perfil(
 
 def _perfil_publico(db: Session, solicitante_id: str, current_user: dict) -> CotizantePerfilPublicoResponse:
     from services.cotizante_service import obtener_perfil_publico_cotizante as obtener_metricas
-
     # El cotizante puede ver cómo lo ven las empresas, pero solo el suyo.
     if current_user["rol"] == "solicitante" and current_user["user_id"] != solicitante_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No autorizado")
+
+    if current_user["rol"] in ("importador", "asesor"):
+        from models.orden import Orden
+        conexion = db.query(Orden.id).filter(
+            Orden.solicitante_id == solicitante_id,
+            Orden.importador_id == current_user.get("importador_id"),
+        ).first()
+        if not conexion:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="El perfil se habilita después de la Conexión.")
 
     perfil = obtener_metricas(db, solicitante_id)
     if not perfil:
@@ -117,6 +126,7 @@ async def cambiar_mi_contrasena(
     if verify_password(datos.nueva, usuario.password_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La nueva contraseña debe ser distinta de la actual")
     usuario.password_hash = hash_password(datos.nueva)
+    invalidar_sesiones_usuario(db, usuario)
     db.commit()
     logger.info("Contraseña cambiada desde el perfil usuario_id=%s", usuario.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -12,6 +12,7 @@ const ACEPTA: Record<TipoArchivo, string> = {
   ficha_tecnica: "application/pdf",
   comprobante_pago: "application/pdf,image/jpeg,image/png",
   factura: "application/pdf,image/jpeg,image/png",
+  soporte_entrega: "application/pdf,image/jpeg,image/png",
   rut: "application/pdf,image/jpeg,image/png",
 };
 

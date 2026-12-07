@@ -186,14 +186,14 @@ export function LoginForm({
             <p>
               No tienes cuenta?{"  "}
               <button type="button" onClick={onRegister} className="text-primary dark:text-accent hover:underline">
-                Registrate gratis
+                Crear cuenta
               </button>
             </p>
           ) : (
             <p>
               ¿No tienes cuenta?{"  "}
               <button type="button" onClick={onRegister} className="text-primary dark:text-accent hover:underline">
-                Solicita acceso
+                Crear cuenta y quedar en lista de espera
               </button>
             </p>
           )}

@@ -33,6 +33,7 @@ TIPOS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     "ficha_tecnica": (mongo.BUCKET_DOCUMENTOS, ("pdf",)),
     "comprobante_pago": (mongo.BUCKET_DOCUMENTOS, ("pdf", "jpg", "jpeg", "png")),
     "factura": (mongo.BUCKET_DOCUMENTOS, ("pdf", "jpg", "jpeg", "png")),
+    "soporte_entrega": (mongo.BUCKET_DOCUMENTOS, ("pdf", "jpg", "jpeg", "png")),
     "rut": (mongo.BUCKET_DOCUMENTOS, ("pdf", "jpg", "jpeg", "png")),
 }
 
@@ -276,7 +277,7 @@ def puede_ver(db: Database, fila: Dict, usuario: Optional[dict]) -> bool:
         lote = db.lotes.find_one({"_id": meta["lote_id"]}, {"estado": 1})
         return bool(lote and lote.get("estado") in ESTADOS_LOTE_PUBLICOS)
 
-    if tipo in ("comprobante_pago", "factura") and meta.get("operacion_id") and usuario:
+    if tipo in ("comprobante_pago", "factura", "soporte_entrega") and meta.get("operacion_id") and usuario:
         operacion = db.operaciones.find_one(
             {"_id": meta["operacion_id"]}, {"cuenta_comprador": 1, "cuenta_vendedor": 1}
         )
