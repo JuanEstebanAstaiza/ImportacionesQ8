@@ -95,14 +95,47 @@ Detalle en [[23-Asignacion-de-Solicitudes]] y [[24-Eventos-y-Panel-Empresa]].
 - `responder_hasta` indica el final del siguiente día hábil colombiano. El
   plazo se muestra y se notifica; una respuesta tardía sigue siendo posible.
 
-## Protección parcial de texto previo a la Conexión
+## Protección parcial de texto previo a la Conexión (actualizado 2026-12-08)
 
-Antes de la Conexión, la vista de la importadora oculta el campo completo de
-nombre, descripción o notas si detecta posibles datos de contacto, sin depender
-de `CHAT_SOLO_TRAS_CONEXION`. El comprador y el equipo conservan el contenido
-original; la empresa conectada puede verlo después de confirmar. La detección es
-heurística: no inspecciona adjuntos ni garantiza detectar todas las formas de
-ocultar datos de contacto.
+Antes de la Conexión, la vista de la importadora tapa **solo el dato** de contacto
+dentro del nombre, la descripción, las notas y los campos del formulario de la
+empresa: lo reemplaza por `[dato de contacto oculto]` y deja el resto legible. El
+enlace de referencia, si trae contacto, no se muestra. No depende de
+`CHAT_SOLO_TRAS_CONEXION`. El comprador y el equipo conservan el contenido
+original; la empresa conectada lo ve después de confirmar.
+
+El motor es `utils/contacto_prohibido.py` (`contiene_contacto`, `filtrar`):
+
+- Detecta teléfonos (también con espacios, guiones, puntos, caracteres invisibles
+  o escritos en letras), cualquier `@` o «arroba», enlaces y dominios («punto com»),
+  y nombres de redes (WhatsApp, Instagram, Telegram…).
+- No confunde precios ni cantidades: «$12.500.000», «1.000.000 unidades» o
+  «2500 kg» no son contacto.
+- Preguntas y aclaraciones con contacto se rechazan con `422`.
+
+La detección es heurística: no inspecciona adjuntos ni garantiza detectar todas
+las formas de ocultar datos de contacto.
+
+## Revisión de Zarpi y «Publicar sin revisión» (desde 2026-12-08)
+
+Una solicitud nace `en_revision`. El admin la resuelve con
+`POST /cotizaciones/{id}/revision` y `{accion: "publicar" | "devolver" | "rechazar"}`:
+
+- **Publicar** fija la categoría, el plazo de 3 días hábiles y la entrega: la
+  dirigida a su empresa (respeta el cupo diario) y la abierta al reparto.
+- **Devolver** la deja `devuelta` para que el comprador la complete y la reenvíe.
+  No devuelve lo cobrado.
+- **Rechazar** la cierra como `rechazada_revision`. Si costó una unidad (gratis,
+  del plan o token), esa unidad vuelve al saldo del comprador. El aviso lo dice.
+
+En Admin › Módulos, **Publicar sin revisión** (`publicar_sin_revision`, por defecto
+apagado, `.env` `PUBLICAR_SIN_REVISION`) publica la solicitud al crearla, con el
+mismo plazo, reparto y avisos. El evento `solicitud_publicar` lleva
+`datos.sin_revision = true`. Hay una excepción: la solicitud que trae la
+cotización del proveedor sigue pasando por revisión, porque el filtro de
+contacto no lee archivos. El cupo diario de la dirigida se comprueba antes de
+guardarla. Si la publicación falla, no queda nada guardado (ni la solicitud ni
+la unidad cobrada).
 
 ## Confirmación de la elección
 

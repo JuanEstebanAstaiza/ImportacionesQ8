@@ -42,7 +42,15 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
 
 ## Comisión de Zarpi (solo importadora y administración)
 
-La comisión se calcula sobre el subtotal acordado antes de IVA con tasas marginales: 5 % sobre los primeros COP 20 millones, 3 % sobre la parte entre COP 20 y 100 millones y 2 % sobre el excedente. La comisión se registra con la Conexión aceptada, pero cada fracción se vuelve cobrable al confirmarse el recaudo asociado y vence a los dos días hábiles siguientes.
+La comisión se calcula sobre el subtotal acordado antes de IVA con tasas marginales por tramos. Por defecto rigen los del Anexo 1.3: 5 % sobre los primeros COP 20 millones, 3 % sobre la parte entre COP 20 y 100 millones y 2 % sobre el excedente. La comisión se registra con la Conexión aceptada, pero cada fracción se vuelve cobrable al confirmarse el recaudo asociado y vence a los dos días hábiles siguientes.
+
+**Configuración editable (desde 2026-12-08).** El admin cambia a mano los tramos (tope en COP y porcentaje de cada uno; el último no lleva tope) y el IVA de referencia desde Admin › Comisiones › «Porcentaje de comisión». Los accesos rápidos solo llenan el formulario: Anexo 1.3, 3 % plano y 5 % plano. Nada se aplica hasta «Guardar». El simulador calcula una comisión de ejemplo con lo que hay en pantalla, sin guardar. Cada comisión guarda en `calculo_detalle` e `iva_porcentaje` los tramos e IVA con que se causó, así que un cambio solo afecta las operaciones que se confirmen después. Cada cambio queda en `cambios_config_comision` con autor, fecha, valor anterior y nota (`20261208_0058`). Los valores viven en `configuracion_plataforma` (`comisiones.tramos`, `comisiones.iva_pct`). El interruptor «Comisiones Zarpi gratis» de Módulos sigue mandando: encendido, no se causan comisiones nuevas.
+
+| Método | Ruta | Quién | Qué hace |
+|---|---|---|---|
+| GET | `/comisiones/admin/configuracion` | Admin | Tramos e IVA vigentes, valores por defecto, accesos rápidos, si la gratuidad está encendida e historial de cambios |
+| PUT | `/comisiones/admin/configuracion` | Admin | Body: `{tramos: [{hasta_cop, tasa_pct}], iva_pct, nota?}`. Topes enteros y crecientes, último sin tope, tasas de 0 a 50 %, IVA de 0 a 30 %; si no, `400`/`422` |
+| POST | `/comisiones/admin/simular` | Admin | Body: `{subtotal_cop, tramos?, iva_pct?}`. Devuelve base, detalle por tramo, IVA y total sin guardar nada |
 
 | Método | Ruta | Quién | Qué hace |
 |---|---|---|---|
