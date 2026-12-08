@@ -973,7 +973,7 @@ export interface OrigenSolicitud {
   catalogoProductoId?:string;
 }
 
-export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubmitQuote,creditos,cotizanteTier="Bronze",prefill,origen=null,cobroTokens=false,cotizacionesGratis=0,solicitudesPlan=0,sinPlan=false,permiteAbierta=true,abiertasEnCurso=0,onIrAPagos,onVerPlanes}:{onBack:()=>void;sb:SidebarCtrl;preselectedImporterId?:string;importers:Importer[];onSubmitQuote:(payload:CreateCotizacionPayload,desbloquear?:boolean)=>Promise<void>;creditos:number;cotizanteTier?:string;prefill?:Partial<QuoteFormState>;origen?:OrigenSolicitud|null;cobroTokens?:boolean;cotizacionesGratis?:number;solicitudesPlan?:number;sinPlan?:boolean;permiteAbierta?:boolean;abiertasEnCurso?:number;onIrAPagos?:()=>void;onVerPlanes?:()=>void}) {
+export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubmitQuote,creditos,cotizanteTier="Bronze",prefill,origen=null,cobroTokens=false,cotizacionesGratis=0,solicitudesPlan=0,sinPlan=false,permiteAbierta=true,abiertasEnCurso=0,onIrAPagos,onVerPlanes}:{onBack:()=>void;sb:SidebarCtrl;preselectedImporterId?:string;importers:Importer[];onSubmitQuote:(payload:CreateCotizacionPayload,desbloquear?:boolean)=>Promise<string|void>;creditos:number;cotizanteTier?:string;prefill?:Partial<QuoteFormState>;origen?:OrigenSolicitud|null;cobroTokens?:boolean;cotizacionesGratis?:number;solicitudesPlan?:number;sinPlan?:boolean;permiteAbierta?:boolean;abiertasEnCurso?:number;onIrAPagos?:()=>void;onVerPlanes?:()=>void}) {
   const [step,setStep]=useState(1);
   // Sin cotizaciones abiertas (Admin › Módulos) la única modalidad es la dirigida.
   const [modalidad,setModalidad]=useState<"dirigida"|"abierta"|null>(preselectedImporterId||!permiteAbierta?"dirigida":null);
@@ -991,7 +991,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
   const stepErrorRef=useRef<HTMLDivElement|null>(null);
   useEffect(()=>{if(stepError)stepErrorRef.current?.scrollIntoView({behavior:"smooth",block:"nearest"});},[stepError]);
   const [desbloquearPorCredito,setDesbloquearPorCredito]=useState(false);
-  const [submitted,setSubmitted]=useState(false);const[submitting,setSubmitting]=useState(false);
+  const [submitted,setSubmitted]=useState(false);const[publicadaAlEnviar,setPublicadaAlEnviar]=useState(false);const[submitting,setSubmitting]=useState(false);
   const [visible,setVisible]=useState(true);const[pendingStep,setPendingStep]=useState<number|null>(null);const[direction,setDirection]=useState<"fwd"|"back">("fwd");
   const si=importers.find(i=>i.id===selectedId)??null;
   const tierCotizante = cotizanteTier;
@@ -1118,7 +1118,9 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
     try{
       setSubmitting(true);
       setStepError("");
-      await onSubmitQuote(payload, tierBloqueado && forceUnlock);
+      const estadoCreada=await onSubmitQuote(payload, tierBloqueado && forceUnlock);
+      // Con «Publicar sin revisión» encendido la solicitud ya nace publicada.
+      setPublicadaAlEnviar(typeof estadoCreada==="string"&&estadoCreada!=="en_revision");
       setSubmitted(true);
     }catch(error){
       setStepError(error instanceof Error?error.message:"No se pudo crear la solicitud.");
@@ -1140,7 +1142,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
               </div>
               <div>
                 <h2 className="text-lg font-semibold">Solicitud enviada</h2>
-                <p className="text-sm text-muted-foreground mt-1 leading-relaxed">Tu solicitud está en revisión. Te avisaremos cuando se publique.</p>
+                <p className="text-sm text-muted-foreground mt-1 leading-relaxed">{publicadaAlEnviar?"Tu solicitud ya está publicada. Te avisaremos cuando lleguen propuestas.":"Tu solicitud está en revisión. Te avisaremos cuando se publique."}</p>
               </div>
               <Button variant="primary" onClick={onBack}>Ver mis solicitudes</Button>
             </div>

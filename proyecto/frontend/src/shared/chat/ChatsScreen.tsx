@@ -1432,7 +1432,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                         </div>
                         {isClient&&<Avatar initials={msg.authorName?initialsFromName(msg.authorName):"AG"} size="sm" src={userPhotoUrl ? resolveApiUrl(userPhotoUrl) : undefined}/>}
                       </div>
-                      {conv.type==="orden" && !msg.system && posibleCambioDeCuenta(msg.text) && (
+                      {conv.type==="orden" && !msg.system && (msg.advertenciaCuenta || posibleCambioDeCuenta(msg.text)) && (
                         <div role="alert" className="my-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900">
                           <strong>Cuidado.</strong> Un cambio de cuenta bancaria no se hace por chat. Verifica la cuenta por un canal oficial antes de pagar.
                         </div>
