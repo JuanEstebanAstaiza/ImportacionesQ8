@@ -2,9 +2,47 @@ import { apiRequest } from "@/services/api-client";
 
 export interface ComisionTramo {
   tramo: string;
+  desde_cop?: number;
+  hasta_cop?: number | null;
   base_cop: number;
   tasa_pct: number;
   comision_cop: number;
+}
+
+/** Un tramo de la configuración: tasa sobre la parte del subtotal hasta `hasta_cop` (null = sin tope). */
+export interface TramoConfig {
+  hasta_cop: number | null;
+  tasa_pct: number;
+}
+
+export interface CambioConfigComision {
+  id: string;
+  fecha: string;
+  usuario_id: string;
+  usuario_nombre: string | null;
+  tramos: TramoConfig[];
+  iva_pct: number;
+  tramos_anteriores: TramoConfig[] | null;
+  iva_pct_anterior: number | null;
+  nota: string | null;
+}
+
+export interface ConfiguracionComision {
+  tramos: TramoConfig[];
+  iva_pct: number;
+  por_defecto: { tramos: TramoConfig[]; iva_pct: number };
+  accesos_rapidos: Array<{ clave: string; nombre: string; tramos: TramoConfig[] }>;
+  gratuidad_activa: boolean;
+  historial: CambioConfigComision[];
+}
+
+export interface SimulacionComision {
+  subtotal_cop: number;
+  base_comision_cop: number;
+  tramos: ComisionTramo[];
+  iva_pct: number;
+  iva_total_cop: number;
+  total_cop: number;
 }
 
 export interface ObjecionComision {
@@ -57,6 +95,11 @@ export interface ComisionOrden {
 }
 
 export const comisionesService = {
+  configuracion: () => apiRequest<ConfiguracionComision>("/comisiones/admin/configuracion"),
+  guardarConfiguracion: (datos: { tramos: TramoConfig[]; iva_pct: number; nota?: string }) =>
+    apiRequest<ConfiguracionComision>("/comisiones/admin/configuracion", { method: "PUT", body: datos }),
+  simular: (datos: { subtotal_cop: number; tramos?: TramoConfig[]; iva_pct?: number }) =>
+    apiRequest<SimulacionComision>("/comisiones/admin/simular", { method: "POST", body: datos }),
   miCuenta: () => apiRequest<ComisionOrden[]>("/comisiones/mi-cuenta"),
   paraAdmin: () => apiRequest<ComisionOrden[]>("/comisiones/admin"),
   objetar: (fraccionId: string, datos: { motivo: string; archivo_id: string }) =>

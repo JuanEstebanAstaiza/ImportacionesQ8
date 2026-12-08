@@ -29,6 +29,25 @@ class ComisionOrden(Base):
     fecha_causacion = Column(DateTime, nullable=False, default=_utc_now)
 
 
+class CambioConfigComision(Base):
+    """Bitácora de la configuración de la comisión (Admin › Comisiones).
+
+    Cada cambio de tramos o IVA queda con quién, cuándo, el valor anterior y una
+    nota. Las comisiones ya causadas guardan su propio cálculo y no cambian.
+    """
+
+    __tablename__ = "cambios_config_comision"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    tramos = Column(Text, nullable=False)
+    iva_porcentaje = Column(Numeric(5, 2), nullable=False)
+    tramos_anteriores = Column(Text, nullable=True)
+    iva_porcentaje_anterior = Column(Numeric(5, 2), nullable=True)
+    usuario_id = Column(String(36), nullable=False)
+    nota = Column(String(255), nullable=True)
+    fecha = Column(DateTime, nullable=False, default=_utc_now, index=True)
+
+
 class FraccionComision(Base):
     __tablename__ = "fracciones_comision"
     __table_args__ = (

@@ -153,3 +153,88 @@ def test_toggle_gratuidad_comisiones_omite_solo_cargos_nuevos(client, db_session
     assert client.put("/admin/modulos", json={"gratuidad_comisiones": True}, headers=admin).status_code == 200
     assert registrar_comision_orden(db_session, orden, admin_user.id).id == comision.id
     assert db_session.query(ComisionOrden).filter_by(orden_id=orden.id).count() == 1
+
+
+# ── Configuración editable desde Admin › Comisiones ─────────────────────────
+
+def test_sin_configuracion_rigen_los_tramos_del_anexo(client, db_session):
+    _, admin = crear_usuario_con_token(db_session, rol="admin")
+    r = client.get("/comisiones/admin/configuracion", headers=admin)
+    assert r.status_code == 200, r.text
+    cuerpo = r.json()
+    assert cuerpo["tramos"] == [
+        {"hasta_cop": 20_000_000, "tasa_pct": 5},
+        {"hasta_cop": 100_000_000, "tasa_pct": 3},
+        {"hasta_cop": None, "tasa_pct": 2},
+    ]
+    assert cuerpo["iva_pct"] == 19
+    assert {a["clave"] for a in cuerpo["accesos_rapidos"]} >= {"anexo_1_3", "plano_3", "plano_5"}
+    assert cuerpo["historial"] == []
+    # Las etiquetas del detalle no cambian con los tramos por defecto.
+    _, detalle = calcular_comision(24_405_000)
+    assert [t["tramo"] for t in detalle] == ["hasta_20_millones", "entre_20_y_100_millones", "excedente_100_millones"]
+
+
+def test_el_ejemplo_del_documento_en_el_simulador(client, db_session):
+    _, admin = crear_usuario_con_token(db_session, rol="admin")
+    r = client.post("/comisiones/admin/simular", json={"subtotal_cop": 24_405_000}, headers=admin)
+    assert r.status_code == 200, r.text
+    assert r.json()["base_comision_cop"] == 1_132_150
+    assert r.json()["iva_total_cop"] == 215_109
+    assert r.json()["total_cop"] == 1_347_259
+    # Simular con otros tramos no guarda nada.
+    r = client.post("/comisiones/admin/simular", json={
+        "subtotal_cop": 10_000_000, "tramos": [{"hasta_cop": None, "tasa_pct": 2.5}]}, headers=admin)
+    assert r.json()["base_comision_cop"] == 250_000
+    assert client.get("/comisiones/admin/configuracion", headers=admin).json()["historial"] == []
+
+
+def test_el_admin_cambia_los_tramos_y_lo_causado_no_cambia(client, db_session):
+    admin_user, admin = crear_usuario_con_token(db_session, rol="admin")
+    antes = registrar_comision_orden(db_session, _orden(db_session), admin_user.id)
+    assert antes.base_comision_cop == 1_132_150
+
+    r = client.put("/comisiones/admin/configuracion", json={
+        "tramos": [{"hasta_cop": None, "tasa_pct": 3}], "iva_pct": 19, "nota": "Acuerdo de lanzamiento",
+    }, headers=admin)
+    assert r.status_code == 200, r.text
+    assert r.json()["tramos"] == [{"hasta_cop": None, "tasa_pct": 3}]
+    cambio, = r.json()["historial"]
+    assert cambio["usuario_id"] == str(admin_user.id) and cambio["nota"] == "Acuerdo de lanzamiento"
+    assert cambio["tramos_anteriores"][0] == {"hasta_cop": 20_000_000, "tasa_pct": 5}
+
+    despues = registrar_comision_orden(db_session, _orden(db_session), admin_user.id)
+    assert despues.base_comision_cop == 732_150  # 3 % de 24.405.000
+    assert json.loads(despues.calculo_detalle) == [{
+        "tramo": "todo_el_valor", "desde_cop": 0, "hasta_cop": None,
+        "base_cop": 24_405_000, "tasa_pct": 3, "comision_cop": 732_150,
+    }]
+    db_session.refresh(antes)
+    assert antes.base_comision_cop == 1_132_150
+    assert json.loads(antes.calculo_detalle)[0]["tasa_pct"] == 5
+
+
+def test_el_iva_configurado_queda_fijo_en_la_comision(client, db_session):
+    admin_user, admin = crear_usuario_con_token(db_session, rol="admin")
+    r = client.put("/comisiones/admin/configuracion", json={
+        "tramos": [{"hasta_cop": None, "tasa_pct": 5}], "iva_pct": 0}, headers=admin)
+    assert r.status_code == 200, r.text
+    comision = registrar_comision_orden(db_session, _orden(db_session, subtotal_cop=10_000_000), admin_user.id)
+    assert comision.base_comision_cop == 500_000
+    assert comision.iva_total_cop == 0 and float(comision.iva_porcentaje) == 0
+
+
+def test_tramos_invalidos_y_permisos(client, db_session):
+    _, admin = crear_usuario_con_token(db_session, rol="admin")
+    _, importador = crear_usuario_con_token(db_session, rol="importador")
+    desordenados = {"tramos": [{"hasta_cop": 50_000_000, "tasa_pct": 5}, {"hasta_cop": 10_000_000, "tasa_pct": 3},
+                               {"hasta_cop": None, "tasa_pct": 2}], "iva_pct": 19}
+    assert client.put("/comisiones/admin/configuracion", json=desordenados, headers=admin).status_code == 400
+    con_tope_final = {"tramos": [{"hasta_cop": 10_000_000, "tasa_pct": 5}], "iva_pct": 19}
+    assert client.put("/comisiones/admin/configuracion", json=con_tope_final, headers=admin).status_code == 400
+    tasa_alta = {"tramos": [{"hasta_cop": None, "tasa_pct": 80}], "iva_pct": 19}
+    assert client.put("/comisiones/admin/configuracion", json=tasa_alta, headers=admin).status_code == 422
+    valido = {"tramos": [{"hasta_cop": None, "tasa_pct": 3}], "iva_pct": 19}
+    assert client.put("/comisiones/admin/configuracion", json=valido, headers=importador).status_code == 403
+    assert client.get("/comisiones/admin/configuracion", headers=importador).status_code == 403
+    assert client.get("/comisiones/admin/configuracion", headers=admin).json()["historial"] == []

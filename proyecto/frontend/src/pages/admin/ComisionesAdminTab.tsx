@@ -10,6 +10,8 @@ import {
 } from "@/services/comisiones.service";
 import { abrirArchivoEnPestana } from "@/utils/abrir-archivo";
 
+import { ConfiguracionComision } from "./ConfiguracionComision";
+
 const COP = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
 
 function fechaUtc(valor: string): Date {
@@ -94,6 +96,8 @@ export function ComisionesAdminTab() {
           </p>
         </div>
       </div>
+
+      <ConfiguracionComision />
 
       {error ? <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div> : null}
       {cargando ? <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">Cargando...</p> : null}

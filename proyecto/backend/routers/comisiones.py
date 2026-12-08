@@ -1,7 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from schemas.comision import ObjecionComisionCreate, PagoComisionRegistro, ResolucionObjecionComision
+from schemas.comision import (
+    ConfiguracionComisionUpdate,
+    ObjecionComisionCreate,
+    PagoComisionRegistro,
+    ResolucionObjecionComision,
+    SimulacionComision,
+)
 from services import comisiones
 from utils.dependencies import get_db, require_rol
 
@@ -24,6 +30,54 @@ def comisiones_para_administracion(
     db: Session = Depends(get_db),
 ):
     return comisiones.listar_comisiones(db, admin=True)
+
+
+def _configuracion_completa(db: Session) -> dict:
+    from services import modulos
+
+    return {
+        **comisiones.configuracion_actual(db),
+        "por_defecto": {"tramos": comisiones.TRAMOS_POR_DEFECTO, "iva_pct": float(comisiones.IVA_PORCENTAJE)},
+        "accesos_rapidos": comisiones.ACCESOS_RAPIDOS,
+        "gratuidad_activa": modulos.activo(db, "gratuidad_comisiones"),
+        "historial": comisiones.historial_configuracion(db),
+    }
+
+
+@router.get("/admin/configuracion", dependencies=[Depends(require_rol("admin"))])
+def configuracion_comision(db: Session = Depends(get_db)):
+    """Tramos e IVA vigentes, accesos rápidos y quién cambió qué."""
+    return _configuracion_completa(db)
+
+
+@router.put("/admin/configuracion")
+def guardar_configuracion_comision(
+    datos: ConfiguracionComisionUpdate,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin")),
+):
+    """Guarda tramos e IVA. Solo cambia las comisiones que se causen de aquí en adelante."""
+    try:
+        comisiones.guardar_configuracion(
+            db, [tramo.model_dump() for tramo in datos.tramos], datos.iva_pct,
+            current_user["user_id"], datos.nota,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
+    db.commit()
+    return _configuracion_completa(db)
+
+
+@router.post("/admin/simular", dependencies=[Depends(require_rol("admin"))])
+def simular_comision(datos: SimulacionComision, db: Session = Depends(get_db)):
+    """Calcula una comisión de ejemplo con los tramos dados (o los vigentes), sin guardar nada."""
+    vigente = comisiones.configuracion_actual(db)
+    tramos = [tramo.model_dump() for tramo in datos.tramos] if datos.tramos else vigente["tramos"]
+    iva = datos.iva_pct if datos.iva_pct is not None else vigente["iva_pct"]
+    try:
+        return comisiones.simular(datos.subtotal_cop, tramos, iva)
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
 
 
 @router.post("/fracciones/{fraccion_id}/objeciones", status_code=status.HTTP_201_CREATED)

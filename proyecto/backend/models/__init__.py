@@ -7,7 +7,7 @@ from .orden import (
     Orden, HistorialEstadosOrden, DocumentoOrden, EstadoOrden, TipoDocumentoOrden,
     ComprobantePagoOrden, HitoPagoOrden, SoporteEtapaOrden,
 )
-from .comision import ComisionOrden, FraccionComision, ObjecionComision, EventoComision
+from .comision import CambioConfigComision, ComisionOrden, FraccionComision, ObjecionComision, EventoComision
 from .pago import Pago, EstadoPago
 from .campo_personalizado import CampoPersonalizado
 from .chat import ConversacionChat, MensajeChat, TipoMensajeChat

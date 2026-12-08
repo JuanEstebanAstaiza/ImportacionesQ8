@@ -148,7 +148,7 @@ from models.propuesta import Propuesta, EstadoPropuesta
 from models.orden import (
     Orden, HistorialEstadosOrden, DocumentoOrden, EstadoOrden, ComprobantePagoOrden,
 )
-from models.comision import ComisionOrden, FraccionComision, ObjecionComision, EventoComision
+from models.comision import CambioConfigComision, ComisionOrden, FraccionComision, ObjecionComision, EventoComision
 from models.pago import Pago, EstadoPago
 from models.campo_personalizado import CampoPersonalizado
 from models.ayuda import ArticuloAyuda
@@ -805,6 +805,7 @@ def cleanup_test_db(db_session, isolate_test_filesystem):
 
         db_session.query(Pago).delete()
         db_session.query(EventoComision).delete()
+        db_session.query(CambioConfigComision).delete()
         db_session.query(ObjecionComision).delete()
         db_session.query(FraccionComision).delete()
         db_session.query(ComisionOrden).delete()

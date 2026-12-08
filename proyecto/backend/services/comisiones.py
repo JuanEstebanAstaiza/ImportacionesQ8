@@ -8,7 +8,7 @@ from uuid import uuid4
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from models.comision import ComisionOrden, EventoComision, FraccionComision, ObjecionComision
+from models.comision import CambioConfigComision, ComisionOrden, EventoComision, FraccionComision, ObjecionComision
 from models.documental import Archivo
 from models.orden import ComprobantePagoOrden, EstadoComprobanteOrden, Orden
 from utils.dias_habiles import fin_dias_habiles
@@ -16,6 +16,26 @@ from utils.dias_habiles import fin_dias_habiles
 logger = logging.getLogger("importacionesq8")
 
 IVA_PORCENTAJE = Decimal("19.00")
+
+# Tramos editables desde Admin › Comisiones. Cada tramo cobra su tasa solo sobre
+# la parte del subtotal que cae dentro de él; el último no lleva tope. Los del
+# Anexo 1.3 (5 % hasta $20 M, 3 % hasta $100 M, 2 % sobre $100 M) son el valor
+# inicial y uno de los accesos rápidos, no una constante del código.
+CLAVE_TRAMOS = "comisiones.tramos"
+CLAVE_IVA = "comisiones.iva_pct"
+MAX_TRAMOS = 10
+TASA_MAXIMA = Decimal("50")
+IVA_MAXIMO = Decimal("30")
+TRAMOS_POR_DEFECTO = [
+    {"hasta_cop": 20_000_000, "tasa_pct": 5},
+    {"hasta_cop": 100_000_000, "tasa_pct": 3},
+    {"hasta_cop": None, "tasa_pct": 2},
+]
+ACCESOS_RAPIDOS = [
+    {"clave": "anexo_1_3", "nombre": "Tramos del Anexo 1.3 (5 % · 3 % · 2 %)", "tramos": TRAMOS_POR_DEFECTO},
+    {"clave": "plano_3", "nombre": "3 % sobre todo el valor", "tramos": [{"hasta_cop": None, "tasa_pct": 3}]},
+    {"clave": "plano_5", "nombre": "5 % sobre todo el valor", "tramos": [{"hasta_cop": None, "tasa_pct": 5}]},
+]
 ESTADO_FACTURA_PENDIENTE = "pendiente_revision_juridica"
 ESTADO_FRACCION_PENDIENTE = "pendiente"
 ESTADO_FRACCION_PAGADA = "pagada"
@@ -31,29 +51,176 @@ def _redondear(valor: Decimal) -> int:
     return int(valor.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
-def calcular_comision(subtotal_cop: int) -> tuple[int, list[dict]]:
+def _numero(valor: Decimal):
+    """Una tasa como número JSON: 5 y no 5.0, 2.5 si lleva decimales."""
+    return int(valor) if valor == valor.to_integral_value() else float(valor)
+
+
+def _cifra(valor: int) -> str:
+    return f"{valor // 1_000_000}_millones" if valor % 1_000_000 == 0 else f"{valor}_cop"
+
+
+def _etiqueta_tramo(desde: int, hasta: Optional[int]) -> str:
+    if hasta is None:
+        return "todo_el_valor" if desde == 0 else f"excedente_{_cifra(desde)}"
+    if desde == 0:
+        return f"hasta_{_cifra(hasta)}"
+    if desde % 1_000_000 == 0 and hasta % 1_000_000 == 0:
+        return f"entre_{desde // 1_000_000}_y_{hasta // 1_000_000}_millones"
+    return f"entre_{desde}_y_{hasta}_cop"
+
+
+def validar_tramos(tramos: list) -> list[dict]:
+    """Normaliza los tramos: topes enteros crecientes, el último sin tope, tasas de 0 a 50 %."""
+    if not isinstance(tramos, list) or not tramos:
+        raise ValueError("Define al menos un tramo.")
+    if len(tramos) > MAX_TRAMOS:
+        raise ValueError(f"Puedes definir hasta {MAX_TRAMOS} tramos.")
+    limpios = []
+    anterior = 0
+    for indice, tramo in enumerate(tramos):
+        if not isinstance(tramo, dict):
+            raise ValueError("Cada tramo necesita tope y tasa.")
+        try:
+            tasa = Decimal(str(tramo.get("tasa_pct")))
+        except Exception:
+            raise ValueError("Cada tramo necesita una tasa numérica.")
+        if not tasa.is_finite() or tasa < 0 or tasa > TASA_MAXIMA:
+            raise ValueError("Cada tasa debe estar entre 0 y 50 %.")
+        hasta = tramo.get("hasta_cop")
+        if indice == len(tramos) - 1:
+            if hasta not in (None, "", 0):
+                raise ValueError("El último tramo no lleva tope: cubre todo lo que sigue.")
+            hasta = None
+        else:
+            if isinstance(hasta, bool) or not isinstance(hasta, int) or hasta <= anterior:
+                raise ValueError("Los topes de los tramos deben ser enteros e ir de menor a mayor.")
+            anterior = hasta
+        limpios.append({"hasta_cop": hasta, "tasa_pct": _numero(tasa.quantize(Decimal("0.01")))})
+    return limpios
+
+
+def _validar_iva(iva_pct) -> Decimal:
+    try:
+        iva = Decimal(str(iva_pct)).quantize(Decimal("0.01"))
+    except Exception:
+        raise ValueError("El IVA debe ser un número.")
+    if not iva.is_finite() or iva < 0 or iva > IVA_MAXIMO:
+        raise ValueError("El IVA debe estar entre 0 y 30 %.")
+    return iva
+
+
+def configuracion_actual(db: Session) -> dict:
+    """Tramos e IVA vigentes. Un valor guardado ilegible vuelve al del Anexo 1.3."""
+    from services import configuracion
+
+    tramos = TRAMOS_POR_DEFECTO
+    crudo = configuracion.obtener(db, CLAVE_TRAMOS)
+    if crudo:
+        try:
+            tramos = validar_tramos(json.loads(crudo))
+        except (TypeError, ValueError):
+            logger.warning("Configuración de tramos de comisión ilegible; se usan los del Anexo 1.3.")
+    try:
+        iva = _validar_iva(configuracion.obtener(db, CLAVE_IVA) or IVA_PORCENTAJE)
+    except ValueError:
+        iva = IVA_PORCENTAJE
+    return {"tramos": [dict(t) for t in tramos], "iva_pct": _numero(iva)}
+
+
+def guardar_configuracion(
+    db: Session, tramos: list, iva_pct, usuario_id: str, nota: Optional[str] = None,
+) -> dict:
+    """Guarda tramos e IVA y deja el cambio en la bitácora. No hace commit.
+
+    Solo afecta las comisiones que se causen después: cada comisión guarda su cálculo.
+    """
+    from services import configuracion
+
+    limpios = validar_tramos(tramos)
+    iva = _validar_iva(iva_pct)
+    anterior = configuracion_actual(db)
+    configuracion.guardar(db, CLAVE_TRAMOS, json.dumps(limpios), str(usuario_id))
+    configuracion.guardar(db, CLAVE_IVA, str(iva), str(usuario_id))
+    db.add(CambioConfigComision(
+        id=str(uuid4()),
+        tramos=json.dumps(limpios),
+        iva_porcentaje=iva,
+        tramos_anteriores=json.dumps(anterior["tramos"]),
+        iva_porcentaje_anterior=Decimal(str(anterior["iva_pct"])),
+        usuario_id=str(usuario_id),
+        nota=(nota or "").strip()[:255] or None,
+        fecha=_ahora_utc(),
+    ))
+    return {"tramos": limpios, "iva_pct": _numero(iva)}
+
+
+def historial_configuracion(db: Session, limite: int = 50) -> list[dict]:
+    from models.usuario import Usuario
+
+    filas = db.query(CambioConfigComision).order_by(CambioConfigComision.fecha.desc()).limit(limite).all()
+    nombres = dict(db.query(Usuario.id, Usuario.nombre).filter(
+        Usuario.id.in_({fila.usuario_id for fila in filas})
+    ).all()) if filas else {}
+    return [{
+        "id": fila.id,
+        "fecha": fila.fecha.isoformat(),
+        "usuario_id": fila.usuario_id,
+        "usuario_nombre": nombres.get(fila.usuario_id),
+        "tramos": json.loads(fila.tramos),
+        "iva_pct": _numero(Decimal(fila.iva_porcentaje)),
+        "tramos_anteriores": json.loads(fila.tramos_anteriores) if fila.tramos_anteriores else None,
+        "iva_pct_anterior": (_numero(Decimal(fila.iva_porcentaje_anterior))
+                             if fila.iva_porcentaje_anterior is not None else None),
+        "nota": fila.nota,
+    } for fila in filas]
+
+
+def calcular_comision(subtotal_cop: int, tramos: Optional[list] = None) -> tuple[int, list[dict]]:
+    """Comisión marginal por tramos sobre el subtotal sin IVA, redondeada al peso en cada tramo.
+
+    Sin `tramos` usa los del Anexo 1.3; quien causa una comisión pasa los vigentes.
+    """
     if isinstance(subtotal_cop, bool) or not isinstance(subtotal_cop, int) or subtotal_cop < 0:
         raise ValueError("El subtotal debe ser un entero no negativo en COP.")
+    tramos = validar_tramos(TRAMOS_POR_DEFECTO if tramos is None else tramos)
 
-    bases = (
-        min(subtotal_cop, 20_000_000),
-        min(max(subtotal_cop - 20_000_000, 0), 80_000_000),
-        max(subtotal_cop - 100_000_000, 0),
-    )
-    tasas = (Decimal("5"), Decimal("3"), Decimal("2"))
-    etiquetas = ("hasta_20_millones", "entre_20_y_100_millones", "excedente_100_millones")
     detalle = []
     total = 0
-    for base, tasa, etiqueta in zip(bases, tasas, etiquetas):
+    desde = 0
+    for tramo in tramos:
+        hasta = tramo["hasta_cop"]
+        tasa = Decimal(str(tramo["tasa_pct"]))
+        tope = subtotal_cop if hasta is None else min(subtotal_cop, hasta)
+        base = max(tope - desde, 0)
         valor = _redondear(Decimal(base) * tasa / Decimal("100"))
         detalle.append({
-            "tramo": etiqueta,
+            "tramo": _etiqueta_tramo(desde, hasta),
+            "desde_cop": desde,
+            "hasta_cop": hasta,
             "base_cop": base,
-            "tasa_pct": int(tasa),
+            "tasa_pct": tramo["tasa_pct"],
             "comision_cop": valor,
         })
         total += valor
+        if hasta is None:
+            break
+        desde = hasta
     return total, detalle
+
+
+def simular(subtotal_cop: int, tramos: list, iva_pct) -> dict:
+    base, detalle = calcular_comision(subtotal_cop, tramos)
+    iva = _validar_iva(iva_pct)
+    iva_total = _redondear(Decimal(base) * iva / Decimal("100"))
+    return {
+        "subtotal_cop": subtotal_cop,
+        "base_comision_cop": base,
+        "tramos": detalle,
+        "iva_pct": _numero(iva),
+        "iva_total_cop": iva_total,
+        "total_cop": base + iva_total,
+    }
 
 
 def distribuir_fracciones_proporcionales(
@@ -142,8 +309,12 @@ def registrar_comision_orden(db: Session, orden: Orden, actor_user_id: str) -> O
         return None
 
     subtotal, _ = datos
-    base, detalle = calcular_comision(subtotal)
-    iva = _redondear(Decimal(base) * IVA_PORCENTAJE / Decimal("100"))
+    # La configuración vigente al causarse queda fija en la comisión (detalle e IVA):
+    # cambiar los tramos después no altera lo ya causado.
+    vigente = configuracion_actual(db)
+    iva_porcentaje = Decimal(str(vigente["iva_pct"])).quantize(Decimal("0.01"))
+    base, detalle = calcular_comision(subtotal, vigente["tramos"])
+    iva = _redondear(Decimal(base) * iva_porcentaje / Decimal("100"))
     comision = ComisionOrden(
         id=str(uuid4()),
         orden_id=str(orden.id),
@@ -151,7 +322,7 @@ def registrar_comision_orden(db: Session, orden: Orden, actor_user_id: str) -> O
         subtotal_cop=subtotal,
         base_comision_cop=base,
         calculo_detalle=json.dumps(detalle, ensure_ascii=False),
-        iva_porcentaje=IVA_PORCENTAJE,
+        iva_porcentaje=iva_porcentaje,
         iva_total_cop=iva,
         total_cop=base + iva,
         factura_estado=ESTADO_FACTURA_PENDIENTE,
