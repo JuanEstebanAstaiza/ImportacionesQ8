@@ -18,7 +18,10 @@ def config_limpia(db_session):
     db_session.commit()
 
 
-def test_admin_crea_cotizante_natural_aunque_el_registro_este_cerrado(client, db_session):
+def test_admin_crea_cotizante_natural_aunque_el_registro_este_cerrado(client, db_session, monkeypatch):
+    from conftest import capturar_otp_envio
+
+    capturado = capturar_otp_envio(monkeypatch)
     _, admin = crear_usuario_con_token(db_session, rol="admin")
     client.put("/admin/modulos", json={"registro": False}, headers=admin)
     r = client.post("/admin/solicitantes", headers=admin, json={
@@ -28,9 +31,14 @@ def test_admin_crea_cotizante_natural_aunque_el_registro_este_cerrado(client, db
     u = db_session.query(Usuario).filter(Usuario.email == "natural@example.com").one()
     assert (u.rol, u.apellido, u.numero_documento, u.email_verificado, u.puntos_cotizacion) == \
         ("solicitante", "Gómez", "1020304050", True, 3)
-    # Entra directo, sin OTP.
+    # El correo ya viene verificado: no pide el código de activación. Desde un
+    # dispositivo nuevo sí confirma el inicio de sesión con el código de acceso.
     login = client.post("/auth/login", json={"email": "natural@example.com", "password": "ClaveSegura12"})
-    assert login.status_code == 200 and login.json().get("access_token")
+    assert login.status_code == 200 and login.json()["requiere_otp"] is True
+    assert capturado["proposito"] == "login_tardio"
+    ok = client.post("/auth/login/verificar-otp", json={
+        "challenge_token": login.json()["challenge_token"], "otp": capturado["otp"]})
+    assert ok.status_code == 200 and ok.json().get("access_token")
 
 
 def test_faltan_campos_del_registro(client, db_session):

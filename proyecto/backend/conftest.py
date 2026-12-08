@@ -130,7 +130,11 @@ def _redis_mock():
 
 
 # Nunca heredar por accidente un Redis definido en el .env del desarrollador.
-config.redis_client = _redis_mock()
+# Sin Redis la aplicación usa sus caminos locales (p. ej. el indicador de
+# mantenimiento del proceso). Un MagicMock global no sirve: acepta `set()` pero
+# su `get()` devuelve None, así que lo escrito «desaparece» y oculta errores.
+# Las pruebas que necesitan un Redis simulado piden el fixture `mock_redis_client`.
+config.redis_client = None
 
 # Sobrescribir la dependencia get_db globalmente
 import utils.dependencies as deps
@@ -394,6 +398,26 @@ def confirmar_pago_orden(db_session, orden):
     db_session.commit()
 
 
+def subir_soporte_etapa(client, db_session, orden_id, usuario, estado):
+    """Helper: la importadora adjunta el soporte de una etapa de la Operación.
+
+    En el flujo operativo nuevo cada etapa exige su soporte antes de marcarla
+    (`pagos_orden.soporte_de_etapa_presente`).
+    """
+    from models.documental import Archivo
+
+    archivo = Archivo(
+        owner_user_id=usuario.id, nombre=f"soporte-{estado}.pdf", extension="pdf",
+        mime_type="application/pdf", tipo_recurso="documento", origen="comprobante-pago",
+    )
+    db_session.add(archivo)
+    db_session.commit()
+    r = client.post(f"/ordenes/{orden_id}/soportes", json={"archivo_id": archivo.id, "estado": estado},
+                    headers=auth_headers_for(usuario))
+    assert r.status_code == 201, r.text
+    return archivo
+
+
 def registro_payload(email, password="ClaveSegura1", rol="solicitante", tipo_persona="natural", **overrides):
     """
     Devuelve un payload válido para POST /auth/register (Semana 4: distingue
@@ -425,6 +449,40 @@ def registro_payload(email, password="ClaveSegura1", rol="solicitante", tipo_per
         })
     payload.update(overrides)
     return payload
+
+
+def conectar_conversacion(db_session, conversacion, *, estado="cotizacion_aceptada"):
+    """Cuelga una conversación de una Operación nueva de su solicitud.
+
+    El chat de negociación solo existe desde la Conexión (`acceso_chat`): sin
+    `orden_id` nadie lo abre. Las pruebas que arman un chat a mano lo conectan así.
+    """
+    from models.cotizacion import Cotizacion
+    from models.orden import Orden
+
+    cotizacion = db_session.query(Cotizacion).filter(Cotizacion.id == conversacion.cotizacion_id).one()
+    orden = Orden(
+        id=str(uuid4()), cotizacion_id=cotizacion.id,
+        importador_id=cotizacion.importador_id or "", solicitante_id=cotizacion.solicitante_id,
+        estado=estado, precio_acordado_usd=100.0,
+    )
+    db_session.add(orden)
+    db_session.flush()
+    conversacion.orden_id = orden.id
+    db_session.flush()
+    return orden
+
+
+@pytest.fixture
+def sin_revision(monkeypatch):
+    """Módulos › Publicar sin revisión: la solicitud se publica al crearla.
+
+    Para las pruebas de lo que pasa *después* de publicar (reparto, cupos,
+    eventos, propuestas). La revisión del equipo tiene sus propias pruebas.
+    """
+    import config
+
+    monkeypatch.setattr(config, "PUBLICAR_SIN_REVISION", True)
 
 
 def capturar_otp_envio(monkeypatch):

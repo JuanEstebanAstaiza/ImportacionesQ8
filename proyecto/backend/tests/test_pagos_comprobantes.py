@@ -8,6 +8,7 @@ from conftest import crear_usuario_con_token, registro_payload
 from models.configuracion import CambioConfiguracionPlataforma, ConfiguracionPlataforma
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.documental import Archivo, Carpeta
+from models.notificacion import Notificacion
 from models.usuario import Usuario
 from services import enlaces_video as ev
 from services import tendencias as tendencias_svc
@@ -67,13 +68,53 @@ def test_el_admin_cierra_el_registro(client, db_session):
     _, admin = crear_usuario_con_token(db_session, rol="admin")
     _modulo(client, admin, registro=False)
     assert client.get("/configuracion-publica").json()["registro_abierto"] is False
+    # Cerrado no rechaza: la cuenta se crea y queda en la lista de espera de apertura.
     r = client.post("/auth/register", json=registro_payload("cerrado@example.com"))
-    assert r.status_code == 403 and "registro está cerrado" in r.json()["detail"]
+    assert r.status_code == 201, r.text
+    assert r.json()["en_lista_espera"] is True and "lista de espera" in r.json()["mensaje"]
     _modulo(client, admin, registro=True)
     assert client.get("/configuracion-publica").json()["registro_abierto"] is True
 
 
 # ── Tokens por cotización ────────────────────────────────────────────────────
+
+def test_rechazada_en_revision_devuelve_el_token(client, db_session, monkeypatch):
+    import config
+    from models.tier import MovimientoPuntoCotizacion
+
+    monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
+    _, admin = crear_usuario_con_token(db_session, rol="admin")
+    _modulo(client, admin, cobro_cotizaciones=True)
+    usuario, headers = crear_usuario_con_token(db_session)
+    usuario.puntos_cotizacion = 1
+    db_session.commit()
+
+    r = client.post("/cotizaciones", json=COTIZACION, headers=headers)
+    assert r.status_code == 201, r.text
+    assert r.json()["estado"] == "en_revision"
+    db_session.refresh(usuario)
+    assert usuario.puntos_cotizacion == 0
+
+    r = client.post(f"/cotizaciones/{r.json()['id']}/revision",
+                    json={"accion": "rechazar", "mensaje": "No es un producto importable."}, headers=admin)
+    assert r.status_code == 200, r.text
+    db_session.refresh(usuario)
+    assert usuario.puntos_cotizacion == 1
+    devolucion = db_session.query(MovimientoPuntoCotizacion).filter_by(usuario_id=usuario.id, tipo="devolucion").one()
+    assert devolucion.delta == 1 and "Rechazada" in devolucion.descripcion
+    aviso = db_session.query(Notificacion).filter_by(usuario_id=usuario.id, titulo="Solicitud rechazada").one()
+    assert "volvió a tu saldo" in aviso.mensaje
+
+    # Devolver para completar no devuelve: la solicitud sigue viva y se puede reenviar.
+    usuario.puntos_cotizacion = 1
+    db_session.commit()
+    r = client.post("/cotizaciones", json=COTIZACION, headers=headers)
+    r = client.post(f"/cotizaciones/{r.json()['id']}/revision",
+                    json={"accion": "devolver", "mensaje": "Falta la ciudad de entrega."}, headers=admin)
+    assert r.status_code == 200, r.text
+    db_session.refresh(usuario)
+    assert usuario.puntos_cotizacion == 0
+
 
 def test_cada_cotizacion_consume_un_token_y_primero_las_gratis(client, db_session, monkeypatch):
     import config

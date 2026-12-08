@@ -18,6 +18,11 @@ from models.recepcion_cotizacion import RecepcionCotizacion
 from services.cupo_cotizaciones import inicio_dia_utc, recibidas_hoy
 
 
+# Estas pruebas cubren lo que pasa después de publicar: la solicitud se publica
+# al crearla (Módulos › Publicar sin revisión).
+pytestmark = pytest.mark.usefixtures("sin_revision")
+
+
 def _payload(importador_id=None, **extra):
     payload = {
         "modalidad": "dirigida" if importador_id else "abierta",

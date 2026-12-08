@@ -153,9 +153,10 @@ def test_orden_de_compra_y_cambios_de_estado_por_correo(client, db_session, esce
     from models.orden import Orden
 
     orden = db_session.query(Orden).filter(Orden.cotizacion_id == c.id).one()
-    from conftest import confirmar_pago_orden
+    from conftest import confirmar_pago_orden, subir_soporte_etapa
 
     confirmar_pago_orden(db_session, orden)
+    subir_soporte_etapa(client, db_session, orden.id, dueño, "en_produccion")
     correos.clear()
     r = client.put(f"/ordenes/{orden.id}/estado", json={"estado": "en_produccion"}, headers=auth_headers_for(dueño))
     assert r.status_code == 200, r.text

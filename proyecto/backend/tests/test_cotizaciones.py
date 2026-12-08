@@ -327,6 +327,8 @@ class TestCrearCotizacion:
         assert detalle_empresa.status_code == 200
         assert detalle_empresa.json()["solicitante_id"] is None
         assert "3001234567" not in detalle_empresa.json()["descripcion_cliente"]
+        # Se tapa el teléfono, no la descripción entera.
+        assert detalle_empresa.json()["descripcion_cliente"] == "Una descripción corregida, teléfono [dato de contacto oculto]"
         bandeja = client.get(f"/importadores/{empresa.id}/solicitudes-dirigidas", headers=empresa_h).json()
         assert bandeja[0]["solicitante_id"] is None
         assert "3001234567" not in bandeja[0]["descripcion_cliente"]
@@ -508,11 +510,20 @@ class TestCotizacionEndpointsIntegration:
             "linea_producto": "Textiles",
             "tipo_calidad": "premium",
             "cantidad_minima": 1000,
-            "incoterm": "CIF"
+            "incoterm": "CIF",
+            "ciudad_entrega": "Medellín",
+            "foto_producto": "/foto.png",
+            "fotos_producto": ["/foto.png"],
+            "tiene_proveedor": False,
         }, headers={"Authorization": f"Bearer {token_solicitante}"})
         
         assert response_cotizacion.status_code == status.HTTP_201_CREATED
         cotizacion_id = response_cotizacion.json()["id"]
+        # Entra a revisión y el equipo de Zarpi la publica.
+        assert response_cotizacion.json()["estado"] == "en_revision"
+        publicada = client.post(f"/cotizaciones/{cotizacion_id}/revision", json={"accion": "publicar", "categoria": "Textiles"},
+                                headers={"Authorization": f"Bearer {token_admin}"})
+        assert publicada.status_code == status.HTTP_200_OK, publicada.text
         
         # 4. Listar cotizaciones del solicitante (debería ver la nueva)
         response_listar = client.get("/cotizaciones", headers={"Authorization": f"Bearer {token_solicitante}"})

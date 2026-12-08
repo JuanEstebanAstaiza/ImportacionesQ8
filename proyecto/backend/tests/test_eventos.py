@@ -16,6 +16,11 @@ from models.evento import Evento
 from services import configuracion, trm
 from services.eventos import ETAPA_POR_ESTADO_ORDEN, convertir_montos
 
+# Estas pruebas cubren lo que pasa después de publicar: la solicitud se publica
+# al crearla (Módulos › Publicar sin revisión).
+pytestmark = pytest.mark.usefixtures("sin_revision")
+
+
 TRM_PRUEBA = 4000.0
 
 
@@ -275,6 +280,9 @@ class TestCierreYPedido:
         from models.orden import Orden
 
         confirmar_pago_orden(db_session, db_session.query(Orden).filter(Orden.id == hito.orden_id).one())
+        from conftest import subir_soporte_etapa
+
+        subir_soporte_etapa(client, db_session, hito.orden_id, dueño_a, "en_produccion")
         r = client.put(f"/ordenes/{hito.orden_id}/estado", json={"estado": "en_produccion"}, headers=auth_headers_for(dueño_a))
         assert r.status_code == 200, r.text
         hitos = _eventos(db_session, cotizacion_id, "pedido_hito")
@@ -300,7 +308,9 @@ class TestCierreYPedido:
         assert descartada.motivo == "sin_motivo"
 
     def test_la_empresa_no_puede_dar_el_motivo(self, client, db_session):
-        _, _, (_, dueño_a, ganadora), _ = self._abierta_con_dos_propuestas(client, db_session)
+        _, headers, (_, dueño_a, ganadora), _ = self._abierta_con_dos_propuestas(client, db_session)
+        # La empresa solo confirma lo que el comprador ya eligió.
+        client.post(f"/propuestas/{ganadora['id']}/pre-aceptar", json={"aceptar": True}, headers=headers)
         r = client.post(
             f"/propuestas/{ganadora['id']}/pre-aceptar",
             json={"aceptar": True, "motivo_eleccion": "precio"},

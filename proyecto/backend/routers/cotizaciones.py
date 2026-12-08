@@ -350,16 +350,28 @@ def _vista_para_empresa(cotizacion: Cotizacion, importador_id: Optional[str]) ->
     if not (
         cotizacion.orden and cotizacion.orden.importador_id == importador_id
     ):
-        import json
-        from utils.contacto_prohibido import contiene_contacto
+        from utils.contacto_prohibido import contiene_contacto, filtrar_texto
 
         vista.solicitante_id = None
-        for campo in ("nombre_producto", "descripcion_cliente", "notas_adicionales", "link_referencia"):
+        # Se tapa solo el dato de contacto: la importadora lee el resto de la solicitud.
+        for campo in ("nombre_producto", "descripcion_cliente", "notas_adicionales"):
             texto = getattr(vista, campo)
-            if texto and contiene_contacto(texto):
-                setattr(vista, campo, None if campo == "link_referencia" else "[Contenido oculto por incluir posibles datos de contacto]")
-        if vista.campos_personalizados_valores and contiene_contacto(json.dumps(vista.campos_personalizados_valores, ensure_ascii=False)):
-            vista.campos_personalizados_valores = None
+            if texto:
+                setattr(vista, campo, filtrar_texto(texto))
+        if vista.link_referencia and contiene_contacto(vista.link_referencia):
+            vista.link_referencia = None
+        if isinstance(vista.campos_personalizados_valores, dict):
+            import json
+
+            def _sin_contacto(valor):
+                if isinstance(valor, str):
+                    return filtrar_texto(valor)
+                # Listas u objetos: si traen contacto en algún lado, no se muestran.
+                return None if contiene_contacto(json.dumps(valor, ensure_ascii=False)) else valor
+
+            vista.campos_personalizados_valores = {
+                clave: _sin_contacto(valor) for clave, valor in vista.campos_personalizados_valores.items()
+            }
     if cotizacion.modalidad != "abierta" or not importador_id:
         return vista
 
@@ -911,6 +923,16 @@ async def crear_cotizacion(
         if requiere_desbloqueo and int(solicitante.puntos_cotizacion or 0) < 1 and not cobra_tokens:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=MENSAJE_SIN_PUNTOS)
 
+        # Sin revisión se publica al crearla: el cupo diario de la empresa se mira
+        # antes de guardar nada (con revisión lo mira el equipo al publicar).
+        if _se_publica_sin_revision(db, cotizacion_data.cotizacion_proveedor_archivo_id):
+            from services.cupo_cotizaciones import cupo_agotado, recibidas_hoy
+
+            if cupo_agotado(importador.limite_cotizaciones_diarias,
+                            recibidas_hoy(db, [importador.id]).get(str(importador.id), 0)):
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                                    detail=MENSAJE_CUPO_AGOTADO.format(empresa=importador.nombre_empresa))
+
     # Crear nueva cotización - usar el importador_id como string directamente
     nuevo_cotizacion = Cotizacion(
         id=str(uuid4()),  # Convertir a string para SQLite
@@ -998,6 +1020,23 @@ async def crear_cotizacion(
             db.rollback()
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=MENSAJE_SIN_PUNTOS)
 
+    # Módulos › Publicar sin revisión: se publica ya, con el mismo reparto,
+    # plazos y avisos que si el equipo la hubiera aprobado.
+    empresas_aviso = None
+    if _se_publica_sin_revision(db, nuevo_cotizacion.cotizacion_proveedor_archivo_id):
+        try:
+            empresas_aviso = _publicar_solicitud(db, nuevo_cotizacion, nuevo_cotizacion.linea_producto)
+        except HTTPException:
+            # La solicitud ya se escribió (flush) y quizá consumió un token:
+            # si no se puede publicar, no queda nada de ella.
+            db.rollback()
+            raise
+        evento_solicitud(
+            db, "solicitud_publicar", nuevo_cotizacion, usuario=current_user,
+            estado_anterior=EstadoCotizacion.en_revision.value, estado_nuevo=nuevo_cotizacion.estado,
+            datos={"sin_revision": True},
+        )
+
     from services.tier_service import recalcular_tier_best_effort
 
     recalcular_tier_best_effort(db, user_id_str)
@@ -1005,8 +1044,65 @@ async def crear_cotizacion(
     db.commit()
     db.refresh(nuevo_cotizacion)
     db.refresh(solicitante)
+
+    if empresas_aviso is not None:
+        try:
+            _notificar_cotizacion_en_pool(db, cotizacion=nuevo_cotizacion, importadores=empresas_aviso)
+            db.commit()
+        except Exception:
+            db.rollback()
+            logger.exception("No se pudo notificar la publicación de la solicitud %s", nuevo_cotizacion.id)
     
     return nuevo_cotizacion
+
+
+def _se_publica_sin_revision(db: Session, adjunto_proveedor_id: Optional[str]) -> bool:
+    """Módulos › Publicar sin revisión, salvo que la solicitud traiga la cotización del proveedor.
+
+    Ese archivo puede llevar teléfonos o correos y el filtro de contacto no lee
+    archivos: lo sigue mirando una persona antes de compartirlo.
+    """
+    from services import modulos as modulos_svc
+
+    return not adjunto_proveedor_id and modulos_svc.activo(db, "publicar_sin_revision")
+
+
+def _publicar_solicitud(db: Session, cotizacion: Cotizacion, categoria: str) -> list:
+    """Publica una solicitud: fija categoría y plazo, y la entrega (dirigida) o la reparte (abierta).
+
+    La usan la revisión del equipo («Publicar») y la creación cuando el módulo
+    `publicar_sin_revision` está encendido. Las comprobaciones de calidad (foto,
+    ciudad, adjunto del proveedor) son del revisor y quedan en `revisar_cotizacion`.
+    Devuelve las empresas a las que hay que avisar de una abierta.
+    """
+    from utils.dias_habiles import fin_dias_habiles
+
+    empresas = []
+    if cotizacion.modalidad == "dirigida":
+        from services.cupo_cotizaciones import cupo_agotado, recibidas_hoy, registrar_recepcion
+
+        empresa = db.query(Importador).filter(Importador.id == cotizacion.importador_id).with_for_update().first()
+        if not empresa or empresa.estado != "activo":
+            raise HTTPException(status_code=409, detail="La importadora elegida ya no está activa.")
+        if not categoria_en(categoria, empresa.especialidad_producto):
+            raise HTTPException(status_code=409, detail="La categoría no corresponde a la importadora elegida.")
+        if cupo_agotado(empresa.limite_cotizaciones_diarias, recibidas_hoy(db, [empresa.id]).get(str(empresa.id), 0)):
+            raise HTTPException(status_code=409, detail=MENSAJE_CUPO_AGOTADO.format(empresa=empresa.nombre_empresa))
+    cotizacion.linea_producto = categoria
+    cotizacion.fecha_publicacion = datetime.utcnow()
+    cotizacion.fecha_limite_propuestas = fin_dias_habiles(cotizacion.fecha_publicacion, 3)
+    cotizacion.estado = EstadoCotizacion.dirigida.value if cotizacion.modalidad == "dirigida" else EstadoCotizacion.abierta.value
+    cotizacion.motivo_rechazo = None
+    db.flush()
+    if cotizacion.modalidad == "dirigida":
+        registrar_recepcion(db, importador_id=cotizacion.importador_id, cotizacion_id=cotizacion.id, modalidad="dirigida")
+    else:
+        from services.matching_service import matching_cotizacion_abierta
+
+        empresas = matching_cotizacion_abierta(
+            cotizacion.id, cotizacion.pais_importacion, cotizacion.linea_producto, db, confirmar=False
+        )
+    return empresas
 
 
 @router.post("/{cotizacion_id}/revision", response_model=CotizacionResponse)
@@ -1025,8 +1121,6 @@ def revisar_cotizacion(
 
     empresas = []
     if datos.accion == "publicar":
-        from utils.dias_habiles import fin_dias_habiles
-
         if not cotizacion.foto_producto or not cotizacion.ciudad_entrega:
             raise HTTPException(status_code=409, detail="La solicitud necesita foto y ciudad de entrega; devuélvela para completar.")
         if cotizacion.tiene_proveedor is None:
@@ -1037,36 +1131,19 @@ def revisar_cotizacion(
             _validar_adjunto_proveedor(db, cotizacion.cotizacion_proveedor_archivo_id, cotizacion.solicitante_id)
             if not datos.proveedor_revisado:
                 raise HTTPException(status_code=409, detail="Revisa el adjunto y confirma que no contiene datos de contacto antes de publicarlo.")
-        if cotizacion.modalidad == "dirigida":
-            from services.cupo_cotizaciones import cupo_agotado, recibidas_hoy, registrar_recepcion
-
-            empresa = db.query(Importador).filter(Importador.id == cotizacion.importador_id).with_for_update().first()
-            if not empresa or empresa.estado != "activo":
-                raise HTTPException(status_code=409, detail="La importadora elegida ya no está activa.")
-            if not categoria_en(datos.categoria, empresa.especialidad_producto):
-                raise HTTPException(status_code=409, detail="La categoría no corresponde a la importadora elegida.")
-            if cupo_agotado(empresa.limite_cotizaciones_diarias, recibidas_hoy(db, [empresa.id]).get(str(empresa.id), 0)):
-                raise HTTPException(status_code=409, detail=MENSAJE_CUPO_AGOTADO.format(empresa=empresa.nombre_empresa))
-        cotizacion.linea_producto = datos.categoria
-        cotizacion.fecha_publicacion = datetime.utcnow()
-        cotizacion.fecha_limite_propuestas = fin_dias_habiles(cotizacion.fecha_publicacion, 3)
-        cotizacion.estado = EstadoCotizacion.dirigida.value if cotizacion.modalidad == "dirigida" else EstadoCotizacion.abierta.value
-        cotizacion.motivo_rechazo = None
-        db.flush()
-        if cotizacion.modalidad == "dirigida":
-            registrar_recepcion(db, importador_id=cotizacion.importador_id, cotizacion_id=cotizacion.id, modalidad="dirigida")
-        else:
-            from services.matching_service import matching_cotizacion_abierta
-
-            empresas = matching_cotizacion_abierta(
-                cotizacion.id, cotizacion.pais_importacion, cotizacion.linea_producto, db, confirmar=False
-            )
+        empresas = _publicar_solicitud(db, cotizacion, datos.categoria)
         titulo, mensaje = "Solicitud publicada", "Tu solicitud fue publicada y ya puede recibir propuestas."
     else:
         cotizacion.estado = EstadoCotizacion.devuelta.value if datos.accion == "devolver" else EstadoCotizacion.rechazada_revision.value
         cotizacion.motivo_rechazo = datos.mensaje
         titulo = "Solicitud devuelta para completar" if datos.accion == "devolver" else "Solicitud rechazada"
         mensaje = datos.mensaje
+        if datos.accion == "rechazar":
+            # Rechazada por Zarpi no llega a publicarse: lo que costó vuelve al saldo.
+            from services.tokens_cotizacion import devolver_unidad
+
+            if devolver_unidad(db, cotizacion, "Rechazada en la revisión de Zarpi"):
+                mensaje = f"{mensaje} La solicitud volvió a tu saldo."
 
     evento_solicitud(
         db, f"solicitud_{datos.accion}", cotizacion, usuario=current_user,

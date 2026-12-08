@@ -93,10 +93,14 @@ def test_comision_y_fracciones_son_idempotentes_y_solo_bloquean_por_vencidas(db_
     assert sum(fraccion.base_comision_cop for fraccion in fracciones) == 1_132_150
     assert sum(fraccion.iva_cop for fraccion in fracciones) == 215_109
     assert fraccion_inicial.vence_en == fin_dias_habiles(inicio, 2)
+    # La sesión no hace autoflush: el evento de la última fracción sigue pendiente
+    # hasta el commit del endpoint, así que se escribe antes de contar.
+    db_session.flush()
     assert db_session.query(EventoComision).filter_by(tipo="fraccion_causada").count() == 3
 
     ahora = inicio + timedelta(days=2)
     fraccion_inicial.vence_en = ahora - timedelta(seconds=1)
+    db_session.flush()
     assert hay_deuda_vencida(db_session, orden.importador_id, ahora)
     soporte = Archivo(
         id=str(uuid4()),
@@ -128,6 +132,7 @@ def test_comision_y_fracciones_son_idempotentes_y_solo_bloquean_por_vencidas(db_
     assert hay_deuda_vencida(db_session, orden.importador_id, ahora)
 
     fraccion_inicial.estado = "pagada"
+    db_session.flush()
     assert not hay_deuda_vencida(db_session, orden.importador_id, ahora)
 
 

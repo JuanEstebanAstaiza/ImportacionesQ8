@@ -14,7 +14,7 @@ from uuid import uuid4
 import pytest
 from fastapi import status
 
-from conftest import auth_headers_for, crear_empresa_importadora, crear_usuario_con_token
+from conftest import auth_headers_for, crear_empresa_importadora, crear_usuario_con_token, conectar_conversacion
 from models.chat import ConversacionChat
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.curso import ProgresoLeccion
@@ -70,6 +70,9 @@ def conversacion(db_session):
         importador_usuario_id=dueño.id,
     )
     db_session.add(conv)
+    db_session.flush()
+    # El chat existe desde la Conexión: cuelga de la Operación.
+    conectar_conversacion(db_session, conv)
     db_session.commit()
 
     return {
@@ -311,6 +314,8 @@ class TestReasignacionDeAsesores:
             importador_usuario_id=asesor.id,
         )
         db_session.add(conv)
+        db_session.flush()
+        conectar_conversacion(db_session, conv)
         db_session.commit()
 
         respuesta = client.put(

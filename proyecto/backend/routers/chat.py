@@ -329,6 +329,20 @@ def _respuesta_conversacion(
     )
 
 
+def _con_advertencia_cuenta(metadata: Optional[dict], contenido: Optional[str]) -> Optional[dict]:
+    """Marca el mensaje que pide pagar a otra cuenta («cambiamos de cuenta, consigna a…»).
+
+    La decide el backend: el cliente no puede ponerla ni quitarla. El chat la
+    muestra como aviso de pagar solo a la cuenta registrada en la plataforma.
+    """
+    from utils.contacto_prohibido import advertencia_cuenta_bancaria
+
+    meta = {k: v for k, v in (metadata or {}).items() if k != "advertencia_cuenta"}
+    if advertencia_cuenta_bancaria(contenido):
+        meta["advertencia_cuenta"] = True
+    return meta or None
+
+
 def _metadata_propuesta_para_rol(metadata: Optional[dict], rol: Optional[str]) -> Optional[dict]:
     if not isinstance(metadata, dict):
         return metadata
@@ -1553,7 +1567,7 @@ async def enviar_mensaje(
     _verificar_escritura_reserva(conversacion, current_user)
     from liquidaciones.chat import limpiar_metadata_cliente
 
-    metadata = limpiar_metadata_cliente(datos.metadata)
+    metadata = _con_advertencia_cuenta(limpiar_metadata_cliente(datos.metadata), datos.contenido)
     user_id_str = str(PyUUID(current_user["user_id"]))
     nuevo_mensaje = MensajeChat(
         id=str(uuid4()),
@@ -1768,7 +1782,7 @@ async def websocket_chat(
                 return
             from liquidaciones.chat import limpiar_metadata_cliente
 
-            metadata = limpiar_metadata_cliente(metadata)
+            metadata = _con_advertencia_cuenta(limpiar_metadata_cliente(metadata), contenido)
 
             user_id_str = str(PyUUID(current_user["user_id"]))
             nuevo_mensaje = MensajeChat(

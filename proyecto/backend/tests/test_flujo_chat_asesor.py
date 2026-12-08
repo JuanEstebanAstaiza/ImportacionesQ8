@@ -18,7 +18,7 @@ from models.orden import EstadoOrden, Orden
 from models.propuesta import EstadoPropuesta, Propuesta
 from models.usuario import Usuario
 from utils.security import hash_password
-from conftest import auth_headers_for, confirmar_pago_orden, crear_empresa_importadora
+from conftest import auth_headers_for, confirmar_pago_orden, crear_empresa_importadora, subir_soporte_etapa
 
 
 @pytest.fixture()
@@ -186,6 +186,7 @@ class TestSeguimientoTrasLaOrden:
 
         orden = db_session.query(Orden).filter(Orden.cotizacion_id == cotizacion.id).first()
         confirmar_pago_orden(db_session, orden)
+        subir_soporte_etapa(client, db_session, orden.id, dueño, EstadoOrden.en_produccion.value)
 
         response = client.put(
             f"/ordenes/{orden.id}/estado",
@@ -207,6 +208,7 @@ class TestSeguimientoTrasLaOrden:
 
         orden = db_session.query(Orden).filter(Orden.cotizacion_id == cotizacion.id).first()
         confirmar_pago_orden(db_session, orden)
+        subir_soporte_etapa(client, db_session, orden.id, dueño, EstadoOrden.en_produccion.value)
         client.put(
             f"/ordenes/{orden.id}/estado",
             json={"estado": EstadoOrden.en_produccion.value},
@@ -349,6 +351,13 @@ class TestCanalInterno:
         assert response.status_code == 404
 
 
+def _conectar(client, db_session, cotizacion, importador_id, cliente, dueño):
+    """El comprador elige una propuesta y la importadora la confirma: abre la Conexión y su chat."""
+    propuesta = _con_propuesta(db_session, cotizacion, importador_id)
+    client.post(f"/propuestas/{propuesta.id}/pre-aceptar", json={"aceptar": True}, headers=auth_headers_for(cliente))
+    client.post(f"/propuestas/{propuesta.id}/pre-aceptar", json={"aceptar": True}, headers=auth_headers_for(dueño))
+
+
 class TestQuienEstaAlOtroLado:
     """Identidad de la contraparte en cada conversación.
 
@@ -365,6 +374,7 @@ class TestQuienEstaAlOtroLado:
         importador, _dueño = empresa
         cotizacion = _crear_cotizacion(db_session, solicitante, importador.id)
         client.post(f"/cotizaciones/{cotizacion.id}/reclamar", headers=auth_headers_for(asesor))
+        _conectar(client, db_session, cotizacion, importador.id, solicitante, _dueño)
 
         hilo = client.get("/chat/conversaciones", headers=auth_headers_for(solicitante)).json()[0]
 
@@ -380,6 +390,7 @@ class TestQuienEstaAlOtroLado:
         importador, _dueño = empresa
         cotizacion = _crear_cotizacion(db_session, solicitante, importador.id)
         client.post(f"/cotizaciones/{cotizacion.id}/reclamar", headers=auth_headers_for(asesor))
+        _conectar(client, db_session, cotizacion, importador.id, solicitante, _dueño)
 
         hilo = client.get("/chat/conversaciones", headers=auth_headers_for(asesor)).json()[0]
 
@@ -404,6 +415,7 @@ class TestQuienEstaAlOtroLado:
         for cliente in (solicitante, otro):
             cotizacion = _crear_cotizacion(db_session, cliente, importador.id)
             client.post(f"/cotizaciones/{cotizacion.id}/reclamar", headers=auth_headers_for(asesor))
+            _conectar(client, db_session, cotizacion, importador.id, cliente, _dueño)
 
         hilos = client.get("/chat/conversaciones", headers=auth_headers_for(asesor)).json()
 

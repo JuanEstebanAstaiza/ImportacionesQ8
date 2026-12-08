@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Float, Boolean, DateTime, Text, ForeignKey, Integer, UniqueConstraint
+from sqlalchemy import Column, String, Float, Boolean, DateTime, Text, ForeignKey, Integer, UniqueConstraint, false
 from sqlalchemy.orm import relationship, object_session
 from uuid import uuid4
 from datetime import datetime
@@ -41,7 +41,9 @@ class Orden(Base):
     precio_acordado_usd = Column(Float, nullable=False)
     tiempo_estimado_entrega = Column(String(100), nullable=True)
     condiciones_adicionales = Column(Text, nullable=True)
-    flujo_operativo_v2 = Column(Boolean, default=False, nullable=False)
+    # server_default igual al de la migración 0053: las filas creadas por SQL
+    # directo (migraciones de datos, restauraciones) quedan en el flujo anterior.
+    flujo_operativo_v2 = Column(Boolean, default=False, server_default=false(), nullable=False)
     # Copia congelada de la marca de embarque en el momento de crear la orden
     # ("ctl-prendascontrol"). Se guarda y no se recalcula: si la empresa cambia
     # su prefijo más adelante, las cajas ya rotuladas y los documentos emitidos

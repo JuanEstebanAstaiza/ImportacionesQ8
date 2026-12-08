@@ -187,6 +187,13 @@ def test_aprobacion_del_video_del_reto_por_correo(client, db_session, correos):
     ("suscripcion", {}, "suscripción a Tendencias"),
 ])
 def test_acuse_del_comprobante_desde_pagos(client, db_session, correos, tipo, extra, concepto):
+    # Con la gratuidad encendida no se reciben pagos: se apaga la del concepto que se paga.
+    from services import configuracion
+    from services.modulos import GRATUIDADES
+
+    gratuidad = "gratuidad_cotizaciones" if tipo == "tokens" else "gratuidad_tendencias"
+    configuracion.guardar(db_session, GRATUIDADES[gratuidad][0], "0")
+    db_session.commit()
     usuario, headers = crear_usuario_con_token(db_session)
     archivo = client.post("/documentos/archivos/upload", headers=headers,
                           files={"archivo": ("c.png", PNG, "image/png")}, data={"origen": "manual"}).json()["id"]

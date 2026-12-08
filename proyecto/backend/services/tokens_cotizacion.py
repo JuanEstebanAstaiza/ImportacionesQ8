@@ -94,6 +94,35 @@ _COLUMNA = {
 }
 
 
+def devolver_unidad(db: Session, cotizacion, motivo: str, ahora: Optional[datetime] = None) -> bool:
+    """Devuelve al saldo del comprador la unidad que gastó una solicitud. No hace commit.
+
+    La marca `unidad_devuelta_en` se pone con un UPDATE condicional: dos caminos
+    que devuelvan a la vez (rechazo y vencimiento) no devuelven dos veces.
+    Devuelve True si esta llamada hizo la devolución.
+    """
+    from models.cotizacion import Cotizacion
+
+    if cotizacion.unidad_cobrada not in _COLUMNA:
+        return False
+    ahora = ahora or datetime.utcnow()
+    marcada = db.query(Cotizacion).filter(
+        Cotizacion.id == cotizacion.id, Cotizacion.unidad_devuelta_en.is_(None),
+    ).update({Cotizacion.unidad_devuelta_en: ahora}, synchronize_session=False)
+    if marcada != 1:
+        return False
+    columna = _COLUMNA[cotizacion.unidad_cobrada]
+    db.query(Usuario).filter(Usuario.id == cotizacion.solicitante_id).update(
+        {columna: columna + 1}, synchronize_session=False)
+    if cotizacion.unidad_cobrada in ("plan", "token"):
+        restante = int(db.query(columna).filter(Usuario.id == cotizacion.solicitante_id).scalar() or 0)
+        db.add(MovimientoPuntoCotizacion(
+            usuario_id=cotizacion.solicitante_id, cotizacion_id=cotizacion.id, tipo="devolucion", delta=1,
+            saldo_resultante=restante, descripcion=f"{motivo} ({cotizacion.unidad_cobrada})",
+        ))
+    return True
+
+
 def devolver_sin_propuestas(db: Session, ahora: Optional[datetime] = None) -> Dict[str, int]:
     """Devuelve la unidad de las solicitudes que llevan 72 horas sin propuestas.
 
@@ -125,21 +154,8 @@ def devolver_sin_propuestas(db: Session, ahora: Optional[datetime] = None) -> Di
     )
     devueltas = 0
     for cot in candidatas:
-        marcada = db.query(Cotizacion).filter(
-            Cotizacion.id == cot.id, Cotizacion.unidad_devuelta_en.is_(None),
-        ).update({Cotizacion.unidad_devuelta_en: ahora}, synchronize_session=False)
-        if marcada != 1:
+        if not devolver_unidad(db, cot, f"Sin propuestas en {HORAS_PARA_DEVOLVER} horas", ahora):
             continue
-        columna = _COLUMNA[cot.unidad_cobrada]
-        db.query(Usuario).filter(Usuario.id == cot.solicitante_id).update(
-            {columna: columna + 1}, synchronize_session=False)
-        if cot.unidad_cobrada in ("plan", "token"):
-            restante = int(db.query(columna).filter(Usuario.id == cot.solicitante_id).scalar() or 0)
-            db.add(MovimientoPuntoCotizacion(
-                usuario_id=cot.solicitante_id, cotizacion_id=cot.id, tipo="devolucion", delta=1,
-                saldo_resultante=restante,
-                descripcion=f"Sin propuestas en {HORAS_PARA_DEVOLVER} horas ({cot.unidad_cobrada})",
-            ))
         producto = cot.nombre_producto or "tu solicitud"
         notificar(
             db, usuario_id=cot.solicitante_id, tipo="pagos",

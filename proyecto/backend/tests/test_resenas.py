@@ -161,9 +161,14 @@ class TestCalificacionDelCatalogo:
             self._resenar(client, db_session, importador, nota)
 
         db_session.expire_all()
+        _, admin = crear_usuario_con_token(db_session, rol="admin")
+        fila = next(i for i in client.get("/importadores", headers=admin).json() if i["id"] == str(importador.id))
+        assert fila["calificacion_promedio"] == 4.0
+
+        # El comprador no ve calificaciones en el directorio: no ordenan ni se muestran.
         _, headers = crear_usuario_con_token(db_session, rol="solicitante")
         fila = next(i for i in client.get("/importadores", headers=headers).json() if i["id"] == str(importador.id))
-        assert fila["calificacion_promedio"] == 4.0
+        assert fila["calificacion_promedio"] is None
 
     def test_el_resumen_reparte_por_estrellas(self, client, db_session, empresa):
         importador, _ = empresa

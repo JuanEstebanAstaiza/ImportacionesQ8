@@ -197,6 +197,8 @@ REGISTRO_PUBLICO_HABILITADO = os.getenv(
 # Cotizaciones abiertas (repartidas entre importadoras compatibles). El admin las
 # puede apagar en Módulos: entonces solo se crean cotizaciones dirigidas.
 COTIZACIONES_ABIERTAS = os.getenv("COTIZACIONES_ABIERTAS", "true").lower() == "true"
+# Publicar la solicitud al enviarla, sin la revisión del equipo (Admin › Módulos manda sobre esto).
+PUBLICAR_SIN_REVISION = os.getenv("PUBLICAR_SIN_REVISION", "false").lower() == "true"
 # Solo publican solicitudes los cotizantes con un plan vigente (Módulos). Apagado
 # en tests: casi todas crean cotizaciones sin plan.
 PUBLICAR_SOLO_CON_PLAN = os.getenv(

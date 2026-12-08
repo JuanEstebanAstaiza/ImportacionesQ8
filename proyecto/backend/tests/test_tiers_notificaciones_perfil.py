@@ -447,13 +447,16 @@ class TestAdminTiers:
 
 # ==================== 3. Notificaciones ====================
 
+@pytest.mark.usefixtures("sin_revision")
 class TestNotificacionAlReclamar:
+    """Reclamar avisa al comprador, pero no abre chat: no hay contacto antes de la Conexión."""
+
     @pytest.fixture(autouse=True)
     def publicacion_abierta(self, monkeypatch):
         import config
         monkeypatch.setattr(config, "PUBLICAR_SOLO_CON_PLAN", False)
 
-    def test_reclamar_persiste_notificacion_con_cotizacion_y_chat(self, client, db_session):
+    def test_reclamar_persiste_notificacion_con_cotizacion_sin_chat(self, client, db_session):
         importador, dueño = _empresa(db_session)
         usuario, headers = _cotizante(db_session)
         respuesta = client.post("/cotizaciones", json=_payload(importador.id), headers=headers)
@@ -465,19 +468,19 @@ class TestNotificacionAlReclamar:
         assert r.status_code == 200, r.text
 
         db_session.expire_all()
-        conversacion = db_session.query(ConversacionChat).filter(ConversacionChat.cotizacion_id == creada["id"]).one()
+        assert db_session.query(ConversacionChat).filter(ConversacionChat.cotizacion_id == creada["id"]).count() == 0
         notif = db_session.query(Notificacion).filter(
             Notificacion.usuario_id == usuario.id,
             Notificacion.cotizacion_id == creada["id"],
         ).one()
-        assert notif.conversacion_id == str(conversacion.id)
-        assert notif.data["conversacion_id"] == str(conversacion.id)
+        assert notif.conversacion_id is None
+        assert "conversacion_id" not in (notif.data or {})
         assert notif.leida is False
 
         listado = client.get("/notificaciones", headers=headers).json()
         item = next(n for n in listado["items"] if n["id"] == notif.id)
         assert item["cotizacion_id"] == creada["id"]
-        assert item["conversacion_id"] == str(conversacion.id)
+        assert item["conversacion_id"] is None
         assert item["cuerpo"] == item["mensaje"]
 
     def test_reclamar_emite_en_tiempo_real_tras_commit(self, client, db_session, monkeypatch):
@@ -499,8 +502,8 @@ class TestNotificacionAlReclamar:
         propias = [p for uid, p in emitidas if uid == usuario.id]
         assert len(propias) == 1
         assert propias[0]["cotizacion_id"] == creada["id"]
-        assert propias[0]["conversacion_id"]
-        assert propias[0]["titulo"] == "Un asesor tomó tu cotización"
+        assert not propias[0].get("conversacion_id")
+        assert propias[0]["titulo"] == "Una importadora está revisando tu solicitud"
 
 
 class TestPatchLeida:

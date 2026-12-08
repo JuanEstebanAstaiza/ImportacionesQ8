@@ -73,7 +73,7 @@ def test_sin_pago_confirmado_la_orden_no_pasa_a_produccion(client, db_session, e
     assert carpeta.parent.nombre == "Operaciones" and carpeta.parent.parent.nombre == "Pagos"
 
     r = client.put(f"/ordenes/{orden.id}/estado", json={"estado": "en_produccion"}, headers=h_dueño)
-    assert r.status_code == 409 and "confirma el pago" in r.text
+    assert r.status_code == 409 and "confirma los pagos acordados" in r.text
 
     # Envía el comprobante: queda en la carpeta y la empresa recibe el aviso.
     archivo = _archivo(db_session, cliente.id)

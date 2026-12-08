@@ -44,6 +44,12 @@ MODULOS = {
         "Que el comprador publique una cotización abierta, repartida entre las importadoras compatibles. "
         "Apagado, solo puede elegir una empresa (dirigida); las abiertas que ya existen siguen su curso.",
     ),
+    "publicar_sin_revision": (
+        "modulos.publicar_sin_revision",
+        "Publicar sin revisión",
+        "Encendido, la solicitud se publica al enviarla, sin pasar por Solicitudes por revisar, con el mismo "
+        "reparto, plazos y avisos. Apagado (lo normal), el equipo de Zarpi la revisa antes de publicarla.",
+    ),
     "cobro_cotizaciones": (
         "modulos.cobro_cotizaciones",
         "Cobro por cotización",
@@ -111,6 +117,8 @@ def _por_defecto(nombre: str) -> bool:
         return bool(config.REGISTRO_PUBLICO_HABILITADO)
     if nombre == "cotizaciones_abiertas":
         return bool(config.COTIZACIONES_ABIERTAS)
+    if nombre == "publicar_sin_revision":
+        return bool(config.PUBLICAR_SIN_REVISION)
     if nombre == "solo_con_plan":
         return bool(config.PUBLICAR_SOLO_CON_PLAN)
     if nombre == "cobro_cotizaciones":

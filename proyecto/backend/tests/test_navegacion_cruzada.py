@@ -91,17 +91,16 @@ class TestContactoAsignadoEnCotizacion:
         assert data["contacto_asignado"] is None
         assert data["conversacion_id"] is None
 
-    def test_con_propuesta_pendiente_contacto_es_el_asesor(self, db_session, client, solicitante, empresa, asesor):
+    def test_con_propuesta_pendiente_no_hay_contacto_antes_de_la_conexion(self, db_session, client, solicitante, empresa, asesor):
+        """Sin contacto antes de la Conexión: el comprador no ve ni nombre ni WhatsApp del asesor."""
         importador, _dueño = empresa
         cotizacion, _propuesta = _crear_cotizacion_con_propuesta(db_session, solicitante, importador.id, asesor_asignado_id=asesor.id)
 
         response = client.get(f"/cotizaciones/{cotizacion.id}", headers=auth_headers_for(solicitante))
         assert response.status_code == 200
         data = response.json()
-        assert data["contacto_asignado"] is not None
-        assert data["contacto_asignado"]["usuario_id"] == str(asesor.id)
-        assert data["contacto_asignado"]["nombre"] == "Asesor Nav"
-        assert data["contacto_asignado"]["whatsapp"] == "+573001112233"
+        assert data["contacto_asignado"] is None
+        assert "+573001112233" not in response.text
 
     def test_tras_doble_aceptacion_el_contacto_sigue_siendo_el_asesor(self, client, db_session, solicitante, empresa, asesor):
         """Cerrar la orden no le cambia el interlocutor al cliente.
@@ -124,7 +123,7 @@ class TestContactoAsignadoEnCotizacion:
 
 
 class TestContactoAsesorEnPropuesta:
-    def test_propuesta_expone_contacto_de_quien_la_redacto(self, client, db_session, solicitante, empresa, asesor):
+    def test_propuesta_no_expone_contacto_antes_de_la_conexion(self, client, db_session, solicitante, empresa, asesor):
         importador, _dueño = empresa
         cotizacion, _propuesta = _crear_cotizacion_con_propuesta(db_session, solicitante, importador.id, asesor_asignado_id=asesor.id)
 
@@ -132,7 +131,8 @@ class TestContactoAsesorEnPropuesta:
         assert response.status_code == 200
         data = response.json()
         assert len(data) == 1
-        assert data[0]["contacto_asesor"]["usuario_id"] == str(asesor.id)
+        assert data[0]["contacto_asesor"] is None
+        assert "+573001112233" not in response.text
 
 
 class TestConversacionIdEnOrden:

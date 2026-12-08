@@ -18,6 +18,11 @@ from models.notificacion import Notificacion
 from services import configuracion
 
 
+# Estas pruebas cubren lo que pasa después de publicar: la solicitud se publica
+# al crearla (Módulos › Publicar sin revisión).
+pytestmark = pytest.mark.usefixtures("sin_revision")
+
+
 @pytest.fixture()
 def modo(db_session):
     """Fija modo y cupo de asignación para el test y los deja como estaban."""

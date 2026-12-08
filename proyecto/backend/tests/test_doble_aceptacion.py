@@ -630,7 +630,9 @@ def test_bandeja_por_vencer_incluye_plazos_pendientes(client, db_session, solici
 
     importador, _ = empresa
     cotizacion, propuesta = _crear_cotizacion_con_propuesta(db_session, solicitante, importador.id)
-    cotizacion.fecha_limite_propuestas = datetime.utcnow()
+    # Por vencer = todavía no vence: un plazo en el instante actual ya pasó
+    # cuando llega la petición.
+    cotizacion.fecha_limite_propuestas = datetime.utcnow() + timedelta(hours=1)
     propuesta.preaceptada_por_solicitante = True
     propuesta.confirmar_hasta = datetime.utcnow()
     pendiente = PreguntaPropuesta(propuesta_id=propuesta.id, pregunta="¿Incluye caja?", fecha_pregunta=datetime.utcnow() - timedelta(days=7))

@@ -618,6 +618,7 @@ class CambioModulos(BaseModel):
     registro: Optional[bool] = None
     solo_con_plan: Optional[bool] = None
     cotizaciones_abiertas: Optional[bool] = None
+    publicar_sin_revision: Optional[bool] = None
     cobro_cotizaciones: Optional[bool] = None
     pago_manual_cursos: Optional[bool] = None
     gratuidad_cotizaciones: Optional[bool] = None

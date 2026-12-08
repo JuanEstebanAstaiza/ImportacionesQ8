@@ -23,6 +23,8 @@ class TestHealthReady:
     def test_ready_with_mocked_redis(self, client, mock_redis_client, monkeypatch):
         # En tests la DB SQLite responde; Redis mock hace ping=True
         monkeypatch.setattr(config, "redis_client", mock_redis_client)
+        # El contenedor de pruebas no tiene Mongo (Liquidaciones y Maquilas lo exigen).
+        monkeypatch.setattr("liquidaciones.db.ping", lambda: True)
         response = client.get("/health/ready")
         assert response.status_code == 200
         body = response.json()
