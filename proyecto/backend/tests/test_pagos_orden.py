@@ -295,3 +295,50 @@ def test_pagos_por_hitos_validan_montos_y_soporte_antes_de_avanzar(client, db_se
     assert resumen["total_pagado_cop"] == 1_000_000
     assert resumen["saldo_pendiente_cop"] == 0
     assert resumen["pago_confirmado"] is True
+
+
+def test_confirmar_el_anticipo_causa_su_fraccion_de_comision(client, db_session, escenario):
+    """La fracción se causa con el pago que se acaba de confirmar, no con el siguiente:
+    la sesión no hace autoflush y el comprobante recién confirmado debe contar."""
+    import json
+
+    from models.comision import FraccionComision
+    from services.comisiones import registrar_comision_orden
+    from services.pagos_orden import crear_hitos_pago_orden
+
+    orden, cliente, dueño = escenario["orden"], escenario["cliente"], escenario["dueño"]
+    orden.flujo_operativo_v2 = True
+    orden.condiciones_adicionales = json.dumps({
+        "schema": "propuesta-v2",
+        "totales": {"subtotal_cop": 24_405_000, "total_cop": 29_041_950},
+        "formulario": {"hitos_pago": [
+            {"nombre": "Anticipo", "porcentaje": 30, "estado_condicion": "cotizacion_aceptada",
+             "condicion": "Al confirmar la Conexión"},
+            {"nombre": "Al embarcar", "porcentaje": 40, "estado_condicion": "transito_internacional",
+             "condicion": "Con la guía de embarque"},
+            {"nombre": "Contra entrega", "porcentaje": 30, "estado_condicion": "entregado",
+             "condicion": "Al recibir la mercancía"},
+        ]},
+    })
+    crear_hitos_pago_orden(db_session, orden)
+    assert registrar_comision_orden(db_session, orden, dueño.id) is not None
+    db_session.commit()
+
+    h_cliente = auth_headers_for(cliente)
+    anticipo = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()["hitos_pago"][0]
+    archivo = _archivo(db_session, cliente.id, "anticipo.pdf")
+    comprobante = client.post(
+        f"/ordenes/{orden.id}/pagos",
+        json={"archivo_id": archivo.id, "hito_pago_id": anticipo["id"], "monto_cop": anticipo["monto_cop"]},
+        headers=h_cliente,
+    )
+    assert comprobante.status_code == 201, comprobante.text
+    r = client.post(f"/ordenes/{orden.id}/pagos/{comprobante.json()['id']}/confirmar",
+                    headers=auth_headers_for(dueño))
+    assert r.status_code == 200, r.text
+
+    db_session.expire_all()
+    fracciones = db_session.query(FraccionComision).all()
+    assert [f.comprobante_id for f in fracciones] == [comprobante.json()["id"]]
+    # 30 % de la comisión del ejemplo del documento ($1.132.150 + IVA).
+    assert fracciones[0].base_comision_cop == 339_645

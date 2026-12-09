@@ -353,6 +353,9 @@ def causar_fracciones_pago_confirmado(
 ) -> None:
     if comprobante_actual.estado != EstadoComprobanteOrden.confirmado.value:
         return
+    # La sesión no hace autoflush: sin esto la consulta de comprobantes confirmados
+    # no ve el que se acaba de confirmar y su fracción quedaría para el siguiente pago.
+    db.flush()
 
     comision = db.query(ComisionOrden).filter(
         ComisionOrden.orden_id == orden.id,
