@@ -34,6 +34,12 @@ export interface Quote {
   shippingMarkSufijo?: string | null;
   /** Ciudad a la que el comprador quiere el producto. */
   deliveryCity?: string | null;
+  /** «¿Dónde lo recibes?» (bodega, oficina, domicilio…). */
+  receivePlace?: string | null;
+  dimensions?: string | null;
+  color?: string | null;
+  /** AAAA-MM-DD en que el comprador lo necesita. */
+  neededBy?: string | null;
   tieneProveedor?: boolean | null;
   cotizacionProveedorArchivoId?: string | null;
   /** Por qué la rechazó la empresa a la que iba dirigida. */

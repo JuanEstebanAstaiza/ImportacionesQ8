@@ -162,7 +162,9 @@ importadoras hasta que un administrador las publique. `GET
 /cotizaciones/{id}/revision` acepta `publicar` (con categoría), `devolver` o
 `rechazar` (ambas con mensaje). La persona compradora puede corregir y
 reenviar una solicitud devuelta mediante `PUT /cotizaciones/{id}/reenviar`.
-Cada acción queda en la bitácora. Para publicar se exige foto y ciudad.
+Cada acción queda en la bitácora. Para publicar se exige foto, ciudad y
+«¿Dónde lo recibes?» (`lugar_recepcion`); sin este último, `publicar` responde
+`409` y el admin la devuelve para que el comprador lo complete.
 El comprador indica `tiene_proveedor` y, si corresponde, adjunta
 `cotizacion_proveedor_archivo_id` de un archivo suyo. Antes de publicar el
 administrador debe inspeccionar el documento y declarar `proveedor_revisado`:
@@ -235,6 +237,33 @@ Array de `CotizacionResponse`:
 
 ---
 
+## Campos de la nueva solicitud (desde 2026-12-08)
+
+El formulario del comprador (C1) pide primero lo obligatorio y pliega el resto
+en «Más detalles (opcional)». Migración `20261208_0062` agrega cuatro columnas a
+`cotizaciones`; las solicitudes anteriores las tienen vacías.
+
+| Campo | Tipo | Obligatorio | Regla |
+|-------|------|-------------|-------|
+| `lugar_recepcion` | `string(80)` | para publicar | Una de las opciones de `importacion.lugares_recepcion` ([[33-Parametros-de-Importacion]]), sin distinguir mayúsculas; se guarda como la escribió el admin. Otro valor → `422` con las opciones válidas. |
+| `medidas` | `string(300)` | no | Texto libre. Pasa por el filtro de contacto en la vista de la importadora. |
+| `color` | `string(120)` | no | Igual que `medidas`. |
+| `fecha_requerida` | `date` | no | Hoy o después; una fecha pasada → `422`. |
+
+- **País de origen:** `pais_importacion` rechaza «Colombia» (con o sin tilde):
+  la importación viene de fuera. El formulario tampoco lo ofrece.
+- **Incoterm:** ya no se pide. El formulario manda siempre `DDP` (puerta a
+  puerta: la importadora trae, nacionaliza y entrega con factura).
+- **Precio objetivo:** opcional, en COP por defecto (antes USD).
+- **Calidad, personalización, propósito, notas y shipping mark** pasan al
+  bloque opcional. Sin calidad elegida se guarda `estandar`.
+- **Reenvío de una devuelta** (`PUT /cotizaciones/{id}/reenviar`): exige
+  `lugar_recepcion` (si la solicitud no lo tiene y no llega → `422` «Indica
+  dónde recibes el producto.»). `medidas`, `color` y `fecha_requerida` solo
+  cambian si vienen en el cuerpo; `null` o vacío los borra.
+- **Dónde se ven:** resumen del paso 3, revisión Z1 (`SolicitudesRevision.tsx`,
+  con aviso si falta el lugar), detalle de la importadora y reenvío.
+
 ### `POST /cotizaciones`
 
 - **Resumen:** Crear Cotizacion
@@ -249,7 +278,7 @@ Array de `CotizacionResponse`:
 | `tier_minimo_requerido` | `Optional[string]` | no | Ignorado. El tier exigido lo define la empresa (Importador.tier_minimo_requerido) |
 | `importador_id` | `Optional[string]` | no |  |
 | `foto_producto` | `Optional[string]` | no |  |
-| `pais_importacion` | `string` | sí | País desde donde se importa |
+| `pais_importacion` | `string` | sí | País de origen; «Colombia» se rechaza |
 | `nivel_personalizacion` | `Optional[string]` | no |  |
 | `nombre_producto` | `string` | sí | Nombre del producto a importar |
 | `descripcion_cliente` | `string` | sí | Descripción detallada del producto |
@@ -261,8 +290,12 @@ Array de `CotizacionResponse`:
 | `unidad_cantidad` | `string` | no | Unidad de la cantidad: 'unidades' o 'm3' (metros cúbicos) |
 | `precio_objetivo_usd` | `Optional[number]` | no | Precio objetivo en USD, mayor o igual a cero |
 | `precio_objetivo_moneda` | `string` | no | Moneda del precio objetivo (USD, EUR, COP, etc.) |
-| `incoterm` | `string` | no | Incoterm acordado (FOB, CIF, etc.) |
+| `incoterm` | `string` | no | El formulario ya no lo pide y manda `DDP` |
 | `notas_adicionales` | `Optional[string]` | no |  |
+| `lugar_recepcion` | `Optional[string]` | para publicar | «¿Dónde lo recibes?»; una de `importacion.lugares_recepcion` |
+| `medidas` | `Optional[string]` | no | Máx. 300 |
+| `color` | `Optional[string]` | no | Máx. 120 |
+| `fecha_requerida` | `Optional[date]` | no | AAAA-MM-DD, hoy o después |
 | `shipping_mark_sufijo` | `Optional[string]` | no | Tu parte de la marca de embarque (ej. 'prendas control'). Se une al prefijo de la empresa importadora para rotular tus cajas: 'ctl-prenda... |
 | `campos_personalizados_valores` | `Optional[object]` | no | Valores de los campos personalizados del importador dirigido, si aplica: {campo_id: valor} |
 
@@ -275,9 +308,13 @@ Array de `CotizacionResponse`:
   "linea_producto": "Empaques",
   "tipo_calidad": "estandar",
   "cantidad_minima": 5000,
-  "precio_objetivo_usd": 0.12,
-  "incoterm": "FOB",
-  "notas_adicionales": "Preferencia de puerto Shanghai"
+  "precio_objetivo_usd": 450,
+  "precio_objetivo_moneda": "COP",
+  "incoterm": "DDP",
+  "ciudad_entrega": "Medellín",
+  "lugar_recepcion": "Bodega o local comercial",
+  "medidas": "6.5 x 6.5 x 21 cm",
+  "fecha_requerida": "2027-02-15"
 }
 ```
 

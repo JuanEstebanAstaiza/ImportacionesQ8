@@ -85,6 +85,11 @@ export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
           {actual && <Card padding="md" className="space-y-3">
             <h2 className="font-semibold">{actual.nombre_producto}</h2>
             <p className="text-sm">{actual.cantidad_minima} {actual.unidad_cantidad || "unidades"} · {actual.pais_importacion} · {actual.ciudad_entrega || "Ciudad no indicada"}</p>
+            <p className="text-sm">Dónde lo recibe: {actual.lugar_recepcion || <span className="text-destructive">sin indicar (no se puede publicar)</span>}</p>
+            {(actual.medidas || actual.color || actual.fecha_requerida || actual.link_referencia) && <p className="text-sm text-muted-foreground">
+              {[actual.medidas && `Medidas: ${actual.medidas}`, actual.color && `Color: ${actual.color}`,
+                actual.fecha_requerida && `Lo necesita para: ${actual.fecha_requerida}`, actual.link_referencia && `Enlace: ${actual.link_referencia}`].filter(Boolean).join(" · ")}
+            </p>}
             <p className="text-sm whitespace-pre-wrap">{actual.descripcion_cliente}</p>
             {actual.notas_adicionales && <p className="text-sm whitespace-pre-wrap">{actual.notas_adicionales}</p>}
             <p className="text-sm">Proveedor: {actual.tiene_proveedor == null ? "Sin indicar" : actual.tiene_proveedor ? "Sí" : "No"}</p>

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Lock, UserRound, Building2, Info, AlertCircle, CheckCircle2, ChevronRight, Search, ChevronDown, Globe, Check, Clock, X, Upload, ChevronLeft, Send, Users, MapPin, Tag, Layers, Building, RotateCcw, BadgeCheck, ClipboardList, Package, Shield, WalletCards, Sparkles, LibraryBig } from "lucide-react";
+import { Lock, UserRound, Building2, Info, AlertCircle, CheckCircle2, ChevronRight, Search, ChevronDown, Globe, Check, Clock, X, Upload, ChevronLeft, Send, Users, MapPin, Tag, Layers, Building, RotateCcw, BadgeCheck, Shield, WalletCards, Sparkles, LibraryBig } from "lucide-react";
 import { clsx } from "clsx";
 import { toast } from "sonner";
 
@@ -29,11 +29,22 @@ import type { BackendArchivoItem, CreateCotizacionPayload } from "@/services/bus
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
 import { cantidadConUnidad } from "@/utils/formatos";
+import { diasHabiles, PARAMETROS_IMPORTACION_DEFECTO, type ParametrosImportacionPublicos } from "@/hooks/usePlatformConfig";
 
 const STEPS = ["Modalidad", "Información del producto", "Confirmación"];
-const COUNTRIES = ["China", "Estados Unidos", "Alemania", "Japón", "India", "Italia", "Francia", "España", "Brasil", "Corea del Sur", "Turquía", "México", "Colombia"];
+// Países de origen: se importa desde fuera, así que Colombia no está (el backend también lo rechaza).
+const COUNTRIES = ["China", "Estados Unidos", "Alemania", "Japón", "India", "Italia", "Francia", "España", "Brasil", "Corea del Sur", "Turquía", "México", "Vietnam", "Taiwán"];
+const CLASE_SELECT = "focus:border-primary focus:ring-primary/20 dark:focus:border-accent dark:focus:ring-accent/20 focus-within:border-primary focus-within:ring-primary/20 dark:focus-within:border-accent dark:focus-within:ring-accent/20";
+/** Ya llegó al tope de abiertas en curso (puede tener más si el admin bajó el tope). */
+function mensajeTopeAbiertas(enCurso:number,maximo:number):string {
+  return `Ya tienes ${enCurso} ${enCurso===1?"solicitud abierta":"solicitudes abiertas"} en curso y el máximo es ${maximo}. Espera a que termine una antes de crear otra.`;
+}
+/** Hoy en la fecha local, para el mínimo de «Fecha en que lo necesitas». */
+function hoyIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 const LINES = ["Hogar", "Tecnología", "Moda", "Belleza", "Industria", "Alimentos", "Juguetes", "Deportes", "Otros"];
-const INCOTERMS = ["EXW", "FCA", "FAS", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP"];
 
 export function Stepper({current}:{current:number}) {
   return (
@@ -50,10 +61,10 @@ export function Stepper({current}:{current:number}) {
   );
 }
 
-export interface QuoteFormState {productName:string;description:string;referenceLink:string;productPhotoUrls:string[];country:string;productLine:string;quality:string;customization:string;purpose:"ecommerce"|"corporativo";minQuantity:string;unit:"unidades"|"m3";targetPrice:string;targetPriceCurrency:string;incoterm:string;notes:string;shippingMarkSufijo:string;deliveryCity:string;tieneProveedor:""|"si"|"no";proveedorArchivoId:string;}
+export interface QuoteFormState {productName:string;description:string;referenceLink:string;productPhotoUrls:string[];country:string;productLine:string;quality:string;customization:string;purpose:"ecommerce"|"corporativo";minQuantity:string;unit:"unidades"|"m3";targetPrice:string;targetPriceCurrency:string;incoterm:string;notes:string;shippingMarkSufijo:string;deliveryCity:string;tieneProveedor:""|"si"|"no";proveedorArchivoId:string;receivePlace:string;dimensions:string;color:string;neededBy:string;}
 /** Igual que `MAX_FOTOS_PRODUCTO` en backend/schemas/cotizacion.py. */
 const MAX_FOTOS_PRODUCTO=10;
-const EMPTY_FORM:QuoteFormState={productName:"",description:"",referenceLink:"",productPhotoUrls:[],country:"",productLine:"",quality:"",customization:"",purpose:"ecommerce",minQuantity:"",unit:"unidades",targetPrice:"",targetPriceCurrency:"USD",incoterm:"DDP",notes:"",shippingMarkSufijo:"",deliveryCity:"",tieneProveedor:"",proveedorArchivoId:""};
+const EMPTY_FORM:QuoteFormState={productName:"",description:"",referenceLink:"",productPhotoUrls:[],country:"",productLine:"",quality:"",customization:"",purpose:"ecommerce",minQuantity:"",unit:"unidades",targetPrice:"",targetPriceCurrency:"COP",incoterm:"DDP",notes:"",shippingMarkSufijo:"",deliveryCity:"",tieneProveedor:"",proveedorArchivoId:"",receivePlace:"",dimensions:"",color:"",neededBy:""};
 const PRICE_CURRENCIES=["USD","EUR","COP","MXN","CLP","PEN","GBP"];
 const TIER_ORDER:Record<string,number>={Bronze:0,Silver:1,Gold:2,"Élite":3};
 const POSITIVE_DECIMAL_INPUT = /^\d*\.?\d*$/;
@@ -80,7 +91,7 @@ function Step1({modalidad,setModalidad,selectedId,setSelectedId,preselectedId,im
           Por ahora las solicitudes se envían a una empresa importadora que elijas. Las abiertas no están disponibles.
         </p>
       )}
-      {permiteAbierta && <p className="text-xs text-muted-foreground">Tienes {abiertasEnCurso} de {maximoAbiertas} solicitudes abiertas en curso.{abiertasEnCurso>=maximoAbiertas && " Espera a que termine una antes de crear otra."}</p>}
+      {permiteAbierta && <p className="text-xs text-muted-foreground">{abiertasEnCurso>=maximoAbiertas ? mensajeTopeAbiertas(abiertasEnCurso,maximoAbiertas) : `Tienes ${abiertasEnCurso} de ${maximoAbiertas} solicitudes abiertas en curso.`}</p>}
       <div className={clsx("grid grid-cols-1 gap-4", permiteAbierta && "sm:grid-cols-2")}>
         {[
           {
@@ -303,11 +314,13 @@ function RightPanel({
   modalidad,
   si,
   form,
+  parametros,
 }: {
   step: number;
   modalidad: "dirigida" | "abierta" | null;
   si: Importer | null;
   form: QuoteFormState;
+  parametros: ParametrosImportacionPublicos;
 }) {
   const Summary = () => (
     <Card padding="md" className="bg-card border-border text-card-foreground">
@@ -317,16 +330,16 @@ function RightPanel({
       <div className="space-y-2">
         {[
           ["Producto", form.productName],
-          ["País", form.country],
-          ["Calidad", form.quality],
+          ["País de origen", form.country],
+          ["Línea", form.productLine],
           [
             "Cantidad",
             form.minQuantity
               ? cantidadConUnidad(form.minQuantity, form.unit)
               : "",
           ],
-          ["Incoterm", form.incoterm],
-          ["Ciudad de entrega", form.deliveryCity],
+          ["Ciudad de recepción", form.deliveryCity],
+          ["Dónde lo recibes", form.receivePlace],
         ].map(([k, v]) => (
           <div key={k} className="flex justify-between items-start gap-2">
             <span className="text-xs text-muted-foreground flex-shrink-0">
@@ -437,12 +450,12 @@ function RightPanel({
             {[
               {
                 i: Send,
-                t: "Tu solicitud llega a importadores activos compatibles.",
+                t: `Zarpi la revisa en máximo ${diasHabiles(parametros.dias_revision_solicitud)} y la publica sin tus datos de contacto.`,
               },
-              { i: Users, t: "Las importadoras compatibles pueden enviar propuestas." },
+              { i: Users, t: `Te llegan hasta ${parametros.propuestas_por_abierta} propuestas de importadoras en ${diasHabiles(parametros.dias_propuestas)}.` },
               {
                 i: CheckCircle2,
-                t: "Compara y decide con cuál continuar.",
+                t: "Compara, eliges una y, cuando la importadora confirma, se abre el chat con ella.",
               },
             ].map(({ i: Icon, t }, idx) => (
               <div key={idx} className="flex items-start gap-2.5">
@@ -465,8 +478,8 @@ function RightPanel({
           <Card padding="md" className="bg-card border-border text-card-foreground">
             <div className="space-y-2">
               {[
-                ["Empresas potenciales", "23 activas"],
-                ["País", form.country || "—"],
+                ["Revisión de Zarpi", `Hasta ${diasHabiles(parametros.dias_revision_solicitud)}`],
+                ["Propuestas", `Hasta ${parametros.propuestas_por_abierta}, en ${diasHabiles(parametros.dias_propuestas)}`],
                 ["Categoría", form.productLine || "—"],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between">
@@ -477,9 +490,9 @@ function RightPanel({
                 </div>
               ))}
               <div className="pt-2 border-t border-border flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-orange-400 dark:bg-amber-400 animate-pulse" />
-                <span className="text-xs font-semibold text-orange-600 dark:text-amber-400">
-                  Esperando propuestas
+                <div className="w-2 h-2 rounded-full bg-primary dark:bg-accent" />
+                <span className="text-xs font-semibold text-primary dark:text-accent">
+                  Lista para enviar
                 </span>
               </div>
             </div>
@@ -508,12 +521,19 @@ function Step2({
   setForm,
   onProductPhotoUploaded,
   importer,
+  lugaresRecepcion,
 }: {
   form: QuoteFormState;
   setForm: React.Dispatch<React.SetStateAction<QuoteFormState>>;
   onProductPhotoUploaded: (fileItem: BackendArchivoItem) => void | Promise<void>;
   importer: Importer | null;
+  /** Opciones de «¿Dónde lo recibes?» (Admin › Parámetros de Importación). */
+  lugaresRecepcion: string[];
 }) {
+  // Si ya trae algún detalle opcional (una solicitud duplicada), se muestra abierto.
+  // Se decide al montar: si después se borran, no se cierra solo.
+  const abiertoAlInicio = useRef(Boolean(form.referenceLink || form.dimensions || form.color || form.neededBy || form.targetPrice
+    || form.quality || form.customization || form.notes || form.shippingMarkSufijo)).current;
   const upd = (f: keyof QuoteFormState, v: string) =>
     setForm((p) => ({ ...p, [f]: v }));
   const fotos = form.productPhotoUrls;
@@ -625,98 +645,239 @@ function Step2({
             {form.tieneProveedor === "si" && <p className="text-xs text-muted-foreground">Zarpi revisará el archivo antes de compartirlo con las importadoras.</p>}
           </div>
           <Input
-            label="Nombre del producto"
-            placeholder="Ej. Café Verde Colombiano Premium"
+            label="Qué producto es"
+            placeholder="Ej. Termos de acero de 500 ml"
             value={form.productName}
             onChange={(e) => upd("productName", e.target.value)}
             className="focus-within:border-primary focus-within:ring-primary/20 dark:focus-within:!border-accent dark:focus-within:!ring-accent/20"
           />
           <Textarea
-            label="Descripción"
-            placeholder="Describe el producto..."
+            label="Para qué sirve y cómo es"
+            placeholder="Material, tamaño, uso, acabados…"
             rows={3}
             value={form.description}
             onChange={(e) => upd("description", e.target.value)}
             className="focus-within:border-primary focus-within:ring-primary/20 dark:focus-within:!border-accent dark:focus-within:!ring-accent/20"
           />
-          <Input
-            label="Link de referencia"
-            placeholder="https://proveedor.com/producto"
-            type="url"
-            value={form.referenceLink}
-            onChange={(e) => upd("referenceLink", e.target.value)}
-            hint="URL del proveedor (opcional)"
-            className="focus-within:border-primary focus-within:ring-primary/20 dark:focus-within:!border-accent dark:focus-within:!ring-accent/20"
-          />
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="cantidad-minima" className="text-sm font-medium text-foreground">
+              Cantidad <span className="text-xs text-muted-foreground font-normal">(obligatorio)</span>
+            </label>
+            <div className="relative flex items-center">
+              <input
+                id="cantidad-minima"
+                type="number"
+                min={form.unit === "m3" ? 0.1 : 1}
+                step={form.unit === "m3" ? 0.1 : 1}
+                inputMode={form.unit === "m3" ? "decimal" : "numeric"}
+                placeholder={form.unit === "m3" ? "Ej. 2.5" : "Ej. 500"}
+                value={form.minQuantity}
+                onChange={(e) => {
+                  const valor = e.target.value;
+                  upd(
+                    "minQuantity",
+                    form.unit === "m3"
+                      ? valor
+                      : valor === ""
+                      ? ""
+                      : String(Math.max(1, Math.round(Number(valor))))
+                  );
+                }}
+                className="w-full h-10 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/20 dark:focus:ring-accent/20 focus:border-primary dark:focus:border-accent pl-3 pr-28 transition-colors"
+              />
+              <div className="absolute right-1 flex rounded-md border border-border bg-muted/40 p-0.5" role="radiogroup" aria-label="Unidad de la cantidad">
+                {(["unidades", "m3"] as const).map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.unit === u}
+                    onClick={() =>
+                      setForm((p) => ({
+                        ...p,
+                        unit: u,
+                        minQuantity:
+                          u === "unidades" && p.minQuantity
+                            ? String(Math.max(1, Math.round(Number(p.minQuantity))))
+                            : p.minQuantity,
+                      }))
+                    }
+                    className={clsx(
+                      "h-7 rounded px-2 text-xs font-medium transition-colors",
+                      form.unit === u
+                        ? "bg-primary text-primary-foreground dark:bg-accent dark:text-accent-foreground"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {u === "m3" ? "m³" : "Unidades"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {form.unit === "m3" ? "Volumen en metros cúbicos; admite decimales" : "Cuántas unidades necesitas"}
+            </p>
+          </div>
         </div>
       </Card>
 
-      {/* CLASIFICACIÓN */}
+      {/* ORIGEN Y ENTREGA */}
       <Card padding="md" className="bg-card border-border text-card-foreground">
         <h3 className="text-sm font-semibold mb-4 flex items-center gap-2">
-          <Layers className="w-4 h-4 text-primary dark:text-accent" />
-          Clasificación
+          <MapPin className="w-4 h-4 text-primary dark:text-accent" />
+          Origen y entrega
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Select
-            label="País de importación"
+            label="País de origen"
             value={form.country}
             onChange={(e) => upd("country", e.target.value)}
-            className="focus:border-primary focus:ring-primary/20 dark:focus:border-accent dark:focus:ring-accent/20 focus-within:border-primary focus-within:ring-primary/20 dark:focus-within:border-accent dark:focus-within:ring-accent/20"
+            className={CLASE_SELECT}
           >
             <option value="">Seleccionar</option>
             {COUNTRIES.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </Select>
-
           <Select
             label="Línea de producto"
             value={form.productLine}
             onChange={(e) => upd("productLine", e.target.value)}
-            className="focus:border-primary focus:ring-primary/20 dark:focus:border-accent dark:focus:ring-accent/20 focus-within:border-primary focus-within:ring-primary/20 dark:focus-within:border-accent dark:focus-within:ring-accent/20"
+            className={CLASE_SELECT}
           >
             <option value="">Seleccionar</option>
             {LINES.map((l) => (
               <option key={l}>{l}</option>
             ))}
           </Select>
-
+          {/* La empresa arma la entrega de su propuesta con esto: hasta dónde
+              llega su precio y cuánto cuesta llevarlo. */}
+          <Input
+            label="Ciudad de recepción"
+            placeholder="Medellín"
+            maxLength={100}
+            value={form.deliveryCity}
+            onChange={(e) => upd("deliveryCity", e.target.value)}
+            hint="Las importadoras la usan para calcular la entrega."
+            className={CLASE_SELECT}
+          />
           <Select
-            label="Calidad"
-            value={form.quality}
-            onChange={(e) => upd("quality", e.target.value)}
-            className="focus:border-primary focus:ring-primary/20 dark:focus:border-accent dark:focus:ring-accent/20 focus-within:border-primary focus-within:ring-primary/20 dark:focus-within:border-accent dark:focus-within:ring-accent/20"
+            label="¿Dónde lo recibes?"
+            value={form.receivePlace}
+            onChange={(e) => upd("receivePlace", e.target.value)}
+            className={CLASE_SELECT}
           >
             <option value="">Seleccionar</option>
-            {["Económica", "Estándar", "Premium", "Ultra premium"].map((q) => (
-              <option key={q}>{q}</option>
+            {lugaresRecepcion.map((lugar) => (
+              <option key={lugar} value={lugar}>{lugar}</option>
             ))}
           </Select>
-
-          <Select
-            label="Personalización"
-            value={form.customization}
-            onChange={(e) => upd("customization", e.target.value)}
-            className="focus:border-primary focus:ring-primary/20 dark:focus:border-accent dark:focus:ring-accent/20 focus-within:border-primary focus-within:ring-primary/20 dark:focus-within:border-accent dark:focus-within:ring-accent/20"
-          >
-            <option value="">Seleccionar</option>
-            <option>Estándar</option>
-            <option>Personalización de marca</option>
-            <option>Personalización de diseño completo</option>
-          </Select>
+        </div>
+        <div className="mt-4 rounded-lg border border-primary/20 bg-primary/5 dark:border-accent/30 dark:bg-accent/10 px-3 py-2.5">
+          <p className="text-xs text-muted-foreground">
+            <span className="font-medium text-foreground">Importación incluida:</span>{" "}
+            la importadora se encarga de traerlo y nacionalizarlo, y te lo entrega en Colombia con factura electrónica.
+          </p>
         </div>
       </Card>
 
-      {/* IMPORTACIÓN */}
-      <Card padding="md" className="bg-card border-border text-card-foreground">
-        <h3 className="text-sm font-semibold mb-4 flex items-center gap-2">
-          <MapPin className="w-4 h-4 text-primary dark:text-accent" />
-          Importación
-        </h3>
-        <div className="space-y-4">
+      {/* MÁS DETALLES (OPCIONAL) */}
+      <details className="group rounded-xl border border-border bg-card text-card-foreground" open={abiertoAlInicio}>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-5 py-4 text-sm font-semibold">
+          <span className="flex items-center gap-2">
+            <Layers className="w-4 h-4 text-primary dark:text-accent" />
+            Más detalles <span className="font-normal text-muted-foreground">(opcional)</span>
+          </span>
+          <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="space-y-4 border-t border-border px-5 py-4">
+          <Input
+            label="Enlace de referencia (opcional)"
+            placeholder="https://proveedor.com/producto"
+            type="url"
+            value={form.referenceLink}
+            onChange={(e) => upd("referenceLink", e.target.value)}
+            className={CLASE_SELECT}
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Medidas (opcional)"
+              placeholder="Ej. 40 x 30 x 15 cm"
+              maxLength={300}
+              value={form.dimensions}
+              onChange={(e) => upd("dimensions", e.target.value)}
+              className={CLASE_SELECT}
+            />
+            <Input
+              label="Color (opcional)"
+              placeholder="Ej. Azul marino"
+              maxLength={120}
+              value={form.color}
+              onChange={(e) => upd("color", e.target.value)}
+              className={CLASE_SELECT}
+            />
+            <Input
+              label="Fecha en que lo necesitas (opcional)"
+              type="date"
+              min={hoyIso()}
+              value={form.neededBy}
+              onChange={(e) => upd("neededBy", e.target.value)}
+              className={CLASE_SELECT}
+            />
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="precio-objetivo" className="text-sm font-medium text-foreground">
+                Precio objetivo por unidad (opcional)
+              </label>
+              <div className="relative flex items-center">
+                <input
+                  id="precio-objetivo"
+                  type="text"
+                  inputMode="decimal"
+                  className="w-full h-10 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground/60 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-primary/20 dark:focus:ring-accent/20 focus:border-primary dark:focus:border-accent pl-3 pr-20"
+                  placeholder={form.targetPriceCurrency === "COP" ? "Ej. 25000" : "Ej. 8.50"}
+                  value={form.targetPrice}
+                  onChange={(e) => upd("targetPrice", normalizeTargetPriceInput(e.target.value))}
+                />
+                <div className="absolute right-1">
+                  <select
+                    value={form.targetPriceCurrency}
+                    onChange={(e) => setForm((p) => ({ ...p, targetPriceCurrency: e.target.value }))}
+                    aria-label="Moneda del precio objetivo"
+                    className="h-8 rounded-md border border-border bg-card px-2 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 dark:focus:ring-accent/20 focus:border-primary dark:focus:border-accent appearance-none cursor-pointer pr-6"
+                  >
+                    {PRICE_CURRENCIES.map((currency) => (
+                      <option key={currency} value={currency}>{currency}</option>
+                    ))}
+                  </select>
+                  <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+                </div>
+              </div>
+            </div>
+            <Select
+              label="Calidad (opcional)"
+              value={form.quality}
+              onChange={(e) => upd("quality", e.target.value)}
+              className={CLASE_SELECT}
+            >
+              <option value="">Sin preferencia</option>
+              {["Económica", "Estándar", "Premium", "Ultra premium"].map((q) => (
+                <option key={q}>{q}</option>
+              ))}
+            </Select>
+            <Select
+              label="Personalización (opcional)"
+              value={form.customization}
+              onChange={(e) => upd("customization", e.target.value)}
+              className={CLASE_SELECT}
+            >
+              <option value="">Sin personalización</option>
+              <option>Estándar</option>
+              <option>Personalización de marca</option>
+              <option>Personalización de diseño completo</option>
+            </Select>
+          </div>
           <div>
-            <p className="text-sm font-medium mb-2 text-foreground">Propósito</p>
+            <p className="text-sm font-medium mb-2 text-foreground">Para qué lo compras (opcional)</p>
             <div className="flex gap-2">
               {(["ecommerce", "corporativo"] as const).map((opt) => (
                 <button
@@ -730,212 +891,45 @@ function Step2({
                       : "bg-card text-muted-foreground border-border hover:border-primary/40 dark:hover:border-accent/50"
                   )}
                 >
-                  {opt === "ecommerce" ? "Ecommerce" : "Corporativo"}
+                  {opt === "ecommerce" ? "Para vender" : "Para mi empresa"}
                 </button>
               ))}
             </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* CANTIDAD MÍNIMA CON SELECTOR DE UNIDADES */}
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="cantidad-minima"
-                className="text-sm font-medium text-foreground"
-              >
-                Cantidad mínima
-              </label>
-              <div className="relative flex items-center">
-                <input
-                  id="cantidad-minima"
-                  type="number"
-                  min={form.unit === "m3" ? 0.1 : 1}
-                  step={form.unit === "m3" ? 0.1 : 1}
-                  inputMode={form.unit === "m3" ? "decimal" : "numeric"}
-                  placeholder={form.unit === "m3" ? "Ej. 2.5" : "Ej. 500"}
-                  value={form.minQuantity}
-                  onChange={(e) => {
-                    const valor = e.target.value;
-                    upd(
-                      "minQuantity",
-                      form.unit === "m3"
-                        ? valor
-                        : valor === ""
-                        ? ""
-                        : String(Math.max(1, Math.round(Number(valor))))
-                    );
-                  }}
-                  className="w-full h-10 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/20 dark:focus:ring-accent/20 focus:border-primary dark:focus:border-accent pl-3 pr-28 transition-colors"
-                />
-                <div
-                  className="absolute right-1 flex rounded-md border border-border bg-muted/40 p-0.5"
-                  role="radiogroup"
-                  aria-label="Unidad de la cantidad"
-                >
-                  {(["unidades", "m3"] as const).map((u) => (
-                    <button
-                      key={u}
-                      type="button"
-                      role="radio"
-                      aria-checked={form.unit === u}
-                      onClick={() =>
-                        setForm((p) => ({
-                          ...p,
-                          unit: u,
-                          minQuantity:
-                            u === "unidades" && p.minQuantity
-                              ? String(Math.max(1, Math.round(Number(p.minQuantity))))
-                              : p.minQuantity,
-                        }))
-                      }
-                      className={clsx(
-                        "h-7 rounded px-2 text-xs font-medium transition-colors",
-                        form.unit === u
-                          ? "bg-primary text-primary-foreground dark:bg-accent dark:text-accent-foreground"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      {u === "m3" ? "m³" : "Unidades"}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {form.unit === "m3"
-                  ? "Volumen en metros cúbicos; admite decimales"
-                  : "Número de piezas o unidades"}
-              </p>
-            </div>
-
-            {/* PRECIO OBJETIVO */}
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor="precio-objetivo"
-                  className="text-sm font-medium text-foreground"
-                >
-                  Precio objetivo
-                </label>
-              </div>
-              <div className="relative flex items-center">
-                <input
-                  id="precio-objetivo"
-                  type="text"
-                  inputMode="decimal"
-                  className="w-full h-10 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground/60 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-primary/20 dark:focus:ring-accent/20 focus:border-primary dark:focus:border-accent pl-3 pr-20"
-                  placeholder="Ej. 8.50"
-                  value={form.targetPrice}
-                  onChange={(e) =>
-                    upd("targetPrice", normalizeTargetPriceInput(e.target.value))
-                  }
-                />
-                <div className="absolute right-1">
-                  <select
-                    value={form.targetPriceCurrency}
-                    onChange={(e) =>
-                      setForm((p) => ({
-                        ...p,
-                        targetPriceCurrency: e.target.value,
-                      }))
-                    }
-                    className="h-8 rounded-md border border-border bg-card px-2 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 dark:focus:ring-accent/20 focus:border-primary dark:focus:border-accent appearance-none cursor-pointer pr-6"
-                  >
-                    {PRICE_CURRENCIES.map((currency) => (
-                      <option key={currency} value={currency}>
-                        {currency}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
-                </div>
-              </div>
-            </div>
-
-            <Select
-              label="Incoterm"
-              value={form.incoterm || "DDP"}
-              onChange={(e) => upd("incoterm", e.target.value)}
-              className="focus:border-primary focus:ring-primary/20 dark:focus:border-accent dark:focus:ring-accent/20 focus-within:border-primary focus-within:ring-primary/20 dark:focus-within:border-accent dark:focus-within:ring-accent/20"
-            >
-              <option value="">Seleccionar</option>
-              {INCOTERMS.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          <div className="rounded-lg border border-primary/20 bg-primary/5 dark:border-accent/30 dark:bg-accent/10 px-3 py-2.5">
-            <p className="text-xs text-muted-foreground">
-              <span className="font-medium text-foreground">
-                Importación incluida:
-              </span>{" "}
-              El proveedor se encargará de la nacionalización de la mercancía antes de
-              realizar la facturación electrónica correspondiente.
-            </p>
-          </div>
-          {/* La empresa arma la entrega de su propuesta con esto: hasta dónde
-              llega su precio y cuánto cuesta llevarlo. */}
-          <Input
-            label="Ciudad de entrega"
-            placeholder="Medellín"
-            maxLength={100}
-            value={form.deliveryCity}
-            onChange={(e) => upd("deliveryCity", e.target.value)}
-            hint="Dónde quieres recibir el producto. Las empresas la usan para calcular la entrega."
-            className="focus:border-primary focus:ring-primary/20 dark:focus:border-accent dark:focus:ring-accent/20 focus-within:border-primary focus-within:ring-primary/20 dark:focus-within:border-accent dark:focus-within:ring-accent/20"
-          />
           <Textarea
-            label="Notas"
+            label="Notas (opcional)"
             placeholder="Información adicional..."
             rows={3}
             value={form.notes}
             onChange={(e) => upd("notes", e.target.value)}
-            className="focus:border-primary focus:ring-primary/20 dark:focus:border-accent dark:focus:ring-accent/20 focus-within:border-primary focus-within:ring-primary/20 dark:focus-within:border-accent dark:focus-within:ring-accent/20"
+            className={CLASE_SELECT}
           />
-        </div>
-      </Card>
-
-      {/* SHIPPING MARK */}
-      <Card padding="md" className="bg-card border-border text-card-foreground">
-        <h3 className="text-sm font-semibold mb-1 flex items-center gap-2">
-          <Package className="w-4 h-4 text-primary dark:text-accent" />
-          Shipping mark
-        </h3>
-        <p className="text-xs text-muted-foreground mb-4">
-          Cómo quieres que se rotulen tus cajas dentro del contenedor de la empresa
-          importadora.
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-          <Input
-            label="Tu identificador"
-            placeholder="Prendas Control"
-            maxLength={LONGITUD_MAX_SUFIJO_SHIPPING_MARK}
-            value={form.shippingMarkSufijo}
-            onChange={(e) => upd("shippingMarkSufijo", e.target.value)}
-            hint="Opcional. El nombre con el que reconoces tu carga."
-            className="focus:border-primary focus:ring-primary/20 dark:focus:border-accent dark:focus:ring-accent/20 focus-within:border-primary focus-within:ring-primary/20 dark:focus-within:border-accent dark:focus-within:ring-accent/20"
-          />
-          <div className="pt-1">
-            <p className="text-sm font-medium mb-1.5 text-foreground">
-              Marca resultante
-            </p>
-            <p className="font-mono text-sm px-3 py-2 rounded-lg border border-border bg-muted/40 text-foreground truncate">
-              {componerShippingMark(
-                importer?.shippingMarkPrefix,
-                form.shippingMarkSufijo
-              ) || "—"}
-            </p>
-            <p className="text-xs text-muted-foreground mt-1">
-              {importer
-                ? importer.shippingMarkPrefix
-                  ? `Prefijo de ${importer.name}: ${importer.shippingMarkPrefix}`
-                  : `${importer.name} todavía no configuró su prefijo.`
-                : "Se completará con el prefijo de la empresa que atienda tu solicitud."}
-            </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+            <Input
+              label="Shipping mark: tu identificador (opcional)"
+              placeholder="Prendas Control"
+              maxLength={LONGITUD_MAX_SUFIJO_SHIPPING_MARK}
+              value={form.shippingMarkSufijo}
+              onChange={(e) => upd("shippingMarkSufijo", e.target.value)}
+              hint="Cómo se rotulan tus cajas dentro del contenedor de la importadora."
+              className={CLASE_SELECT}
+            />
+            <div className="pt-1">
+              <p className="text-sm font-medium mb-1.5 text-foreground">Marca resultante</p>
+              <p className="font-mono text-sm px-3 py-2 rounded-lg border border-border bg-muted/40 text-foreground truncate">
+                {componerShippingMark(importer?.shippingMarkPrefix, form.shippingMarkSufijo) || "—"}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {importer
+                  ? importer.shippingMarkPrefix
+                    ? `Prefijo de ${importer.name}: ${importer.shippingMarkPrefix}`
+                    : `${importer.name} todavía no configuró su prefijo.`
+                  : "Se completará con el prefijo de la empresa que atienda tu solicitud."}
+              </p>
+            </div>
           </div>
         </div>
-      </Card>
+      </details>
     </div>
   );
 }
@@ -944,7 +938,7 @@ function Step3Dirigida({form,importer,confirmed,setConfirmed}:{form:QuoteFormSta
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 mb-2"><CheckCircle2 className="w-5 h-5 text-primary"/><h2 className="text-base font-semibold">Revisa tu solicitud</h2></div>
-      {[{title:"Empresa",icon:Building2,rows:[["Importadora",importer.name],["Especialidad",importer.specialty]]},{title:"Contacto de la importadora",icon:UserRound,rows:[["Nombre",importer.advisor.name],["Cargo",importer.advisor.role]]},{title:"Producto",icon:Tag,rows:[["Nombre",form.productName||"—"],["País",form.country||"—"],["Calidad",form.quality||"—"]]},{title:"Importación",icon:MapPin,rows:[["Propósito",form.purpose==="ecommerce"?"Ecommerce":"Corporativo"],["Cantidad",form.minQuantity?cantidadConUnidad(form.minQuantity,form.unit):"—"],["Precio objetivo",form.targetPrice ? `${form.targetPrice} ${form.targetPriceCurrency || "USD"}` : "—"],["Incoterm",form.incoterm || "DDP"]]}].map(({title,icon:Icon,rows})=>(
+      {[{title:"Empresa",icon:Building2,rows:[["Importadora",importer.name],["Especialidad",importer.specialty]]},{title:"Contacto de la importadora",icon:UserRound,rows:[["Nombre",importer.advisor.name],["Cargo",importer.advisor.role]]},{title:"Producto",icon:Tag,rows:[["Nombre",form.productName||"—"],["País de origen",form.country||"—"],["Línea",form.productLine||"—"]]},{title:"Entrega",icon:MapPin,rows:[["Cantidad",form.minQuantity?cantidadConUnidad(form.minQuantity,form.unit):"—"],["Ciudad de recepción",form.deliveryCity||"—"],["Dónde lo recibes",form.receivePlace||"—"],["Fecha en que lo necesitas",form.neededBy||"—"],["Precio objetivo",form.targetPrice ? `${form.targetPrice} ${form.targetPriceCurrency || "COP"}` : "—"],["Medidas y color",[form.dimensions,form.color].filter(Boolean).join(" · ")||"—"]]}].map(({title,icon:Icon,rows})=>(
         <Card key={title} padding="md"><h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3 flex items-center gap-1.5"><Icon className="w-3.5 h-3.5"/>{title}</h3><div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">{rows.map(([k,v])=><div key={k}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-medium mt-0.5">{v}</p></div>)}</div></Card>
       ))}
       <label className="flex items-start gap-3 cursor-pointer"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} className="mt-0.5 w-4 h-4 rounded border-border text-primary focus:ring-primary/40 cursor-pointer"/><span className="text-sm leading-relaxed">Confirmo que la información es correcta y autorizo el envío de esta solicitud.</span></label>
@@ -952,12 +946,17 @@ function Step3Dirigida({form,importer,confirmed,setConfirmed}:{form:QuoteFormSta
   );
 }
 
-function Step3Abierta() {
+function Step3Abierta({parametros}:{parametros:ParametrosImportacionPublicos}) {
+  const pasos=[
+    `El equipo de Zarpi revisa tu solicitud en máximo ${diasHabiles(parametros.dias_revision_solicitud)}. Si le falta algo, te la devuelve para completarla.`,
+    `Al publicarla, las importadoras la ven sin tu nombre ni tus datos de contacto y tienen ${diasHabiles(parametros.dias_propuestas)} para enviarte propuestas. Recibes hasta ${parametros.propuestas_por_abierta}.`,
+    `Comparas y eliges una. La importadora tiene ${diasHabiles(parametros.dias_confirmar_eleccion)} para confirmarla; al confirmar se genera la orden y se abre el chat.`,
+  ];
   return (
     <div className="space-y-4">
-      <div><h2 className="text-base font-semibold">Solicitudes abiertas</h2><p className="text-sm text-muted-foreground mt-1">Una vez envíes, las importadoras comenzarán a responder.</p></div>
-      <Card padding="none"><div className="py-16 flex flex-col items-center text-center gap-3"><div className="w-12 h-12 rounded-2xl bg-muted flex items-center justify-center"><ClipboardList className="w-6 h-6 text-muted-foreground/40"/></div><p className="font-medium text-sm">Todavía no hay propuestas</p><p className="text-xs text-muted-foreground">Aparecerán aquí cuando las importadoras respondan.</p></div></Card>
-      <Card padding="md" className="border-primary dark:border-accent bg-primary/50 dark:bg-accent/50"><div className="flex gap-3"><Info className="w-4 h-4 text-primary dark:text-accent flex-shrink-0 mt-0.5"/><div><p className="text-xs font-semibold text-primary dark:text-accent mb-1.5">Información importante</p>{["La solicitud se convierte en operación al aceptar una propuesta.","La solicitud deja de estar disponible para las demás importadoras."].map((t,i)=><div key={i} className="flex items-start gap-1.5"><span className="text-primary dark:text-accent text-xs mt-0.5">•</span><p className="text-xs text-primary dark:text-accent leading-relaxed">{t}</p></div>)}</div></div></Card>
+      <div><h2 className="text-base font-semibold">Qué pasa al enviarla</h2><p className="text-sm text-muted-foreground mt-1">Revisa el resumen de la derecha antes de enviar.</p></div>
+      <Card padding="md"><ol className="space-y-3">{pasos.map((t,i)=><li key={i} className="flex items-start gap-3"><span className="w-6 h-6 rounded-full bg-primary/10 dark:bg-accent/10 text-primary dark:text-accent text-xs font-semibold flex items-center justify-center flex-shrink-0">{i+1}</span><p className="text-sm leading-relaxed">{t}</p></li>)}</ol></Card>
+      <Card padding="md" className="border-primary/20 bg-primary/5 dark:border-accent/30 dark:bg-accent/10"><div className="flex gap-3"><Info className="w-4 h-4 text-primary dark:text-accent flex-shrink-0 mt-0.5"/><p className="text-xs text-muted-foreground leading-relaxed">Puedes tener hasta {parametros.abiertas_por_comprador} solicitudes abiertas en curso a la vez.</p></div></Card>
     </div>
   );
 }
@@ -974,7 +973,7 @@ export interface OrigenSolicitud {
   catalogoProductoId?:string;
 }
 
-export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubmitQuote,creditos,cotizanteTier="Bronze",prefill,origen=null,cobroTokens=false,cotizacionesGratis=0,solicitudesPlan=0,sinPlan=false,enListaEspera=false,permiteAbierta=true,abiertasEnCurso=0,maximoAbiertas=2,onIrAPagos,onVerPlanes}:{onBack:()=>void;sb:SidebarCtrl;preselectedImporterId?:string;importers:Importer[];onSubmitQuote:(payload:CreateCotizacionPayload,desbloquear?:boolean)=>Promise<string|void>;creditos:number;cotizanteTier?:string;prefill?:Partial<QuoteFormState>;origen?:OrigenSolicitud|null;cobroTokens?:boolean;cotizacionesGratis?:number;solicitudesPlan?:number;sinPlan?:boolean;enListaEspera?:boolean;permiteAbierta?:boolean;abiertasEnCurso?:number;maximoAbiertas?:number;onIrAPagos?:()=>void;onVerPlanes?:()=>void}) {
+export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubmitQuote,creditos,cotizanteTier="Bronze",prefill,origen=null,cobroTokens=false,cotizacionesGratis=0,solicitudesPlan=0,sinPlan=false,enListaEspera=false,permiteAbierta=true,abiertasEnCurso=0,maximoAbiertas=2,parametros=PARAMETROS_IMPORTACION_DEFECTO,onIrAPagos,onVerPlanes}:{onBack:()=>void;sb:SidebarCtrl;preselectedImporterId?:string;importers:Importer[];onSubmitQuote:(payload:CreateCotizacionPayload,desbloquear?:boolean)=>Promise<string|void>;creditos:number;cotizanteTier?:string;prefill?:Partial<QuoteFormState>;origen?:OrigenSolicitud|null;cobroTokens?:boolean;cotizacionesGratis?:number;solicitudesPlan?:number;sinPlan?:boolean;enListaEspera?:boolean;permiteAbierta?:boolean;abiertasEnCurso?:number;maximoAbiertas?:number;parametros?:ParametrosImportacionPublicos;onIrAPagos?:()=>void;onVerPlanes?:()=>void}) {
   const [step,setStep]=useState(1);
   // Sin cotizaciones abiertas (Admin › Módulos) la única modalidad es la dirigida.
   const [modalidad,setModalidad]=useState<"dirigida"|"abierta"|null>(preselectedImporterId||!permiteAbierta?"dirigida":null);
@@ -1018,11 +1017,11 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
   function goNext(){
     if(step===1){
       if(!modalidad){setStepError("Selecciona una modalidad.");return;}
-      if(modalidad==="abierta"&&abiertasEnCurso>=maximoAbiertas){setStepError(`Ya tienes ${maximoAbiertas} solicitudes abiertas en curso. Espera a que termine una antes de crear otra.`);return;}
+      if(modalidad==="abierta"&&abiertasEnCurso>=maximoAbiertas){setStepError(mensajeTopeAbiertas(abiertasEnCurso,maximoAbiertas));return;}
       if(modalidad==="dirigida"&&!selectedId){setStepError("Selecciona una empresa importadora.");return;}
     }
     if(step===2){
-      if(!form.productName.trim()){setStepError("El nombre del producto es requerido.");return;}
+      if(!form.productName.trim()){setStepError("Escribe qué producto es.");return;}
       if(!form.productPhotoUrls.length){setStepError("Adjunta al menos una foto del producto.");return;}
       if(!form.tieneProveedor || (form.tieneProveedor==="si"&&!form.proveedorArchivoId)){setStepError("Indica si tienes proveedor y adjunta su cotización si corresponde.");return;}
       const descripcion=form.description.trim();
@@ -1030,10 +1029,10 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
         setStepError(`Describe el producto con al menos ${DESCRIPCION_MINIMA} caracteres (llevas ${descripcion.length}).`);
         return;
       }
-      if(!form.country){setStepError("Selecciona el pais de importacion.");return;}
-      if(!form.productLine){setStepError("Selecciona la linea de producto.");return;}
-      if(!form.incoterm){setStepError("Selecciona el incoterm.");return;}
-      if(form.deliveryCity.trim().length<2){setStepError("Escribe la ciudad de entrega.");return;}
+      if(!form.country){setStepError("Selecciona el país de origen.");return;}
+      if(!form.productLine){setStepError("Selecciona la línea de producto.");return;}
+      if(form.deliveryCity.trim().length<2){setStepError("Escribe la ciudad de recepción.");return;}
+      if(!form.receivePlace){setStepError("Elige dónde lo recibes.");return;}
       const cantidad=Number(form.minQuantity.replace(",","."));
       if(!Number.isFinite(cantidad)||cantidad<=0||(form.unit==="unidades"&&!Number.isInteger(cantidad))){setStepError("Indica una cantidad mayor a cero; las unidades deben ser enteras.");return;}
     }
@@ -1046,7 +1045,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
     if(modalidad==="dirigida"&&!confirmed){setStepError("Debes confirmar la información.");return;}
     if(!modalidad){setStepError("Selecciona una modalidad.");return;}
     if(modalidad==="abierta"&&!permiteAbierta){setStepError("Por ahora las cotizaciones abiertas están desactivadas: elige una empresa importadora.");return;}
-    if(modalidad==="abierta"&&abiertasEnCurso>=maximoAbiertas){setStepError(`Ya tienes ${maximoAbiertas} solicitudes abiertas en curso. Espera a que termine una antes de crear otra.`);return;}
+    if(modalidad==="abierta"&&abiertasEnCurso>=maximoAbiertas){setStepError(mensajeTopeAbiertas(abiertasEnCurso,maximoAbiertas));return;}
     if(tierBloqueado && !forceUnlock){
       setStepError(`Esta empresa requiere nivel ${tierRequerido} o superior. Tu nivel actual es ${tierCotizante}.`);
       return;
@@ -1072,11 +1071,12 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
     if(!Number.isFinite(parsedMinQuantity)||parsedMinQuantity<=0||(form.unit==="unidades"&&!Number.isInteger(parsedMinQuantity))){setStepError("Indica una cantidad mayor a cero; las unidades deben ser enteras.");setStep(2);return;}
 
     const quality=String(form.quality||"").toLowerCase();
+    // Sin preferencia de calidad (es opcional) cuenta como estándar.
     const tipoCalidad:CreateCotizacionPayload["tipo_calidad"]=quality.includes("econ")
       ?"economica"
-      :quality.includes("est")
-        ?"estandar"
-        :"premium";
+      :quality.includes("prem")
+        ?"premium"
+        :"estandar";
 
     const parsedTarget=form.targetPrice
       ?Number.parseFloat(String(form.targetPrice).replace(/[^0-9.,]/g,"").replace(",","."))
@@ -1098,10 +1098,15 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
       unidad_cantidad:form.unit,
       precio_objetivo_usd:Number.isFinite(parsedTarget as number)?parsedTarget:undefined,
       precio_objetivo_moneda:form.targetPriceCurrency || "USD",
-      incoterm:form.incoterm || "DDP",
+      // El Incoterm ya no se pide: la importación es puerta a puerta (DDP).
+      incoterm:"DDP",
       notas_adicionales:form.notes||undefined,
       shipping_mark_sufijo:form.shippingMarkSufijo.trim()||undefined,
       ciudad_entrega:form.deliveryCity.trim()||undefined,
+      lugar_recepcion:form.receivePlace||undefined,
+      medidas:form.dimensions.trim()||undefined,
+      color:form.color.trim()||undefined,
+      fecha_requerida:form.neededBy||undefined,
       tiene_proveedor:form.tieneProveedor==="si",
       cotizacion_proveedor_archivo_id:form.tieneProveedor==="si"?form.proveedorArchivoId:undefined,
       tier_minimo_requerido: modalidad === "dirigida" ? tierRequerido : "Bronze",
@@ -1185,13 +1190,13 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
                       <Card padding="md"><div className="flex items-start gap-3"><Lock className="w-4 h-4 text-primary dark:text-accent flex-shrink-0 mt-0.5"/><div><p className="text-sm font-semibold">Solicitud dirigida a {origen?.nombreEmpresa||"la importadora que lo recomienda"}</p><p className="text-xs text-muted-foreground mt-1">Este producto lo recomendó esa importadora, así que la solicitud va solo a ella. Para pedir propuestas a otras empresas, crea una solicitud nueva desde Solicitudes.</p></div></div></Card>
                     )}
                     {step===1 && !dirigidaFija && <Step1 modalidad={modalidad} setModalidad={m=>{setModalidad(m);setDesbloquearPorCredito(false);setStepError("");}} selectedId={selectedId} setSelectedId={(id)=>{setSelectedId(id);setDesbloquearPorCredito(false);setStepError("");}} preselectedId={preselectedImporterId} importers={importers} permiteAbierta={permiteAbierta} abiertasEnCurso={abiertasEnCurso} maximoAbiertas={maximoAbiertas}/>}
-                    {step===2 && <Step2 form={form} setForm={setForm} importer={si} onProductPhotoUploaded={(fileItem)=>setForm(prev=>{
+                    {step===2 && <Step2 form={form} setForm={setForm} importer={si} lugaresRecepcion={parametros.lugares_recepcion} onProductPhotoUploaded={(fileItem)=>setForm(prev=>{
                       const url=toApiPath(fileItem.storage_url||`/documentos/archivos/${fileItem.id}/descargar`);
                       if(prev.productPhotoUrls.length>=MAX_FOTOS_PRODUCTO||prev.productPhotoUrls.includes(url))return prev;
                       return {...prev,productPhotoUrls:[...prev.productPhotoUrls,url]};
                     })}/>}
                     {step===3 && modalidad==="dirigida" && si && <Step3Dirigida form={form} importer={si} confirmed={confirmed} setConfirmed={setConfirmed}/>}
-                    {step===3 && modalidad==="abierta" && <Step3Abierta/>}
+                    {step===3 && modalidad==="abierta" && <Step3Abierta parametros={parametros}/>}
                   </div>
                   {stepError && (
                     <div ref={stepErrorRef} role="alert" className="mt-4 flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg">
@@ -1204,7 +1209,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
 
               {/* Columna Derecha: Panel Lateral (Con scroll independiente para importadoras/filtros) */}
               <div className="w-64 xl:w-72 flex-shrink-0 hidden lg:block h-full overflow-y-auto pr-1">
-                <RightPanel step={step} modalidad={modalidad} si={si} form={form}/>
+                <RightPanel step={step} modalidad={modalidad} si={si} form={form} parametros={parametros}/>
               </div>
             </div>
 

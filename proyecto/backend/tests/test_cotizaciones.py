@@ -197,7 +197,7 @@ class TestCrearCotizacion:
             "modalidad": "abierta", "pais_importacion": "China", "nombre_producto": "Producto",
             "descripcion_cliente": "Descripción del producto de prueba", "linea_producto": "Textiles",
             "tipo_calidad": "estandar", "cantidad_minima": 10, "incoterm": "FOB",
-            "foto_producto": "/imagen.png", "ciudad_entrega": "Medellín", "tiene_proveedor": False,
+            "foto_producto": "/imagen.png", "ciudad_entrega": "Medellín", "lugar_recepcion": "Oficina", "tiene_proveedor": False,
         }
         primera = client.post("/cotizaciones", json=payload, headers=headers).json()
         primera = client.post(f"/cotizaciones/{primera['id']}/revision", json={"accion": "publicar", "categoria": "Textiles"}, headers=admin).json()
@@ -311,7 +311,7 @@ class TestCrearCotizacion:
         devuelta = client.post(f"{ruta}/revision", json={"accion": "devolver", "mensaje": "Agrega foto y ciudad."}, headers=admin_h)
         assert devuelta.status_code == 200 and devuelta.json()["estado"] == "devuelta"
         cambios = {"nombre_producto": "Producto corregido", "descripcion_cliente": "Una descripción corregida, teléfono 3001234567",
-                   "cantidad_minima": 10, "ciudad_entrega": "Medellín", "fotos_producto": ["/foto.png"], "tiene_proveedor": False}
+                   "cantidad_minima": 10, "ciudad_entrega": "Medellín", "lugar_recepcion": "Oficina", "fotos_producto": ["/foto.png"], "tiene_proveedor": False}
         cambios_sin_respuesta_proveedor = {k: v for k, v in cambios.items() if k != "tiene_proveedor"}
         assert client.put(f"{ruta}/reenviar", json=cambios_sin_respuesta_proveedor, headers=comprador_h).status_code == 422
         assert client.put(f"{ruta}/reenviar", json=cambios, headers=ajeno_h).status_code == 404
@@ -357,7 +357,7 @@ class TestCrearCotizacion:
             "modalidad": "dirigida", "importador_id": empresa.id, "pais_importacion": "China",
             "nombre_producto": "Producto", "descripcion_cliente": "Una descripción del producto",
             "linea_producto": "Textiles", "tipo_calidad": "estandar", "cantidad_minima": 10,
-            "foto_producto": "/imagen.png", "ciudad_entrega": "Medellín", "tiene_proveedor": True,
+            "foto_producto": "/imagen.png", "ciudad_entrega": "Medellín", "lugar_recepcion": "Oficina", "tiene_proveedor": True,
             "cotizacion_proveedor_archivo_id": archivo.id,
         }
         creada = client.post("/cotizaciones", json=payload, headers=comprador_h)
@@ -511,7 +511,7 @@ class TestCotizacionEndpointsIntegration:
             "tipo_calidad": "premium",
             "cantidad_minima": 1000,
             "incoterm": "CIF",
-            "ciudad_entrega": "Medellín",
+            "ciudad_entrega": "Medellín", "lugar_recepcion": "Oficina",
             "foto_producto": "/foto.png",
             "fotos_producto": ["/foto.png"],
             "tiene_proveedor": False,

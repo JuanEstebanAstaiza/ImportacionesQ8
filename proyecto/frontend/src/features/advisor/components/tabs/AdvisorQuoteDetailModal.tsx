@@ -119,10 +119,13 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,p
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3">
             {dato("Propósito", proposito)}
             {dato("Cantidad", cantidadConUnidad(quote.minQuantity, quote.unit))}
-            {dato("Ciudad de entrega", quote.deliveryCity)}
+            {dato("Ciudad de recepción", quote.deliveryCity)}
+            {dato("Dónde lo recibe", quote.receivePlace)}
+            {quote.neededBy && dato("Lo necesita para", quote.neededBy)}
+            {quote.dimensions && dato("Medidas", quote.dimensions)}
+            {quote.color && dato("Color", quote.color)}
             {dato("Proveedor", quote.tieneProveedor == null ? "Sin indicar" : quote.tieneProveedor ? "Ya tiene proveedor" : "Necesita proveedor")}
             {dato("Precio objetivo", quote.targetPrice && quote.targetPrice !== "N/A" ? quote.targetPrice : "Sin precio objetivo")}
-            {dato("Incoterm", quote.incoterm)}
             {dato("Shipping mark", <span className="font-mono">{quote.shippingMark || quote.shippingMarkSufijo || "Sin marca"}</span>)}
             {extras.map(([k, v]) => dato(k, v))}
             {dato("Notas", quote.notes, "col-span-2 sm:col-span-3")}

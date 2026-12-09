@@ -2,7 +2,8 @@ import { useState } from "react";
 import type { Quote } from "@/types/quote";
 import { businessService } from "@/services/business.service";
 import { toApiPath } from "@/services/api-client";
-import { Button, Card, Input, Textarea } from "@shared/ui/design-system";
+import { Button, Card, Input, Select, Textarea } from "@shared/ui/design-system";
+import { usePlatformConfig } from "@/hooks/usePlatformConfig";
 import { DocumentUploadButton } from "@shared/ui/files/DocumentUploadButton";
 import { ImagenArchivo } from "@shared/ui/files/ImagenArchivo";
 
@@ -11,6 +12,12 @@ export function ReenviarSolicitud({ quote, onRefresh }: { quote: Quote; onRefres
   const [descripcion, setDescripcion] = useState(quote.description || "");
   const [cantidad, setCantidad] = useState(quote.minQuantity);
   const [ciudad, setCiudad] = useState(quote.deliveryCity || "");
+  const { config } = usePlatformConfig();
+  const opcionesLugar = config.parametros_importacion.lugares_recepcion;
+  const [lugar, setLugar] = useState(quote.receivePlace || "");
+  const [medidas, setMedidas] = useState(quote.dimensions || "");
+  const [color, setColor] = useState(quote.color || "");
+  const [fecha, setFecha] = useState(quote.neededBy || "");
   const [fotos, setFotos] = useState(quote.productPhotoUrls || []);
   const [proveedor, setProveedor] = useState<"" | "si" | "no">(quote.tieneProveedor == null ? "" : quote.tieneProveedor ? "si" : "no");
   const [archivoProveedor, setArchivoProveedor] = useState(quote.cotizacionProveedorArchivoId || "");
@@ -25,7 +32,8 @@ export function ReenviarSolicitud({ quote, onRefresh }: { quote: Quote; onRefres
       setError("Indica una cantidad mayor a cero; las unidades deben ser enteras.");
       return;
     }
-    if (ciudad.trim().length < 2) { setError("Escribe la ciudad de entrega."); return; }
+    if (ciudad.trim().length < 2) { setError("Escribe la ciudad de recepción."); return; }
+    if (!lugar) { setError("Elige dónde lo recibes."); return; }
     if (!fotos.length) { setError("Adjunta al menos una foto del producto."); return; }
     if (!proveedor) { setError("Indica si tienes proveedor en el exterior."); return; }
     if (proveedor === "si" && !archivoProveedor) { setError("Adjunta la cotización de tu proveedor."); return; }
@@ -36,6 +44,7 @@ export function ReenviarSolicitud({ quote, onRefresh }: { quote: Quote; onRefres
         nombre_producto: nombre.trim(), descripcion_cliente: descripcion.trim(),
         cantidad_minima: numero, ciudad_entrega: ciudad.trim(), fotos_producto: fotos,
         tiene_proveedor: proveedor === "si", cotizacion_proveedor_archivo_id: proveedor === "si" ? archivoProveedor : undefined,
+        lugar_recepcion: lugar, medidas: medidas.trim(), color: color.trim(), fecha_requerida: fecha || null,
       });
       await onRefresh?.();
     } catch (e) {
@@ -51,7 +60,18 @@ export function ReenviarSolicitud({ quote, onRefresh }: { quote: Quote; onRefres
     <Input label="Producto" value={nombre} onChange={(e) => setNombre(e.target.value)} />
     <Textarea label="Descripción" value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={3} />
     <Input label={`Cantidad (${quote.unit || "unidades"})`} value={cantidad} onChange={(e) => setCantidad(e.target.value)} />
-    <Input label="Ciudad de entrega" value={ciudad} onChange={(e) => setCiudad(e.target.value)} />
+    <Input label="Ciudad de recepción" value={ciudad} onChange={(e) => setCiudad(e.target.value)} />
+    <Select label="¿Dónde lo recibes?" value={lugar} onChange={(e) => setLugar(e.target.value)}>
+      <option value="">Seleccionar</option>
+      {/* Si el admin quitó la opción que tenía, se muestra igual para que la cambie. */}
+      {lugar && !opcionesLugar.includes(lugar) && <option value={lugar}>{lugar} (ya no disponible)</option>}
+      {opcionesLugar.map((opcion) => <option key={opcion} value={opcion}>{opcion}</option>)}
+    </Select>
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <Input label="Medidas (opcional)" maxLength={300} value={medidas} onChange={(e) => setMedidas(e.target.value)} />
+      <Input label="Color (opcional)" maxLength={120} value={color} onChange={(e) => setColor(e.target.value)} />
+      <Input label="Lo necesitas para (opcional)" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+    </div>
     <label htmlFor="reenviar-proveedor" className="block text-sm font-medium">¿Ya tienes proveedor en el exterior?</label>
     <select id="reenviar-proveedor" className="w-full rounded-lg border border-border bg-background p-2 text-sm" value={proveedor}
       onChange={(e) => { setProveedor(e.target.value as "" | "si" | "no"); setArchivoProveedor(""); }}>

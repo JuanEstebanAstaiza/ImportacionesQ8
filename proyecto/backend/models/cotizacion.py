@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, Float, DateTime, Text, JSON, ForeignKey, Boolean
+from sqlalchemy import Column, String, Integer, Float, Date, DateTime, Text, JSON, ForeignKey, Boolean
 from sqlalchemy.orm import relationship, object_session
 from uuid import uuid4
 from datetime import datetime
@@ -76,6 +76,13 @@ class Cotizacion(Base):
     notas_adicionales = Column(Text, nullable=True)
     tiene_proveedor = Column(Boolean, nullable=True)
     cotizacion_proveedor_archivo_id = Column(String(36), nullable=True)
+    # Campos de la nueva solicitud (documento, C1). «¿Dónde lo recibes?» es una de
+    # las opciones del parámetro `lugares_recepcion` y se exige al publicar; los
+    # demás son «Más detalles (opcional)».
+    lugar_recepcion = Column(String(80), nullable=True)
+    medidas = Column(String(300), nullable=True)
+    color = Column(String(120), nullable=True)
+    fecha_requerida = Column(Date, nullable=True)
     # Parte del shipping mark que aporta el cliente (ej. "prendas control"). Se
     # combina con el prefijo de la empresa importadora para rotular las cajas.
     # Ver `utils/shipping_mark.py`.

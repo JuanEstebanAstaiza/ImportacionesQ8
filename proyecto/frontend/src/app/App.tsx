@@ -1528,6 +1528,11 @@ export default function App() {
       notes:quote.notes||"",
       shippingMarkSufijo:quote.shippingMarkSufijo||"",
       deliveryCity:quote.deliveryCity||"",
+      receivePlace:quote.receivePlace||"",
+      dimensions:quote.dimensions||"",
+      color:quote.color||"",
+      // Una fecha ya pasada no se copia: el backend la rechazaría.
+      neededBy:quote.neededBy && quote.neededBy>=new Date().toISOString().slice(0,10) ? quote.neededBy : "",
     });
     setPreselectedImporterId(quote.importadorId||undefined);
     goTo("new-quote");

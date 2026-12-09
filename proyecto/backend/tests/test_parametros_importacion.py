@@ -11,7 +11,7 @@ PAYLOAD_ABIERTA = {
     "modalidad": "abierta", "pais_importacion": "China", "nombre_producto": "Producto",
     "descripcion_cliente": "Descripción del producto de prueba", "linea_producto": "Textiles",
     "tipo_calidad": "estandar", "cantidad_minima": 10, "incoterm": "FOB",
-    "foto_producto": "/imagen.png", "ciudad_entrega": "Medellín", "tiene_proveedor": False,
+    "foto_producto": "/imagen.png", "ciudad_entrega": "Medellín", "lugar_recepcion": "Oficina", "tiene_proveedor": False,
 }
 
 
@@ -107,3 +107,73 @@ def test_la_rotacion_usa_los_parametros(db_session):
     parametros.guardar(db_session, {"rotacion_dias_fuera": 1}, str(uuid4()))
     db_session.commit()
     assert suspendida_hasta(db_session, empresa.id, ahora + timedelta(days=5)) == ahora + timedelta(days=10)
+
+
+# ── Campos de la nueva solicitud (C1) ───────────────────────────────────────
+
+def _solicitud(**extra):
+    return {**PAYLOAD_ABIERTA, "modalidad": "dirigida", **extra}
+
+
+def test_campos_nuevos_se_guardan_y_la_empresa_los_ve_sin_contacto(client, db_session, monkeypatch):
+    from datetime import date
+    from conftest import auth_headers_for, crear_empresa_importadora
+    from services import modulos
+
+    monkeypatch.setattr(modulos, "activo", lambda db, modulo: False)
+    empresa, dueño = crear_empresa_importadora(db_session)
+    _, comprador = crear_usuario_con_token(db_session, rol="solicitante")
+    _, h_admin = crear_usuario_con_token(db_session, rol="admin")
+    manana = (date.today() + timedelta(days=30)).isoformat()
+    creada = client.post("/cotizaciones", json=_solicitud(
+        importador_id=empresa.id, lugar_recepcion="oficina", medidas="40 x 30 cm, llámame al 3001234567",
+        color="Azul marino", fecha_requerida=manana, precio_objetivo_moneda="COP", precio_objetivo_usd=25000,
+    ), headers=comprador)
+    assert creada.status_code == 201, creada.text
+    datos = creada.json()
+    # Se guarda la opción como la escribió el admin, aunque llegue en minúsculas.
+    assert (datos["lugar_recepcion"], datos["color"], datos["fecha_requerida"]) == ("Oficina", "Azul marino", manana)
+
+    ruta = f"/cotizaciones/{datos['id']}"
+    assert client.post(f"{ruta}/revision", json={"accion": "publicar", "categoria": "Textiles"},
+                       headers=h_admin).status_code == 200
+    vista = client.get(ruta, headers=auth_headers_for(dueño)).json()
+    assert vista["medidas"] == "40 x 30 cm, llámame al [dato de contacto oculto]"
+    assert vista["color"] == "Azul marino" and vista["lugar_recepcion"] == "Oficina"
+
+
+def test_validaciones_de_los_campos_nuevos(client, db_session, monkeypatch):
+    from datetime import date
+    from services import modulos
+
+    monkeypatch.setattr(modulos, "activo", lambda db, modulo: modulo == "cotizaciones_abiertas")
+    _, comprador = crear_usuario_con_token(db_session, rol="solicitante")
+    _, h_admin = crear_usuario_con_token(db_session, rol="admin")
+    abierta = {**PAYLOAD_ABIERTA}
+
+    r = client.post("/cotizaciones", json={**abierta, "pais_importacion": "Colómbia"}, headers=comprador)
+    assert r.status_code == 422 and "Colombia" in r.text
+    ayer = (date.today() - timedelta(days=1)).isoformat()
+    assert client.post("/cotizaciones", json={**abierta, "fecha_requerida": ayer}, headers=comprador).status_code == 422
+    r = client.post("/cotizaciones", json={**abierta, "lugar_recepcion": "En la luna"}, headers=comprador)
+    assert r.status_code == 422 and "Oficina" in r.json()["detail"]
+
+    # El admin cambia las opciones: la nueva vale y la quitada ya no.
+    client.put("/admin/parametros-importacion", json={"lugares_recepcion": ["Bodega en zona franca"]}, headers=h_admin)
+    assert client.post("/cotizaciones", json={**abierta, "lugar_recepcion": "Oficina"}, headers=comprador).status_code == 422
+
+    # Sin «¿Dónde lo recibes?» no se publica: el equipo la devuelve y el reenvío lo exige.
+    sin_lugar = client.post("/cotizaciones", json={k: v for k, v in abierta.items() if k != "lugar_recepcion"},
+                            headers=comprador).json()
+    ruta = f"/cotizaciones/{sin_lugar['id']}"
+    r = client.post(f"{ruta}/revision", json={"accion": "publicar", "categoria": "Textiles"}, headers=h_admin)
+    assert r.status_code == 409 and "dónde lo recibe" in r.json()["detail"]
+    client.post(f"{ruta}/revision", json={"accion": "devolver", "mensaje": "Dinos dónde lo recibes."}, headers=h_admin)
+    reenvio = {"nombre_producto": "Producto", "descripcion_cliente": "Descripción del producto de prueba",
+               "cantidad_minima": 10, "ciudad_entrega": "Medellín", "fotos_producto": ["/imagen.png"],
+               "tiene_proveedor": False, "color": "Rojo"}
+    assert client.put(f"{ruta}/reenviar", json=reenvio, headers=comprador).status_code == 422
+    r = client.put(f"{ruta}/reenviar", json={**reenvio, "lugar_recepcion": "Bodega en zona franca"}, headers=comprador)
+    assert r.status_code == 200 and r.json()["color"] == "Rojo"
+    assert client.post(f"{ruta}/revision", json={"accion": "publicar", "categoria": "Textiles"},
+                       headers=h_admin).status_code == 200

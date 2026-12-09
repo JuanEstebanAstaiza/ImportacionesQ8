@@ -1,6 +1,29 @@
 from pydantic import AliasChoices, BaseModel, Field, computed_field, field_validator, model_validator
 from typing import Optional, List, Dict, Any, Literal
-from datetime import datetime
+from datetime import date, datetime
+import unicodedata
+
+
+def _sin_tildes(texto: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn").lower().strip()
+
+
+def validar_pais_origen(v: str) -> str:
+    """Se importa desde fuera: Colombia no es un país de origen."""
+    if _sin_tildes(v or "") == "colombia":
+        raise ValueError("El producto se importa desde otro país: Colombia no es un país de origen.")
+    return v
+
+
+def validar_fecha_requerida(v: Optional[date]) -> Optional[date]:
+    if v is not None and v < date.today():
+        raise ValueError("La fecha en que lo necesitas ya pasó.")
+    return v
+
+
+def limpiar_opcional(v: Optional[str]) -> Optional[str]:
+    v = (v or "").strip()
+    return v or None
 
 from services.formulario_propuesta import FormularioPropuesta
 from utils.shipping_mark import LONGITUD_MAX_SUFIJO, normalizar_segmento
@@ -160,6 +183,12 @@ class CotizacionCreate(BaseModel):
     # A dónde quiere el producto: la empresa arma la entrega de su propuesta
     # con esto.
     ciudad_entrega: Optional[str] = Field(None, max_length=100)
+    # «¿Dónde lo recibes?»: una de las opciones del parámetro `lugares_recepcion`.
+    lugar_recepcion: Optional[str] = Field(None, max_length=80)
+    # «Más detalles (opcional)».
+    medidas: Optional[str] = Field(None, max_length=300)
+    color: Optional[str] = Field(None, max_length=120)
+    fecha_requerida: Optional[date] = None
     tiene_proveedor: Optional[bool] = None
     cotizacion_proveedor_archivo_id: Optional[str] = None
     origen: Literal["directa", "tendencias", "catalogo"] = Field(
@@ -167,6 +196,21 @@ class CotizacionCreate(BaseModel):
     )
     tendencia_item_id: Optional[str] = None
     catalogo_producto_id: Optional[str] = None
+
+    @field_validator("pais_importacion")
+    @classmethod
+    def pais_fuera_de_colombia(cls, v: str) -> str:
+        return validar_pais_origen(v)
+
+    @field_validator("lugar_recepcion", "medidas", "color")
+    @classmethod
+    def limpiar_textos_opcionales(cls, v: Optional[str]) -> Optional[str]:
+        return limpiar_opcional(v)
+
+    @field_validator("fecha_requerida")
+    @classmethod
+    def fecha_requerida_futura(cls, v: Optional[date]) -> Optional[date]:
+        return validar_fecha_requerida(v)
 
     @field_validator("fotos_producto")
     @classmethod
@@ -295,6 +339,10 @@ class CotizacionResponse(BaseModel):
     shipping_mark: Optional[str] = None
     campos_personalizados_valores: Optional[Dict[str, Any]] = None
     ciudad_entrega: Optional[str] = None
+    lugar_recepcion: Optional[str] = None
+    medidas: Optional[str] = None
+    color: Optional[str] = None
+    fecha_requerida: Optional[date] = None
     tiene_proveedor: Optional[bool] = None
     cotizacion_proveedor_archivo_id: Optional[str] = None
     asesor_asignado_id: Optional[str] = None
@@ -356,9 +404,23 @@ class ReenvioCotizacionRequest(BaseModel):
     descripcion_cliente: str = Field(min_length=10)
     cantidad_minima: float = Field(gt=0)
     ciudad_entrega: str = Field(min_length=2, max_length=100)
+    lugar_recepcion: Optional[str] = Field(None, max_length=80)
+    medidas: Optional[str] = Field(None, max_length=300)
+    color: Optional[str] = Field(None, max_length=120)
+    fecha_requerida: Optional[date] = None
     fotos_producto: List[str] = Field(min_length=1, max_length=MAX_FOTOS_PRODUCTO)
     tiene_proveedor: bool
     cotizacion_proveedor_archivo_id: Optional[str] = None
+
+    @field_validator("lugar_recepcion", "medidas", "color")
+    @classmethod
+    def limpiar_textos_opcionales(cls, v: Optional[str]) -> Optional[str]:
+        return limpiar_opcional(v)
+
+    @field_validator("fecha_requerida")
+    @classmethod
+    def fecha_requerida_futura(cls, v: Optional[date]) -> Optional[date]:
+        return validar_fecha_requerida(v)
 
     @model_validator(mode="after")
     def limpiar_campos(self):

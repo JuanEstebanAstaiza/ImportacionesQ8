@@ -56,6 +56,11 @@ export const PARAMETROS_IMPORTACION_DEFECTO: ParametrosImportacionPublicos = {
   lugares_recepcion: ["Bodega o local comercial", "Oficina", "Domicilio", "Lo recojo en la bodega de la importadora"],
 };
 
+/** «1 día hábil» / «3 días hábiles». */
+export function diasHabiles(n: number): string {
+  return `${n} día${n === 1 ? "" : "s"} hábil${n === 1 ? "" : "es"}`;
+}
+
 const DEFAULT_CONFIG: PlatformConfig = {
   // Optimista mientras carga: evita que la navegación parpadee ocultando
   // "Cursos" durante el primer render y volviéndolo a mostrar al responder.

@@ -356,7 +356,7 @@ def _vista_para_empresa(cotizacion: Cotizacion, importador_id: Optional[str]) ->
 
         vista.solicitante_id = None
         # Se tapa solo el dato de contacto: la importadora lee el resto de la solicitud.
-        for campo in ("nombre_producto", "descripcion_cliente", "notas_adicionales"):
+        for campo in ("nombre_producto", "descripcion_cliente", "notas_adicionales", "medidas", "color"):
             texto = getattr(vista, campo)
             if texto:
                 setattr(vista, campo, filtrar_texto(texto))
@@ -949,6 +949,8 @@ async def crear_cotizacion(
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                                     detail=MENSAJE_CUPO_AGOTADO.format(empresa=importador.nombre_empresa))
 
+    lugar_recepcion = _validar_lugar_recepcion(db, cotizacion_data.lugar_recepcion)
+
     # Crear nueva cotización - usar el importador_id como string directamente
     nuevo_cotizacion = Cotizacion(
         id=str(uuid4()),  # Convertir a string para SQLite
@@ -980,6 +982,10 @@ async def crear_cotizacion(
         notas_adicionales=cotizacion_data.notas_adicionales,
         tiene_proveedor=cotizacion_data.tiene_proveedor,
         cotizacion_proveedor_archivo_id=cotizacion_data.cotizacion_proveedor_archivo_id,
+        lugar_recepcion=lugar_recepcion,
+        medidas=cotizacion_data.medidas,
+        color=cotizacion_data.color,
+        fecha_requerida=cotizacion_data.fecha_requerida,
         shipping_mark_sufijo=cotizacion_data.shipping_mark_sufijo,
         costo_creditos=costo_creditos,
         unidad_cobrada="gratis" if gratuidad_cotizaciones and solicitante.rol == "solicitante" else None,
@@ -1072,6 +1078,25 @@ async def crear_cotizacion(
     return nuevo_cotizacion
 
 
+def _validar_lugar_recepcion(db: Session, lugar: Optional[str]) -> Optional[str]:
+    """«¿Dónde lo recibes?» es una de las opciones que fija el admin (parámetro `lugares_recepcion`).
+
+    Devuelve la opción tal como la escribió el admin, para guardar siempre la misma forma.
+    """
+    if lugar is None:
+        return None
+    from services import parametros_importacion as parametros
+
+    opciones = parametros.lista(db, "lugares_recepcion")
+    canonica = {o.lower(): o for o in opciones}.get(lugar.lower())
+    if canonica is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Elige dónde lo recibes entre: {', '.join(opciones)}.",
+        )
+    return canonica
+
+
 def _se_publica_sin_revision(db: Session, adjunto_proveedor_id: Optional[str]) -> bool:
     """Módulos › Publicar sin revisión, salvo que la solicitud traiga la cotización del proveedor.
 
@@ -1143,6 +1168,8 @@ def revisar_cotizacion(
     if datos.accion == "publicar":
         if not cotizacion.foto_producto or not cotizacion.ciudad_entrega:
             raise HTTPException(status_code=409, detail="La solicitud necesita foto y ciudad de entrega; devuélvela para completar.")
+        if not cotizacion.lugar_recepcion:
+            raise HTTPException(status_code=409, detail="La solicitud no dice dónde lo recibe; devuélvela para completar.")
         if cotizacion.tiene_proveedor is None:
             raise HTTPException(status_code=409, detail="La solicitud debe indicar si tiene proveedor; devuélvela para completar.")
         if cotizacion.tiene_proveedor:
@@ -1209,6 +1236,15 @@ def reenviar_cotizacion(
     if cotizacion.unidad_cantidad == "unidades" and not datos.cantidad_minima.is_integer():
         raise HTTPException(status_code=422, detail="La cantidad en unidades debe ser un número entero.")
     _validar_adjunto_proveedor(db, datos.cotizacion_proveedor_archivo_id, cotizacion.solicitante_id)
+    lugar_recepcion = _validar_lugar_recepcion(db, datos.lugar_recepcion)
+    if lugar_recepcion:
+        cotizacion.lugar_recepcion = lugar_recepcion
+    if not cotizacion.lugar_recepcion:
+        raise HTTPException(status_code=422, detail="Indica dónde recibes el producto.")
+    # Los opcionales solo cambian si vienen: un cliente que no los manda no los borra.
+    for campo in ("medidas", "color", "fecha_requerida"):
+        if campo in datos.model_fields_set:
+            setattr(cotizacion, campo, getattr(datos, campo))
     cotizacion.nombre_producto = datos.nombre_producto
     cotizacion.descripcion_cliente = datos.descripcion_cliente
     cotizacion.cantidad_minima = datos.cantidad_minima

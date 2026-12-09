@@ -96,6 +96,12 @@ export interface BackendCotizacion {
   campos_personalizados_valores?: Record<string, unknown> | null;
   /** Ciudad a la que el comprador quiere el producto. */
   ciudad_entrega?: string | null;
+  /** «¿Dónde lo recibes?» (bodega, oficina, domicilio…). */
+  lugar_recepcion?: string | null;
+  medidas?: string | null;
+  color?: string | null;
+  /** AAAA-MM-DD en que el comprador lo necesita. */
+  fecha_requerida?: string | null;
   tiene_proveedor?: boolean | null;
   cotizacion_proveedor_archivo_id?: string | null;
   asesor_asignado_id?: string | null;
@@ -145,6 +151,12 @@ export interface CreateCotizacionPayload {
   shipping_mark_sufijo?: string;
   campos_personalizados_valores?: Record<string, unknown>;
   ciudad_entrega?: string;
+  /** «¿Dónde lo recibes?»: una de `parametros_importacion.lugares_recepcion`. */
+  lugar_recepcion?: string;
+  medidas?: string;
+  color?: string;
+  /** AAAA-MM-DD, hoy o después. */
+  fecha_requerida?: string;
   tiene_proveedor?: boolean;
   cotizacion_proveedor_archivo_id?: string;
   tier_minimo_requerido?: string;
@@ -826,7 +838,7 @@ export const businessService = {
     return apiRequest<BackendCotizacion>(`/cotizaciones/${id}/revision`, { method: "POST", body: { accion, categoria, mensaje, proveedor_revisado } });
   },
 
-  resubmitQuote(id: string, payload: { nombre_producto: string; descripcion_cliente: string; cantidad_minima: number; ciudad_entrega: string; fotos_producto: string[]; tiene_proveedor: boolean; cotizacion_proveedor_archivo_id?: string }): Promise<BackendCotizacion> {
+  resubmitQuote(id: string, payload: { nombre_producto: string; descripcion_cliente: string; cantidad_minima: number; ciudad_entrega: string; fotos_producto: string[]; tiene_proveedor: boolean; cotizacion_proveedor_archivo_id?: string; lugar_recepcion: string; medidas?: string; color?: string; fecha_requerida?: string | null }): Promise<BackendCotizacion> {
     return apiRequest<BackendCotizacion>(`/cotizaciones/${id}/reenviar`, { method: "PUT", body: payload });
   },
 
