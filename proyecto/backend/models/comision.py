@@ -49,15 +49,26 @@ class CambioConfigComision(Base):
 
 
 class FraccionComision(Base):
+    """Parte de la comisión que se causa con cada pago de la operación.
+
+    Con el módulo de pagos encendido nace al confirmarse un comprobante
+    (`comprobante_id`). Apagado, el pago es opcional: la fracción de cada hito se
+    causa cuando la operación deja la etapa del hito (`etapa`), sin comprobante.
+    Un hito causa una sola fracción (`hito_pago_id` único), venga de donde venga.
+    """
     __tablename__ = "fracciones_comision"
     __table_args__ = (
         UniqueConstraint("comprobante_id", name="uq_fraccion_comprobante"),
+        UniqueConstraint("hito_pago_id", name="uq_fraccion_hito"),
         Index("ix_fraccion_comision_vencimiento", "comision_id", "vence_en", "estado"),
     )
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
     comision_id = Column(String(36), ForeignKey("comisiones_ordenes.id"), nullable=False)
-    comprobante_id = Column(String(36), ForeignKey("comprobantes_pago_orden.id"), nullable=False)
+    comprobante_id = Column(String(36), ForeignKey("comprobantes_pago_orden.id"), nullable=True)
+    hito_pago_id = Column(String(36), ForeignKey("hitos_pago_orden.id"), nullable=True)
+    # Etapa que dejó la operación cuando se causó sin comprobante (pagos apagados).
+    etapa = Column(String(30), nullable=True)
     monto_recaudado_cop = Column(Integer, nullable=False)
     base_comision_cop = Column(Integer, nullable=False)
     iva_cop = Column(Integer, nullable=False)

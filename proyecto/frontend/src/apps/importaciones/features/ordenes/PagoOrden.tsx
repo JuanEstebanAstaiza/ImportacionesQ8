@@ -48,6 +48,7 @@ function estadoGeneral(p: PagosOrden): { texto: string; clase: string } {
     return { texto: `${ultimoHitoConfirmado.nombre} confirmado`, clase: CHIP_COMPROBANTE.confirmado.clase };
   }
   if (p.pago_confirmado) return { texto: "Comprobante confirmado", clase: CHIP_COMPROBANTE.confirmado.clase };
+  if (p.pagos_obligatorios === false) return { texto: "Pago opcional", clase: "bg-muted text-muted-foreground" };
   return { texto: "Pago pendiente", clase: CHIP_COMPROBANTE.pendiente.clase };
 }
 
@@ -464,6 +465,13 @@ export function PagoOrden({ ordenId, estadoOrden, esCliente, onPagoConfirmado }:
             </ol>
           )}
           <p className="text-sm text-muted-foreground">{explicacion(pagos, esCliente)}</p>
+          {pagos.pagos_obligatorios === false && (
+            <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              Pago opcional: {esCliente
+                ? "puedes subir el comprobante para que quede el registro, pero no hace falta para que la operación avance."
+                : "el comprobante queda como registro y no frena las etapas; basta el soporte de cada etapa."}
+            </p>
+          )}
           {pagos.puede_subir && (
             <FormularioComprobante
               key={pagos.hito_pago_disponible_id || `${pagos.estado_orden}-pago`}

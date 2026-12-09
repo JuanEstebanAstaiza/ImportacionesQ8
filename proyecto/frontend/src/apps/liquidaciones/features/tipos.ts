@@ -23,6 +23,13 @@ export interface DocumentoRef extends MedioRef {
   subido_en?: string;
 }
 
+/** Comprobante del comprador: con el módulo de pagos encendido, el vendedor lo confirma o lo rechaza. */
+export interface ComprobantePago extends DocumentoRef {
+  estado?: "enviado" | "confirmado" | "rechazado";
+  motivo_rechazo?: string | null;
+  revisado_en?: string | null;
+}
+
 export interface ArchivoSubido {
   id: string;
   bucket: BucketLiquidaciones;
@@ -162,7 +169,10 @@ export interface MensajeOperacion {
 
 export interface Operacion extends OperacionResumen {
   contactos: { vendedor: Contacto | null; comprador: Contacto | null };
-  comprobantes_pago: DocumentoRef[];
+  comprobantes_pago: ComprobantePago[];
+  /** Módulo «Pagos en Liquidaciones»: encendido, no se entrega sin un pago confirmado. */
+  pagos_obligatorios?: boolean;
+  pago_confirmado?: boolean;
   facturas: DocumentoRef[];
   soportes_entrega: DocumentoRef[];
   historial_entrega: Array<{ estado: EstadoEntrega; lado: LadoOperacion; fecha: string }>;

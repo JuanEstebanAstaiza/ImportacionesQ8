@@ -368,7 +368,10 @@ function SeccionPagos({ p }: { p: Pedido }) {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h3 className="font-semibold">Pagos</h3>
-          <p className="text-sm text-muted-foreground">El pago va directo a la maquila; aquí queda el registro de cada comprobante.</p>
+          <p className="text-sm text-muted-foreground">
+            El pago va directo a la maquila; aquí queda el registro de cada comprobante.
+            {p.pagos_obligatorios === false && " Por ahora el pago es opcional: no frena la muestra, la producción ni el despacho."}
+          </p>
         </div>
         <p className="text-sm"><span className="font-semibold">{pesos(p.pagado)}</span> <span className="text-muted-foreground">de {pesos(p.total)} confirmados</span></p>
       </div>

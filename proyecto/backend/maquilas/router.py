@@ -412,13 +412,15 @@ def aceptar_propuesta(propuesta_id: str, datos: AceptarPropuestaEntrada, mongo: 
 # ==================== Pedidos ====================
 
 @router.get("/pedidos")
-def listar_pedidos(mongo: Database = Depends(get_mongo), usuario: dict = Depends(require_parte)):
-    return pedidos.listar(mongo, usuario)
+def listar_pedidos(mongo: Database = Depends(get_mongo), db: Session = Depends(get_db),
+                   usuario: dict = Depends(require_parte)):
+    return pedidos.listar(mongo, usuario, pedidos.pagos_obligatorios(db))
 
 
 @router.get("/pedidos/{pedido_id}")
-def ver_pedido(pedido_id: str, mongo: Database = Depends(get_mongo), usuario: dict = Depends(require_modulo)):
-    return pedidos.detalle(mongo, usuario, pedido_id)
+def ver_pedido(pedido_id: str, mongo: Database = Depends(get_mongo), db: Session = Depends(get_db),
+               usuario: dict = Depends(require_modulo)):
+    return pedidos.detalle(mongo, usuario, pedido_id, pedidos.pagos_obligatorios(db))
 
 
 @router.post("/pedidos/{pedido_id}/muestras")
@@ -631,9 +633,11 @@ def pedidos_admin(
     q: Optional[str] = Query(None, max_length=80),
     retrasados: bool = Query(False),
     mongo: Database = Depends(get_mongo),
+    db: Session = Depends(get_db),
     usuario: dict = Depends(require_equipo),
 ):
-    return admin.listar_pedidos(mongo, usuario, estado=estado, q=q, retrasados=retrasados)
+    return admin.listar_pedidos(mongo, usuario, estado=estado, q=q, retrasados=retrasados,
+                                obligatorio=pedidos.pagos_obligatorios(db))
 
 
 @router.get("/admin/configuracion")

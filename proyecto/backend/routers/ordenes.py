@@ -405,16 +405,27 @@ async def actualizar_estado_orden(
 
     from services import pagos_orden
 
+    # Con el módulo de pagos apagado el pago es opcional: no frena la etapa, pero
+    # la comisión de los hitos de la etapa que se deja se causa igual (abajo).
+    pagos_obligatorios = pagos_orden.pagos_obligatorios(db)
     if orden.flujo_operativo_v2:
-        if not pagos_orden.pagos_de_etapa_confirmados(db, orden, estado_actual):
+        if pagos_obligatorios and not pagos_orden.pagos_de_etapa_confirmados(db, orden, estado_actual):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=pagos_orden.MENSAJE_FALTA_PAGO)
         if not pagos_orden.soporte_de_etapa_presente(db, orden_id_str, nuevo_estado_valor):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Adjunta el soporte de la etapa antes de actualizar el estado de la operación.",
             )
-    elif nuevo_estado_valor == EstadoOrden.en_produccion.value and not pagos_orden.pago_confirmado(db, orden_id_str):
+    elif (
+        pagos_obligatorios
+        and nuevo_estado_valor == EstadoOrden.en_produccion.value
+        and not pagos_orden.pago_confirmado(db, orden_id_str)
+    ):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=pagos_orden.MENSAJE_FALTA_PAGO)
+    if not pagos_obligatorios:
+        from services.comisiones import causar_fracciones_por_etapa
+
+        causar_fracciones_por_etapa(db, orden, estado_actual, str(current_user["user_id"]))
     
     # Actualizar el estado de la orden
     orden.estado = nuevo_estado_valor

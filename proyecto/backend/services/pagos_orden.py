@@ -8,6 +8,10 @@ dueña o el asesor asignado, los mismos que mueven el estado) lo confirma o lo
 rechaza con un motivo. Hasta que hay un comprobante confirmado la orden no
 puede pasar a producción (`routers/ordenes.py::actualizar_estado_orden`).
 
+Con el módulo «Pagos en Importaciones» apagado el pago es opcional: subir y
+confirmar comprobantes sigue disponible, pero no frena las etapas, y la
+comisión de cada hito se causa al dejar su etapa (`comisiones.causar_fracciones_por_etapa`).
+
 La plataforma no recibe ese dinero: solo deja el registro y el aviso a las dos
 partes, igual que en la negociación.
 """
@@ -44,6 +48,13 @@ SIGUIENTE_ESTADO = {
     "aduana_nacionalizacion": "bodega_local",
     "bodega_local": "entregado",
 }
+
+
+def pagos_obligatorios(db: Session) -> bool:
+    """Módulo «Pagos en Importaciones»: encendido, cada etapa espera sus pagos confirmados."""
+    from services import modulos
+
+    return modulos.activo(db, "pagos_importaciones")
 
 
 def _error(codigo: int, mensaje: str) -> HTTPException:
@@ -289,14 +300,18 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
     confirmado = saldo_pendiente_cop == 0 if saldo_pendiente_cop is not None else any(
         c.estado == EstadoComprobanteOrden.confirmado.value for c in comprobantes
     )
-    pagos_etapa_confirmados = _pagos_de_etapa_confirmados(db, orden, estado_actual, comprobantes)
+    obligatorios = pagos_obligatorios(db)
+    pagos_etapa_confirmados = (
+        _pagos_de_etapa_confirmados(db, orden, estado_actual, comprobantes) if obligatorios else True
+    )
     siguiente = SIGUIENTE_ESTADO.get(estado_actual)
     tiene_soporte_siguiente = bool(siguiente and soporte_de_etapa_presente(db, orden.id, siguiente))
     puede_avanzar_estado = (
         pagos_etapa_confirmados and tiene_soporte_siguiente
         if orden.flujo_operativo_v2 and siguiente
         else pagos_etapa_confirmados if orden.flujo_operativo_v2
-        else estado_actual != EstadoOrden.cotizacion_aceptada.value or pago_confirmado(db, orden.id)
+        else not obligatorios or estado_actual != EstadoOrden.cotizacion_aceptada.value
+        or pago_confirmado(db, orden.id)
     )
     soportes = db.query(SoporteEtapaOrden).filter(
         SoporteEtapaOrden.orden_id == orden.id,
@@ -335,6 +350,7 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
         "monto_hito_disponible_cop": monto_hito,
         "soportes": soportes_json,
         "estado_siguiente": siguiente,
+        "pagos_obligatorios": obligatorios,
         "puede_avanzar_estado": puede_avanzar_estado,
         "flujo_operativo_v2": orden.flujo_operativo_v2,
         "puede_subir_soporte": (

@@ -155,7 +155,7 @@ export function ComisionesImportadora({ sb }: { sb: SidebarCtrl }) {
                         <div>
                           <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${estado.clase}`}>{estado.texto}</span>
                           <p className="mt-2 text-sm text-foreground">
-                            Recaudo {COP.format(fraccion.monto_recaudado_cop)} · vence {fechaCorta(fraccion.vence_en)}
+                            {fraccion.etapa ? "Pago acordado (sin comprobante)" : "Recaudo"} {COP.format(fraccion.monto_recaudado_cop)} · vence {fechaCorta(fraccion.vence_en)}
                           </p>
                           <p className="mt-1 text-xs text-muted-foreground">
                             Comisión {COP.format(fraccion.base_comision_cop)} + IVA {COP.format(fraccion.iva_cop)} = {COP.format(fraccion.total_cop)}

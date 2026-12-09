@@ -15,7 +15,7 @@ import { useAhora } from "@apps/liquidaciones/features/componentes/CuentaRegresi
 import { SubirArchivo } from "@apps/liquidaciones/features/componentes/SubirArchivo";
 import { AVISO_PAGO_DIRECTO, ENTREGAS, cantidad, cop, fechaHora, tiempoRestante } from "@apps/liquidaciones/features/constantes";
 import { useInvalidarLiquidaciones, useOperacion } from "@apps/liquidaciones/features/useLiquidaciones";
-import type { Contacto, DocumentoRef, EstadoEntrega, LadoOperacion, MensajeOperacion } from "@apps/liquidaciones/features/tipos";
+import type { ComprobantePago, Contacto, DocumentoRef, EstadoEntrega, LadoOperacion, MensajeOperacion } from "@apps/liquidaciones/features/tipos";
 
 const ETIQUETAS_ENTREGA: Record<EstadoEntrega, string> = {
   pendiente: "Pendiente",
@@ -67,6 +67,76 @@ function ListaDocumentos({ titulo, documentos, vacio }: { titulo: string; docume
               </button>
             </li>
           ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const CHIP_COMPROBANTE: Record<NonNullable<ComprobantePago["estado"]>, { texto: string; clase: string }> = {
+  enviado: { texto: "Por confirmar", clase: "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300" },
+  confirmado: { texto: "Confirmado", clase: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" },
+  rechazado: { texto: "Rechazado", clase: "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" },
+};
+
+/** Comprobantes del comprador; con los pagos encendidos, el vendedor confirma o rechaza cada uno. */
+function ListaComprobantes({ comprobantes, puedeRevisar, mostrarEstado, onRevisar }: {
+  comprobantes: ComprobantePago[];
+  puedeRevisar: boolean;
+  mostrarEstado: boolean;
+  onRevisar: (archivoId: string, confirmado: boolean, motivo?: string) => Promise<void>;
+}) {
+  const [rechazando, setRechazando] = useState<string | null>(null);
+  const [motivo, setMotivo] = useState("");
+  return (
+    <div>
+      <p className="mb-1.5 text-xs font-medium text-muted-foreground">Comprobantes de pago</p>
+      {comprobantes.length === 0 ? (
+        <p className="text-xs text-muted-foreground">El comprador aún no sube el comprobante.</p>
+      ) : (
+        <ul className="space-y-1">
+          {comprobantes.map((doc) => {
+            const estado = doc.estado ?? "enviado";
+            const chip = CHIP_COMPROBANTE[estado];
+            return (
+              <li key={doc.id} className="rounded-md px-2 py-1.5 hover:bg-muted/60">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void abrirArchivoEnPestana(doc.url, doc.nombre)}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left text-xs"
+                  >
+                    <FileText className="h-3.5 w-3.5 flex-shrink-0 text-primary dark:text-accent" />
+                    <span className="truncate">{doc.nombre || "Documento"}</span>
+                  </button>
+                  {mostrarEstado && <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${chip.clase}`}>{chip.texto}</span>}
+                </div>
+                {estado === "rechazado" && doc.motivo_rechazo && (
+                  <p className="mt-1 text-[11px] text-muted-foreground">Motivo: {doc.motivo_rechazo}</p>
+                )}
+                {puedeRevisar && estado === "enviado" && (
+                  rechazando === doc.id ? (
+                    <div className="mt-1.5 space-y-1.5">
+                      <Textarea rows={2} value={motivo} onChange={(e) => setMotivo(e.target.value)}
+                        placeholder="Por qué no puedes confirmar el pago" maxLength={300} />
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="secondary" onClick={() => { setRechazando(null); setMotivo(""); }}>Volver</Button>
+                        <Button size="sm" variant="primary" disabled={motivo.trim().length < 3}
+                          onClick={() => void onRevisar(doc.id, false, motivo.trim()).then(() => { setRechazando(null); setMotivo(""); })}>
+                          Rechazar comprobante
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-1.5 flex gap-2">
+                      <Button size="sm" variant="acento" onClick={() => void onRevisar(doc.id, true)}>Confirmar pago</Button>
+                      <Button size="sm" variant="secondary" onClick={() => setRechazando(doc.id)}>Rechazar</Button>
+                    </div>
+                  )
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
@@ -216,6 +286,16 @@ export function PanelOperacion({
     }
   }
 
+  async function revisarComprobante(archivoId: string, confirmado: boolean, motivoRechazo?: string) {
+    try {
+      await liquidacionesService.revisarComprobante(operacionId, archivoId, confirmado, motivoRechazo);
+      toast.success(confirmado ? "Pago confirmado" : "Comprobante rechazado: el comprador recibió el motivo");
+      await invalidar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo revisar el comprobante");
+    }
+  }
+
   async function adjuntarSoporte(archivoId: string) {
     try {
       await liquidacionesService.adjuntarSoporteEntrega(operacionId, archivoId);
@@ -265,6 +345,10 @@ export function PanelOperacion({
             ? { estado: "recibido", etiqueta: "Confirmar recepción" }
             : null
     : null;
+  // Con los pagos encendidos, el vendedor no entrega sin un comprobante confirmado.
+  const pagosObligatorios = op.pagos_obligatorios !== false;
+  const entregaEsperaPago = !!accionEntrega && pagosObligatorios && !op.pago_confirmado
+    && (accionEntrega.estado === "listo_para_recoger" || accionEntrega.estado === "despachado");
 
   return (
     <div className="space-y-3">
@@ -296,7 +380,10 @@ export function PanelOperacion({
         <p className="mb-2 text-sm font-semibold">Documentos de la operación</p>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
-            <ListaDocumentos titulo="Comprobantes de pago" documentos={op.comprobantes_pago} vacio="El comprador aún no sube el comprobante." />
+            <ListaComprobantes comprobantes={op.comprobantes_pago} mostrarEstado={pagosObligatorios}
+              puedeRevisar={pagosObligatorios && modo === "vendedor" && abierta}
+              onRevisar={revisarComprobante} />
+            {!pagosObligatorios && <p className="text-[11px] text-muted-foreground">Pago opcional: el comprobante queda como registro y no frena la entrega.</p>}
             {modo === "comprador" && abierta && (
               <SubirArchivo tipo="comprobante_pago" etiqueta="Subir comprobante de pago" ayuda="PDF o imagen" maxMb={15}
                 onSubido={(a) => void adjuntar("comprobante", a.id)} />
@@ -319,12 +406,15 @@ export function PanelOperacion({
             <p className="text-xs text-muted-foreground">{ENTREGAS[op.lote.entrega]} · Estado: {ETIQUETAS_ENTREGA[estadoEntrega]}</p>
           </div>
           {accionEntrega && (
-            <Button size="sm" variant="acento" icon={<PackageCheck className="h-3.5 w-3.5" />}
+            <Button size="sm" variant="acento" icon={<PackageCheck className="h-3.5 w-3.5" />} disabled={entregaEsperaPago}
               onClick={() => void actualizarEntrega(accionEntrega.estado)}>
               {accionEntrega.etiqueta}
             </Button>
           )}
         </div>
+        {entregaEsperaPago && (
+          <p className="mt-2 text-xs text-muted-foreground">Antes de entregar, confirma el comprobante de pago del comprador.</p>
+        )}
         {op.estado !== "vendida" && op.estado !== "cancelada" && op.estado !== "vencida" && (
           <p className="mt-2 text-xs text-muted-foreground">El seguimiento de entrega comienza cuando el vendedor confirma la venta.</p>
         )}

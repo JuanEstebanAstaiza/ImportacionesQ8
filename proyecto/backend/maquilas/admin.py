@@ -79,7 +79,7 @@ def listar_solicitudes(db: Database, usuario: dict, *, estado: Optional[str] = N
 
 
 def listar_pedidos(db: Database, usuario: dict, *, estado: Optional[str] = None, q: Optional[str] = None,
-                   retrasados: bool = False) -> List[Dict]:
+                   retrasados: bool = False, obligatorio: bool = True) -> List[Dict]:
     filtro: Dict[str, Any] = {}
     if estado:
         filtro["estado"] = estado
@@ -104,8 +104,8 @@ def listar_pedidos(db: Database, usuario: dict, *, estado: Optional[str] = None,
             "retrasado": bool(activo and doc.get("fecha_compromiso") and doc["fecha_compromiso"] < ahora()),
             "etapas_hechas": hechas, "etapas_total": len(doc["etapas"]),
             # Qué le toca a cada lado (el equipo ve las dos caras).
-            "aviso_cliente": pedidos.aviso_para(doc, "cliente") if activo else None,
-            "aviso_maquila": pedidos.aviso_para(doc, "maquiladora") if activo else None,
+            "aviso_cliente": pedidos.aviso_para(doc, "cliente", obligatorio) if activo else None,
+            "aviso_maquila": pedidos.aviso_para(doc, "maquiladora", obligatorio) if activo else None,
             "creado_en": iso(doc.get("creado_en")),
         })
     return salida

@@ -64,6 +64,25 @@ MODULOS = {
         "Cada curso con precio se desbloquea por persona cuando el equipo aprueba el comprobante de pago "
         "(o da el acceso a mano en Accesos a cursos). Apágalo cuando haya pasarela: la compra vuelve a ser directa.",
     ),
+    "pagos_importaciones": (
+        "modulos.pagos_importaciones",
+        "Pagos en Importaciones",
+        "Encendido, el comprador sube el comprobante de cada pago acordado y la importadora lo confirma "
+        "antes de pasar a la siguiente etapa. Apagado, el pago es opcional y no frena las etapas; la "
+        "comisión de Zarpi de cada pago se causa igual cuando la operación deja su etapa.",
+    ),
+    "pagos_maquilas": (
+        "modulos.pagos_maquilas",
+        "Pagos en Maquilas",
+        "Encendido, el cliente sube el comprobante de cada hito y la maquila lo confirma antes de enviar la "
+        "muestra, producir o despachar. Apagado, el pago es opcional y no frena el pedido.",
+    ),
+    "pagos_liquidaciones": (
+        "modulos.pagos_liquidaciones",
+        "Pagos en Liquidaciones",
+        "Encendido, el vendedor confirma el comprobante del comprador y no entrega el lote (listo para "
+        "recoger o despachado) sin un pago confirmado. Apagado, el comprobante es opcional y no frena la entrega.",
+    ),
     "liquidaciones": (
         "modulos.liquidaciones",
         "Zarpi Liquidaciones",

@@ -95,6 +95,11 @@ export const liquidacionesService = {
     apiRequest<Operacion>(`/liquidaciones/operaciones/${encodeURIComponent(id)}/${tipo}`, { method: "POST", body: { archivo_id: archivoId } }),
   actualizarEstadoEntrega: (id: string, estado: EstadoEntrega) =>
     apiRequest<Operacion>(`/liquidaciones/operaciones/${encodeURIComponent(id)}/estado-entrega`, { method: "POST", body: { estado } }),
+  revisarComprobante: (id: string, archivoId: string, confirmado: boolean, motivo?: string) =>
+    apiRequest<Operacion>(
+      `/liquidaciones/operaciones/${encodeURIComponent(id)}/comprobantes/${encodeURIComponent(archivoId)}/revisar`,
+      { method: "POST", body: { confirmado, motivo: motivo || null } },
+    ),
   adjuntarSoporteEntrega: (id: string, archivoId: string) =>
     apiRequest<Operacion>(`/liquidaciones/operaciones/${encodeURIComponent(id)}/soportes`, { method: "POST", body: { archivo_id: archivoId } }),
   reportarNovedad: (id: string, contenido: string) =>

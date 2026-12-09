@@ -58,6 +58,8 @@ export interface PagosOrden {
   soportes: SoporteEtapaOrden[];
   estado_siguiente: string | null;
   puede_avanzar_estado: boolean;
+  /** Módulo «Pagos en Importaciones»: apagado, el pago es opcional y no frena las etapas. */
+  pagos_obligatorios?: boolean;
   flujo_operativo_v2: boolean;
   puede_subir_soporte: boolean;
   precio_acordado_usd: number | null;

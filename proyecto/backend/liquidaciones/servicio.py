@@ -61,6 +61,25 @@ def _error(codigo: int, detalle: str) -> HTTPException:
     return HTTPException(status_code=codigo, detail=detalle)
 
 
+def pagos_obligatorios(sql: Optional[Session]) -> bool:
+    """Módulo «Pagos en Liquidaciones»: encendido, el vendedor confirma el comprobante
+    y no entrega (listo para recoger o despachado) sin un pago confirmado."""
+    if sql is None:
+        return True
+    from services import modulos
+
+    return modulos.activo(sql, "pagos_liquidaciones")
+
+
+def _estado_comprobante(referencia: Dict) -> str:
+    # Los comprobantes anteriores a la revisión no tienen estado: quedan por revisar.
+    return referencia.get("estado") or "enviado"
+
+
+def _pago_confirmado(op: Dict) -> bool:
+    return any(_estado_comprobante(r) == "confirmado" for r in op.get("comprobantes_pago", []) if isinstance(r, dict))
+
+
 def transicion_entrega_valida(entrega: str, actual: str, siguiente: str, lado: str) -> bool:
     transiciones = {
         ("comprador_recoge", "pendiente", "listo_para_recoger", "vendedor"),
@@ -831,7 +850,12 @@ def detalle_operacion(db: Database, sql: Optional[Session], usuario: dict, opera
         "vendedor": _contacto_publico(obtener_activacion(db, op["cuenta_vendedor"])),
         "comprador": _contacto_publico(obtener_activacion(db, op["cuenta_comprador"])),
     }
-    salida["comprobantes_pago"] = [archivos.ref_documento(r) for r in op.get("comprobantes_pago", [])]
+    salida["comprobantes_pago"] = [
+        {**archivos.ref_documento(r), "estado": _estado_comprobante(r if isinstance(r, dict) else {})}
+        for r in op.get("comprobantes_pago", [])
+    ]
+    salida["pagos_obligatorios"] = pagos_obligatorios(sql)
+    salida["pago_confirmado"] = _pago_confirmado(op)
     salida["facturas"] = [archivos.ref_documento(r) for r in op.get("facturas", [])]
     salida["soportes_entrega"] = [archivos.ref_documento(r) for r in op.get("soportes_entrega", [])]
     salida["mensajes"] = _mensajes_de(db, sql, op, usuario)
@@ -1094,6 +1118,8 @@ def adjuntar(db: Database, sql: Session, usuario: dict, operacion_id: str, archi
     except archivos.ArchivoInvalido as exc:
         raise _error(status.HTTP_400_BAD_REQUEST, str(exc))
     referencia["subido_en"] = _iso(_ahora())
+    if tipo == "comprobante_pago":
+        referencia["estado"] = "enviado"
     campo = "comprobantes_pago" if tipo == "comprobante_pago" else "facturas"
     agregado = db.operaciones.update_one({"_id": operacion_id, f"{campo}.id": {"$ne": archivo_id}},
                                          {"$push": {campo: referencia}})
@@ -1114,6 +1140,46 @@ def adjuntar(db: Database, sql: Session, usuario: dict, operacion_id: str, archi
     return detalle_operacion(db, sql, usuario, operacion_id)
 
 
+def revisar_comprobante(db: Database, sql: Session, usuario: dict, operacion_id: str, archivo_id: str,
+                        confirmado: bool, motivo: Optional[str]) -> Dict:
+    """El vendedor confirma que el dinero llegó, o rechaza el comprobante con un motivo."""
+    op = _operacion_visible(db, usuario, operacion_id)
+    if _lado(op, usuario) != "vendedor":
+        raise _error(status.HTTP_403_FORBIDDEN, "Solo el vendedor revisa el comprobante de pago")
+    if op["estado"] not in ("activa", "vendida"):
+        raise _error(status.HTTP_409_CONFLICT, "Esta operación está cerrada")
+    referencia = next((r for r in op.get("comprobantes_pago", []) if isinstance(r, dict) and r.get("id") == archivo_id), None)
+    if referencia is None:
+        raise _error(status.HTTP_404_NOT_FOUND, "Comprobante no encontrado")
+    if _estado_comprobante(referencia) != "enviado":
+        raise _error(status.HTTP_409_CONFLICT, "Ese comprobante ya fue revisado")
+    motivo = (motivo or "").strip()
+    if not confirmado and len(motivo) < 3:
+        raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "Cuéntale al comprador por qué no puedes confirmar el pago")
+    cambios = {
+        "comprobantes_pago.$.estado": "confirmado" if confirmado else "rechazado",
+        "comprobantes_pago.$.revisado_en": _iso(_ahora()),
+        "comprobantes_pago.$.motivo_rechazo": None if confirmado else motivo[:300],
+    }
+    cambio = db.operaciones.update_one(
+        {"_id": operacion_id, "comprobantes_pago": {"$elemMatch": {"id": archivo_id, "estado": {"$in": [None, "enviado"]}}}},
+        {"$set": cambios},
+    )
+    if not cambio.modified_count:
+        raise _error(status.HTTP_409_CONFLICT, "Ese comprobante ya fue revisado")
+    texto = ("El vendedor confirmó el pago." if confirmado
+             else f"El vendedor no pudo confirmar el comprobante de pago: {motivo[:300]}")
+    chat_reserva.avisar_en_chat(db, sql, op, texto)
+    avisos.avisar(
+        sql, cuenta=op["cuenta_comprador"], tipo="liquidacion_pago_revisado",
+        titulo="Pago confirmado" if confirmado else "Revisa tu comprobante de pago",
+        mensaje=f"«{op['lote']['nombre']}»: {texto}",
+        data={"operacion_id": operacion_id, "lado": "comprador"},
+        enlace=f"/liquidaciones/operaciones/{operacion_id}",
+    )
+    return detalle_operacion(db, sql, usuario, operacion_id)
+
+
 def actualizar_estado_entrega(db: Database, sql: Session, usuario: dict, operacion_id: str,
                               siguiente: str) -> Dict:
     op = _operacion_visible(db, usuario, operacion_id)
@@ -1128,6 +1194,9 @@ def actualizar_estado_entrega(db: Database, sql: Session, usuario: dict, operaci
     metodo = (op.get("lote") or {}).get("entrega")
     if not transicion_entrega_valida(metodo, actual, siguiente, lado):
         raise _error(status.HTTP_409_CONFLICT, "Ese cambio de estado no corresponde a esta entrega")
+    if siguiente in ("listo_para_recoger", "despachado") and pagos_obligatorios(sql) and not _pago_confirmado(op):
+        raise _error(status.HTTP_409_CONFLICT,
+                     "Antes de entregar el lote, confirma el comprobante de pago del comprador en la operación.")
     ahora = _ahora()
     selector: Dict[str, Any] = {"_id": operacion_id, "estado": "vendida"}
     selector["estado_entrega"] = actual if "estado_entrega" in op else {"$in": [None, "pendiente"]}

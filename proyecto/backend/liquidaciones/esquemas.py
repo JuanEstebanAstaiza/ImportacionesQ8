@@ -101,6 +101,11 @@ class AdjuntoEntrada(BaseModel):
     archivo_id: str = Field(min_length=10, max_length=40)
 
 
+class RevisionComprobanteEntrada(BaseModel):
+    confirmado: bool
+    motivo: Optional[str] = Field(default=None, max_length=300)
+
+
 class MotivoEntrada(BaseModel):
     motivo: Optional[str] = Field(default=None, max_length=500)
 

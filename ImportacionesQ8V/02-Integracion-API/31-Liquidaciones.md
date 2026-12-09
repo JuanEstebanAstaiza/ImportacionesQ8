@@ -47,6 +47,7 @@ en_revision → publicado → reservado → vendido
    - El vendedor tiene **48 h** para marcar el lote como vendido.
 5. **Cierre.**
    - El comprador sube el comprobante de pago y el vendedor la factura.
+   - **Pagos (módulo `pagos_liquidaciones`, desde 2026-12-08).** Encendido, el vendedor confirma o rechaza (con motivo) cada comprobante, y no puede marcar el lote «listo para recoger» ni «despachado» sin uno confirmado (409). Apagado, el comprobante queda como registro y no frena la entrega. Los comprobantes anteriores, sin `estado`, quedan por revisar.
    - El vendedor marca el lote como vendido.
    - Cualquiera de las partes (o el equipo) puede cancelar, y el lote vuelve a estar disponible.
    - Los vencimientos (48 h y fecha de cierre) se aplican **al leer**, sin tarea programada.
@@ -64,6 +65,7 @@ en_revision → publicado → reservado → vendido
 | POST | `/lotes/{id}/reservar` | Cliente activado | 409 si otro llegó primero; 400 si es propio |
 | GET | `/operaciones?lado=comprador\|vendedor`, `/operaciones/{id}` | Partes / equipo | Lista y detalle con contactos, documentos y chat |
 | POST | `/operaciones/{id}/mensajes\|cancelar\|vendido\|comprobante\|factura` | Partes | Chat y cierre |
+| POST | `/operaciones/{id}/comprobantes/{archivo_id}/revisar` | Vendedor | Body `{confirmado, motivo?}`; el motivo es obligatorio al rechazar. El detalle trae `estado` por comprobante, `pagos_obligatorios` y `pago_confirmado` |
 | GET/POST/PUT | `/mis-lotes`, `/mis-lotes/{id}` | Empresa | Contadores, publicar y editar (solo en revisión o rechazado) |
 | GET | `/admin/revision` | Admin, soporte | Cola, las más antiguas primero, con motivos y checklist |
 | POST | `/admin/lotes/{id}/aprobar\|rechazar\|despublicar\|destacar` | Admin, soporte | Moderación |

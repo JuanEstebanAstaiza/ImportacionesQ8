@@ -417,6 +417,10 @@ def configuracion_publica(db=Depends(get_db)):
         "modulo_liquidaciones_habilitado": liquidaciones,
         # Zarpi Maquilas: apagado, desaparece del selector, del registro de maquilas y del panel.
         "modulo_maquilas_habilitado": maquilas,
+        # Pagos por módulo: encendidos, el comprobante confirmado frena el avance; apagados, es opcional.
+        "pagos_importaciones": modulos.activo(db, "pagos_importaciones"),
+        "pagos_maquilas": modulos.activo(db, "pagos_maquilas"),
+        "pagos_liquidaciones": modulos.activo(db, "pagos_liquidaciones"),
         "correo_contacto": app_config.CONTACT_EMAIL,
         "notificaciones_whatsapp": app_config.NOTIFICACIONES_WHATSAPP and bool(app_config.OPENWA_API_URL),
         "notificaciones_email": app_config.NOTIFICACIONES_EMAIL,

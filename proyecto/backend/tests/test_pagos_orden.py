@@ -342,3 +342,164 @@ def test_confirmar_el_anticipo_causa_su_fraccion_de_comision(client, db_session,
     assert [f.comprobante_id for f in fracciones] == [comprobante.json()["id"]]
     # 30 % de la comisión del ejemplo del documento ($1.132.150 + IVA).
     assert fracciones[0].base_comision_cop == 339_645
+
+
+
+# ── Módulo «Pagos en Importaciones» apagado: pago opcional ──────────────────
+
+HITOS_DOCUMENTO = [
+    {"nombre": "Anticipo", "porcentaje": 30, "estado_condicion": "cotizacion_aceptada",
+     "condicion": "Al confirmar la Conexión"},
+    {"nombre": "Al embarcar", "porcentaje": 40, "estado_condicion": "transito_internacional",
+     "condicion": "Con la guía de embarque"},
+    {"nombre": "Contra entrega", "porcentaje": 30, "estado_condicion": "entregado",
+     "condicion": "Al recibir la mercancía"},
+]
+
+
+@pytest.fixture()
+def pagos_apagados(db_session, escenario):
+    from models.configuracion import CambioConfiguracionPlataforma, ConfiguracionPlataforma
+    from services import modulos
+
+    modulos.fijar(db_session, "pagos_importaciones", False, escenario["dueño"].id)
+    db_session.commit()
+    yield
+    db_session.query(ConfiguracionPlataforma).filter(
+        ConfiguracionPlataforma.clave == "modulos.pagos_importaciones",
+    ).delete(synchronize_session=False)
+    db_session.query(CambioConfiguracionPlataforma).delete()
+    db_session.commit()
+
+
+def _orden_v2(db_session, escenario, hitos):
+    import json
+
+    from services.comisiones import registrar_comision_orden
+    from services.pagos_orden import crear_hitos_pago_orden
+
+    orden = escenario["orden"]
+    orden.flujo_operativo_v2 = True
+    orden.condiciones_adicionales = json.dumps({
+        "schema": "propuesta-v2",
+        "totales": {"subtotal_cop": 24_405_000, "total_cop": 29_041_950},
+        "formulario": {"hitos_pago": hitos},
+    })
+    crear_hitos_pago_orden(db_session, orden)
+    comision = registrar_comision_orden(db_session, orden, escenario["dueño"].id)
+    assert comision is not None
+    db_session.commit()
+    return orden, comision
+
+
+def _avanzar(client, db_session, orden, dueño, estado):
+    h_dueño = auth_headers_for(dueño)
+    soporte = _archivo(db_session, dueño.id, f"{estado}.pdf")
+    assert client.post(f"/ordenes/{orden.id}/soportes", json={"archivo_id": soporte.id, "estado": estado},
+                       headers=h_dueño).status_code == 201
+    return client.put(f"/ordenes/{orden.id}/estado", json={"estado": estado}, headers=h_dueño)
+
+
+def test_pagos_apagados_la_operacion_avanza_sin_comprobante_y_causa_cada_fraccion(
+    client, db_session, escenario, pagos_apagados,
+):
+    from models.comision import FraccionComision
+    from models.orden import HitoPagoOrden
+
+    orden, comision = _orden_v2(db_session, escenario, HITOS_DOCUMENTO)
+    cliente, dueño = escenario["cliente"], escenario["dueño"]
+    resumen = client.get(f"/ordenes/{orden.id}/pagos", headers=auth_headers_for(cliente)).json()
+    assert resumen["pagos_obligatorios"] is False
+
+    # Sin soporte de etapa sigue sin avanzar: lo opcional es el pago, no el soporte.
+    assert client.put(f"/ordenes/{orden.id}/estado", json={"estado": "en_produccion"},
+                      headers=auth_headers_for(dueño)).status_code == 409
+    r = _avanzar(client, db_session, orden, dueño, "en_produccion")
+    assert r.status_code == 200, r.text
+
+    hitos = db_session.query(HitoPagoOrden).filter_by(orden_id=orden.id).order_by(HitoPagoOrden.numero).all()
+    db_session.expire_all()
+    fracciones = db_session.query(FraccionComision).filter_by(comision_id=comision.id).all()
+    assert len(fracciones) == 1
+    anticipo = fracciones[0]
+    assert (anticipo.hito_pago_id, anticipo.comprobante_id, anticipo.etapa) == (hitos[0].id, None, "cotizacion_aceptada")
+    assert anticipo.monto_recaudado_cop == hitos[0].monto_cop
+    assert anticipo.base_comision_cop == 339_645
+
+    # El hito del embarque se causa al dejar el tránsito internacional, no antes.
+    assert _avanzar(client, db_session, orden, dueño, "transito_internacional").status_code == 200
+    db_session.expire_all()
+    assert db_session.query(FraccionComision).filter_by(comision_id=comision.id).count() == 1
+    assert _avanzar(client, db_session, orden, dueño, "aduana_nacionalizacion").status_code == 200
+    db_session.expire_all()
+    fracciones = db_session.query(FraccionComision).filter_by(comision_id=comision.id).order_by(
+        FraccionComision.fecha_creacion).all()
+    assert [f.hito_pago_id for f in fracciones] == [hitos[0].id, hitos[1].id]
+    # Lo causado sigue al recaudo acumulado (70 %): redondeo una sola vez sobre el total.
+    assert sum(f.base_comision_cop for f in fracciones) == round(comision.base_comision_cop * 0.7)
+
+
+def test_pagos_apagados_confirmar_despues_no_cobra_dos_veces(client, db_session, escenario, pagos_apagados):
+    from models.comision import FraccionComision
+
+    orden, comision = _orden_v2(db_session, escenario, HITOS_DOCUMENTO)
+    cliente, dueño = escenario["cliente"], escenario["dueño"]
+    assert _avanzar(client, db_session, orden, dueño, "en_produccion").status_code == 200
+
+    # El pago sigue disponible aunque sea opcional: el cliente sube el anticipo y la empresa lo confirma.
+    h_cliente = auth_headers_for(cliente)
+    anticipo = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()["hitos_pago"][0]
+    archivo = _archivo(db_session, cliente.id, "anticipo.pdf")
+    comprobante = client.post(
+        f"/ordenes/{orden.id}/pagos",
+        json={"archivo_id": archivo.id, "hito_pago_id": anticipo["id"], "monto_cop": anticipo["monto_cop"]},
+        headers=h_cliente,
+    )
+    assert comprobante.status_code == 201, comprobante.text
+    assert client.post(f"/ordenes/{orden.id}/pagos/{comprobante.json()['id']}/confirmar",
+                       headers=auth_headers_for(dueño)).status_code == 200
+    db_session.expire_all()
+    fracciones = db_session.query(FraccionComision).filter_by(comision_id=comision.id).all()
+    assert len(fracciones) == 1 and fracciones[0].comprobante_id is None
+
+
+def test_pagos_encendidos_el_comprobante_confirmado_evita_la_fraccion_por_etapa(client, db_session, escenario):
+    """Con pagos encendidos no se causa nada por etapa: la fracción viene del comprobante."""
+    from models.comision import FraccionComision
+
+    orden, comision = _orden_v2(db_session, escenario, HITOS_DOCUMENTO)
+    cliente, dueño = escenario["cliente"], escenario["dueño"]
+    h_cliente = auth_headers_for(cliente)
+    resumen = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()
+    assert resumen["pagos_obligatorios"] is True
+    assert _avanzar(client, db_session, orden, dueño, "en_produccion").status_code == 409
+
+    anticipo = resumen["hitos_pago"][0]
+    archivo = _archivo(db_session, cliente.id, "anticipo.pdf")
+    comprobante = client.post(
+        f"/ordenes/{orden.id}/pagos",
+        json={"archivo_id": archivo.id, "hito_pago_id": anticipo["id"], "monto_cop": anticipo["monto_cop"]},
+        headers=h_cliente,
+    ).json()
+    client.post(f"/ordenes/{orden.id}/pagos/{comprobante['id']}/confirmar", headers=auth_headers_for(dueño))
+    assert client.put(f"/ordenes/{orden.id}/estado", json={"estado": "en_produccion"},
+                      headers=auth_headers_for(dueño)).status_code == 200
+    db_session.expire_all()
+    fracciones = db_session.query(FraccionComision).filter_by(comision_id=comision.id).all()
+    assert [(f.comprobante_id, f.hito_pago_id, f.etapa) for f in fracciones] == [
+        (comprobante["id"], anticipo["id"], None)]
+
+
+def test_pagos_apagados_sin_calendario_la_comision_se_causa_al_dejar_la_orden(
+    client, db_session, escenario, pagos_apagados,
+):
+    from models.comision import FraccionComision
+
+    orden, comision = _orden_v2(db_session, escenario, [])
+    assert _avanzar(client, db_session, orden, escenario["dueño"], "en_produccion").status_code == 200
+    db_session.expire_all()
+    fracciones = db_session.query(FraccionComision).filter_by(comision_id=comision.id).all()
+    assert len(fracciones) == 1
+    assert fracciones[0].base_comision_cop == comision.base_comision_cop
+    assert fracciones[0].iva_cop == comision.iva_total_cop
+    assert fracciones[0].etapa == "cotizacion_aceptada"

@@ -18,6 +18,8 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
    - **Rechazar con motivo:** el cliente recibe el motivo y puede enviar otro comprobante.
 4. **Etapas y soportes.** La empresa adjunta un archivo de respaldo para la siguiente etapa en la sección «Pago». En órdenes del nuevo flujo, cada transición exige el soporte de destino y que estén confirmados los hitos que vencen en la etapa actual. Sin alguna condición, `PUT /ordenes/{id}/estado` responde **409**.
 
+**Pagos opcionales (módulo `pagos_importaciones`, desde 2026-12-08).** Encendido es lo de arriba. Apagado, el pago es opcional: el cliente puede seguir subiendo comprobantes y la empresa confirmándolos, pero ningún hito sin confirmar frena la etapa (el soporte de etapa sí sigue siendo obligatorio). `GET /ordenes/{id}/pagos` trae `pagos_obligatorios`, y la sección «Pago» lo muestra como «Pago opcional».
+
 ## Calendario por propuesta
 
 - La importadora puede declarar etapas, porcentajes y condición por propuesta; no hay porcentajes predeterminados.
@@ -43,6 +45,8 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
 ## Comisión de Zarpi (solo importadora y administración)
 
 La comisión se calcula sobre el subtotal acordado antes de IVA con tasas marginales por tramos. Por defecto rigen los del Anexo 1.3: 5 % sobre los primeros COP 20 millones, 3 % sobre la parte entre COP 20 y 100 millones y 2 % sobre el excedente. La comisión se registra con la Conexión aceptada, pero cada fracción se vuelve cobrable al confirmarse el recaudo asociado y vence a los dos días hábiles siguientes.
+
+**Fracción por etapa con los pagos apagados (decisión del 8 dic 2026).** Para que la comisión no dependa de un comprobante opcional, al dejar una etapa (`PUT /ordenes/{id}/estado`) se causa la fracción de cada hito cuya condición ya se cumplió y que no tiene comprobante confirmado, por el valor acordado del hito y con vencimiento a 2 días hábiles (`comisiones.causar_fracciones_por_etapa`). Si después confirman su comprobante, no se causa otra vez. Sin calendario de hitos, la comisión completa se causa al dejar «Orden generada». La fracción gana `hito_pago_id` (único: un hito causa una sola fracción) y `etapa`, y `comprobante_id` pasa a ser opcional (`20261208_0059`). Cada fracción es la parte que corresponde al recaudo acumulado menos lo ya causado, así la suma cierra con la comisión total. En Comisiones aparece como «Pago acordado (sin comprobante)». El último hito (contra entrega) se causa al dejar «Entregado», que llega con la etapa de facturación.
 
 **Configuración editable (desde 2026-12-08).** El admin cambia a mano los tramos (tope en COP y porcentaje de cada uno; el último no lleva tope) y el IVA de referencia desde Admin › Comisiones › «Porcentaje de comisión». Los accesos rápidos solo llenan el formulario: Anexo 1.3, 3 % plano y 5 % plano. Nada se aplica hasta «Guardar». El simulador calcula una comisión de ejemplo con lo que hay en pantalla, sin guardar. Cada comisión guarda en `calculo_detalle` e `iva_porcentaje` los tramos e IVA con que se causó, así que un cambio solo afecta las operaciones que se confirmen después. Cada cambio queda en `cambios_config_comision` con autor, fecha, valor anterior y nota (`20261208_0058`). Los valores viven en `configuracion_plataforma` (`comisiones.tramos`, `comisiones.iva_pct`). El interruptor «Comisiones Zarpi gratis» de Módulos sigue mandando: encendido, no se causan comisiones nuevas.
 

@@ -17,6 +17,7 @@ from liquidaciones.db import BUCKETS, get_mongo
 from liquidaciones.esquemas import (
     ActivacionEntrada, AdjuntoEntrada, DespublicarEntrada, DestacarEntrada, EstadoEntregaEntrada, LoteEntrada,
     MensajeEntrada, MotivoEntrada, NovedadEntrada, ParametrosEntrada, RechazoEntrada, ReservaEntrada,
+    RevisionComprobanteEntrada,
     SuspensionEntrada,
 )
 from liquidaciones.identidad import ROLES_CLIENTE, ROLES_EMPRESA, ROLES_EQUIPO, ROLES_MODULO, cuenta_de
@@ -324,6 +325,18 @@ def adjuntar_comprobante(
     usuario: dict = Depends(require_cliente),
 ):
     return servicio.adjuntar(mongo, db, usuario, operacion_id, datos.archivo_id, "comprobante_pago")
+
+
+@router.post("/operaciones/{operacion_id}/comprobantes/{archivo_id}/revisar")
+def revisar_comprobante(
+    operacion_id: str,
+    archivo_id: str,
+    datos: RevisionComprobanteEntrada,
+    mongo: Database = Depends(get_mongo),
+    db: Session = Depends(get_db),
+    usuario: dict = Depends(require_empresa),
+):
+    return servicio.revisar_comprobante(mongo, db, usuario, operacion_id, archivo_id, datos.confirmado, datos.motivo)
 
 
 @router.post("/operaciones/{operacion_id}/factura")

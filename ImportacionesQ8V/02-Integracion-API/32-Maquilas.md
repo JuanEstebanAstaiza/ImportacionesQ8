@@ -103,7 +103,7 @@ Se construye por fases:
 
 - **Total:** precio por unidad × cantidad + costo de la muestra. La fecha comprometida es la de aceptación + días de muestra + días de producción; pasada sin entregar, el pedido sale como «Retrasado».
 - **Etapas** (parámetros): compra de insumos, corte o preparación, fabricación, acabado, control de calidad, empaque y despacho.
-- **Pagos:** Zarpi no recibe el dinero. Cada hito va `pendiente` → `enviado` (el cliente subió el comprobante) → `confirmado` o `rechazado` (con motivo; el cliente puede subir otro). Lo revisa la maquila.
+- **Pagos:** Zarpi no recibe el dinero. Cada hito va `pendiente` → `enviado` (el cliente subió el comprobante) → `confirmado` o `rechazado` (con motivo; el cliente puede subir otro). Lo revisa la maquila. Con el módulo `pagos_maquilas` apagado (desde 2026-12-08) el pago es opcional: comprobante y revisión siguen disponibles, pero ningún hito sin confirmar frena la muestra, las etapas ni el despacho, y el pedido trae `pagos_obligatorios: false`.
 - **Compuertas:**
   - La muestra se envía cuando el anticipo está confirmado (si lo hay).
   - La producción avanza cuando la muestra está aprobada y el pago contra muestra confirmado (si lo hay).

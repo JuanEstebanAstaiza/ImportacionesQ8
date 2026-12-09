@@ -144,7 +144,7 @@ export function ComisionesAdminTab() {
                   <div>
                     <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${estado.clase}`}>{estado.texto}</span>
                     <p className="mt-2 text-sm">
-                      Recaudo {COP.format(fraccion.monto_recaudado_cop)} · Comisión {COP.format(fraccion.base_comision_cop)} · IVA {COP.format(fraccion.iva_cop)}
+                      {fraccion.etapa ? "Pago acordado (sin comprobante)" : "Recaudo"} {COP.format(fraccion.monto_recaudado_cop)} · Comisión {COP.format(fraccion.base_comision_cop)} · IVA {COP.format(fraccion.iva_cop)}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Total {COP.format(fraccion.total_cop)} · vence {fechaCorta(fraccion.vence_en)} · factura pendiente de revisión jurídica

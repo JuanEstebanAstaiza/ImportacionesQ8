@@ -345,6 +345,88 @@ def registrar_comision_orden(db: Session, orden: Orden, actor_user_id: str) -> O
     return comision
 
 
+def _crear_fraccion(
+    db: Session,
+    comision: ComisionOrden,
+    total_acordado: int,
+    *,
+    monto_cop: int,
+    desde: datetime,
+    actor_user_id: str,
+    comprobante: Optional[ComprobantePagoOrden] = None,
+    hito_pago_id: Optional[str] = None,
+    etapa: Optional[str] = None,
+) -> FraccionComision:
+    """Causa la fracción que corresponde a `monto_cop` sobre lo ya causado.
+
+    La parte de la comisión sigue al recaudo acumulado: cada fracción es lo que
+    toca al nuevo acumulado menos lo que ya se causó, así la suma cierra exacta
+    con la comisión total cuando se recauda el total acordado.
+    """
+    previas = db.query(FraccionComision).filter(FraccionComision.comision_id == comision.id).all()
+    recaudado = sum(f.monto_recaudado_cop for f in previas)
+    base_previa = sum(f.base_comision_cop for f in previas)
+    iva_previo = sum(f.iva_cop for f in previas)
+    proporcion = min(recaudado + monto_cop, total_acordado)
+    base = _redondear(
+        Decimal(comision.base_comision_cop) * Decimal(proporcion) / Decimal(total_acordado)
+    ) - base_previa
+    iva = _redondear(
+        Decimal(comision.iva_total_cop) * Decimal(proporcion) / Decimal(total_acordado)
+    ) - iva_previo
+    fraccion = FraccionComision(
+        id=str(uuid4()),
+        comision_id=comision.id,
+        comprobante_id=comprobante.id if comprobante else None,
+        hito_pago_id=hito_pago_id,
+        etapa=etapa,
+        monto_recaudado_cop=monto_cop,
+        base_comision_cop=base,
+        iva_cop=iva,
+        total_cop=base + iva,
+        vence_en=fin_dias_habiles(desde, 2),
+        estado=ESTADO_FRACCION_PENDIENTE,
+        factura_estado=ESTADO_FACTURA_PENDIENTE,
+        fecha_creacion=_ahora_utc(),
+    )
+    db.add(fraccion)
+    db.flush()
+    datos = {
+        "monto_recaudado_cop": monto_cop,
+        "base_comision_cop": base,
+        "iva_cop": iva,
+        "vence_en": fraccion.vence_en.isoformat(),
+    }
+    if comprobante:
+        datos["comprobante_id"] = str(comprobante.id)
+    if hito_pago_id:
+        datos["hito_pago_id"] = str(hito_pago_id)
+    if etapa:
+        datos["etapa"] = etapa
+    _evento(
+        db,
+        comision_id=comision.id,
+        fraccion_id=fraccion.id,
+        actor_user_id=actor_user_id,
+        tipo="fraccion_causada" if comprobante else "fraccion_causada_por_etapa",
+        datos=datos,
+    )
+    return fraccion
+
+
+def _comision_y_total(db: Session, orden: Orden) -> Optional[tuple[ComisionOrden, int]]:
+    comision = db.query(ComisionOrden).filter(
+        ComisionOrden.orden_id == orden.id,
+    ).with_for_update().first()
+    if not comision:
+        return None
+    datos = _datos_orden(orden)
+    if datos is None:
+        logger.warning("No se fraccionó la comisión de la orden %s: falta el total acordado en COP.", orden.id)
+        return None
+    return comision, datos[1]
+
+
 def causar_fracciones_pago_confirmado(
     db: Session,
     orden: Orden,
@@ -357,22 +439,14 @@ def causar_fracciones_pago_confirmado(
     # no ve el que se acaba de confirmar y su fracción quedaría para el siguiente pago.
     db.flush()
 
-    comision = db.query(ComisionOrden).filter(
-        ComisionOrden.orden_id == orden.id,
-    ).with_for_update().first()
-    if not comision:
+    encontrada = _comision_y_total(db, orden)
+    if encontrada is None:
         return
-
-    datos = _datos_orden(orden)
-    if datos is None:
-        logger.warning("No se fraccionó la comisión de la orden %s: falta el total acordado en COP.", orden.id)
-        return
-    _, total_acordado = datos
+    comision, total_acordado = encontrada
     comprobantes = db.query(ComprobantePagoOrden).filter(
         ComprobantePagoOrden.orden_id == orden.id,
         ComprobantePagoOrden.estado == EstadoComprobanteOrden.confirmado.value,
     ).order_by(ComprobantePagoOrden.revisado_en, ComprobantePagoOrden.id).with_for_update().all()
-    comprobantes_validos = []
     for comprobante in comprobantes:
         if comprobante.monto_cop is None or comprobante.monto_cop <= 0 or comprobante.revisado_en is None:
             logger.warning(
@@ -380,50 +454,86 @@ def causar_fracciones_pago_confirmado(
                 comprobante.id,
             )
             continue
-        comprobantes_validos.append(comprobante)
-
-    asignaciones = distribuir_fracciones_proporcionales(
-        comision.base_comision_cop,
-        comision.iva_total_cop,
-        total_acordado,
-        [comprobante.monto_cop for comprobante in comprobantes_validos],
-    )
-    for comprobante, (base, iva) in zip(comprobantes_validos, asignaciones):
-        existente = db.query(FraccionComision).filter(
-            FraccionComision.comprobante_id == comprobante.id,
-        ).first()
-        if existente:
+        if db.query(FraccionComision.id).filter(FraccionComision.comprobante_id == comprobante.id).first():
             continue
-
-        fraccion = FraccionComision(
-            id=str(uuid4()),
-            comision_id=comision.id,
-            comprobante_id=comprobante.id,
-            monto_recaudado_cop=comprobante.monto_cop,
-            base_comision_cop=base,
-            iva_cop=iva,
-            total_cop=base + iva,
-            vence_en=fin_dias_habiles(comprobante.revisado_en, 2),
-            estado=ESTADO_FRACCION_PENDIENTE,
-            factura_estado=ESTADO_FACTURA_PENDIENTE,
-            fecha_creacion=_ahora_utc(),
-        )
-        db.add(fraccion)
-        db.flush()
-        _evento(
-            db,
-            comision_id=comision.id,
-            fraccion_id=fraccion.id,
+        # Con los pagos apagados la fracción pudo causarse al pasar la etapa: no se cobra dos veces.
+        if comprobante.hito_pago_id:
+            ya_causada = db.query(FraccionComision.id).filter(
+                FraccionComision.hito_pago_id == comprobante.hito_pago_id,
+            ).first()
+        else:
+            ya_causada = db.query(FraccionComision.id).filter(
+                FraccionComision.comision_id == comision.id,
+                FraccionComision.etapa.isnot(None),
+                FraccionComision.hito_pago_id.is_(None),
+            ).first()
+        if ya_causada:
+            continue
+        _crear_fraccion(
+            db, comision, total_acordado,
+            monto_cop=comprobante.monto_cop,
+            desde=comprobante.revisado_en,
             actor_user_id=str(comprobante.revisado_por or actor_user_id),
-            tipo="fraccion_causada",
-            datos={
-                "comprobante_id": str(comprobante.id),
-                "monto_recaudado_cop": comprobante.monto_cop,
-                "base_comision_cop": base,
-                "iva_cop": iva,
-                "vence_en": fraccion.vence_en.isoformat(),
-            },
+            comprobante=comprobante,
+            hito_pago_id=comprobante.hito_pago_id,
         )
+
+
+def causar_fracciones_por_etapa(db: Session, orden: Orden, estado_saliente: str, actor_user_id: str) -> None:
+    """Pagos apagados: al dejar una etapa se causan las fracciones de sus hitos sin comprobante.
+
+    Con el pago opcional nadie tiene que confirmar comprobantes, así que la
+    comisión no puede depender de ellos. Cada hito cuya condición ya se cumplió
+    (`estado_condicion` hasta la etapa que se deja) causa su fracción por el valor
+    acordado, con el mismo vencimiento de 2 días hábiles. Si después confirman su
+    comprobante, no se causa otra vez.
+    """
+    from models.orden import HitoPagoOrden
+    from services.pagos_orden import ESTADOS_OPERATIVOS
+
+    db.flush()
+    encontrada = _comision_y_total(db, orden)
+    if encontrada is None:
+        return
+    comision, total_acordado = encontrada
+    try:
+        limite = ESTADOS_OPERATIVOS.index(str(estado_saliente))
+    except ValueError:
+        return
+    ahora = _ahora_utc()
+    hitos = db.query(HitoPagoOrden).filter(
+        HitoPagoOrden.orden_id == orden.id,
+    ).order_by(HitoPagoOrden.numero).all()
+
+    if not hitos:
+        # Sin calendario, el total se paga antes de producción: una sola fracción.
+        if estado_saliente != ESTADOS_OPERATIVOS[0]:
+            return
+        if db.query(FraccionComision.id).filter(FraccionComision.comision_id == comision.id).first():
+            return
+        _crear_fraccion(
+            db, comision, total_acordado,
+            monto_cop=total_acordado, desde=ahora, actor_user_id=actor_user_id, etapa=estado_saliente,
+        )
+        return
+
+    for hito in hitos:
+        if hito.estado_condicion not in ESTADOS_OPERATIVOS or ESTADOS_OPERATIVOS.index(hito.estado_condicion) > limite:
+            continue
+        if db.query(FraccionComision.id).filter(FraccionComision.hito_pago_id == hito.id).first():
+            continue
+        confirmado = db.query(ComprobantePagoOrden.id).filter(
+            ComprobantePagoOrden.hito_pago_id == hito.id,
+            ComprobantePagoOrden.estado == EstadoComprobanteOrden.confirmado.value,
+        ).first()
+        if confirmado:
+            continue
+        _crear_fraccion(
+            db, comision, total_acordado,
+            monto_cop=hito.monto_cop, desde=ahora, actor_user_id=actor_user_id,
+            hito_pago_id=hito.id, etapa=estado_saliente,
+        )
+
 
 def hay_deuda_vencida(db: Session, importador_id: str, ahora: Optional[datetime] = None) -> bool:
     limite = ahora or _ahora_utc()
@@ -608,6 +718,8 @@ def listar_comisiones(
             fracciones_json.append({
                 "id": fraccion.id,
                 "comprobante_id": fraccion.comprobante_id,
+                "hito_pago_id": fraccion.hito_pago_id,
+                "etapa": fraccion.etapa,
                 "monto_recaudado_cop": fraccion.monto_recaudado_cop,
                 "base_comision_cop": fraccion.base_comision_cop,
                 "iva_cop": fraccion.iva_cop,

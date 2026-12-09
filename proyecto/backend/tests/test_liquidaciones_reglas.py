@@ -76,6 +76,8 @@ def test_acciones_de_operacion_devuelven_su_detalle(monkeypatch, accion):
         "lote": {"entrega": "comprador_recoge", "nombre": "Lote"},
         "cuenta_vendedor": "empresa:vendedor",
         "cuenta_comprador": "usuario:comprador",
+        # Con los pagos encendidos, el lote solo se entrega con un comprobante confirmado.
+        "comprobantes_pago": [{"id": "comprobante-1", "estado": "confirmado"}],
     }
     db = SimpleNamespace(operaciones=SimpleNamespace(
         update_one=lambda *args, **kwargs: SimpleNamespace(modified_count=1),
@@ -104,3 +106,21 @@ def test_acciones_de_operacion_devuelven_su_detalle(monkeypatch, accion):
 
     assert salida == resultado
     assert detalle_recibido == [operacion_id]
+
+
+def test_sin_pago_confirmado_el_vendedor_no_entrega(monkeypatch):
+    from fastapi import HTTPException
+
+    operacion = {
+        "_id": "operacion-2",
+        "estado": "vendida",
+        "estado_entrega": "pendiente",
+        "lote": {"entrega": "vendedor_despacha", "nombre": "Lote"},
+        "comprobantes_pago": [{"id": "comprobante-1", "estado": "enviado"}],
+    }
+    monkeypatch.setattr(servicio, "_operacion_visible", lambda *_: operacion)
+    monkeypatch.setattr(servicio, "_lado", lambda *_: "vendedor")
+    with pytest.raises(HTTPException) as error:
+        servicio.actualizar_estado_entrega(SimpleNamespace(), None, {"user_id": "u"}, "operacion-2", "despachado")
+    assert error.value.status_code == 409
+    assert "confirma el comprobante" in error.value.detail

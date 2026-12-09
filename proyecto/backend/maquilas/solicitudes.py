@@ -519,4 +519,4 @@ def aceptar_propuesta(db: Database, sql: Session, usuario: dict, propuesta_id: s
         avisos.avisar(sql, avisos.usuarios_de_maquiladora(db, d["maquiladora_id"]), tipo="maquila_propuesta_descartada",
                       titulo="El cliente eligió otra propuesta", mensaje=f"«{doc['titulo']}» se fabricará con otra maquila.",
                       data={"evento": "maquila_propuesta_descartada", "solicitud_id": doc["_id"]})
-    return pedidos.a_pedido(db, pedido, usuario)
+    return pedidos.a_pedido(db, pedido, usuario, pedidos.pagos_obligatorios(sql))

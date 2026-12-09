@@ -59,7 +59,11 @@ export interface ObjecionComision {
 
 export interface FraccionComision {
   id: string;
-  comprobante_id: string;
+  /** Null cuando se causó al pasar la etapa con los pagos apagados (sin comprobante). */
+  comprobante_id: string | null;
+  hito_pago_id?: string | null;
+  /** Etapa que dejó la operación cuando se causó sin comprobante. */
+  etapa?: string | null;
   monto_recaudado_cop: number;
   base_comision_cop: number;
   iva_cop: number;

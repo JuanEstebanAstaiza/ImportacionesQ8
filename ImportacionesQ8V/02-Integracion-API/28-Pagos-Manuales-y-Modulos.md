@@ -75,9 +75,10 @@ El token también desbloquea a las empresas de nivel superior, así que no se co
 | `publicar_sin_revision` | `PUBLICAR_SIN_REVISION` (apagado) | Lo normal: la solicitud nace «en revisión» y el equipo la publica, la devuelve o la rechaza. Encendido, se publica al crearla con el mismo plazo y reparto, salvo si trae la cotización del proveedor. Ver [[05-Cotizaciones-y-Propuestas]] |
 | `cotizaciones_abiertas` | `COTIZACIONES_ABIERTAS` (encendido) | `POST /cotizaciones` con `modalidad: "abierta"` responde 400. El formulario de «Nueva solicitud» solo ofrece la cotización dirigida. Las abiertas que ya existen siguen su curso |
 | `cobro_cotizaciones` | `COBRO_COTIZACIONES_TOKENS` (encendido, salvo en tests) | Cotizar no consume tokens |
+| `pagos_importaciones` · `pagos_maquilas` · `pagos_liquidaciones` | Encendidos | Desde 2026-12-08. Apagado, el pago de ese producto es opcional: el comprobante sigue disponible pero no frena etapas ni entregas. En Importaciones la comisión de cada hito se causa igual al dejar su etapa. Ver [[30-Pago-de-Ordenes]], [[32-Maquilas]] y [[31-Liquidaciones]] |
 | `pago_manual_cursos` | `PAGO_MANUAL_CURSOS` (encendido, salvo en tests) | Los cursos se compran directo, como antes |
 
-`/configuracion-publica` expone `registro_abierto`, `cobro_cotizaciones`, `solo_con_plan`, `cotizaciones_abiertas` y `correo_contacto`. `/usuarios/me` trae `plan_vigente`, `solicitudes_plan_vigentes` y `en_lista_espera`; el formulario de «Nueva solicitud» cuenta esas solicitudes como saldo, junto con los tokens y las gratis.
+`/configuracion-publica` expone `pagos_importaciones`, `pagos_maquilas`, `pagos_liquidaciones`, `registro_abierto`, `cobro_cotizaciones`, `solo_con_plan`, `cotizaciones_abiertas` y `correo_contacto`. `/usuarios/me` trae `plan_vigente`, `solicitudes_plan_vigentes` y `en_lista_espera`; el formulario de «Nueva solicitud» cuenta esas solicitudes como saldo, junto con los tokens y las gratis.
 
 ### Lista de espera de apertura
 

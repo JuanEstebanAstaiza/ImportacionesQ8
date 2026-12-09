@@ -290,6 +290,8 @@ export interface Pedido {
   costo_muestra: number;
   total: number;
   pagado: number;
+  /** Módulo «Pagos en Maquilas»: apagado, los hitos sin confirmar no frenan el pedido. */
+  pagos_obligatorios?: boolean;
   dias_muestra: number;
   dias_produccion: number;
   condiciones: string;
