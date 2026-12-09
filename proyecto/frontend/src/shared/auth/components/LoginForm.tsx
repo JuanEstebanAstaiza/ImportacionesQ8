@@ -10,6 +10,7 @@ import { Input } from "@shared/ui/kit/input";
 import { Label } from "@shared/ui/kit/label";
 import { cn } from "@shared/ui/kit/utils";
 import type { BackendAuthRole } from "@/types/auth";
+import { AVISO_SESION_KEY } from "@/services/api-client";
 import { registroAbierto } from "@/app/registro";
 
 const loginSchema = z.object({
@@ -53,6 +54,15 @@ export function LoginForm({
 }: LoginFormProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [selectedRole, setSelectedRole] = useState<PortalRole>(initialRole ?? "solicitante");
+  // Viene de una sesión que venció (services/api-client). Se borra al volver a
+  // entrar (AuthContext), no aquí: App lo lee después para elegir el login.
+  const [avisoSesion] = useState(() => {
+    try {
+      return sessionStorage.getItem(AVISO_SESION_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  });
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -83,6 +93,11 @@ export function LoginForm({
         <CardDescription>Selecciona tu rol y accede a tu portal</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
+        {avisoSesion && (
+          <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
+            {avisoSesion}
+          </p>
+        )}
         <div className="space-y-2">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Acceder como</p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">

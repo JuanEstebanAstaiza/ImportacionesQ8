@@ -16,6 +16,8 @@ const FALLBACK_API_URL = "http://localhost:8000";
 const TOKEN_STORAGE_KEY = "auth_token";
 const ROLE_STORAGE_KEY = "auth_role";
 export const SESSION_EXPIRED_EVENT = "auth:session-expired";
+/** Aviso que el login muestra después de que la sesión venció (sessionStorage). */
+export const AVISO_SESION_KEY = "auth:aviso";
 
 const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"]);
 
@@ -325,6 +327,71 @@ export function getStoredRole(): string | null {
   return localStorage.getItem(ROLE_STORAGE_KEY);
 }
 
+// --- Vigencia de la sesión -------------------------------------------------
+// El token dura `ACCESS_TOKEN_EXPIRE_MINUTES` (60 por defecto). Mientras la
+// persona usa la app se renueva solo con `POST /auth/refresh`, que conserva la
+// hora de inicio de sesión (el backend limita las del equipo de Zarpi). Si aun
+// así vence (inactividad, sesión revocada), se cierra y el login lo explica: antes
+// la pantalla seguía como si hubiera sesión y cada acción fallaba en silencio.
+const MARGEN_RENOVACION_MS = 10 * 60 * 1000;
+let renovacionEnCurso: Promise<void> | null = null;
+
+function expiracionDelToken(token: string): number | null {
+  try {
+    const parte = token.split(".")[1];
+    if (!parte) return null;
+    const base64 = parte.replace(/-/g, "+").replace(/_/g, "/");
+    const datos = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="))) as { exp?: unknown };
+    return typeof datos.exp === "number" ? datos.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+function tokenVencido(token: string): boolean {
+  const vence = expiracionDelToken(token);
+  return vence !== null && vence <= Date.now();
+}
+
+/** Renueva el token si vence pronto; varias peticiones a la vez comparten una sola renovación. */
+async function tokenVigente(token: string): Promise<string> {
+  const vence = expiracionDelToken(token);
+  if (vence === null) return token;
+  const resta = vence - Date.now();
+  if (resta > MARGEN_RENOVACION_MS || resta <= 5_000) return token;
+  if (!renovacionEnCurso) {
+    renovacionEnCurso = (async () => {
+      try {
+        const respuesta = await fetch(resolveApiUrl(sanitizePath("/auth/refresh")), {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!respuesta.ok) return;
+        const datos = (await respuesta.json()) as { access_token?: string };
+        // Solo si la sesión no cambió mientras tanto (otro login, logout).
+        if (datos.access_token && getStoredToken() === token) setStoredToken(datos.access_token);
+      } catch {
+        // Sin red: la petición sigue con el token actual, que aún sirve unos minutos.
+      } finally {
+        renovacionEnCurso = null;
+      }
+    })();
+  }
+  await renovacionEnCurso;
+  return getStoredToken() ?? token;
+}
+
+function avisarSesionVencida(): void {
+  if (!getStoredToken()) return; // Otra petición ya avisó.
+  clearStoredToken();
+  try {
+    sessionStorage.setItem(AVISO_SESION_KEY, "Tu sesión venció. Vuelve a iniciar sesión para continuar.");
+  } catch {
+    // Sin sessionStorage el login aparece igual, solo que sin el aviso.
+  }
+  window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT, { detail: { status: 401 } }));
+}
+
 /**
  * Error de una respuesta HTTP no exitosa. Sigue siendo un `Error` con el mensaje
  * legible de siempre; además conserva el código y el `detail` del backend, para
@@ -349,8 +416,11 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const fullUrl = resolveApiUrl(safePath);
 
   // Lee el token justo antes de construir la petición para evitar carreras post-login.
-  const activeToken = getStoredToken() ?? providedToken;
   const [pathname] = safePath.split("?");
+  // Login, OTP, logout y la propia renovación: un 401 ahí no es sesión vencida.
+  const esRutaAuth = pathname.startsWith("/auth/");
+  const tokenGuardado = getStoredToken() ?? providedToken;
+  const activeToken = tokenGuardado && !esRutaAuth ? await tokenVigente(tokenGuardado) : tokenGuardado;
   const isPublicEndpoint = !isProtectedPath(pathname);
 
   if (isProtectedPath(pathname) && !activeToken) {
@@ -370,6 +440,16 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     ...(body ? { body: isFormDataBody ? body as FormData : JSON.stringify(body) } : {}),
   };
   let response = await fetch(fullUrl, requestInit);
+
+  if (response.status === 401 && activeToken && !esRutaAuth) {
+    const actual = getStoredToken();
+    if (actual && actual !== activeToken) {
+      // Otra petición renovó la sesión mientras esta viajaba: se repite con el token nuevo.
+      response = await fetch(fullUrl, { ...requestInit, headers: { ...requestHeaders, Authorization: `Bearer ${actual}` } });
+    } else if (!isPublicEndpoint || tokenVencido(activeToken)) {
+      avisarSesionVencida();
+    }
+  }
 
   // Una sesión revocada no debe bloquear las páginas públicas, que pueden
   // consultarse aunque el token persistido ya no sea válido.

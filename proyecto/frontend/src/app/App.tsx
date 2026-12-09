@@ -93,7 +93,7 @@ import type {
   CreateCotizacionPayload,
   CreatePropuestaPayload,
 } from "@/services/business.service";
-import { getStoredRole, getStoredToken, resolveApiUrl, toApiPath } from "@/services/api-client";
+import { AVISO_SESION_KEY, getStoredRole, getStoredToken, resolveApiUrl, toApiPath } from "@/services/api-client";
 import { safeHttpUrl } from "@/utils/safe-url";
 import { TarjetaReferidos } from "@shared/referidos/TarjetaReferidos";
 import { destinoDe, esPantalla, rutaDe, type ParamRuta, type Screen } from "@/app/rutas";
@@ -993,8 +993,10 @@ export default function App() {
     }
     const publicScreens: Screen[] = ["landing", "login", "register", "accept-invitation", "reset-password", "policy-data", "policy-terms", "policy-payments", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
     if (!publicScreens.includes(screen)) {
-      // Un enlace de un módulo sin sesión lleva a la landing de ese módulo.
-      setScreen(screen.startsWith("liq-") ? "liq-landing" : screen.startsWith("maq-") ? "maq-landing" : "landing");
+      // Un enlace de un módulo sin sesión lleva a la landing de ese módulo; si la
+      // sesión acaba de vencer, al login, que explica por qué.
+      const sesionVencida = Boolean(sessionStorage.getItem(AVISO_SESION_KEY));
+      setScreen(screen.startsWith("liq-") ? "liq-landing" : screen.startsWith("maq-") ? "maq-landing" : sesionVencida ? "login" : "landing");
     }
   }, [isAuthenticated, isInitializing, screen]);
 

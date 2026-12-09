@@ -17,6 +17,7 @@ import type {
 } from "@/types/auth";
 import { authService } from "@/services/auth.service";
 import {
+  AVISO_SESION_KEY,
   SESSION_EXPIRED_EVENT,
   clearStoredToken,
   getStoredToken,
@@ -95,6 +96,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queryClient.setQueryData(["auth", "me", newToken], currentUser);
 
       // 3) Por último actualiza el estado de React para disparar el re-render.
+      try {
+        sessionStorage.removeItem(AVISO_SESION_KEY);
+      } catch {
+        // El aviso de sesión vencida solo vive en esta pestaña.
+      }
       setToken(newToken);
     },
     [queryClient],
