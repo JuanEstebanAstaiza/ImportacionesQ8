@@ -30,7 +30,7 @@ function extractFirstNumber(value: string | null | undefined): number {
 export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmitted,existingProposal,headerUser,companyName,clientName,onEditConditions}:{quoteId:string;onBack:()=>void;sb:SidebarCtrl;userRole:UserRole;quotes:Quote[];onSubmitted?:()=>Promise<void>;existingProposal?:BackendPropuesta|null;headerUser:{name:string;company:string;initials:string};companyName:string;clientName?:string;onEditConditions?:()=>void}) {
   const quote=quotes.find(q=>q.id===quoteId) ?? null;
 
-  // Abrir la solicitud es el "vista" de la bitÃ¡cora; el backend solo cuenta la primera.
+  // Abrir la solicitud es el "vista" de la bitácora; el backend solo cuenta la primera.
   useEffect(()=>{
     if(!quoteId)return;
     void businessService.markQuoteViewed(quoteId).catch(()=>undefined);
@@ -40,12 +40,12 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState("");
 
-  // Solo la cuenta dueÃ±a envÃ­a; el asesor guarda y deja el borrador listo.
+  // Solo la cuenta dueña envía; el asesor guarda y deja el borrador listo.
   const esBorradorPendienteDeEnvio = userRole==="importadora" && existingProposal?.estado==="borrador";
 
   // No es lo mismo responder por primera vez que reescribir algo que el
-  // comprador ya tiene delante: la pantalla se llamaba "Responder cotizaciÃ³n"
-  // en los dos casos, y parecÃ­a que se podÃ­a responder varias veces.
+  // comprador ya tiene delante: la pantalla se llamaba "Responder cotización"
+  // en los dos casos, y parecía que se podía responder varias veces.
   const esPropuestaYaVista = existingProposal?.estado === "pendiente";
   const revisionesPrevias = existingProposal?.revisiones ?? 0;
   const tituloPantalla = esPropuestaYaVista ? "Editar mi propuesta" : "Nueva propuesta";
@@ -53,11 +53,11 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
   // anterior (precio en USD y texto libre) se rehace con el formulario.
   const inicial = leerPropuesta(existingProposal?.condiciones_adicionales);
   const esFormatoAnterior = Boolean(existingProposal) && !inicial;
-  const textoEnviar = userRole==="asesor" ? "Guardar borrador" : esPropuestaYaVista ? "Enviar versiÃ³n nueva" : "Enviar propuesta";
+  const textoEnviar = userRole==="asesor" ? "Guardar borrador" : esPropuestaYaVista ? "Enviar versión nueva" : "Enviar propuesta";
 
   async function submit(formulario:FormularioPropuestaDatos){
     if(!quote){
-      setError("No se encontrÃ³ la cotizaciÃ³n seleccionada.");
+      setError("No se encontró la cotización seleccionada.");
       return;
     }
     try{
@@ -65,7 +65,7 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
       setError("");
       const payload:CreatePropuestaPayload = {cotizacion_id: quote.id, formulario};
 
-      // El borrador lo redacta el asesor y lo envÃ­a la cuenta dueÃ±a
+      // El borrador lo redacta el asesor y lo envía la cuenta dueña
       // (POST /propuestas/{id}/enviar).
       if(existingProposal?.id){
         await businessService.updateProposal(existingProposal.id, payload);
@@ -73,7 +73,7 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
           await businessService.sendProposal(existingProposal.id);
           setSubmittedTitle("Propuesta enviada al comprador");
         }else{
-          setSubmittedTitle(userRole==="asesor"?"Borrador actualizado":"VersiÃ³n nueva enviada");
+          setSubmittedTitle(userRole==="asesor"?"Borrador actualizado":"Versión nueva enviada");
         }
       }else if(userRole==="asesor"){
         await businessService.createProposalDraft(payload);
@@ -122,8 +122,8 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
             <h2 className="text-lg font-semibold">{submittedTitle}</h2>
             <p className="text-sm text-muted-foreground mt-1">
               {userRole==="asesor"
-                ? `Tu borrador para ${quote.product} quedÃ³ guardado. La cuenta de la empresa lo revisa y lo envÃ­a.`
-                : `El comprador verÃ¡ tu propuesta en su solicitud. El chat se habilita cuando ambas partes confirman la propuesta elegida.`}
+                ? `Tu borrador para ${quote.product} quedó guardado. La cuenta de la empresa lo revisa y lo envía.`
+                : `El comprador verá tu propuesta en su solicitud. El chat se habilita cuando ambas partes confirman la propuesta elegida.`}
             </p>
           </div>
           <div className="flex gap-2 flex-wrap justify-center">
@@ -150,29 +150,29 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
             <div className="mb-4 p-3 rounded-lg border border-sky-200 bg-sky-50 text-sm text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200 flex items-start gap-2">
               <FileText className="w-4 h-4 mt-0.5 flex-shrink-0"/>
               <span>
-                No estÃ¡s respondiendo de nuevo: estÃ¡s <strong>enviando una versiÃ³n nueva de tu propuesta</strong>.
-                El comprador la ve como una nueva versiÃ³n en la comparaciÃ³n y la anterior queda marcada como reemplazada.
+                No estás respondiendo de nuevo: estás <strong>enviando una versión nueva de tu propuesta</strong>.
+                El comprador la ve como una nueva versión en la comparación y la anterior queda marcada como reemplazada.
                 {revisionesPrevias>0&&<> Ya la has cambiado {revisionesPrevias===1?"una vez":`${revisionesPrevias} veces`}.</>}
-                {" "}Guardar tambiÃ©n anula la aceptaciÃ³n que hubiera de cualquiera de las dos partes.
+                {" "}Guardar también anula la aceptación que hubiera de cualquiera de las dos partes.
               </span>
             </div>
           )}
           {esFormatoAnterior&&(
             <div className="mb-4 p-3 rounded-lg border border-amber-200 bg-amber-50 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200 flex items-start gap-2">
               <FileText className="w-4 h-4 mt-0.5 flex-shrink-0"/>
-              <span>Esta propuesta se hizo con el formulario anterior (precio en USD). LlÃ©nala de nuevo: al guardarla queda con precio cerrado en pesos.</span>
+              <span>Esta propuesta se hizo con el formulario anterior (precio en USD). Llénala de nuevo: al guardarla queda con precio cerrado en pesos.</span>
             </div>
           )}
           {esBorradorPendienteDeEnvio&&(
             <div className="mb-4 p-3 rounded-lg border border-amber-200 bg-amber-50 text-sm text-amber-900 dark:text-accent dark:!bg-accent/15 flex items-start gap-2">
               <FileText className="w-4 h-4 mt-0.5 flex-shrink-0"/>
-              <span>Un asesor de tu empresa ya redactÃ³ esta propuesta. Revisa las cifras y pulsa <strong>Enviar propuesta</strong>: hasta entonces el comprador no la ve.</span>
+              <span>Un asesor de tu empresa ya redactó esta propuesta. Revisa las cifras y pulsa <strong>Enviar propuesta</strong>: hasta entonces el comprador no la ve.</span>
             </div>
           )}
           {userRole==="asesor"&&(
             <div className="mb-4 p-3 rounded-lg border border-border bg-muted/40 text-sm text-muted-foreground flex items-start gap-2">
               <FileText className="w-4 h-4 mt-0.5 flex-shrink-0"/>
-              <span>Tu respuesta se guarda como borrador. La cuenta de la empresa es quien la revisa y la envÃ­a al comprador.</span>
+              <span>Tu respuesta se guarda como borrador. La cuenta de la empresa es quien la revisa y la envía al comprador.</span>
             </div>
           )}
           <FormularioPropuesta

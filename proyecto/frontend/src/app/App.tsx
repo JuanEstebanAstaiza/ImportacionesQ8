@@ -77,7 +77,7 @@ import { mapBackendNotificationToUi, productoDeNotificacion } from "@shared/noti
 import {
   Avatar, Button, Card, Logo,
 } from "@shared/ui/design-system";
-// De este archivo ya solo se usan las buenas prÃ¡cticas por rol: la FAQ vive
+// De este archivo ya solo se usan las buenas prácticas por rol: la FAQ vive
 // ahora en la base de datos, mantenida por el equipo de soporte.
 import type {
   BackendChatAttachmentItem,
@@ -143,8 +143,8 @@ const MaquilasRouter = lazy(() => import("@apps/maquilas/pages/MaquilasRouter").
 const LandingMaquilas = lazy(() => import("@apps/maquilas/features/pantallas/LandingMaquilas").then(m => ({ default: m.LandingMaquilas })));
 const RegistroMaquila = lazy(() => import("@apps/maquilas/features/pantallas/RegistroMaquila").then(m => ({ default: m.RegistroMaquila })));
 
-// Compatibilidad para las vistas de dominio que todavÃ­a consumen los contratos
-// pÃºblicos histÃ³ricos de App.tsx; la implementaciÃ³n vive en sus módulos.
+// Compatibilidad para las vistas de dominio que todavía consumen los contratos
+// públicos históricos de App.tsx; la implementación vive en sus módulos.
 export { Sidebar, AppHeader, PantallaPortal, Modal, USER, USER_IMPORTADORA, USER_ASESOR };
 
 /** Pantalla (y por tanto URL) de cada documento legal. */
@@ -230,7 +230,7 @@ function getHomeScreenForRole(role: UserRole | "admin"): Screen {
 
 
 /**
- * Convierte lo que la empresa escribiÃ³ en Â«Sitio webÂ» en un href navegable.
+ * Convierte lo que la empresa escribió en «Sitio web» en un href navegable.
  *
  * Casi nadie escribe el esquema: el campo llega como "miempresa.com" y un
  * `<a href="miempresa.com">` navega a una ruta relativa de la propia
@@ -258,9 +258,9 @@ function etiquetaSitioWeb(valor: string | null | undefined): string {
 const ROL_ASESOR_PUBLICO: Record<string, string> = { asesor: "Asesor", importador: "Responsable de la cuenta" };
 
 /**
- * Contacto principal de la empresa. Manda lo que la empresa escribiÃ³ en su
- * perfil; si no escribiÃ³ nada, la primera persona real que atiende (antes
- * aparecÃ­a el texto de relleno Â«Asesor asignadoÂ»), y si no hay nadie, la propia
+ * Contacto principal de la empresa. Manda lo que la empresa escribió en su
+ * perfil; si no escribió nada, la primera persona real que atiende (antes
+ * aparecía el texto de relleno «Asesor asignado»), y si no hay nadie, la propia
  * empresa.
  */
 
@@ -342,9 +342,9 @@ export default function App() {
 
   const { isAuthenticated, isInitializing, appRole, signOut, signOutEverywhere, token, refreshUser } = useAuth();
 
-  // La direcciÃ³n manda al entrar: es lo que hace que un enlace a una cotizaciÃ³n
-  // abra esa cotizaciÃ³n, y que recargar no devuelva al inicio. Solo la raÃ­z se
-  // resuelve por sesiÃ³n, porque "/" no identifica ninguna pantalla concreta.
+  // La dirección manda al entrar: es lo que hace que un enlace a una cotización
+  // abra esa cotización, y que recargar no devuelva al inicio. Solo la raíz se
+  // resuelve por sesión, porque "/" no identifica ninguna pantalla concreta.
   const destinoInicial = destinoDe(window.location.pathname);
   const [screen,setScreen]=useState<Screen>(() => {
     if (new URLSearchParams(window.location.search).get("security") === "unknown") {
@@ -379,7 +379,7 @@ export default function App() {
     new URLSearchParams(window.location.search).get("token") ?? "",
   );
   const [userRole, setUserRole] = useState<UserRole | "admin">(storedRole ?? "solicitante");
-  /** Identificador que traÃ­a la direcciÃ³n de entrada, si era de ese tipo. */
+  /** Identificador que traía la dirección de entrada, si era de ese tipo. */
   const idInicialDe = (param: ParamRuta) => destinoInicial?.param === param ? (destinoInicial.id ?? "") : "";
   const [selectedQuoteId,setSelectedQuoteId]=useState(()=>idInicialDe("quote"));
   const [selectedResponseId,setSelectedResponseId]=useState(()=>idInicialDe("response"));
@@ -388,22 +388,22 @@ export default function App() {
   const [selectedOrderId,setSelectedOrderId]=useState(()=>idInicialDe("order"));
   const [selectedOrderDetail,setSelectedOrderDetail]=useState<Order|null>(null);
   const [selectedTendenciaId,setSelectedTendenciaId]=useState(()=>idInicialDe("tendencia"));
-  // Plan elegido en el inicio (Â«InscribirmeÂ»): viaja en la URL como ?plan=.
+  // Plan elegido en el inicio («Inscribirme»): viaja en la URL como ?plan=.
   const [planElegido,setPlanElegido]=useState(()=>new URLSearchParams(window.location.search).get("plan") ?? "");
   const [isOrderDetailLoading,setIsOrderDetailLoading]=useState(false);
-  // QuÃ© orden está en pantalla: si se vuelve a pedir la misma, se refresca sin
-  // pasar por Â«Cargando...Â» (eso desmontaba el detalle y se perdÃ­a lo que el
-  // usuario estaba haciendo, p. ej. el comprobante de pago reciÃ©n elegido).
+  // Qué orden está en pantalla: si se vuelve a pedir la misma, se refresca sin
+  // pasar por «Cargando...» (eso desmontaba el detalle y se perdía lo que el
+  // usuario estaba haciendo, p. ej. el comprobante de pago recién elegido).
   const orderDetailIdRef=useRef<string|null>(null);
   orderDetailIdRef.current=selectedOrderDetail?.id ?? null;
   const [selectedImporterId,setSelectedImporterId]=useState(()=>idInicialDe("importer"));
   const [preselectedImporterId,setPreselectedImporterId]=useState<string|undefined>();
   const [quotePrefill,setQuotePrefill]=useState<Partial<QuoteFormState>|undefined>();
-  // Producto de Tendencias o de un catÃ¡logo del que sale la solicitud en curso.
+  // Producto de Tendencias o de un catálogo del que sale la solicitud en curso.
   const [origenSolicitud,setOrigenSolicitud]=useState<OrigenSolicitud|null>(null);
-  // Â«Comprar accesoÂ» en Cursos (pago manual): Pagos abre la ventana de ese curso.
+  // «Comprar acceso» en Cursos (pago manual): Pagos abre la ventana de ese curso.
   const [cursoAPagar,setCursoAPagar]=useState<string|null>(null);
-  // Muro de pago de Tendencias: Pagos abre en la carpeta de la suscripciÃ³n.
+  // Muro de pago de Tendencias: Pagos abre en la carpeta de la suscripción.
   const [carpetaPagos,setCarpetaPagos]=useState<"suscripcion"|null>(null);
   function pagarSuscripcionTendencias(){setCarpetaPagos("suscripcion");goTo("pagos");}
   const [initialChatConvId,setInitialChatConvId]=useState<string|undefined>(
@@ -424,8 +424,8 @@ export default function App() {
   const [companyAdvisors,setCompanyAdvisors]=useState<CompanyAdvisor[]>([]);
   const [advisorAssignedQuotes,setAdvisorAssignedQuotes]=useState<Quote[]>([]);
   const [advisorProposalsByQuoteId,setAdvisorProposalsByQuoteId]=useState<Record<string, BackendPropuesta>>({});
-  // Propuestas de la empresa vistas desde la cuenta dueña: de aquÃ­ sale la
-  // bandeja de "esperan tu confirmaciÃ³n".
+  // Propuestas de la empresa vistas desde la cuenta dueña: de aquí sale la
+  // bandeja de "esperan tu confirmación".
   const [companyProposalsByQuoteId,setCompanyProposalsByQuoteId]=useState<Record<string, BackendPropuesta>>({});
   const [currentUserProfile,setCurrentUserProfile]=useState<BackendUserProfile|null>(null);
   const [companyProfile,setCompanyProfile]=useState<BackendImporter|null>(null);
@@ -433,12 +433,12 @@ export default function App() {
   const [requesterOrders,setRequesterOrders]=useState<Order[]>([]);
   const [importerOrders,setImporterOrders]=useState<Order[]>([]);
   const [chatConversations,setChatConversations]=useState<ChatConv[]>([]);
-  // Con quiÃ©n se puede abrir un hilo privado en el canal del equipo.
+  // Con quién se puede abrir un hilo privado en el canal del equipo.
   const [miembrosEquipo,setMiembrosEquipo]=useState<BackendMiembroEquipo[]>([]);
-  // ConversaciÃ³n abierta en pantalla: es la Ãºnica que necesita canal en vivo.
+  // Conversación abierta en pantalla: es la única que necesita canal en vivo.
   const [activeChatId,setActiveChatId]=useState<string|null>(null);
   const { config: platformConfig, isLoading: platformConfigLoading, recargar: recargarPlatformConfig } = usePlatformConfig();
-  // Lo leen los botones de Â«Crear cuentaÂ» de toda la app (ver app/registro.ts).
+  // Lo leen los botones de «Crear cuenta» de toda la app (ver app/registro.ts).
   fijarRegistro(platformConfig.registro_abierto, platformConfig.correo_contacto);
   const moduloEducativoHabilitado = platformConfig.modulo_educativo_habilitado;
   const [chatMessagesByConversation,setChatMessagesByConversation]=useState<Record<string, ChatMsg[]>>({});
@@ -452,7 +452,7 @@ export default function App() {
     window.location.pathname === RESET_PASSWORD_PATH ? "login" : "dashboard",
   );
 
-  // ---- DirecciÃ³n del navegador ------------------------------------------------------------------------------------------------
+  // ---- Dirección del navegador ------------------------------------------------------------------------------------------------
   // Identificador que la pantalla actual pone en su URL. Solo las de detalle
   // tienen uno; el resto se dirigen con la ruta a secas.
   const idEnLaRuta = screen === "quote-detail" || screen === "create-response"
@@ -477,7 +477,7 @@ export default function App() {
     if (canonical) canonical.href = `https://zarpi.co${rutaActual}`;
   }, [rutaActual]);
 
-  // Pantalla con la que se escribiÃ³ la Ãºltima vez, para decidir entre apilar una
+  // Pantalla con la que se escribió la última vez, para decidir entre apilar una
   // entrada nueva o reemplazarla.
   const ultimaPantallaEscritaRef = useRef<Screen|null>(null);
 
@@ -489,8 +489,8 @@ export default function App() {
       return;
     }
 
-    // El token de restablecimiento y el cÃ³digo de referido viajan en la query;
-    // se conservan mientras se estÃ© en las pantallas que los usan.
+    // El token de restablecimiento y el código de referido viajan en la query;
+    // se conservan mientras se esté en las pantallas que los usan.
     const conservaQuery = screen === "reset-password" || screen === "landing" || screen === "register";
     const query =
       screen === "planes-inscripcion"
@@ -502,7 +502,7 @@ export default function App() {
         : "";
     const url = `${rutaActual}${query}`;
 
-    // Moverse dentro de la misma pantalla (abrir otra conversaciÃ³n del chat) no
+    // Moverse dentro de la misma pantalla (abrir otra conversación del chat) no
     // merece una entrada de historial propia: se reemplaza.
     if (ultimaPantallaEscritaRef.current === screen) {
       window.history.replaceState({}, "", url);
@@ -559,8 +559,8 @@ export default function App() {
         .map((quote) => applyQuoteStatusOverride(quote, quoteStatusOverrides)),
     );
 
-    // Propuestas de esta empresa, para saber cuÃ¡les esperan la confirmaciÃ³n de
-    // la cuenta dueña (el cliente ya aceptÃ³ y falta cerrar la orden).
+    // Propuestas de esta empresa, para saber cuáles esperan la confirmación de
+    // la cuenta dueña (el cliente ya aceptó y falta cerrar la orden).
     const companyId = currentUserProfile?.importador_id;
     if (!companyId) {
       setCompanyProposalsByQuoteId({});
@@ -640,7 +640,7 @@ export default function App() {
 
   // Las empresas se leen de una ref: si `loadOrderDetail` dependiera de la
   // lista, cada auto-refresco (que la vuelve a pedir, p. ej. al cerrar el
-  // selector de archivos y recuperar el foco) recreaba la funciÃ³n y el efecto
+  // selector de archivos y recuperar el foco) recreaba la función y el efecto
   // de abajo recargaba el detalle con la pantalla de carga.
   const marketplaceImportersRef=useRef(marketplaceImporters);
   marketplaceImportersRef.current=marketplaceImporters;
@@ -675,7 +675,7 @@ export default function App() {
     const importerById = new Map(marketplaceImporters.map((importer) => [importer.id, importer]));
     const mappedConversations: ChatConv[] = rows.map((row) => {
       // Ni el hilo interno, ni el ticket de soporte, ni el canal del equipo de
-      // la plataforma cuelgan de una cotizaciÃ³n.
+      // la plataforma cuelgan de una cotización.
       const esInterno = row.tipo === "interna";
       const esSoporte = row.tipo === "soporte";
       const esEquipo = row.tipo === "equipo";
@@ -744,7 +744,7 @@ export default function App() {
         atiendeNombre: row.asesor_nombre ?? undefined,
         status: row.archivada ? "archivada" : "activa",
         // Lo calcula el backend contra la marca de lectura del usuario; antes
-        // estaba escrito a cero y el filtro de no leÃ­das no filtraba nada.
+        // estaba escrito a cero y el filtro de no leídas no filtraba nada.
         unread: row.no_leidos ?? 0,
         lastMsg: row.ultimo_mensaje?.contenido || "Sin mensajes",
         lastDate: row.ultimo_mensaje?.fecha_envio
@@ -907,11 +907,11 @@ export default function App() {
   }, [marketplaceImporters, quoteStatusOverrides, currentUserProfile?.importador_id]);
 
   /**
-   * Ãndice "cotizaciÃ³n Ã¢â€ â€™ propuesta de mi empresa" (incluye borradores).
+   * Índice "cotización → propuesta de mi empresa" (incluye borradores).
    *
-   * Lo usa tanto el asesor como la cuenta dueña: sin Ã©l, la empresa no sabÃ­a
-   * que un asesor ya habÃ­a redactado un borrador, pulsaba "Responder" y el
-   * backend la rechazaba con un 400. Por eso se recorren tambiÃ©n las
+   * Lo usa tanto el asesor como la cuenta dueña: sin él, la empresa no sabía
+   * que un asesor ya había redactado un borrador, pulsaba "Responder" y el
+   * backend la rechazaba con un 400. Por eso se recorren también las
    * cotizaciones de la bandeja de la empresa, no solo las del asesor.
    */
   const reloadAdvisorProposalIndex = useCallback(async () => {
@@ -1134,7 +1134,7 @@ export default function App() {
 
   /**
    * Recarga todo lo que le corresponde ver al rol actual. Es lo que dispara
-   * `useAutoRefresh` al volver a la pestaÃ±a y cada pocos segundos, para que la
+   * `useAutoRefresh` al volver a la pestaña y cada pocos segundos, para que la
    * pantalla deje de depender de un F5 manual.
    */
   const refreshAllData = useCallback(async (reason: AutoRefreshReason = "focus") => {
@@ -1144,9 +1144,9 @@ export default function App() {
       reloadNotifications(),
     ];
 
-    // El chat cuesta 2 peticiones por conversaciÃ³n, así­ que en el tick periÃ³dico
-    // se omite: la conversaciÃ³n abierta ya llega en vivo por WebSocket y el
-    // resto se refresca al volver a la pestaÃ±a.
+    // El chat cuesta 2 peticiones por conversación, así­ que en el tick periódico
+    // se omite: la conversación abierta ya llega en vivo por WebSocket y el
+    // resto se refresca al volver a la pestaña.
     if (reason === "focus") {
       tareas.push(reloadChatData());
     } else {
@@ -1198,7 +1198,7 @@ export default function App() {
     enabled: Boolean(isAuthenticated && token && !isInitializing),
   });
 
-  // Mensajes en vivo de la conversaciÃ³n abierta: el backend ya publicaba en
+  // Mensajes en vivo de la conversación abierta: el backend ya publicaba en
   // `/ws/chat/{id}`, pero nadie estaba escuchando.
   const handleIncomingChatMessage = useCallback(() => {
     void reloadChatData();
@@ -1286,20 +1286,20 @@ export default function App() {
     setSoporteContexto({modulo,referencia});
     setSoporteAbierto(true);
   }
-  /** Â«Solicitar accesoÂ» fuera de la landing: lleva a la secciÃ³n Planes del inicio (/#planes). */
+  /** «Solicitar acceso» fuera de la landing: lleva a la sección Planes del inicio (/#planes). */
   function irAPlanesDelInicio(){goTo("landing");window.setTimeout(()=>{window.location.hash="planes";},0);}
 
-  /** Â«Nueva propuestaÂ» desde el chat: abre el formulario de esa cotizaciÃ³n. */
+  /** «Nueva propuesta» desde el chat: abre el formulario de esa cotización. */
   function openProposalForm(quoteId:string){
     setSelectedQuoteId(quoteId);
     goTo("create-response");
   }
 
   function handleNav(key:string){
-    // La clave de cada entrada del menÃº ES el nombre de la pantalla, así­ que se
-    // valida contra la tabla de rutas. Antes habÃ­a aquÃ­ una segunda lista
-    // escrita a mano y cualquier entrada nueva del sidebar nacÃ­a muerta: el
-    // botÃ³n existÃ­a pero no navegaba a ninguna parte.
+    // La clave de cada entrada del menú ES el nombre de la pantalla, así­ que se
+    // valida contra la tabla de rutas. Antes había aquí una segunda lista
+    // escrita a mano y cualquier entrada nueva del sidebar nacía muerta: el
+    // botón existía pero no navegaba a ninguna parte.
     if(key==="courses"&&!moduloEducativoHabilitado)return;
     if(esPantalla(key))navegarModulo(key);
   }
@@ -1318,13 +1318,13 @@ export default function App() {
       : userRole==="importadora" ? NAV_IMPORTADORA
       : userRole==="asesor" ? NAV_ASESOR
       : NAV_ITEMS;
-    // Con el mÃ³dulo educativo apagado en el backend, "Cursos" desaparece del
-    // menÃº: dejarlo visible llevarÃ­a a una pantalla cuya API responde 404.
+    // Con el módulo educativo apagado en el backend, "Cursos" desaparece del
+    // menú: dejarlo visible llevaría a una pantalla cuya API responde 404.
     let items = moduloEducativoHabilitado ? base : base.filter(item=>item.key!=="courses"&&item.key!=="admin-cursos"&&item.key!=="admin-cursos-accesos");
     // Los chats de Importaciones no sustituyen las conversaciones internas de otros módulos.
     if(productoUsado!=="importaciones")items=items.filter(item=>item.key!=="chats");
     // El curador de Tendencias es una capacidad, no un rol: se le suma la
-    // entrada del panel a su menÃº, sea soporte, asesor o cualquier otro.
+    // entrada del panel a su menú, sea soporte, asesor o cualquier otro.
     if(currentUserProfile?.es_curador&&!items.some(item=>item.key==="tendencias-aprobacion")){
       items=[...items,{icon:Sparkles,label:"Aprobación",key:"tendencias-aprobacion"}];
     }
@@ -1332,8 +1332,8 @@ export default function App() {
   }
 
   function handleProfileClick(){
-    // El perfil personal es para todos; la empresa importadora llega desde ahÃ­
-    // (o desde Â«Mi empresaÂ» en el menÃº) a los datos de su empresa.
+    // El perfil personal es para todos; la empresa importadora llega desde ahí
+    // (o desde «Mi empresa» en el menú) a los datos de su empresa.
     goTo("user-profile");
   }
 
@@ -1345,13 +1345,13 @@ export default function App() {
   }
 
   /**
-   * Abre (o reutiliza) la sala comÃºn del equipo y lleva a SU pantalla.
+   * Abre (o reutiliza) la sala común del equipo y lleva a SU pantalla.
    *
-   * Es la vÃ­a que sustituye al ticket para administraciÃ³n y soporte: el ticket
-   * es el canal de los usuarios CON la plataforma, y un agente atendiÃ©ndose a
-   * sÃ­ mismo no significa nada.
+   * Es la vía que sustituye al ticket para administración y soporte: el ticket
+   * es el canal de los usuarios CON la plataforma, y un agente atendiéndose a
+   * sí mismo no significa nada.
    *
-   * Tiene pantalla propia (`/equipo`) y no la bandeja de `/chats`: ahÃ­ están
+   * Tiene pantalla propia (`/equipo`) y no la bandeja de `/chats`: ahí están
    * los tickets de clientes y empresas, y mezclar las dos cosas es justo lo que
    * no debe pasar en un canal interno.
    */
@@ -1408,9 +1408,9 @@ export default function App() {
     chatCount:chatUnreadCount,
     onHelp:handleHelpClick,
     showHelp:userRole!=="admin",
-    // El equipo de la plataforma no se pide soporte a sÃ­ mismo: el ticket es el
-    // canal de los usuarios con la plataforma. Antes el botÃ³n seguÃ­a saliendo
-    // para soporte, y al pulsarlo el backend respondÃ­a 403.
+    // El equipo de la plataforma no se pide soporte a sí mismo: el ticket es el
+    // canal de los usuarios con la plataforma. Antes el botón seguía saliendo
+    // para soporte, y al pulsarlo el backend respondía 403.
     onSoporte:()=>abrirSoporte(),
     showSoporte:userRole!=="admin"&&userRole!=="soporte"&&userRole!=="designer",
     onCanalEquipo:()=>{void abrirCanalEquipo();},
@@ -1438,25 +1438,25 @@ export default function App() {
   function openChat(convId:string){setInitialChatConvId(convId);goTo("chats");}
 
   /**
-   * ConversaciÃ³n abierta en pantalla. Abrirla es leerla: se marca en el backend
-   * y se pone el contador a cero aquÃ­ mismo para que el badge no siga en rojo
+   * Conversación abierta en pantalla. Abrirla es leerla: se marca en el backend
+   * y se pone el contador a cero aquí mismo para que el badge no siga en rojo
    * hasta la siguiente recarga.
    */
   /**
-   * Abre el canal interno con un asesor y lleva al chat ya posicionado en Ã©l.
-   * El backend reutiliza el hilo si ya existÃ­a, así­ que llamarlo varias veces
+   * Abre el canal interno con un asesor y lleva al chat ya posicionado en él.
+   * El backend reutiliza el hilo si ya existía, así­ que llamarlo varias veces
    * no crea conversaciones nuevas.
    */
   function openNewQuote(importerId?:string){setQuotePrefill(undefined);setOrigenSolicitud(null);setPreselectedImporterId(importerId);goTo("new-quote");}
 
   /**
-   * Â«Pedir propuestasÂ» desde Tendencias o desde el catÃ¡logo de una empresa:
+   * «Pedir propuestas» desde Tendencias o desde el catálogo de una empresa:
    * abre el asistente de solicitud con el producto ya cargado. Desde un
-   * catÃ¡logo la solicitud va dirigida a la empresa dueña.
+   * catálogo la solicitud va dirigida a la empresa dueña.
    */
   function pedirPropuestasDesde(p:PrefillSolicitud){
     if(!isAuthenticated){
-      // Se guarda el producto y se retoma al iniciar sesiÃ³n (efecto de abajo).
+      // Se guarda el producto y se retoma al iniciar sesión (efecto de abajo).
       try { sessionStorage.setItem(CLAVE_PREFILL_PENDIENTE, JSON.stringify(p)); } catch { /* sin almacenamiento: se pide de nuevo */ }
       toast.info("Crea tu cuenta gratis para pedir propuestas. Al terminar seguimos con este producto.");
       goTo("register");
@@ -1488,7 +1488,7 @@ export default function App() {
     goTo("new-quote");
   }
 
-  // Al iniciar sesiÃ³n como comprador, retoma el Â«Pedir propuestasÂ» que quedÃ³
+  // Al iniciar sesión como comprador, retoma el «Pedir propuestas» que quedó
   // pendiente antes del registro.
   const prefillRetomado=useRef(0);
   useEffect(()=>{
@@ -1504,9 +1504,9 @@ export default function App() {
   function abrirTendencia(id:string){setSelectedTendenciaId(id);goTo("tendencia-detalle");}
 
   /**
-   * Duplicar una cotizaciÃ³n: se abre el formulario con sus datos copiados.
+   * Duplicar una cotización: se abre el formulario con sus datos copiados.
    * No hay endpoint de duplicado en el backend ni hace falta ? lo que se
-   * envÃ­a despuÃ©s es una cotizaciÃ³n nueva y corriente.
+   * envía después es una cotización nueva y corriente.
    */
   function duplicateQuote(quote:Quote){
     setOrigenSolicitud(null);
@@ -1566,9 +1566,9 @@ export default function App() {
       return;
     }
     // Si hay un producto de Tendencias por retomar, el efecto de arriba lleva al
-    // formulario: no se pisa esa navegaciÃ³n con la pantalla de inicio. SegÃºn el
+    // formulario: no se pisa esa navegación con la pantalla de inicio. Según el
     // orden de los renders, el efecto corre antes (marca prefillRetomado hace un
-    // instante) o despuÃ©s (el producto sigue guardado).
+    // instante) o después (el producto sigue guardado).
     if(role==="solicitante"){
       let pendiente:string|null=null;
       try { pendiente=sessionStorage.getItem(CLAVE_PREFILL_PENDIENTE); } catch { pendiente=null; }
@@ -1628,7 +1628,7 @@ export default function App() {
     "adv-dashboard": ["asesor"],
     "adv-available": ["asesor"],
     "adv-my-quotes": ["asesor"],
-    // Perfil personal: cualquier cuenta con sesiÃ³n.
+    // Perfil personal: cualquier cuenta con sesión.
     "user-profile": ["solicitante", "asesor", "importadora", "admin", "soporte", "designer", "maquiladora"],
     "help-support": ["solicitante", "importadora", "asesor"],
     "notifications": ["solicitante", "importadora", "asesor", "admin", "soporte", "designer", "maquiladora"],
@@ -1645,8 +1645,8 @@ export default function App() {
     "catalogos": ["solicitante"],
     "imp-catalogos": ["importadora", "asesor"],
     // Canal interno de la plataforma. Sin esta entrada, un cliente o una
-    // empresa que escribiera /equipo veÃ­a el armazÃ³n de la pantalla (tÃ­tulo y
-    // selector), aunque vacÃ­o y con el backend negÃ¡ndole los datos.
+    // empresa que escribiera /equipo veía el armazón de la pantalla (título y
+    // selector), aunque vacío y con el backend negándole los datos.
     "team-channel": ["admin", "soporte", "designer"],
     "diseno": ["designer", "admin"],
     "admin-dashboard": ["admin"],
@@ -1705,8 +1705,8 @@ export default function App() {
 
   const allowedRoles = screenAllowedByRole[screen];
 
-  // Si alguien llega a "courses" con el mÃ³dulo apagado (enlace guardado, botÃ³n
-  // atrÃ¡s), se le devuelve a su inicio en vez de dejarlo en una pantalla muerta.
+  // Si alguien llega a "courses" con el módulo apagado (enlace guardado, botón
+  // atrás), se le devuelve a su inicio en vez de dejarlo en una pantalla muerta.
   useEffect(() => {
     if (!platformConfigLoading && !moduloEducativoHabilitado && screen === "courses") {
       setScreen(getHomeScreenForRole(userRole));
@@ -1831,13 +1831,13 @@ export default function App() {
   // Las landings públicas enlazan las plataformas de la suite que estén encendidas.
   const irALiquidaciones=platformConfig.modulo_liquidaciones_habilitado?()=>goTo("liq-landing"):undefined;
   if(screen==="landing" || (screen==="planes-inscripcion" && platformConfigLoading))return <LandingScreen destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} cotizacionesGratisLanzamiento={platformConfig.cotizaciones_gratis_lanzamiento} onLiquidaciones={irALiquidaciones} onLogin={()=>goTo("login")} onRegister={()=>goTo("register")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onInscribirse={clave=>{setPlanElegido(clave);goTo("planes-inscripcion");}} onListaEspera={()=>goTo("lista-espera")}/>;
-  // Â«AvÃ­same cuando abraÂ» (secciÃ³n Planes): lista de espera de la apertura al pÃºblico.
+  // «Avísame cuando abra» (sección Planes): lista de espera de la apertura al público.
   if(screen==="lista-espera")return <ListaEsperaApertura
     onVolver={()=>goTo(isAuthenticated?getHomeScreenForRole(userRole):"landing")}
     onPoliticaDatos={()=>goTo("policy-data")}
     prefill={isAuthenticated&&currentUserProfile?{email:currentUserProfile.email,nombre:currentUserProfile.nombre??undefined,telefono:currentUserProfile.telefono??undefined}:undefined}
   />;
-  // InscripciÃ³n a un plan: pÃºblica; con sesiÃ³n de comprador se precargan sus datos.
+  // Inscripción a un plan: pública; con sesión de comprador se precargan sus datos.
   if(screen==="planes-inscripcion")return <InscripcionPlan
     key={planElegido}
     claveInicial={planElegido}
@@ -1850,7 +1850,7 @@ export default function App() {
   if(screen==="register")return <RegisterScreen onBack={()=>goTo("login")} onSuccess={(email,role)=>{setLoginPrefillEmail(email);setLoginPrefillRol(role);goTo("login");}} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}/>;
   if(screen==="accept-invitation")return <AcceptInvitationScreen token={new URLSearchParams(window.location.search).get("token")??""} onBack={()=>goTo("login")} onAccepted={(email)=>{setLoginPrefillEmail(email);setLoginPrefillRol("asesor");goTo("login");}}/>;
   if(screen==="reset-password")return <ResetPasswordScreen token={resetToken} onBackToLogin={()=>goTo("login")}/>;
-  // Pasar de un documento legal a otro no toca `prevScreen`, para que Â«VolverÂ»
+  // Pasar de un documento legal a otro no toca `prevScreen`, para que «Volver»
   // regrese a donde estaba el usuario antes de abrir el primero.
   const legalPage=(Object.keys(PANTALLA_LEGAL) as LegalPage[]).find(page=>PANTALLA_LEGAL[page]===screen);
   if(legalPage)return <LegalPolicyScreen page={legalPage} onBack={()=>goTo(prevScreen)} onOpen={page=>setScreen(PANTALLA_LEGAL[page])}/>;
@@ -1896,7 +1896,7 @@ export default function App() {
     if(screen==="tendencia-detalle")return <PantallaPortal sb={sb} active="tendencias" titulo="Tendencias"><TendenciaFicha id={selectedTendenciaId} rol={rolPortal} onVolver={()=>goTo("tendencias")} onPedirPropuestas={pedirPropuestasDesde} onIrAPagos={pagarSuscripcionTendencias}/></PantallaPortal>;
     if(screen==="tendencias-enviar")return <PantallaPortal sb={sb} active="tendencias" titulo="Subir un producto viral"><EnviarEnlace rol={rolPortal ?? "solicitante"}/></PantallaPortal>;
     if(screen==="reto")return <PantallaPortal sb={sb} active="reto" titulo="Reto"><RetoPagina autenticado onIrARegistro={()=>goTo("register")} onEnviarEnlace={()=>goTo("tendencias-enviar")}/></PantallaPortal>;
-    if(screen==="admin-reto")return <PantallaPortal sb={sb} active="admin-reto" titulo="Reto Â· Rondas y pagos"><RetoAdmin/></PantallaPortal>;
+    if(screen==="admin-reto")return <PantallaPortal sb={sb} active="admin-reto" titulo="Reto · Rondas y pagos"><RetoAdmin/></PantallaPortal>;
     if(screen==="admin-tipografia")return <PantallaPortal sb={sb} active="admin-tipografia" titulo="Tipografía"><TipografiaPlataforma/></PantallaPortal>;
     if(screen==="admin-pagos")return <PantallaPortal sb={sb} active="admin-pagos" titulo="Pagos"><RevisionPagos/></PantallaPortal>;
     // Cursos propios de Zarpi: el mismo tablero y editor que usan las importadoras.
@@ -1909,7 +1909,7 @@ export default function App() {
     if(screen==="diseno")return <PantallaPortal sb={sb} active="diseno" titulo="Diseño"><PanelDiseno/></PantallaPortal>;
     if(screen==="tendencias-aprobacion"){
       if(userRole!=="admin"&&!currentUserProfile?.es_curador)return unauthorizedFallback;
-      return <PantallaPortal sb={sb} active="tendencias-aprobacion" titulo="Tendencias Â· Aprobación"><PanelAprobacion esAdmin={userRole==="admin"}/></PantallaPortal>;
+      return <PantallaPortal sb={sb} active="tendencias-aprobacion" titulo="Tendencias · Aprobación"><PanelAprobacion esAdmin={userRole==="admin"}/></PantallaPortal>;
     }
     if(screen==="chats")return <ChatsScreen onArchiveChanged={actualizarArchivoChat} onViewQuote={verCotizacionDeChat} onViewOrder={verOrdenDeChat} maquilasEnabled={platformConfig.modulo_maquilas_habilitado} sb={sb} initialConvId={initialChatConvId} conversations={conversacionesDeChats} messagesByConversation={chatMessagesByConversation} onSendMessage={handleSendChatMessage} onOpenProposalForm={openProposalForm} proposalStateByQuoteId={Object.fromEntries(Object.entries(advisorProposalsByQuoteId).map(([id,propuesta])=>[id,propuesta.estado]))} onShareLocalAttachment={handleShareLocalAttachment} onShareExistingResource={handleShareExistingResource} onTransferConversation={handleTransferConversation} onUpdateOrderStatus={handleUpdateOrderStatus} onAttachOrderDocument={handleAttachOrderDocument} onActiveConversationChange={handleActiveConversationChange} onCloseTicket={handleCloseTicket} onReopenTicket={handleReopenTicket} onEscalateTicket={handleEscalateTicket} onRateTicket={handleRateTicket} companyAdvisors={companyAdvisors} currentUserRole={userRole} chatAttachmentsByConversation={chatAttachmentsByConversation} orders={userRole==="importadora"?importerOrders:requesterOrders} quotes={userRole==="importadora"?importerQuotes:requesterQuotes} importers={marketplaceImporters} onLoadResourceFolder={reloadDocumentExplorer} userPhotoUrl={currentUserProfile?.foto_url || undefined}/>;
     if(screen==="team-channel")return <ChatsScreen onArchiveChanged={actualizarArchivoChat} modoEquipo miembrosEquipo={miembrosEquipo} onAbrirHiloEquipo={abrirHiloEquipo} onViewQuote={verCotizacionDeChat} onViewOrder={verOrdenDeChat} sb={sb} initialConvId={initialChatConvId} conversations={conversacionesDelEquipo} messagesByConversation={chatMessagesByConversation} onSendMessage={handleSendChatMessage} onOpenProposalForm={openProposalForm} proposalStateByQuoteId={Object.fromEntries(Object.entries(advisorProposalsByQuoteId).map(([id,propuesta])=>[id,propuesta.estado]))} onShareLocalAttachment={handleShareLocalAttachment} onShareExistingResource={handleShareExistingResource} onTransferConversation={handleTransferConversation} onUpdateOrderStatus={handleUpdateOrderStatus} onAttachOrderDocument={handleAttachOrderDocument} onActiveConversationChange={handleActiveConversationChange} onCloseTicket={handleCloseTicket} onReopenTicket={handleReopenTicket} onEscalateTicket={handleEscalateTicket} onRateTicket={handleRateTicket} companyAdvisors={companyAdvisors} currentUserRole={userRole} chatAttachmentsByConversation={chatAttachmentsByConversation} orders={userRole==="importadora"?importerOrders:requesterOrders} quotes={userRole==="importadora"?importerQuotes:requesterQuotes} importers={marketplaceImporters} onLoadResourceFolder={reloadDocumentExplorer} userPhotoUrl={currentUserProfile?.foto_url || undefined}/>;
@@ -1920,7 +1920,7 @@ export default function App() {
         <PerfilUsuario
           onActualizado={async()=>{await Promise.allSettled([reloadCurrentUserProfile(),refreshUser()]);}}
           onIrAEmpresa={userRole==="importadora"?()=>goTo("imp-profile"):undefined}
-          // Solo aparece para el cotizante: el componente se oculta si el backend no le devuelve cÃ³digo.
+          // Solo aparece para el cotizante: el componente se oculta si el backend no le devuelve código.
           extra={userRole==="solicitante"&&!platformConfig.cotizaciones_gratis_lanzamiento?<TarjetaReferidos/>:undefined}
         />
       </PantallaPortal>
@@ -1950,7 +1950,7 @@ export default function App() {
     >
       {renderPrivateScreen()}
       {/* Fuera del conmutador de pantallas: se puede pedir soporte desde
-          cualquiera de ellas sin perder dÃ³nde estabas. */}
+          cualquiera de ellas sin perder dónde estabas. */}
       <SoporteModal
         open={soporteAbierto}
         onClose={()=>setSoporteAbierto(false)}
