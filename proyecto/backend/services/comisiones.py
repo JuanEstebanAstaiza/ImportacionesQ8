@@ -40,6 +40,8 @@ ACCESOS_RAPIDOS = [
 ESTADO_FACTURA_PENDIENTE = "pendiente_revision_juridica"
 ESTADO_FRACCION_PENDIENTE = "pendiente"
 ESTADO_FRACCION_PAGADA = "pagada"
+# La operación se canceló (recreación aprobada): la fracción no se cobra.
+ESTADO_FRACCION_ANULADA = "anulada"
 ESTADO_OBJECION_PENDIENTE = "pendiente"
 ESTADO_OBJECION_RESUELTA = "resuelta"
 
@@ -536,13 +538,36 @@ def causar_fracciones_por_etapa(db: Session, orden: Orden, estado_saliente: str,
         )
 
 
+def anular_por_cancelacion(db: Session, orden: Orden, actor_user_id: str, motivo: str) -> int:
+    """La operación se canceló: las fracciones sin pagar se anulan y no se cobran.
+
+    Lo ya pagado queda como está (su devolución, si la hay, se trata aparte).
+    Devuelve cuántas fracciones se anularon. No hace commit.
+    """
+    comision = db.query(ComisionOrden).filter(ComisionOrden.orden_id == orden.id).first()
+    if comision is None:
+        return 0
+    anuladas = 0
+    for fraccion in db.query(FraccionComision).filter(
+        FraccionComision.comision_id == comision.id,
+        FraccionComision.estado == ESTADO_FRACCION_PENDIENTE,
+    ).all():
+        fraccion.estado = ESTADO_FRACCION_ANULADA
+        anuladas += 1
+        _evento(db, comision_id=comision.id, fraccion_id=fraccion.id, actor_user_id=actor_user_id,
+                tipo="fraccion_anulada", datos={"motivo": motivo, "total_cop": fraccion.total_cop})
+    _evento(db, comision_id=comision.id, actor_user_id=actor_user_id, tipo="comision_anulada",
+            datos={"motivo": motivo, "fracciones_anuladas": anuladas})
+    return anuladas
+
+
 def hay_deuda_vencida(db: Session, importador_id: str, ahora: Optional[datetime] = None) -> bool:
     limite = ahora or _ahora_utc()
     return db.query(FraccionComision.id).join(
         ComisionOrden, ComisionOrden.id == FraccionComision.comision_id,
     ).filter(
         ComisionOrden.importador_id == str(importador_id),
-        FraccionComision.estado != ESTADO_FRACCION_PAGADA,
+        FraccionComision.estado.notin_((ESTADO_FRACCION_PAGADA, ESTADO_FRACCION_ANULADA)),
         FraccionComision.total_cop > 0,
         FraccionComision.vence_en <= limite,
     ).first() is not None

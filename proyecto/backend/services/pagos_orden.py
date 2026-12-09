@@ -40,7 +40,7 @@ TIPOS_ARCHIVO = ("imagen", "documento")
 MENSAJE_FALTA_PAGO = (
     "Antes de avanzar, confirma los pagos acordados para esta etapa en la sección «Pago» de la operación."
 )
-ESTADOS_OPERATIVOS = tuple(estado.value for estado in EstadoOrden)
+ESTADOS_OPERATIVOS = tuple(estado.value for estado in EstadoOrden if estado != EstadoOrden.cancelada)
 SIGUIENTE_ESTADO = {
     "cotizacion_aceptada": "en_produccion",
     "en_produccion": "transito_internacional",
@@ -60,6 +60,7 @@ ETAPAS = {
     "bodega_local": "En bodega / En ruta",
     "entregado": "Entregado · por facturar",
     "cerrada": "Cerrada",
+    "cancelada": "Cancelada",
 }
 
 
@@ -390,6 +391,8 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
         "pago_confirmado": confirmado,
         "comprobante_por_revisar": pendiente,
         "monto_acordado": _monto_acordado(db, orden),
+        # O1: el valor en pesos tal como lo aceptaron, con el IVA separado.
+        "valor": _valor_en_pesos(propuesta),
         "total_acordado_cop": total_cop,
         "total_pagado_cop": pagado_cop,
         "saldo_pendiente_cop": saldo_pendiente_cop,
@@ -411,7 +414,29 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
         "puede_subir": puede_subir,
         "puede_revisar": puede_revisar(orden, current_user) and pendiente,
         "comprobantes": [a_dict(db, c) for c in comprobantes],
+        # «Paga solo a esta cuenta»: la Cuenta Registrada de la importadora.
+        "cuenta_registrada": _cuenta_registrada(db, orden),
     }
+
+
+def _valor_en_pesos(propuesta: Optional[Dict]) -> Optional[Dict]:
+    totales = (propuesta or {}).get("totales") or {}
+    if not isinstance(totales.get("total_cop"), (int, float)):
+        return None
+    return {
+        "subtotal_cop": totales.get("subtotal_cop"),
+        "iva_cop": totales.get("iva_cop"),
+        "total_cop": totales.get("total_cop"),
+        "unitario_sin_iva_cop": totales.get("unitario_sin_iva_cop"),
+        "unitario_con_iva_cop": totales.get("unitario_cop"),
+    }
+
+
+def _cuenta_registrada(db: Session, orden: Orden) -> Optional[Dict]:
+    from services import cuenta_registrada
+
+    # Quien llega aquí es parte de la operación (o admin): ya hubo Conexión.
+    return cuenta_registrada.a_dict(cuenta_registrada.de_empresa(db, orden.importador_id), completa=True)
 
 
 def _indice_estado(estado: str) -> int:
@@ -633,7 +658,7 @@ def agregar_soporte(
         "rol": usuario.rol,
         "user_id": usuario.id,
     }):
-        raise _error(status.HTTP_403_FORBIDDEN, "Solo la empresa de la operación o su asesor asignado puede subir soportes.")
+        raise _error(status.HTTP_403_FORBIDDEN, "Solo la empresa de la operación o la persona de su equipo asignada puede subir soportes.")
     estado_actual = _estado(orden)
     if SIGUIENTE_ESTADO.get(estado_actual) != estado:
         raise _error(status.HTTP_409_CONFLICT, "El soporte debe corresponder a la siguiente etapa de la operación.")

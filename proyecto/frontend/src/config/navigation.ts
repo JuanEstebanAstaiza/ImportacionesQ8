@@ -8,7 +8,7 @@ import type { Screen } from "@/app/rutas";
 import type { NavItem } from "@/types/navigation";
 
 export const NAV_ITEMS: NavItem[] = [
-  { icon: LayoutGrid, label: "Dashboard", key: "dashboard" }, { icon: FileText, label: "Solicitudes", key: "quotes" },
+  { icon: FileText, label: "Solicitudes", key: "quotes" }, { icon: LayoutGrid, label: "Importadoras", key: "dashboard" },
   { icon: Sparkles, label: "Tendencias", key: "tendencias" }, { icon: Trophy, label: "Reto", key: "reto" },
   { icon: LibraryBig, label: "Catálogos", key: "catalogos" }, { icon: ClipboardList, label: "Propuestas", key: "responses" },
   { icon: MessageSquare, label: "Chats", key: "chats" }, { icon: ShoppingCart, label: "Operaciones", key: "orders" },
@@ -17,7 +17,7 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 export const NAV_IMPORTADORA: NavItem[] = [
   { icon: LayoutGrid, label: "Dashboard", key: "imp-dashboard" }, { icon: FileText, label: "Solicitudes", key: "imp-quotes" },
-  { icon: Users, label: "Asesores", key: "imp-advisors" }, { icon: Building2, label: "Mi empresa", key: "imp-profile" },
+  { icon: Users, label: "Equipo", key: "imp-advisors" }, { icon: Building2, label: "Mi empresa", key: "imp-profile" },
   { icon: FileText, label: "Expediente", key: "imp-expediente" },
   { icon: WalletCards, label: "Mi cuenta con Zarpi", key: "imp-zarpi-account" },
   { icon: LibraryBig, label: "Catálogos", key: "imp-catalogos" }, { icon: Sparkles, label: "Tendencias", key: "tendencias" },

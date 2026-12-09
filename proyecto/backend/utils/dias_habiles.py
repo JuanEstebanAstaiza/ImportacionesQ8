@@ -47,3 +47,41 @@ def fin_dias_habiles(inicio_utc: datetime, dias: int) -> datetime:
         if actual.weekday() < 5 and actual not in festivos_colombia(actual.year):
             dias -= 1
     return datetime.combine(actual, time(23, 59, 59), _COLOMBIA).astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def es_dia_habil(dia: date) -> bool:
+    return dia.weekday() < 5 and dia not in festivos_colombia(dia.year)
+
+
+def horas_habiles(inicio_utc: datetime, fin_utc: datetime) -> float:
+    """Horas entre dos momentos (UTC sin zona) que caen en días hábiles de Colombia.
+
+    Un sábado, un domingo o un festivo no suman: lo recibido el viernes en la
+    tarde no amanece «urgente» el lunes.
+    """
+    if fin_utc <= inicio_utc:
+        return 0.0
+    desde = inicio_utc.replace(tzinfo=timezone.utc).astimezone(_COLOMBIA) if inicio_utc.tzinfo is None else inicio_utc.astimezone(_COLOMBIA)
+    hasta = fin_utc.replace(tzinfo=timezone.utc).astimezone(_COLOMBIA) if fin_utc.tzinfo is None else fin_utc.astimezone(_COLOMBIA)
+    total = 0.0
+    dia = desde.date()
+    while dia <= hasta.date():
+        if es_dia_habil(dia):
+            inicio_dia = datetime.combine(dia, time(0), _COLOMBIA)
+            fin_dia = inicio_dia + timedelta(days=1)
+            tramo = min(hasta, fin_dia) - max(desde, inicio_dia)
+            total += max(tramo.total_seconds(), 0) / 3600
+        dia += timedelta(days=1)
+    return total
+
+
+_MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+          "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+
+
+def fecha_colombia_texto(momento_utc: datetime) -> str:
+    """«15 de diciembre de 2026», el día en Colombia de un momento en UTC sin zona."""
+    if momento_utc.tzinfo is None:
+        momento_utc = momento_utc.replace(tzinfo=timezone.utc)
+    dia = momento_utc.astimezone(_COLOMBIA).date()
+    return f"{dia.day} de {_MESES[dia.month - 1]} de {dia.year}"

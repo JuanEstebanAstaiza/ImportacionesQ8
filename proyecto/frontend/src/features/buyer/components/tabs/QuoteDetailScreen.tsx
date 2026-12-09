@@ -44,11 +44,14 @@ import { GaleriaFotosProducto } from "@apps/importaciones/features/quotes/compon
 import { ComparadorPropuestas } from "@apps/importaciones/features/propuestas/ComparadorPropuestas";
 import { INCOTERM_INCLUYE, MOTIVOS_ELECCION } from "@/config/business";
 import { leerCondicionesPropuesta, PrecioPropuesta } from "@apps/importaciones/features/propuestas/presentacion";
+import { incluyeYNo, leerPropuesta } from "@apps/importaciones/features/propuestas/calculo";
 import { PreguntasPropuesta } from "@apps/importaciones/features/propuestas/PreguntasPropuesta";
 import { VersionesPropuesta } from "@apps/importaciones/features/propuestas/VersionesPropuesta";
 import { cupoDe } from "@apps/importaciones/features/propuestas/cupo";
 import { AclaracionesSolicitud } from "@apps/importaciones/features/propuestas/AclaracionesSolicitud";
 import { ReenviarSolicitud } from "./ReenviarSolicitud";
+import { EstadoSolicitud } from "@apps/importaciones/features/solicitudes/EstadoSolicitud";
+import { CerrarSinElegir } from "@apps/importaciones/features/solicitudes/CerrarSinElegir";
 
 export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefreshQuotes,chats,orders,onDuplicate,userRole,onConfirmProposal}:{quoteId:string;quotes:Quote[];onBack:()=>void;onOpenChat:(id:string)=>void;sb:SidebarCtrl;onRefreshQuotes?:()=>Promise<void>;chats:ChatConv[];orders:Order[];onDuplicate:(quote:Quote)=>void;userRole:UserRole|"admin";onConfirmProposal?:(propuestaId:string)=>Promise<void>}) {
   const quote=quotes.find(q=>q.id===quoteId)??null;
@@ -207,10 +210,10 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
               <div className="flex flex-col gap-3">
                 <div className="flex items-center gap-3 flex-wrap">
                   <span className="font-mono text-lg font-semibold">{quote.code}</span>
-                  <Badge variant={quote.status}/>
+                  {userRole==="solicitante" ? <EstadoSolicitud quote={quote}/> : <Badge variant={quote.status}/>}
                   <span className={clsx("inline-flex items-center px-2 py-0.5 rounded text-xs font-medium rounded-full dark:!text-accent dark:!bg-accent/20", quote.mode === "Dirigida" ? "bg-blue-50 text-blue-700" : "bg-primary/20 text-primary")}>{quote.mode}</span>
                 </div>
-                <div className="flex gap-6 flex-wrap">{[["Fecha",quote.date],["País",quote.country],["Incoterm",quote.incoterm],...(quote.shippingMark?[["Shipping mark",quote.shippingMark]]:[])].map(([k,v])=><div key={k}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-medium">{v}</p></div>)}{quote.mode==="Dirigida"&&<div><p className="text-xs text-muted-foreground">Empresa</p><p className="text-sm font-medium">{quote.importer}</p></div>}</div>
+                <div className="flex gap-6 flex-wrap">{[["Fecha",quote.date],["País",quote.country],...(quote.shippingMark?[["Shipping mark",quote.shippingMark]]:[])].map(([k,v])=><div key={k}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-medium">{v}</p></div>)}{quote.mode==="Dirigida"&&<div><p className="text-xs text-muted-foreground">Empresa</p><p className="text-sm font-medium">{quote.importer}</p></div>}</div>
               </div>
               <div className="flex gap-2 flex-wrap">
                 <Button variant="secondary" size="sm" icon={<Copy className="w-3.5 h-3.5"/>} onClick={()=>onDuplicate(quote)}>Duplicar</Button>
@@ -226,6 +229,7 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
               Elegir una propuesta no significa pagar. El chat y los datos de contacto se habilitan cuando ambas partes confirman. Si vence el plazo, podrás elegir otra propuesta disponible.
             </p>
           )}
+          {userRole==="solicitante" && <CerrarSinElegir quote={quote} onCerrada={onRefreshQuotes}/>}
           {userRole === "solicitante" && quote.aclaracionesPreviasHabilitadas && <AclaracionesSolicitud cotizacionId={quote.id} lado="comprador" />}
           {userRole==="solicitante" && quote.status==="returned" && <ReenviarSolicitud key={quote.id} quote={quote} onRefresh={onRefreshQuotes} />}
           {quote.status==="rejected-review" && quote.motivoRechazo && <Card padding="md" className="mb-5"><p className="font-semibold">Zarpi rechazó la solicitud</p><p className="text-sm whitespace-pre-wrap">{quote.motivoRechazo}</p></Card>}
@@ -273,7 +277,7 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
                 {(quote.productPhotoUrls??[]).length>0&&<div className="mt-4 pt-4 border-t border-border"><GaleriaFotosProducto fotos={quote.productPhotoUrls??[]}/></div>}
               </Card>
               <Card padding="md"><h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><Receipt className="w-4 h-4 text-primary dark:text-accent"/>Información comercial</h3>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-3">{[["Cantidad",cantidadConUnidad(quote.minQuantity,quote.unit)],["Precio objetivo",quote.targetPrice],["Incoterm",quote.incoterm],["Notas",quote.notes||"—"]].map(([k,v])=><div key={k}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-medium mt-0.5">{v}</p></div>)}</div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-3">{[["Cantidad",cantidadConUnidad(quote.minQuantity,quote.unit)],["Precio objetivo",quote.targetPrice],["Dónde lo recibes",quote.receivePlace||"—"],["Notas",quote.notes||"—"]].map(([k,v])=><div key={k}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-medium mt-0.5">{v}</p></div>)}</div>
               </Card>
               <Card padding="md">
                 <div className="flex flex-col gap-2 mb-3 sm:flex-row sm:items-center sm:justify-between">
@@ -344,7 +348,7 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
                               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
                                 <div><p className="text-[10px] text-muted-foreground uppercase">Precio</p><PrecioPropuesta propuesta={p}/></div>
                                 <div><p className="text-[10px] text-muted-foreground uppercase">Tiempo</p><p className="text-sm font-semibold">{p.tiempo_estimado_entrega}</p></div>
-                                <div><p className="text-[10px] text-muted-foreground uppercase">Incluye</p><p className="text-sm font-semibold">{p.incoterm}</p><p className="text-[11px] text-muted-foreground">{INCOTERM_INCLUYE[(p.incoterm||"").toUpperCase()]??"Según lo acordado"}</p></div>
+                                <div><p className="text-[10px] text-muted-foreground uppercase">Incluye</p>{(()=>{const datos=leerPropuesta(p.condiciones_adicionales);if(!datos)return <><p className="text-sm font-semibold">{p.incoterm}</p><p className="text-[11px] text-muted-foreground">{INCOTERM_INCLUYE[(p.incoterm||"").toUpperCase()]??"Según lo acordado"}</p></>;const {incluye,noIncluye}=incluyeYNo(datos);return <><p className="text-[11px] leading-snug">{incluye.join(", ")}</p>{noIncluye.length>0&&<p className="text-[11px] leading-snug text-muted-foreground mt-0.5"><span className="font-medium">No incluye:</span> {noIncluye.join(", ")}</p>}</>;})()}</div>
                                 <div><p className="text-[10px] text-muted-foreground uppercase">Cumplimiento</p>{p.empresa&&(p.empresa.total_resenas>0||p.empresa.pedidos_entregados>0)?<><p className="text-sm font-semibold flex items-center gap-1"><Star className="w-3.5 h-3.5 text-amber-500"/>{p.empresa.calificacion_promedio.toFixed(1)}</p><p className="text-[11px] text-muted-foreground">{p.empresa.pedidos_entregados} entregados</p></>:<p className="text-sm font-semibold">{p.empresa?"Sin operaciones todavía":"—"}</p>}</div>
                               </div>
                               {(condiciones.descripcion||condiciones.ventajas||condiciones.detalles.length>0)?(

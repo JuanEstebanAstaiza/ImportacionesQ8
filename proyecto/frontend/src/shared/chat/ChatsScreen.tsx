@@ -62,7 +62,7 @@ function FileAttachmentBubble({file}:{file:MsgFile}) {
 const ETIQUETA_ROL_CONTRAPARTE: Record<string, string> = {
   solicitante: "Cliente",
   importador: "Empresa importadora",
-  asesor: "Asesor de la empresa",
+  asesor: "Equipo de la importadora",
   admin: "Equipo Zarpi",
   soporte: "Mesa de ayuda",
   plataforma: "Mesa de ayuda",
@@ -255,8 +255,8 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
   // que para casi todas las empresas es el literal «Asesor asignado».
   const contraparte = resolverContraparteChat(conv, imp);
   const mostrarTierContraparte = conv ? puedeVerTierDeContraparte(currentUserRole, conv.counterpartRole, conv.cotizanteTier) : false;
-  const chatAdvisorName = conv?.advisorName || imp?.advisor.name || "Asesor";
-  const chatAdvisorRole = conv?.advisorRole || imp?.advisor.role || "Asesor";
+  const chatAdvisorName = conv?.advisorName || imp?.advisor.name || "Equipo de la importadora";
+  const chatAdvisorRole = conv?.advisorRole || imp?.advisor.role || "Equipo de la importadora";
   const chatAdvisorEmail = conv?.advisorEmail || imp?.advisor.email || "";
   const chatAdvisorInitials = conv?.advisorInitials || imp?.advisor.initials || "AS";
   const chatAdvisorColor = conv?.advisorColor || imp?.advisor.color || "bg-slate-500";
@@ -551,7 +551,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
     && (!estadoPropuestaEmpresa || estadoPropuestaEmpresa==="borrador" || estadoPropuestaEmpresa==="pendiente");
   const textoBotonPropuesta = estadoPropuestaEmpresa==="pendiente" ? "Editar propuesta"
     : estadoPropuestaEmpresa==="borrador" ? "Revisar borrador" : "Nueva propuesta";
-  // ?ltima versión de cada propuesta en el hilo: las anteriores salen como reemplazadas.
+  // Última versión de cada propuesta en el hilo: las anteriores salen como reemplazadas.
   const versionVigente = new Map<string,number>();
   for(const m of (selectedId?msgs[selectedId]||[]:[])){
     if(m.proposal){
@@ -1724,14 +1724,14 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                   <div className="rounded-lg bg-amber-50 border border-amber-200 dark:!bg-accent/15 px-2.5 py-2">
                     <p className="text-[10px] font-semibold text-amber-800 dark:text-accent uppercase tracking-wide mb-1">Canal interno</p>
                     <p className="text-[11px] text-amber-900 dark:text-accent leading-snug">
-                      Coordinación entre la empresa y {conv.counterpartName||"el asesor"}. ?salo para indicar
+                      Coordinación entre la empresa y {conv.counterpartName||"una persona de su equipo"}. Úsalo para indicar
                       cuándo actualizar el estado de una operación. El comprador no ve estos mensajes.
                     </p>
                   </div>
                 ):(
                   <>
                     <div>
-                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5">Hablas con</p>
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5">{currentUserRole==="solicitante"&&(conv.counterpartRole==="importador"||conv.counterpartRole==="asesor")?"Te atiende":"Hablas con"}</p>
                       <div className="flex items-center gap-2">
                         <Avatar initials={contraparte.iniciales} size="sm" color={contraparte.color} src={contraparte.fotoUrl||undefined}/>
                         <div className="min-w-0">

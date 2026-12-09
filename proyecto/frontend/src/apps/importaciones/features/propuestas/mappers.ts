@@ -1,6 +1,6 @@
 import type { BackendPropuesta } from "@/services/business.service";
 import type { QuoteResponse, ResponseStatus } from "@/types/response";
-import { leerPropuesta, pesos as pesosCop } from "@apps/importaciones/features/propuestas/calculo";
+import { leerPropuesta, pesos as pesosCop, textoLibre } from "@apps/importaciones/features/propuestas/calculo";
 
 function formatShortDate(value: string): string {
   const date = new Date(value);
@@ -30,6 +30,6 @@ export function mapBackendProposalToUiResponse(p: BackendPropuesta): QuoteRespon
     origin: "N/A",
     production: "N/A",
     customization: "No indicada",
-    observations: datos ? (datos.formulario.nota || "Sin observaciones") : (p.condiciones_adicionales || "Sin observaciones"),
+    observations: datos ? (datos.formulario.nota || "Sin observaciones") : (textoLibre(p.condiciones_adicionales) || "Sin observaciones"),
   };
 }

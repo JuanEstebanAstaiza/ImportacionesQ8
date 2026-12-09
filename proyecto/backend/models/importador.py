@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, DateTime, Float, Integer, JSON, String, UniqueConstraint
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from uuid import uuid4
 from datetime import datetime
 import enum
@@ -60,3 +60,25 @@ class Importador(Base):
 
     def __repr__(self):
         return f"<Importador(id={self.id}, nombre_empresa={self.nombre_empresa}, estado={self.estado})>"
+
+
+class CuentaRegistrada(Base):
+    """La única cuenta a la que el comprador le paga a la importadora (Conexión, C6).
+
+    La registra la cuenta dueña de la empresa y Zarpi la verifica contra la
+    certificación bancaria del expediente. Cambiarla la deja otra vez «por
+    verificar». El número va cifrado (utils/cifrado.py): completo solo lo ven la
+    empresa, el admin y el comprador de una operación con Conexión.
+    """
+    __tablename__ = "cuentas_registradas"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    importador_id = Column(String(36), ForeignKey("importadores.id"), nullable=False, unique=True)
+    banco = Column(String(80), nullable=False)
+    tipo_cuenta = Column(String(20), nullable=False)  # ahorros | corriente
+    titular = Column(String(150), nullable=False)
+    numero_cifrado = Column(Text, nullable=False)
+    ultimos_digitos = Column(String(4), nullable=False)
+    verificada_por = Column(String(36), nullable=True)
+    verificada_en = Column(DateTime, nullable=True)
+    fecha_actualizacion = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)

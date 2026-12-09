@@ -23,6 +23,23 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
 
 **Etapas del documento.** `GET /ordenes/{id}/pagos` y `OrdenResponse` traen `etapa`: Anticipo pendiente, Anticipo pagado, En producción, En tránsito, En aduana, En bodega / En ruta, Entregado · por facturar y Cerrada. El resumen trae además `requiere_factura`.
 
+**Valor acordado (O1, desde 2026-12-08).** `GET /ordenes/{id}/pagos` trae `valor`: `{subtotal_cop, iva_cop, total_cop, unitario_sin_iva_cop, unitario_con_iva_cop}`, sacado de la propuesta aceptada (`null` en las de formato anterior). La sección «Pago» muestra el total con IVA, subtotal + IVA y el precio por unidad «+ IVA» y «con IVA».
+
+**Cuenta Registrada (desde 2026-12-08).** Es la cuenta bancaria de la empresa donde el comprador debe pagar. La empresa la declara junto a la certificación bancaria del expediente; el número se guarda cifrado (`utils/cifrado.py`) y solo se muestran los últimos dígitos fuera de la operación. Tabla `cuentas_registradas` (`20261208_0064`).
+
+| Método | Ruta | Quién | Qué hace |
+|---|---|---|---|
+| GET | `/importadores/cuenta-registrada` | Cuenta dueña de la importadora | Su cuenta, completa, o `null` |
+| PUT | `/importadores/cuenta-registrada` | Cuenta dueña de la importadora | Body: `{banco, tipo_cuenta: "ahorros" \| "corriente", titular, numero_cuenta}` (6 a 20 dígitos, si no `422`). Guardar lo mismo no cambia nada; cualquier cambio quita la verificación y deja el evento `cuenta_registrada_cambiada` con los últimos dígitos |
+| PUT | `/admin/importadores/{id}/cuenta-registrada/verificar` | Admin | La marca verificada (`verificada_por`, `verificada_en`) y deja el evento `cuenta_registrada_verificada` |
+
+- Aprobar el alta (`decidir_alta` con «aprobar») verifica la cuenta si aún no lo está. No es obligatoria para aprobar.
+- `GET /admin/altas-importadoras` y la reverificación traen `cuenta_registrada` para cotejarla con la certificación.
+- `GET /ordenes/{id}/pagos` trae `cuenta_registrada` completa: solo llegan a ese endpoint las partes de la operación, ya conectadas. El front la muestra antes de los hitos: «Paga solo a esta cuenta», o un aviso si la empresa no la ha registrado.
+- Front: `apps/importaciones/features/importador/CuentaRegistrada.tsx` (expediente de la empresa, pago del comprador y revisión del admin).
+
+**Orden cancelada por recreación (desde 2026-12-08).** Si el admin aprueba la recreación de la solicitud (`PUT /admin/recreaciones/{id}/resolver` con `aprobado: true`), la orden pasa a `cancelada` (fuera de la secuencia de etapas: no se llega avanzando ni se sale de ella), con su historial y su evento. Las fracciones de comisión **sin pagar** pasan a `anulada` (eventos `fraccion_anulada` y `comision_anulada`) y ya no cuentan como deuda vencida; las pagadas quedan como están. Las listas y conteos de activas excluyen `cancelada`.
+
 **Pagos opcionales (módulo `pagos_importaciones`, desde 2026-12-08).** Encendido es lo de arriba. Apagado, el pago es opcional: el cliente puede seguir subiendo comprobantes y la empresa confirmándolos, pero ningún hito sin confirmar frena la etapa (el soporte de etapa sí sigue siendo obligatorio). `GET /ordenes/{id}/pagos` trae `pagos_obligatorios`, y la sección «Pago» lo muestra como «Pago opcional».
 
 ## Calendario por propuesta

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { businessService, type BackendCotizacion, type PendienteVencimiento } from "@/services/business.service";
+import { businessService, type BackendCotizacion, type ContextoRevision, type PendienteVencimiento } from "@/services/business.service";
 import type { SidebarCtrl } from "@/types/portal";
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
@@ -7,6 +7,31 @@ import { Button, Card, Input, Textarea } from "@shared/ui/design-system";
 import { ImagenArchivo } from "@shared/ui/files/ImagenArchivo";
 import { formatFechaColombia } from "@/utils/format";
 import { abrirArchivoEnPestana } from "@/utils/abrir-archivo";
+
+/** «hace 3 h», «hace 2 días»: cuánto lleva esperando la solicitud. */
+function haceCuanto(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const fecha = Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`);
+  if (Number.isNaN(fecha)) return "";
+  const minutos = Math.max(0, Math.round((Date.now() - fecha) / 60000));
+  if (minutos < 60) return `hace ${minutos} min`;
+  const horas = Math.round(minutos / 60);
+  if (horas < 24) return `hace ${horas} h`;
+  const dias = Math.round(horas / 24);
+  return `hace ${dias} día${dias === 1 ? "" : "s"}`;
+}
+
+const ETIQUETA_EVENTO: Record<string, string> = {
+  solicitud_creada: "Creada",
+  solicitud_publicar: "Publicada",
+  solicitud_devolver: "Devuelta para completar",
+  solicitud_rechazar: "Rechazada",
+  solicitud_reenviada: "Reenviada por el comprador",
+  solicitud_asignada: "Asignada a una importadora",
+  solicitud_vista: "Vista por una importadora",
+  aclaracion_solicitada: "Aclaración pedida",
+  aclaracion_respondida: "Aclaración respondida",
+};
 
 export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
   const [solicitudes, setSolicitudes] = useState<BackendCotizacion[]>([]);
@@ -35,6 +60,16 @@ export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
   }, []);
   useEffect(() => { void cargar(); }, [cargar]);
   const actual = solicitudes.find((s) => s.id === seleccion);
+  const [contexto, setContexto] = useState<ContextoRevision | null>(null);
+  useEffect(() => {
+    setContexto(null);
+    if (!seleccion) return;
+    let vigente = true;
+    businessService.getReviewContext(seleccion)
+      .then((datos) => { if (vigente) setContexto(datos); })
+      .catch(() => { if (vigente) setContexto(null); });
+    return () => { vigente = false; };
+  }, [seleccion]);
 
   async function revisar(accion: "publicar" | "devolver" | "rechazar") {
     if (!actual) return;
@@ -78,12 +113,20 @@ export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
               <ul className="space-y-2">{solicitudes.map((s) => <li key={s.id}>
                 <button type="button" className="w-full text-left rounded border border-border p-3 hover:bg-muted" onClick={() => { setSeleccion(s.id); setCategoria(s.linea_producto); setMensaje(""); setProveedorRevisado(false); setError(""); }}>
                   <strong>{s.nombre_producto}</strong><br />
-                  <span className="text-sm text-muted-foreground">{s.linea_producto} · {s.ciudad_entrega || "Ciudad no indicada"} · {s.modalidad}</span>
+                  <span className="text-sm text-muted-foreground">{s.solicitante_nombre || "Comprador"} · {s.modalidad === "abierta" ? "Abierta" : "Dirigida"} · {haceCuanto(s.fecha_creacion)}</span>
                 </button>
               </li>)}</ul>}
           </Card>
           {actual && <Card padding="md" className="space-y-3">
             <h2 className="font-semibold">{actual.nombre_producto}</h2>
+            {contexto && <p className="text-sm text-muted-foreground">
+              Pide {contexto.comprador.nombre || "el comprador"}{contexto.comprador.email ? ` (${contexto.comprador.email})` : ""}
+              {contexto.comprador.ciudad ? ` · ${contexto.comprador.ciudad}` : ""} · llegó {haceCuanto(contexto.llego_en)}
+            </p>}
+            {contexto && contexto.contactos_detectados.length > 0 && <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
+              <p className="font-medium">Datos de contacto detectados: se ocultan al publicar</p>
+              <ul className="mt-1 list-disc pl-5">{contexto.contactos_detectados.map((c, i) => <li key={i}>{c.campo}: {c.valor}</li>)}</ul>
+            </div>}
             <p className="text-sm">{actual.cantidad_minima} {actual.unidad_cantidad || "unidades"} · {actual.pais_importacion} · {actual.ciudad_entrega || "Ciudad no indicada"}</p>
             <p className="text-sm">Dónde lo recibe: {actual.lugar_recepcion || <span className="text-destructive">sin indicar (no se puede publicar)</span>}</p>
             {(actual.medidas || actual.color || actual.fecha_requerida || actual.link_referencia) && <p className="text-sm text-muted-foreground">
@@ -100,6 +143,12 @@ export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
             <div className="flex gap-2 flex-wrap">{actual.fotos_producto?.map((foto) => <ImagenArchivo key={foto} src={foto} alt="Foto del producto" className="w-24 h-24 rounded" />)}</div>
             <Input label="Categoría obligatoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} />
             <Textarea label="Mensaje al comprador (obligatorio para devolver o rechazar)" value={mensaje} onChange={(e) => setMensaje(e.target.value)} rows={3} />
+            {contexto && contexto.historial.length > 0 && <details className="text-sm">
+              <summary className="cursor-pointer text-muted-foreground">Historial de la solicitud ({contexto.historial.length})</summary>
+              <ol className="mt-2 space-y-1">{contexto.historial.map((h, i) => <li key={i} className="text-xs text-muted-foreground">
+                {formatFechaColombia(h.fecha)} · {ETIQUETA_EVENTO[h.tipo] ?? h.tipo.replace(/_/g, " ")} · {h.quien || "—"}{h.detalle ? ` · «${h.detalle}»` : ""}
+              </li>)}</ol>
+            </details>}
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" loading={guardando} onClick={() => { void revisar("publicar"); }}>Publicar</Button>
               <Button variant="secondary" disabled={guardando} onClick={() => { void revisar("devolver"); }}>Devolver para completar</Button>

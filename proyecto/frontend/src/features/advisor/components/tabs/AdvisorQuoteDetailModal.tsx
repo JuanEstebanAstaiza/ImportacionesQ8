@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, ExternalLink, Tag, Receipt, Paperclip } from "lucide-react";
+import { CheckCircle2, ExternalLink, Tag, Receipt, Paperclip, UserRound } from "lucide-react";
 
 import { Quote } from "@/types/quote";
 
@@ -39,6 +39,7 @@ import { findCustomFieldValue } from "@/utils/profile";
 import { getQuoteAttachmentLinks } from "@/utils/quote-attachments";
 import { PreguntasPropuesta } from "@apps/importaciones/features/propuestas/PreguntasPropuesta";
 import { cupoDe } from "@apps/importaciones/features/propuestas/cupo";
+import { textoResumenComprador } from "@apps/importaciones/features/importador/resumenComprador";
 import { AclaracionesSolicitud } from "@apps/importaciones/features/propuestas/AclaracionesSolicitud";
 
 export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,proposal,onConfirmProposal,onProposalDeclined}:{quote:Quote|null;open:boolean;onClose:()=>void;onAccept?:()=>Promise<void>;accepting?:boolean;proposal?:BackendPropuesta;onConfirmProposal?:(propuestaId:string)=>Promise<void>;onProposalDeclined?:()=>Promise<void>}) {
@@ -92,6 +93,14 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,p
             <p className="text-sm font-semibold mt-1">{quote.mode}</p>
           </Card>
         </div>
+
+        {quote.resumenComprador && proposal?.estado !== "aceptada" && (
+          <Card padding="md">
+            <h3 className="text-sm font-semibold mb-1 flex items-center gap-2"><UserRound className="w-4 h-4 text-primary dark:text-accent"/>Quién pide</h3>
+            <p className="text-sm">{textoResumenComprador(quote)}</p>
+            <p className="text-xs text-muted-foreground mt-1">Su nombre y su contacto aparecen cuando confirmas la elección y se abre la Conexión.</p>
+          </Card>
+        )}
 
         <Card padding="md">
           <h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><Tag className="w-4 h-4 text-primary dark:text-accent"/>Información del producto</h3>
@@ -217,7 +226,7 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,p
               onClick={() => { void onAccept(); }}
               className="dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/90"
             >
-              Tomar solicitud
+              Cotizar
             </Button>
           </div>
         )}

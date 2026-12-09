@@ -56,6 +56,7 @@ ETAPA_POR_ESTADO_ORDEN = {
     "bodega_local": "entrega",
     "entregado": "entregado",
     "cerrada": "entregado",
+    "cancelada": "cancelada",
 }
 
 

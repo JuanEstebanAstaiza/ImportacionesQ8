@@ -18,10 +18,15 @@ class EstadoOrden(str, enum.Enum):
     entregado = "entregado"
     # Estado final: la importadora envió la factura (soporte de etapa «cerrada»).
     cerrada = "cerrada"
+    # Anulada al aprobarse una recreación de la solicitud (admin). No es una
+    # etapa: no se llega a ella avanzando y de ella no se sale.
+    cancelada = "cancelada"
 
 
 # Estados en los que la mercancía ya llegó al comprador (métricas, reseñas, tiers).
 ESTADOS_ENTREGADOS = (EstadoOrden.entregado.value, EstadoOrden.cerrada.value)
+# Las que ya no están en curso.
+ESTADOS_FINALES = (EstadoOrden.entregado.value, EstadoOrden.cerrada.value, EstadoOrden.cancelada.value)
 
 class TipoDocumentoOrden(str, enum.Enum):
     factura_proforma = "factura_proforma"

@@ -37,6 +37,8 @@ class EstadoCotizacion(str, enum.Enum):
     cancelada = "cancelada"  # Semana 4: anulada por error tras una SolicitudRecreacion aprobada
     rechazada = "rechazada"  # La empresa a la que iba dirigida la rechazó (ver motivo_rechazo)
     vencida = "vencida"
+    # Decisión E: tenía propuestas y el comprador no eligió (ver services/cierre_sin_eleccion.py).
+    cerrada_sin_eleccion = "cerrada_sin_eleccion"
 
 class Cotizacion(Base):
     __tablename__ = "cotizaciones"
@@ -126,6 +128,15 @@ class Cotizacion(Base):
     # perdieron y queda en sus eventos `propuesta_descartada`.
     motivo_eleccion = Column(String(20), nullable=True)
     motivo_eleccion_detalle = Column(Text, nullable=True)
+
+    # --- Cerrada sin elección (decisión E) ---
+    # Motivo del comprador (services/cierre_sin_eleccion.MOTIVOS_CIERRE) o
+    # "sin_respuesta" si se cerró sola. Lo ve Zarpi, no las importadoras.
+    motivo_cierre = Column(String(20), nullable=True)
+    motivo_cierre_detalle = Column(Text, nullable=True)
+    cerrada_en = Column(DateTime, nullable=True)
+    # Cuándo se le avisó al comprador que la solicitud se iba a cerrar.
+    aviso_cierre_en = Column(DateTime, nullable=True)
 
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
     fecha_actualizacion = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -232,6 +243,45 @@ class Cotizacion(Base):
         from services import parametros_importacion
 
         return parametros_importacion.numero(session, "propuestas_por_abierta")
+
+    @property
+    def estado_publico(self) -> str:
+        """El único juego de estados que ve el comprador (C0/C2 del documento).
+
+        En revisión · Devuelta para completar · Publicada · Con propuestas ·
+        Elegida, por confirmar · Conectada · Cerrada sin elección · Vencida sin
+        propuestas; más los finales que el documento no nombra (rechazada en la
+        revisión, rechazada por la importadora de una dirigida, cancelada).
+        """
+        estado = getattr(self.estado, "value", self.estado)
+        if estado in (EstadoCotizacion.creada.value, EstadoCotizacion.en_revision.value):
+            return "en_revision"
+        if estado in (EstadoCotizacion.abierta.value, EstadoCotizacion.dirigida.value):
+            return "publicada"
+        if estado == EstadoCotizacion.propuestas_recibidas.value:
+            from services.cierre_sin_eleccion import eleccion_en_curso
+
+            return "elegida_por_confirmar" if eleccion_en_curso(self) else "con_propuestas"
+        if estado in (EstadoCotizacion.cotizacion_aceptada.value, EstadoCotizacion.orden_activa.value):
+            return "conectada"
+        if estado == EstadoCotizacion.vencida.value:
+            return "vencida_sin_propuestas"
+        if estado == EstadoCotizacion.rechazada_revision.value:
+            return "rechazada"
+        if estado == EstadoCotizacion.rechazada.value:
+            return "rechazada_por_importadora"
+        return estado  # devuelta, cerrada_sin_eleccion, cancelada
+
+    @property
+    def cierre_sin_eleccion_en(self):
+        """Cuándo se cierra sola si el comprador no elige (decisión E); `None` si no corre."""
+        session = object_session(self)
+        if session is None:
+            return None
+        from services.cierre_sin_eleccion import fechas_cierre
+
+        fechas = fechas_cierre(session, self)
+        return fechas[1] if fechas else None
 
     @property
     def conversacion_id(self):

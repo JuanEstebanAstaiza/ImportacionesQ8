@@ -97,6 +97,17 @@ class AclaracionCotizacionResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ResumenCompradorResponse(BaseModel):
+    """Quién pide, sin decir quién es: lo que la importadora ve antes de la Conexión.
+
+    Nunca lleva nombre, empresa, documento ni datos de contacto.
+    """
+    tipo_negocio: Optional[str] = None
+    ciudad: Optional[str] = None
+    # Si ya importó: por la plataforma (una operación entregada) o, según dijo, por fuera.
+    ha_importado: bool = False
+
+
 class ContactoAsignadoResponse(BaseModel):
     """Contacto de la empresa importadora a cargo de negociar una cotización
     (Semana 4 - Fase 7: navegación cruzada / contacto del asesor asignado)."""
@@ -354,6 +365,15 @@ class CotizacionResponse(BaseModel):
     motivo_rechazo: Optional[str] = None
     motivo_eleccion: Optional[str] = None
     motivo_eleccion_detalle: Optional[str] = None
+    # Estado para el comprador (ver `Cotizacion.estado_publico`) y decisión E.
+    # La vista de una importadora no los lleva.
+    estado_publico: Optional[str] = None
+    # Solo en la cola de revisión del equipo (Z1).
+    solicitante_nombre: Optional[str] = None
+    cierre_sin_eleccion_en: Optional[datetime] = None
+    motivo_cierre: Optional[str] = None
+    motivo_cierre_detalle: Optional[str] = None
+    cerrada_en: Optional[datetime] = None
     # --- Navegación cruzada (Fase 7): saltar de la cotización al chat/contacto ---
     conversacion_id: Optional[str] = None
     contacto_asignado: Optional[ContactoAsignadoResponse] = None
@@ -366,6 +386,8 @@ class CotizacionResponse(BaseModel):
     # `/configuracion-publica` → `parametros_importacion.propuestas_por_abierta`.
     propuestas_enviadas: Optional[int] = None
     cupo_propuestas: Optional[int] = None
+    # Solo en la vista de una importadora (ver `_vista_para_empresa`).
+    resumen_comprador: Optional[ResumenCompradorResponse] = None
 
     @computed_field
     @property
@@ -577,3 +599,17 @@ class MatchingStatusResponse(BaseModel):
     importadores_pendientes: List[ImportadorPendienteResponse]
 
 # ==================== Actualizar schemas/__init__.py exports ====================
+
+
+class CierreSinEleccionRequest(BaseModel):
+    """«Cerrar sin elegir» (decisión E): el comprador dice por qué."""
+    motivo: Literal["precio", "tiempo", "condiciones", "ya_no_lo_necesito", "otro"]
+    detalle: Optional[str] = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _detalle_si_es_otro(self):
+        if self.detalle is not None:
+            self.detalle = self.detalle.strip() or None
+        if self.motivo == "otro" and not self.detalle:
+            raise ValueError("Cuéntanos el motivo")
+        return self

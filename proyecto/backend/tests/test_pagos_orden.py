@@ -140,12 +140,20 @@ def test_resumen_devuelve_total_cop_de_la_propuesta_aceptada(client, db_session,
 
     orden, cliente = escenario["orden"], escenario["cliente"]
     orden.condiciones_adicionales = json.dumps({
-        "schema": "propuesta-v2", "totales": {"total_cop": 29041950},
+        "schema": "propuesta-v2", "totales": {
+            "subtotal_cop": 24405000, "iva_cop": 4636950, "total_cop": 29041950,
+            "unitario_sin_iva_cop": 48810, "unitario_cop": 58084,
+        },
     })
     db_session.commit()
     respuesta = client.get(f"/ordenes/{orden.id}/pagos", headers=auth_headers_for(cliente))
     assert respuesta.status_code == 200
     assert respuesta.json()["total_acordado_cop"] == 29041950
+    # O1: subtotal, IVA y total; por unidad «+ IVA» y «con IVA».
+    assert respuesta.json()["valor"] == {
+        "subtotal_cop": 24405000, "iva_cop": 4636950, "total_cop": 29041950,
+        "unitario_sin_iva_cop": 48810, "unitario_con_iva_cop": 58084,
+    }
 
 
 def test_solo_el_cliente_envia_y_solo_la_empresa_confirma(client, db_session, escenario):

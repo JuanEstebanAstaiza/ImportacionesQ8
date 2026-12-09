@@ -102,13 +102,13 @@ def _desempeno(db: Session, importador_ids: List[str]) -> Dict[str, dict]:
     aceptadas = contar(db.query(Propuesta.importador_id, func.count(Propuesta.id)).filter(
         Propuesta.importador_id.in_(importador_ids), Propuesta.estado == EstadoPropuesta.aceptada.value,
     ).group_by(Propuesta.importador_id))
-    from models.orden import ESTADOS_ENTREGADOS
+    from models.orden import ESTADOS_ENTREGADOS, ESTADOS_FINALES
 
     entregadas = contar(db.query(Orden.importador_id, func.count(Orden.id)).filter(
         Orden.importador_id.in_(importador_ids), Orden.estado.in_(ESTADOS_ENTREGADOS),
     ).group_by(Orden.importador_id))
     activas = contar(db.query(Orden.importador_id, func.count(Orden.id)).filter(
-        Orden.importador_id.in_(importador_ids), Orden.estado.notin_(ESTADOS_ENTREGADOS),
+        Orden.importador_id.in_(importador_ids), Orden.estado.notin_(ESTADOS_FINALES),
     ).group_by(Orden.importador_id))
 
     resultado = {}

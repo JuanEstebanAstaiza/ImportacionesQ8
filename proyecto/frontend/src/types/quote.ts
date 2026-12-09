@@ -55,6 +55,14 @@ export interface Quote {
   /** Abiertas: propuestas enviadas (cupos ocupados) y el tope. */
   propuestasEnviadas?: number | null;
   cupoPropuestas?: number | null;
+  /** Vista de la importadora: comprador anónimo (tipo de negocio, ciudad, si ya importó). */
+  resumenComprador?: { tipoNegocio: string | null; ciudad: string | null; haImportado: boolean } | null;
+  /** Estado para el comprador (ver `EstadoSolicitud`) y decisión E. */
+  estadoPublico?: string | null;
+  cierreSinEleccionEn?: string | null;
+  motivoCierre?: string | null;
+  motivoCierreDetalle?: string | null;
+  cerradaEn?: string | null;
   plazoSuspendidoEn?: string | null;
   aclaracionesPreviasHabilitadas?: boolean;
 }

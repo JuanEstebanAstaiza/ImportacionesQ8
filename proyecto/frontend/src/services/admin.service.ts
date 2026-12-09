@@ -1,3 +1,4 @@
+import type { CuentaRegistrada } from "@/services/business.service";
 import { apiRequest, getStoredToken, resolveApiUrl } from "@/services/api-client";
 import type { BackendImporter } from "@/services/business.service";
 import type { RegisterResponse } from "@/types/auth";
@@ -496,6 +497,7 @@ export interface AdminAltaImportador {
   enviado_a_revision_en?: string | null;
   plazo_revision_hasta?: string | null;
   faltantes: string[];
+  cuenta_registrada?: CuentaRegistrada | null;
   documentos: Array<{
     tipo: string;
     titulo: string;
@@ -546,6 +548,10 @@ export const adminService = {
 
   listImporterApplications(estado = "en_revision"): Promise<AdminAltaImportador[]> {
     return apiRequest<AdminAltaImportador[]>(`/admin/altas?estado=${encodeURIComponent(estado)}`, { method: "GET" });
+  },
+
+  verifyRegisteredAccount(importadorId: string): Promise<CuentaRegistrada> {
+    return apiRequest<CuentaRegistrada>(`/admin/importadores/${encodeURIComponent(importadorId)}/cuenta-registrada/verificar`, { method: "PUT" });
   },
 
   resolveImporterApplication(

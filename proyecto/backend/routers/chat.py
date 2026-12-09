@@ -533,7 +533,7 @@ async def iniciar_chat(
         if cotizacion.asesor_asignado_id and cotizacion.asesor_asignado_id != user_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Solo el asesor asignado puede iniciar esta negociación",
+                detail="Solo la persona del equipo asignada puede iniciar esta negociación",
             )
         # Si nadie reclamó, el asesor que inicia queda como participante de empresa
         if not cotizacion.asesor_asignado_id:
@@ -560,7 +560,7 @@ async def iniciar_chat(
             usuario_id=cotizacion.solicitante_id,
             tipo="negociacion",
             titulo="Nueva conversación de negociación",
-            mensaje="Un asesor abrió el chat de tu cotización.",
+            mensaje="La importadora abrió el chat de tu solicitud.",
             data={
                 "cotizacion_id": str(cotizacion.id),
                 "conversacion_id": str(conversacion.id),
@@ -639,7 +639,7 @@ async def iniciar_chat_interno(
         if not datos.asesor_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Indica el asesor con el que quieres abrir el canal interno",
+                detail="Indica la persona del equipo con la que quieres abrir el canal interno",
             )
         asesor = db.query(Usuario).filter(
             Usuario.id == str(datos.asesor_id),
@@ -649,7 +649,7 @@ async def iniciar_chat_interno(
         if not asesor:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Ese asesor no pertenece a tu empresa",
+                detail="Esa persona no pertenece al equipo de tu empresa",
             )
         asesor_id = str(asesor.id)
 

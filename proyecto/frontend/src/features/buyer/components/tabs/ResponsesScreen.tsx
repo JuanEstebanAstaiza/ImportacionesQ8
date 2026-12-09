@@ -46,7 +46,7 @@ export function ResponsesScreen({onViewDetail,sb,responses,importers,quotes,onVi
         <AppHeader user={USER} sb={sb}/>
         <main className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
           <div>
-            <Breadcrumb items={[{label:"Inicio",onClick:()=>sb.onNav("dashboard")},{label:"Propuestas"}]}/>
+            <Breadcrumb items={[{label:"Inicio",onClick:()=>sb.onNav("quotes")},{label:"Propuestas"}]}/>
             <div className="flex items-center justify-between mt-3">
               <div><h1 className="text-xl font-semibold tracking-tight">Propuestas</h1><p className="text-sm text-muted-foreground mt-0.5">Propuestas de empresas importadoras para tus solicitudes.</p></div>
               {responses.filter(r=>r.status==="resp-nueva").length>0&&<span className="flex items-center gap-1.5 px-3 py-1.5 bg-orange-50 border border-orange-200 rounded-lg text-xs font-medium text-orange-700"><Bell className="w-3.5 h-3.5"/>{responses.filter(r=>r.status==="resp-nueva").length} nuevas</span>}

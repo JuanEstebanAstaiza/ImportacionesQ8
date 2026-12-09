@@ -224,6 +224,22 @@ export function textoTiempo(f: Pick<FormularioPropuesta, "dias_min" | "dias_max"
 }
 
 /** Datos de una propuesta del formato nuevo, o null si es de las anteriores. */
+/**
+ * Texto que se puede mostrar como observación libre. Un JSON de un formulario
+ * que esta versión no conoce (p. ej. datos de una rama retirada) no se enseña
+ * crudo: se trata como si no hubiera observaciones.
+ */
+export function textoLibre(texto: string | null | undefined): string {
+  const limpio = String(texto ?? "").trim();
+  if (!limpio.startsWith("{")) return limpio;
+  try {
+    const datos: unknown = JSON.parse(limpio);
+    return datos && typeof datos === "object" ? "" : limpio;
+  } catch {
+    return limpio;
+  }
+}
+
 export function leerPropuesta(texto: string | null | undefined): DatosPropuesta | null {
   if (!texto) return null;
   try {

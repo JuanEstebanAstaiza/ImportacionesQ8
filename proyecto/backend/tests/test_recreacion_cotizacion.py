@@ -204,6 +204,55 @@ class TestSolicitarRecreacionAbierta:
         ).first()
         assert movimiento is not None
 
+    def test_aprobarla_cancela_la_orden_y_anula_la_comision_sin_pagar(
+        self, client, db_session, cotizacion_aceptada, solicitante
+    ):
+        import json
+        from datetime import timedelta
+
+        from models.comision import FraccionComision
+        from models.orden import ComprobantePagoOrden, EstadoComprobanteOrden, HistorialEstadosOrden, Orden
+        from services.comisiones import causar_fracciones_pago_confirmado, hay_deuda_vencida, registrar_comision_orden
+        from services.formulario_propuesta import ESQUEMA
+
+        orden = Orden(
+            id=str(uuid4()), cotizacion_id=cotizacion_aceptada.id, importador_id=cotizacion_aceptada.importador_id,
+            solicitante_id=solicitante.id, precio_acordado_usd=100.0, estado="en_produccion",
+            condiciones_adicionales=json.dumps({"schema": ESQUEMA, "totales": {"subtotal_cop": 24_405_000, "total_cop": 100_000_000}}),
+        )
+        db_session.add(orden)
+        db_session.flush()
+        comision = registrar_comision_orden(db_session, orden, str(solicitante.id))
+        for monto in (30_000_000, 40_000_000):
+            comprobante = ComprobantePagoOrden(
+                id=str(uuid4()), orden_id=orden.id, archivo_id=str(uuid4()), subido_por=str(solicitante.id),
+                monto_cop=monto, estado=EstadoComprobanteOrden.confirmado.value, revisado_por=str(solicitante.id),
+                revisado_en=datetime.utcnow() - timedelta(days=10),
+            )
+            db_session.add(comprobante)
+            db_session.flush()
+            causar_fracciones_pago_confirmado(db_session, orden, comprobante, str(solicitante.id))
+        db_session.flush()
+        pagada, pendiente = db_session.query(FraccionComision).filter_by(comision_id=comision.id).order_by(
+            FraccionComision.total_cop).all()
+        pagada.estado = "pagada"
+        db_session.commit()
+        assert hay_deuda_vencida(db_session, cotizacion_aceptada.importador_id)
+
+        solicitud_id = self._crear_solicitud(client, cotizacion_aceptada, solicitante)
+        _, admin = crear_usuario_con_token(db_session, rol="admin")
+        response = client.put(f"/admin/recreaciones/{solicitud_id}/resolver",
+                              json={"parte_atribuida_final": "importador", "aprobado": True}, headers=admin)
+        assert response.status_code == status.HTTP_200_OK, response.text
+
+        db_session.expire_all()
+        assert db_session.get(Orden, orden.id).estado == "cancelada"
+        assert db_session.get(FraccionComision, pendiente.id).estado == "anulada"
+        assert db_session.get(FraccionComision, pagada.id).estado == "pagada"
+        assert not hay_deuda_vencida(db_session, cotizacion_aceptada.importador_id)
+        assert db_session.query(HistorialEstadosOrden).filter_by(
+            orden_id=orden.id, estado_anterior="en_produccion", estado_nuevo="cancelada").count() == 1
+
     def test_admin_aprueba_atribuyendo_a_solicitante_no_reembolsa(
         self, client, db_session, cotizacion_aceptada, solicitante
     ):

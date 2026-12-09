@@ -27,6 +27,7 @@ from schemas.features import (
 )
 from schemas.metricas_empresa import MetricasImportadorResponse, PanelEmpresaResponse
 from schemas.altas import (
+    CuentaRegistradaRequest, CuentaRegistradaResponse,
     ExpedienteDocumentoCreate,
     ExpedienteImportadorResponse,
     InvitacionEquipoResponse,
@@ -203,6 +204,35 @@ async def enviar_expediente_importador(
     return enviar_a_revision(db, importador, str(current_user["user_id"]))
 
 
+@router.get("/cuenta-registrada", response_model=Optional[CuentaRegistradaResponse])
+async def obtener_cuenta_registrada(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("importador")),
+):
+    """La cuenta a la que los compradores le pagan a la empresa (solo la cuenta dueña)."""
+    from services import cuenta_registrada
+
+    importador = _importador_actual(db, current_user)
+    return cuenta_registrada.a_dict(cuenta_registrada.de_empresa(db, importador.id), completa=True)
+
+
+@router.put("/cuenta-registrada", response_model=CuentaRegistradaResponse)
+async def guardar_cuenta_registrada(
+    datos: CuentaRegistradaRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("importador")),
+):
+    """Registra o cambia la cuenta. Un cambio la deja por verificar hasta que
+    Zarpi la compare con la certificación bancaria del expediente."""
+    from services import cuenta_registrada
+
+    importador = _importador_actual(db, current_user)
+    cuenta = cuenta_registrada.guardar(db, importador.id, datos.model_dump(), current_user)
+    db.commit()
+    db.refresh(cuenta)
+    return cuenta_registrada.a_dict(cuenta, completa=True)
+
+
 @router.get("/invitaciones", response_model=list[InvitacionEquipoResponse])
 async def listar_invitaciones_equipo(
     db: Session = Depends(get_db),
@@ -239,7 +269,7 @@ async def crear_asesor(
 ):
     raise HTTPException(
         status_code=status.HTTP_410_GONE,
-        detail="La creación directa de asesores está deshabilitada. Envía una invitación para que cada persona cree su contraseña.",
+        detail="La creación directa de cuentas del equipo está deshabilitada. Envía una invitación para que cada persona cree su contraseña.",
     )
 
 @router.get("/asesores", response_model=List[AsesorResponse])
@@ -342,7 +372,7 @@ async def actualizar_estado_asesor(
     try:
         asesor_id_str = str(UUID(asesor_id))
     except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID de asesor inválido")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Persona del equipo no válida")
 
     importador_id_str = current_user.get("importador_id")
     asesor = db.query(Usuario).filter(
@@ -352,7 +382,7 @@ async def actualizar_estado_asesor(
     ).first()
 
     if not asesor:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asesor no encontrado")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Persona del equipo no encontrada")
 
     estaba_activo = bool(asesor.activo)
     asesor.activo = datos.activo
@@ -363,13 +393,13 @@ async def actualizar_estado_asesor(
         if not dueno:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="La empresa no tiene cuenta dueña a la que reasignar el trabajo del asesor",
+                detail="La empresa no tiene cuenta dueña a la que reasignar el trabajo de esa persona",
             )
         traspaso = _traspasar_carga_de_trabajo(
             db,
             desde_usuario_id=asesor_id_str,
             hacia_usuario=dueno,
-            motivo="el asesor fue desactivado",
+            motivo="la persona del equipo fue desactivada",
         )
 
     db.commit()
@@ -435,7 +465,7 @@ async def asignar_asesor_a_cotizacion(
     try:
         nuevo_id = str(UUID(datos.asesor_id))
     except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID de asesor inválido")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Persona del equipo no válida")
 
     destino = db.query(Usuario).filter(
         Usuario.id == nuevo_id,
@@ -446,7 +476,7 @@ async def asignar_asesor_a_cotizacion(
     if not destino:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="El asesor no existe, no pertenece a tu empresa o está desactivado",
+            detail="Esa persona no existe, no pertenece al equipo de tu empresa o está desactivada",
         )
 
     cotizacion.asesor_asignado_id = nuevo_id
@@ -489,7 +519,7 @@ async def eliminar_asesor(
     try:
         asesor_id_str = str(UUID(asesor_id))
     except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID de asesor inválido")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Persona del equipo no válida")
 
     importador_id_str = current_user.get("importador_id")
     asesor = db.query(Usuario).filter(
@@ -498,7 +528,7 @@ async def eliminar_asesor(
         Usuario.rol == "asesor",
     ).first()
     if not asesor:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asesor no encontrado")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Persona del equipo no encontrada")
 
     cotizaciones_asignadas = db.query(Cotizacion).filter(
         Cotizacion.asesor_asignado_id == asesor_id_str
@@ -507,7 +537,7 @@ async def eliminar_asesor(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "El asesor tiene cotizaciones asignadas. "
+                "Esa persona tiene solicitudes asignadas. "
                 "Desactívalo con PUT .../estado o reasigna las cotizaciones antes de eliminarlo."
             ),
         )
@@ -523,7 +553,7 @@ async def eliminar_asesor(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "El asesor participa en conversaciones de chat. "
+                "Esa persona participa en conversaciones de chat. "
                 "Usa soft-delete (PUT .../estado) para conservar el historial."
             ),
         )
@@ -533,7 +563,7 @@ async def eliminar_asesor(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "El asesor tiene mensajes de chat históricos. "
+                "Esa persona tiene mensajes de chat históricos. "
                 "Usa soft-delete (PUT .../estado) para conservar la trazabilidad."
             ),
         )
@@ -545,7 +575,7 @@ async def eliminar_asesor(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "El asesor redactó propuestas. "
+                "Esa persona redactó propuestas. "
                 "Usa soft-delete (PUT .../estado); el hard delete borraría trazabilidad comercial."
             ),
         )
@@ -668,7 +698,7 @@ async def metricas_importador(
     # activa hasta que la empresa envía la factura.
     ordenes_activas = db.query(func.count(Orden.id)).filter(
         Orden.importador_id == importador_id,
-        Orden.estado != EstadoOrden.cerrada.value,
+        Orden.estado.notin_((EstadoOrden.cerrada.value, EstadoOrden.cancelada.value)),
     ).scalar() or 0
 
     asesores_activos = db.query(func.count(Usuario.id)).filter(
@@ -1179,7 +1209,7 @@ async def listar_ordenes_activas_importador(
     
     
     # Activas: todo menos «cerrada». «Entregado» sigue activa: falta la factura.
-    estados_activos = [e.value for e in EstadoOrden if e != EstadoOrden.cerrada]
+    estados_activos = [e.value for e in EstadoOrden if e not in (EstadoOrden.cerrada, EstadoOrden.cancelada)]
     ordenes = db.query(Orden).filter(
         Orden.importador_id == importador_id_str,
         Orden.estado.in_(estados_activos)

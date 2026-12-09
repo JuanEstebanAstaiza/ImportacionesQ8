@@ -163,7 +163,7 @@ export function ImporterProfileScreen({importerId,onBack,onCreateQuote,onOpenCha
 
               {/* Advisors */}
               <Card padding="md">
-                <h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><UserRound className="w-4 h-4 text-primary"/>{ADVISORS.length===1?"Quién te atiende":"Asesores disponibles"}</h3>
+                <h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><UserRound className="w-4 h-4 text-primary"/>{ADVISORS.length===1?"Quién te atiende":"Equipo de la importadora"}</h3>
                 <div className="space-y-3">
                   {ADVISORS.map((adv,i)=>(
                     <div key={i} className="flex items-center gap-3 p-3 bg-muted/40 rounded-xl">

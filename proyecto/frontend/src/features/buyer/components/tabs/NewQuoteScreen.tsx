@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Lock, UserRound, Building2, Info, AlertCircle, CheckCircle2, ChevronRight, Search, ChevronDown, Globe, Check, Clock, X, Upload, ChevronLeft, Send, Users, MapPin, Tag, Layers, Building, RotateCcw, BadgeCheck, Shield, WalletCards, Sparkles, LibraryBig } from "lucide-react";
+import { Lock, Building2, Info, AlertCircle, CheckCircle2, ChevronRight, Search, ChevronDown, Globe, Check, Clock, X, Upload, ChevronLeft, Send, Users, MapPin, Tag, Layers, Building, RotateCcw, BadgeCheck, Shield, WalletCards, Sparkles, LibraryBig } from "lucide-react";
 import { clsx } from "clsx";
 import { toast } from "sonner";
 
@@ -11,7 +11,7 @@ import { ImagenArchivo } from "@shared/ui/files/ImagenArchivo";
 import { LISTA_CERRADA } from "@shared/planes/SeccionPlanes";
 import { AvisoListaEspera, MENSAJE_LISTA_ESPERA } from "@/features/buyer/components/AvisoListaEspera";
 
-import { Avatar, Button, Card, ContactBtn, Input, Select, Textarea } from "@shared/ui/design-system";
+import { Avatar, Button, Card, Input, Select, Textarea } from "@shared/ui/design-system";
 
 // De este archivo ya solo se usan las buenas prácticas por rol: la FAQ vive
 // ahora en la base de datos, mantenida por el equipo de soporte.
@@ -384,36 +384,11 @@ function RightPanel({
           </div>
         </Card>
 
-        {/* Contacto de la importadora */}
+        {/* Sin contacto antes de la Conexión: quién te atiende y su chat aparecen cuando la importadora confirma tu elección. */}
         <Card padding="md" className="bg-card border-border text-card-foreground">
-          <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-            Contacto de la importadora
-          </h3>
-          <div className="flex items-start gap-2.5 mb-3">
-            <Avatar
-              initials={si.advisor.initials}
-              size="lg"
-              color={si.advisor.color}
-            />
-            <div>
-              <p className="font-semibold text-sm text-foreground">
-                {si.advisor.name}
-              </p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {si.advisor.role}
-              </p>
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <ContactBtn
-              type="chat"
-              size="sm"
-              className="flex-1 justify-center"
-              onClick={() =>
-                toast.info("El chat se habilita al enviar la solicitud.")
-              }
-            />
-          </div>
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            El chat y los datos de contacto se habilitan cuando eliges una propuesta y la importadora la confirma.
+          </p>
         </Card>
 
         {step >= 2 && <Summary />}
@@ -938,7 +913,7 @@ function Step3Dirigida({form,importer,confirmed,setConfirmed}:{form:QuoteFormSta
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 mb-2"><CheckCircle2 className="w-5 h-5 text-primary"/><h2 className="text-base font-semibold">Revisa tu solicitud</h2></div>
-      {[{title:"Empresa",icon:Building2,rows:[["Importadora",importer.name],["Especialidad",importer.specialty]]},{title:"Contacto de la importadora",icon:UserRound,rows:[["Nombre",importer.advisor.name],["Cargo",importer.advisor.role]]},{title:"Producto",icon:Tag,rows:[["Nombre",form.productName||"—"],["País de origen",form.country||"—"],["Línea",form.productLine||"—"]]},{title:"Entrega",icon:MapPin,rows:[["Cantidad",form.minQuantity?cantidadConUnidad(form.minQuantity,form.unit):"—"],["Ciudad de recepción",form.deliveryCity||"—"],["Dónde lo recibes",form.receivePlace||"—"],["Fecha en que lo necesitas",form.neededBy||"—"],["Precio objetivo",form.targetPrice ? `${form.targetPrice} ${form.targetPriceCurrency || "COP"}` : "—"],["Medidas y color",[form.dimensions,form.color].filter(Boolean).join(" · ")||"—"]]}].map(({title,icon:Icon,rows})=>(
+      {[{title:"Empresa",icon:Building2,rows:[["Importadora",importer.name],["Especialidad",importer.specialty]]},{title:"Producto",icon:Tag,rows:[["Nombre",form.productName||"—"],["País de origen",form.country||"—"],["Línea",form.productLine||"—"]]},{title:"Entrega",icon:MapPin,rows:[["Cantidad",form.minQuantity?cantidadConUnidad(form.minQuantity,form.unit):"—"],["Ciudad de recepción",form.deliveryCity||"—"],["Dónde lo recibes",form.receivePlace||"—"],["Fecha en que lo necesitas",form.neededBy||"—"],["Precio objetivo",form.targetPrice ? `${form.targetPrice} ${form.targetPriceCurrency || "COP"}` : "—"],["Medidas y color",[form.dimensions,form.color].filter(Boolean).join(" · ")||"—"]]}].map(({title,icon:Icon,rows})=>(
         <Card key={title} padding="md"><h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3 flex items-center gap-1.5"><Icon className="w-3.5 h-3.5"/>{title}</h3><div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">{rows.map(([k,v])=><div key={k}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-medium mt-0.5">{v}</p></div>)}</div></Card>
       ))}
       <label className="flex items-start gap-3 cursor-pointer"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} className="mt-0.5 w-4 h-4 rounded border-border text-primary focus:ring-primary/40 cursor-pointer"/><span className="text-sm leading-relaxed">Confirmo que la información es correcta y autorizo el envío de esta solicitud.</span></label>

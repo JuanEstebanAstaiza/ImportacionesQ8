@@ -4,6 +4,7 @@ import { Download, RefreshCw } from "lucide-react";
 import { adminService, type AdminAltaImportador } from "@/services/admin.service";
 import { businessService } from "@/services/business.service";
 import { Button, Card, Input, Select } from "@shared/ui/design-system";
+import { CuentaRegistradaAdmin } from "@apps/importaciones/features/importador/CuentaRegistrada";
 
 const FILTROS = [
   ["en_revision", "En revisión"],
@@ -43,6 +44,19 @@ export function AdminAltasImportadorasTab() {
   useEffect(() => {
     void cargar();
   }, [estado]);
+
+  async function verificarCuenta(alta: AdminAltaImportador) {
+    try {
+      setProcesando(alta.importador_id);
+      setError("");
+      const cuenta = await adminService.verifyRegisteredAccount(alta.importador_id);
+      setAltas((prev) => prev.map((a) => a.importador_id === alta.importador_id ? { ...a, cuenta_registrada: cuenta } : a));
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "No se pudo verificar la cuenta.");
+    } finally {
+      setProcesando(null);
+    }
+  }
 
   async function decidir(alta: AdminAltaImportador, decision: "aprobar" | "devolver" | "rechazar") {
     const motivo = (motivos[alta.importador_id] ?? "").trim();
@@ -109,6 +123,10 @@ export function AdminAltasImportadorasTab() {
               </div>
             ))}
           </div>
+          <CuentaRegistradaAdmin cuenta={alta.cuenta_registrada} verificando={procesando === alta.importador_id} onVerificar={() => void verificarCuenta(alta)} />
+          {alta.estado === "en_revision" && alta.cuenta_registrada && !alta.cuenta_registrada.verificada && (
+            <p className="text-xs text-muted-foreground">Al aprobar la empresa, la Cuenta Registrada queda verificada: compárala antes con la certificación bancaria.</p>
+          )}
           {alta.estado === "en_revision" && (
             <div className="space-y-3 border-t border-border pt-3">
               <Input

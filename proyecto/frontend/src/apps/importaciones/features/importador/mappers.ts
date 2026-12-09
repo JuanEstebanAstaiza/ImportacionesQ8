@@ -63,7 +63,7 @@ function etiquetaSitioWeb(valor: string | null | undefined): string {
     .replace(/\/+$/, "");
 }
 
-const ROL_ASESOR_PUBLICO: Record<string, string> = { asesor: "Asesor", importador: "Responsable de la cuenta" };
+const ROL_ASESOR_PUBLICO: Record<string, string> = { asesor: "Equipo de la importadora", importador: "Responsable de la cuenta" };
 const PRICE_CURRENCIES = ["USD", "EUR", "COP", "MXN", "CLP", "PEN", "GBP"];
 
 /**
@@ -84,7 +84,7 @@ function resolveImporterAdvisorProfile(
     companyName;
   const advisorRole =
     readPerfilPublicoString(perfil, "advisor_role", "asesor_rol", "cargo_contacto", "contact_role") ||
-    (principal ? ROL_ASESOR_PUBLICO[principal.rol] || "Asesor" : "Equipo comercial");
+    (principal ? ROL_ASESOR_PUBLICO[principal.rol] || "Equipo de la importadora" : "Equipo comercial");
   const advisorEmail = readPerfilPublicoString(perfil, "advisor_email", "asesor_email", "email", "correo");
   const advisorPhone = readPerfilPublicoString(perfil, "advisor_phone", "asesor_telefono", "phone", "telefono");
 
@@ -144,7 +144,7 @@ export function mapBackendImporterToUi(imp: BackendImporter): Importer {
     advisors: (imp.asesores ?? []).map((asesor) => ({
       id: asesor.id,
       name: asesor.nombre,
-      role: ROL_ASESOR_PUBLICO[asesor.rol] || "Asesor",
+      role: ROL_ASESOR_PUBLICO[asesor.rol] || "Equipo de la importadora",
       initials: initialsFromName(asesor.nombre),
       color: "bg-slate-600",
     })),

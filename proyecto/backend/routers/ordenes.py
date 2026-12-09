@@ -63,6 +63,7 @@ ETIQUETAS_ESTADO = {
     "bodega_local": "en bodega / en ruta",
     "entregado": "entregado · por facturar",
     "cerrada": "cerrada",
+    "cancelada": "cancelada",
 }
 
 
@@ -224,7 +225,7 @@ async def listar_ordenes_activas_importador(
         )
     
     # Activas: todo menos «cerrada». «Entregado» sigue activa: falta la factura.
-    estados_activos = [e.value for e in EstadoOrden if e != EstadoOrden.cerrada]
+    estados_activos = [e.value for e in EstadoOrden if e not in (EstadoOrden.cerrada, EstadoOrden.cancelada)]
     ordenes = db.query(Orden).filter(
         Orden.importador_id == importador_id_str,
         Orden.estado.in_(estados_activos)
@@ -405,7 +406,7 @@ async def actualizar_estado_orden(
     if current_user["rol"] == "asesor" and str(orden.asesor_asignado_id or "") != str(current_user["user_id"]):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Solo el asesor asignado a esta operación puede actualizar su estado"
+            detail="Solo la persona del equipo asignada a esta operación puede actualizar su estado"
         )
 
     # Verificar que el nuevo estado es válido (transición permitida)

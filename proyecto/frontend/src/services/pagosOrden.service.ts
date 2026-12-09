@@ -1,3 +1,4 @@
+import type { CuentaRegistrada } from "@/services/business.service";
 import { apiRequest } from "@/services/api-client";
 
 /**
@@ -54,6 +55,14 @@ export interface PagosOrden {
   comprobante_por_revisar: boolean;
   /** Total del formulario de la propuesta aceptada: «$… (COP, IVA incluido)». */
   monto_acordado: string | null;
+  /** O1: subtotal, IVA, total y precio por unidad «+ IVA» y «con IVA» (propuestas en pesos). */
+  valor?: {
+    subtotal_cop: number | null;
+    iva_cop: number | null;
+    total_cop: number;
+    unitario_sin_iva_cop: number | null;
+    unitario_con_iva_cop: number | null;
+  } | null;
   total_acordado_cop: number | null;
   total_pagado_cop: number | null;
   saldo_pendiente_cop: number | null;
@@ -73,6 +82,8 @@ export interface PagosOrden {
   puede_subir: boolean;
   puede_revisar: boolean;
   comprobantes: ComprobanteOrden[];
+  /** «Paga solo a esta cuenta»: la Cuenta Registrada de la importadora (null si no la ha registrado). */
+  cuenta_registrada?: CuentaRegistrada | null;
 }
 
 export const pagosOrdenService = {

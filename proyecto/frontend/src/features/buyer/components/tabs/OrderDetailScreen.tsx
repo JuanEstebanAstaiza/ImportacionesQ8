@@ -71,7 +71,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
   const imp=importers.find(i=>i.id===order.importerId);
   const resolvedAdvisorName = order.advisorName || advisorName;
   const advisor=resolvedAdvisorName
-    ? {...(imp?.advisor || {initials: initialsFromName(resolvedAdvisorName), color: "bg-slate-500", role: "Asesor", email: ""}), name: resolvedAdvisorName}
+    ? {...(imp?.advisor || {initials: initialsFromName(resolvedAdvisorName), color: "bg-slate-500", role: "Equipo de la importadora", email: ""}), name: resolvedAdvisorName}
     : imp?.advisor;
   const relChatId = order.conversationId;
   const history = order.history;

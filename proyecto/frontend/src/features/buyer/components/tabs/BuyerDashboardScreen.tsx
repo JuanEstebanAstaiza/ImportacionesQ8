@@ -44,10 +44,10 @@ export function BuyerDashboardScreen({sb,onViewProfile,onCreateQuote}:{sb:Sideba
         <main className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
           {/* Page header */}
           <div>
-            <Breadcrumb items={[{label:"Inicio",onClick:()=>sb.onNav("dashboard")},{label:"Dashboard"}]}/>
+            <Breadcrumb items={[{label:"Solicitudes",onClick:()=>sb.onNav("quotes")},{label:"Importadoras"}]}/>
             <div className="mt-3 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
               <div>
-                <h1 className="text-xl font-semibold tracking-tight">Marketplace de importadores</h1>
+                <h1 className="text-xl font-semibold tracking-tight">Directorio de importadoras</h1>
                 <p className="text-sm text-muted-foreground mt-0.5">Revisa las empresas importadoras, sus especialidades y el sello de verificación cuando lo tengan.</p>
               </div>
               <div className="flex items-center gap-2">

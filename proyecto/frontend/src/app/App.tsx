@@ -220,7 +220,8 @@ function getHomeScreenForRole(role: UserRole | "admin"): Screen {
   if (role === "maquiladora") {
     return "maq-panel";
   }
-  return "dashboard";
+  // C0: el comprador entra a sus solicitudes; el directorio de importadoras queda en segundo lugar.
+  return "quotes";
 }
 
 
@@ -255,7 +256,7 @@ function etiquetaSitioWeb(valor: string | null | undefined): string {
     .replace(/\/+$/, "");
 }
 
-const ROL_ASESOR_PUBLICO: Record<string, string> = { asesor: "Asesor", importador: "Responsable de la cuenta" };
+const ROL_ASESOR_PUBLICO: Record<string, string> = { asesor: "Equipo de la importadora", importador: "Responsable de la cuenta" };
 
 /**
  * Contacto principal de la empresa. Manda lo que la empresa escribió en su
@@ -1786,7 +1787,7 @@ export default function App() {
               goTo("admin-dashboard");
               return;
             }
-            goTo("dashboard");
+            goTo("quotes");
           }}
         >
           Ir a mi panel

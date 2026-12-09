@@ -16,7 +16,7 @@ Con el cupo agotado:
 from datetime import datetime, timedelta
 from typing import Dict, Iterable, Optional, Set
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -36,17 +36,36 @@ def inicio_dia_utc(ahora: Optional[datetime] = None) -> datetime:
 
 
 def recibidas_hoy(db: Session, importador_ids: Iterable[str], ahora: Optional[datetime] = None) -> Dict[str, int]:
-    """Cotizaciones entregadas hoy a cada empresa, en una sola consulta agrupada."""
+    """Cupo usado hoy por cada empresa.
+
+    Cuentan las recepciones de hoy y, además, las dirigidas creadas hoy que aún
+    esperan la revisión de Zarpi: la dirigida ocupa el cupo del día en que se
+    crea, no el del día en que se publica. Por eso una dirigida creada otro día
+    y publicada hoy no cuenta hoy, y una rechazada en revisión libera su lugar.
+    """
+    from models.cotizacion import Cotizacion, EstadoCotizacion
+
     ids = [str(i) for i in importador_ids]
     if not ids:
         return {}
-    filas = db.query(RecepcionCotizacion.importador_id, func.count(RecepcionCotizacion.id)).filter(
+    inicio = inicio_dia_utc(ahora)
+    filas = db.query(RecepcionCotizacion.importador_id, func.count(RecepcionCotizacion.id)).outerjoin(
+        Cotizacion, Cotizacion.id == RecepcionCotizacion.cotizacion_id,
+    ).filter(
         RecepcionCotizacion.importador_id.in_(ids),
         RecepcionCotizacion.entregada.is_(True),
-        RecepcionCotizacion.fecha_recepcion >= inicio_dia_utc(ahora),
+        RecepcionCotizacion.fecha_recepcion >= inicio,
+        or_(Cotizacion.id.is_(None), Cotizacion.modalidad != "dirigida", Cotizacion.fecha_creacion >= inicio),
     ).group_by(RecepcionCotizacion.importador_id).all()
+    en_revision = db.query(Cotizacion.importador_id, func.count(Cotizacion.id)).filter(
+        Cotizacion.importador_id.in_(ids),
+        Cotizacion.modalidad == "dirigida",
+        Cotizacion.estado.in_((EstadoCotizacion.en_revision.value, EstadoCotizacion.devuelta.value)),
+        Cotizacion.fecha_creacion >= inicio,
+    ).group_by(Cotizacion.importador_id).all()
     conteo = {importador_id: 0 for importador_id in ids}
-    conteo.update({importador_id: int(total) for importador_id, total in filas})
+    for importador_id, total in list(filas) + list(en_revision):
+        conteo[str(importador_id)] = conteo.get(str(importador_id), 0) + int(total)
     return conteo
 
 

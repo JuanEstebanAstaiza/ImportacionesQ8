@@ -20,7 +20,7 @@ import { puedeRechazarse } from "@/utils/quotes";
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader } from "@shared/layout/AppHeader";
 
-export function AdvisorAvailableScreen({sb,available,onClaim,onDiscard,headerUser}:{sb:SidebarCtrl;available:Quote[];onClaim:(id:string)=>Promise<void>;onDiscard:(quote:Quote)=>Promise<void>;headerUser:{name:string;company:string;initials:string}}) {
+export function AdvisorAvailableScreen({sb,available,onClaim,onRespond,onDiscard,headerUser}:{sb:SidebarCtrl;available:Quote[];onClaim:(id:string)=>Promise<void>;onRespond?:(id:string)=>void;onDiscard:(quote:Quote)=>Promise<void>;headerUser:{name:string;company:string;initials:string}}) {
   const [claimingId,setClaimingId]=useState<string|null>(null);
   const [discardingId,setDiscardingId]=useState<string|null>(null);
   const [claimError,setClaimError]=useState("");
@@ -53,10 +53,21 @@ export function AdvisorAvailableScreen({sb,available,onClaim,onDiscard,headerUse
     }
   }
 
+  // «Cotizar» (I2): la solicitud queda a tu cargo dentro de la empresa y se abre la propuesta.
   async function handleAcceptFromDetail() {
     if (!selectedQuote) return;
-    await handleClaim(selectedQuote.id);
-    setSelectedQuote(null);
+    const id = selectedQuote.id;
+    try {
+      setClaimingId(id);
+      setClaimError("");
+      await onClaim(id);
+      setSelectedQuote(null);
+      onRespond?.(id);
+    } catch (error) {
+      setClaimError(error instanceof Error ? error.message : "No se pudo abrir la propuesta.");
+    } finally {
+      setClaimingId(null);
+    }
   }
 
   return (

@@ -46,6 +46,8 @@ export function orderDocumentTypeLabel(tipo:string|undefined|null):string{
 }
 
 export function orderStateLabel(key:string|undefined|null):string{
+  // Fuera de la secuencia: el admin la anula al aprobar una recreación.
+  if(String(key||"")==="cancelada")return "Cancelada";
   const found=ORDER_STATES.find((s)=>s.key===String(key||""));
   return found?found.label:(key?String(key):"Sin estado");
 }

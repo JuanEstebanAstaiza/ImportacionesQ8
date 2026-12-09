@@ -71,6 +71,26 @@ class AceptarAltaImportadorRequest(BaseModel):
     motivo: Optional[str] = Field(None, max_length=2000)
 
 
+class CuentaRegistradaRequest(BaseModel):
+    """La cuenta a la que los compradores le pagan a la empresa."""
+    banco: str = Field(min_length=2, max_length=80)
+    tipo_cuenta: Literal["ahorros", "corriente"]
+    titular: str = Field(min_length=2, max_length=150)
+    numero_cuenta: str = Field(min_length=6, max_length=30)
+
+
+class CuentaRegistradaResponse(BaseModel):
+    banco: str
+    tipo_cuenta: str
+    titular: str
+    ultimos_digitos: str
+    # Completo solo para la empresa, el admin y el comprador de una operación con Conexión.
+    numero_cuenta: Optional[str] = None
+    verificada: bool
+    verificada_en: Optional[datetime] = None
+    actualizada_en: Optional[datetime] = None
+
+
 class AltaImportadorAdminItem(BaseModel):
     importador_id: str
     nombre_empresa: str
@@ -81,3 +101,5 @@ class AltaImportadorAdminItem(BaseModel):
     plazo_revision_hasta: Optional[datetime] = None
     faltantes: list[str]
     documentos: list[ExpedienteDocumentoResponse]
+    # Para compararla con la certificación bancaria antes de aprobar.
+    cuenta_registrada: Optional[CuentaRegistradaResponse] = None

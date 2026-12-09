@@ -50,7 +50,7 @@ export const HELP_SUPPORT_CONTENT: Record<HelpRole, HelpSupportRoleContent> = {
   },
   importadora: {
     roleLabel: "Empresa importadora",
-    quickTopics: ["Bandeja comercial", "Asesores", "SLAs de respuesta", "Seguimiento"],
+    quickTopics: ["Bandeja comercial", "Equipo", "SLAs de respuesta", "Seguimiento"],
     faqs: [
       {
         q: "Como priorizo cotizaciones en mi bandeja?",
@@ -84,7 +84,7 @@ export const HELP_SUPPORT_CONTENT: Record<HelpRole, HelpSupportRoleContent> = {
     ],
   },
   asesor: {
-    roleLabel: "Asesor",
+    roleLabel: "Equipo de la importadora",
     quickTopics: ["Pipeline", "Propuestas", "Escalamiento", "Cierre"],
     faqs: [
       {

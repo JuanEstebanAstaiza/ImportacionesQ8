@@ -23,7 +23,7 @@ const INDICATIVOS = ["+57", "+1", "+52", "+34", "+44", "+49", "+55", "+54", "+56
 const NOMBRE_ROL: Record<MiPerfil["rol"], string> = {
   solicitante: "Cotizante",
   importador: "Administrador de empresa importadora",
-  asesor: "Asesor",
+  asesor: "Equipo de la importadora",
   admin: "Administrador de Zarpi",
 };
 

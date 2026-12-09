@@ -5,6 +5,7 @@ import { businessService, type BackendExpedienteImportador } from "@/services/bu
 import { Button, Card, Input } from "@shared/ui/design-system";
 import { PantallaPortal } from "@shared/layout/PantallaPortal";
 import type { SidebarCtrl } from "@/types/portal";
+import { CuentaRegistradaEmpresa } from "@apps/importaciones/features/importador/CuentaRegistrada";
 
 const REQUIERE_FECHA = new Set(["camara_comercio", "certificacion_bancaria"]);
 
@@ -166,6 +167,8 @@ export function ImporterExpedienteScreen({ sb }: { sb: SidebarCtrl }) {
               </Card>
             ))}
           </div>
+
+          <CuentaRegistradaEmpresa />
 
           <div className="flex justify-end">
             <Button

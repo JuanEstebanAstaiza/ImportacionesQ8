@@ -136,6 +136,7 @@ async def _devolver_solicitudes_periodicamente(intervalo_minutos: int) -> None:
 async def _vencer_plazos_periodicamente() -> None:
     from database import SessionLocal
     from datetime import datetime
+    from services.cierre_sin_eleccion import revisar_pendientes
     from services.plazo_eleccion import vencer_elecciones
     from services.plazo_solicitud import vencer_solicitudes
     def _pasada() -> None:
@@ -144,8 +145,10 @@ async def _vencer_plazos_periodicamente() -> None:
             ahora = datetime.utcnow()
             solicitudes = vencer_solicitudes(db, ahora)
             elecciones = vencer_elecciones(db, ahora)
-            if solicitudes or elecciones:
-                logger.info("Plazos vencidos: %s solicitudes, %s elecciones", solicitudes, elecciones)
+            avisos, cierres = revisar_pendientes(db, ahora)
+            if solicitudes or elecciones or avisos or cierres:
+                logger.info("Plazos vencidos: %s solicitudes, %s elecciones; sin elección: %s avisos, %s cerradas",
+                            solicitudes, elecciones, avisos, cierres)
         except Exception:
             db.rollback()
             logger.exception("Falló la revisión de plazos vencidos")

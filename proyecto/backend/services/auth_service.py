@@ -473,7 +473,9 @@ def reenviar_otp(solicitud: ReenviarOtpRequest, db: Session) -> ReenviarOtpRespo
 
 def _normalizar_rol_login(valor: str) -> str:
     normalizado = valor.strip().lower()
-    if normalizado in ("importador", "importadora"):
+    # El equipo de la importadora (rol `asesor`) entra por la pestaña «Importadora»;
+    # la pestaña «Asesor» ya no existe, pero un cliente viejo puede seguir mandándola.
+    if normalizado in ("importador", "importadora", "asesor"):
         return "importador"
     return normalizado
 
@@ -501,7 +503,7 @@ def login_user(login: LoginRequest, db: Session) -> LoginResponse:
     # acceso.
     #
     # La excepción cubre a todo el equipo interno, no solo a administración: el
-    # selector ofrece los tres roles de fuera (solicitante, importadora, asesor)
+    # selector ofrece los roles de fuera (comprador, importadora con su equipo, maquila)
     # y ninguno es el de un agente de soporte, así que exigirle coincidencia lo
     # dejaba sin ninguna forma de entrar por la web —se podían dar de alta
     # agentes desde el panel que después no podían iniciar sesión—.

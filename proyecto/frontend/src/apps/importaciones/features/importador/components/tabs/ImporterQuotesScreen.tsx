@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Eye, CheckCircle2, Search, MessageCircle, X, Send, Users } from "lucide-react";
+import { Eye, CheckCircle2, Search, X, Send, Users } from "lucide-react";
 import { clsx } from "clsx";
 
 import { Quote } from "@/types/quote";
@@ -41,6 +41,7 @@ import { AdvisorQuoteDetailModal } from "@/features/advisor/components/tabs/Advi
 import type { CompanyAdvisor } from "@/types/portal";
 import type { ChatConv } from "@/types/chat";
 import { cupoDe } from "@apps/importaciones/features/propuestas/cupo";
+import { textoResumenComprador } from "@apps/importaciones/features/importador/resumenComprador";
 
 export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenChat,onAssignAdvisor,proposalsByQuoteId,onConfirmProposal,onRechazada}:{sb:SidebarCtrl;onRespond:(id:string)=>void;quotes:Quote[];advisors:CompanyAdvisor[];chats:ChatConv[];onOpenChat:(conversationId:string)=>void;onAssignAdvisor:(quoteId:string,advisorId:string|null)=>Promise<void>;proposalsByQuoteId:Record<string,BackendPropuesta>;onConfirmProposal:(propuestaId:string)=>Promise<void>;onRechazada:()=>Promise<void>}) {
   const [filter,setFilter]=useState("todas");
@@ -50,13 +51,8 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
   const [asignando,setAsignando]=useState<Quote|null>(null);
   const [mensaje,setMensaje]=useState("");
   const [confirmando,setConfirmando]=useState("");
-  // Solo mostrar el hilo después de que ambas partes confirmen y exista la Conexión.
-  const chatDe=(quoteId:string)=>{
-    const quote=quotes.find((item)=>item.id===quoteId);
-    const proposal=proposalsByQuoteId[quoteId];
-    if(proposal?.estado!=="aceptada"&&quote?.status!=="active-order")return undefined;
-    return chats.find((c)=>(c.type==="cotizacion"||c.type==="orden")&&(c.refId===quoteId||c.quoteId===quoteId));
-  };
+  // I1 sin botón de chat: la conversación existe solo desde la Conexión y se abre desde Chats u Operaciones.
+  void chats; void onOpenChat;
 
   // El comprador eligió y falta la confirmación de la empresa; todavía no hay Conexión.
   const esperandoConfirmacion=quotes.filter((q)=>{
@@ -100,7 +96,18 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
       (filter==="respondidas"&&(q.status==="responses"||q.status==="accepted"||q.status==="active-order"))||
       (filter==="vencidas"&&q.status==="expired");
     return ms&&mf;
+  }).sort((a,b)=>{
+    // I1: primero lo que vence antes (sin plazo, al final).
+    const fa=a.fechaLimitePropuestas?Date.parse(a.fechaLimitePropuestas):Infinity;
+    const fb=b.fechaLimitePropuestas?Date.parse(b.fechaLimitePropuestas):Infinity;
+    return fa-fb;
   });
+  const enviadaPropia=(q:Quote)=>{const p=proposalsByQuoteId[q.id];return Boolean(p&&p.estado!=="borrador");};
+  const contadores=[
+    ["Por cotizar",quotes.filter(q=>["created","directed","open"].includes(q.status)&&!enviadaPropia(q)).length],
+    ["Propuestas enviadas",quotes.filter(enviadaPropia).length],
+    ["Vencidas",quotes.filter(q=>q.status==="expired").length],
+  ] as const;
   return (
     <div className="flex h-screen bg-background overflow-hidden">
       <Sidebar {...sb} active="imp-quotes"/>
@@ -143,6 +150,11 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
               </div>
             </Card>
           )}
+          <div className="grid grid-cols-3 gap-3 max-w-xl">
+            {contadores.map(([etiqueta,valor])=>(
+              <Card key={etiqueta} padding="sm"><p className="text-xs text-muted-foreground">{etiqueta}</p><p className="text-lg font-semibold">{valor}</p></Card>
+            ))}
+          </div>
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div className="flex gap-1 flex-wrap">
               {tabs.map(t=>
@@ -171,6 +183,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                     <td className="px-5 py-3">
                       <p className="font-medium truncate max-w-[200px]">{q.product}</p>
                       <p className="text-xs text-muted-foreground">{q.code}{cupoDe(q)&&!cupoDe(q)!.lleno?` · quedan ${cupoDe(q)!.quedan} de ${cupoDe(q)!.tope} cupos`:""}</p>
+                      {textoResumenComprador(q)&&<p className="text-xs text-muted-foreground truncate max-w-[260px]" title="Quién pide (sin su nombre ni contacto)">{textoResumenComprador(q)}</p>}
                     </td>
                     <td className="px-3 py-3 hidden md:table-cell"><span className={clsx("px-2 py-0.5 text-xs rounded-md font-medium dark:!bg-accent/10 dark:!text-accent",q.mode==="Dirigida"?"bg-blue-50 text-blue-700":"bg-orange-50 text-orange-700")}>{q.mode}</span></td>
                     <td className="px-3 py-3 text-xs text-muted-foreground hidden sm:table-cell">{q.date}</td>
@@ -178,15 +191,14 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                     <td className="px-5 py-3">
                       <div className="flex items-center justify-end gap-1">
                         <Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<Eye className="w-3.5 h-3.5"/>} title="Ver detalle" onClick={()=>setDetalle(q)}/>
-                        <Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<Users className="w-3.5 h-3.5"/>} title="Asignar asesor" onClick={()=>setAsignando(q)}/>
-                        <Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<MessageCircle className="w-3.5 h-3.5"/>} title={chatDe(q.id)?"Abrir chat":"El chat se habilita después de la confirmación mutua"} disabled={!chatDe(q.id)} onClick={()=>{const c=chatDe(q.id); if(c) onOpenChat(c.id);}}/>
-                        {(q.status === "created" || q.status === "directed" || q.status === "open")&&<Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<X className="w-3.5 h-3.5"/>} title="Rechazar solicitud" onClick={()=>setRechazando(q)}/>}
+                        <Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<Users className="w-3.5 h-3.5"/>} title="Asignar a alguien del equipo" onClick={()=>setAsignando(q)}/>
+                        {(q.status === "created" || q.status === "directed" || q.status === "open")&&<Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<X className="w-3.5 h-3.5"/>} title="No voy a cotizar" onClick={()=>setRechazando(q)}/>}
                         {(()=>{
                           // Con el cupo lleno ya no se envía: solo puede seguir quien ya envió la suya.
                           const cupo=cupoDe(q);
                           const propia=proposalsByQuoteId[q.id];
                           const bloqueada=Boolean(cupo?.lleno && !(propia && propia.estado!=="borrador"));
-                          return <Button variant="primary" size="sm" icon={<Send className="w-3.5 h-3.5"/>} disabled={bloqueada} title={bloqueada?"Cupo lleno: ya llegaron las propuestas que pidió el comprador":undefined} onClick={()=>onRespond(q.id)}>{bloqueada?"Cupo lleno":"Responder"}</Button>;
+                          return <Button variant="primary" size="sm" icon={<Send className="w-3.5 h-3.5"/>} disabled={bloqueada} title={bloqueada?"Cupo lleno: ya llegaron las propuestas que pidió el comprador":undefined} onClick={()=>onRespond(q.id)}>{bloqueada?"Cupo lleno":propia&&propia.estado!=="borrador"?"Ver propuesta":"Cotizar"}</Button>;
                         })()}
                       </div>
                     </td>

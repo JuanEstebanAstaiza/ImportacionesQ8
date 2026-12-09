@@ -8,7 +8,8 @@ import { SidebarCtrl } from "@/types/portal";
 
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 
-import { Badge, Button, Card, Input, Select } from "@shared/ui/design-system";
+import { Button, Card, Input, Select } from "@shared/ui/design-system";
+import { EstadoSolicitud, ESTADOS_PUBLICOS } from "@apps/importaciones/features/solicitudes/EstadoSolicitud";
 import { Modal } from "@shared/ui/kit/Modal";
 
 // De este archivo ya solo se usan las buenas prácticas por rol: la FAQ vive
@@ -16,7 +17,7 @@ import { Modal } from "@shared/ui/kit/Modal";
 
 import { businessService, type BackendPropuesta, type MotivoEleccion } from "@/services/business.service";
 
-import { leerPropuesta, pesos as pesosCop } from "@apps/importaciones/features/propuestas/calculo";
+import { leerPropuesta, pesos as pesosCop, textoLibre } from "@apps/importaciones/features/propuestas/calculo";
 
 import { TierBadge } from "@apps/importaciones/features/cotizante/TierBadge";
 
@@ -58,7 +59,7 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
 
   const filtered = quotes.filter(q => {
     const ms = !search || [q.code, q.product, q.importer].some(v => v.toLowerCase().includes(search.toLowerCase()));
-    const mst = !statusF || q.status === statusF;
+    const mst = !statusF || q.estadoPublico === statusF;
     const mm = !modeF || q.mode === modeF;
     const count = responseCountByQuoteId[q.id] || 0;
     const mr = !respF || (respF === "sin" ? count === 0 : count > 0);
@@ -87,7 +88,7 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
         <AppHeader user={USER} sb={sb} />
         <main className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
           <div>
-            <Breadcrumb items={[{ label: "Inicio", onClick: () => sb.onNav("dashboard") }, { label: "Solicitudes" }]} />
+            <Breadcrumb items={[{ label: "Inicio" }, { label: "Solicitudes" }]} />
             <div className="flex items-center justify-between mt-3">
               <div className="flex items-center gap-3">
                 <h1 className="text-xl font-semibold tracking-tight">Solicitudes</h1>
@@ -147,7 +148,7 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Card padding="md">
-              <div className="flex items-center justify-between mb-4"><h2 className="text-sm font-semibold">Última solicitud</h2>{lastQ && <Badge variant={lastQ.status} />}</div>
+              <div className="flex items-center justify-between mb-4"><h2 className="text-sm font-semibold">Última solicitud</h2>{lastQ && <EstadoSolicitud quote={lastQ} />}</div>
               {lastQ ? (
                 <>
                   <div className="grid grid-cols-2 gap-x-4 gap-y-3">
@@ -214,17 +215,7 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
                     className="focus:border-primary focus:ring-primary/20 dark:focus:border-accent dark:focus:ring-accent/20"
                   >
                     <option value="">Estado</option>
-                    <option value="created">Creada</option>
-                    <option value="directed">Dirigida</option>
-                    <option value="open">Abierta</option>
-                    <option value="accepted">Aceptada</option>
-                    <option value="active-order">Operación activa</option>
-                    <option value="rejected-importer">Rechazada por importadora</option>
-                    <option value="review">En revisión</option>
-                    <option value="returned">Devuelta para completar</option>
-                    <option value="rejected-review">Rechazada por Zarpi</option>
-                    <option value="expired">Vencida</option>
-                    <option value="responses">Con propuestas</option>
+                    {Object.entries(ESTADOS_PUBLICOS).map(([valor, { etiqueta }]) => <option key={valor} value={valor}>{etiqueta}</option>)}
                   </Select>
                 </div>
 
@@ -292,7 +283,7 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
                               <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">Cotización bloqueada</span>
                               <span className="text-[11px] text-muted-foreground">Requiere <TierBadge tier={row.tierMinimoRequerido} /></span>
                             </div>
-                          ) : <Badge variant={row.status} />}
+                          ) : <EstadoSolicitud quote={row} />}
                         </td>
                         <td className="px-4 py-3 text-center"><span className="text-xs text-muted-foreground">{responseCountByQuoteId[row.id] || 0}</span></td>
                         <td className="px-4 py-3 text-muted-foreground text-xs whitespace-nowrap">{row.updatedAt}</td>
@@ -406,7 +397,7 @@ const INCOTERM_INCLUYE: Record<string,string> = {
   } catch {
     // Texto libre.
   }
-  return { ...vacio, descripcion: texto };
+  return { ...vacio, descripcion: textoLibre(texto) };
 }
 
 /**

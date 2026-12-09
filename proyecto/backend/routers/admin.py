@@ -16,7 +16,7 @@ from models.tier import MovimientoPuntoCotizacion, UmbralTierCotizante
 from models.importador import Importador
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.propuesta import Propuesta, EstadoPropuesta
-from models.orden import Orden
+from models.orden import EstadoOrden, Orden
 from services.formulario_propuesta import proyectar_condiciones_adicionales
 from models.certificacion import Certificacion, CertificacionImportador
 from models.solicitud_recreacion import SolicitudRecreacion, EstadoSolicitudRecreacion
@@ -98,6 +98,7 @@ async def listar_altas_importadores(
 ):
     if estado == "reverificacion":
         from datetime import datetime
+        from services import cuenta_registrada
         from services.altas_importadores import construir_expediente
 
         empresas = db.query(Importador).filter(
@@ -121,9 +122,24 @@ async def listar_altas_importadores(
                 "plazo_revision_hasta": expediente["plazo_revision_hasta"],
                 "faltantes": expediente["faltantes"],
                 "documentos": expediente["documentos"],
+                "cuenta_registrada": cuenta_registrada.a_dict(cuenta_registrada.de_empresa(db, empresa.id), completa=True),
             })
         return resultado
     return listar_altas_admin(db, estado)
+
+
+@router.put("/importadores/{importador_id}/cuenta-registrada/verificar")
+async def verificar_cuenta_registrada(
+    importador_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin")),
+):
+    """El equipo comparó la Cuenta Registrada con la certificación bancaria."""
+    from services import cuenta_registrada
+
+    cuenta = cuenta_registrada.verificar(db, importador_id, current_user)
+    db.commit()
+    return cuenta_registrada.a_dict(cuenta, completa=True)
 
 
 @router.put("/altas/{importador_id}", response_model=dict)
@@ -1350,6 +1366,26 @@ async def resolver_recreacion(
     cotizacion.estado = EstadoCotizacion.cancelada.value
     cotizacion.cancelada_por_error = datos.parte_atribuida_final
     cotizacion.motivo_cancelacion = solicitud.motivo
+
+    # La orden de esa solicitud tampoco sigue: se cancela, y su comisión sin
+    # pagar se anula para no cobrarle a la importadora una operación que no existe.
+    orden = db.query(Orden).filter(Orden.cotizacion_id == cotizacion.id).first()
+    if orden is not None and orden.estado != EstadoOrden.cancelada.value:
+        from models.orden import HistorialEstadosOrden
+        from services import comisiones as comisiones_svc
+        from services.eventos import evento_pedido
+
+        orden_previo = orden.estado.value if hasattr(orden.estado, "value") else orden.estado
+        orden.estado = EstadoOrden.cancelada.value
+        orden.fecha_actualizacion = datetime.utcnow()
+        db.add(HistorialEstadosOrden(
+            orden_id=orden.id, estado_anterior=orden_previo, estado_nuevo=EstadoOrden.cancelada.value,
+            fecha_cambio=datetime.utcnow(),
+        ))
+        evento_pedido(db, orden, estado_anterior=orden_previo, estado_nuevo=EstadoOrden.cancelada.value,
+                      usuario=current_user)
+        comisiones_svc.anular_por_cancelacion(db, orden, str(current_user["user_id"]),
+                                              motivo="recreacion_aprobada")
 
     from services.eventos import TiposEvento, evento_solicitud
 

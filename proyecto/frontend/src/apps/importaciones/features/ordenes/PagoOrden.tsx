@@ -21,6 +21,7 @@ import {
   type SoporteEtapaOrden,
 } from "@/services/pagosOrden.service";
 import { orderStateLabel } from "./constants";
+import { CuentaRegistradaPago } from "@apps/importaciones/features/importador/CuentaRegistrada";
 
 /**
  * «Pago» de una orden. La orden nace como «Anticipo pendiente» (ORD-…): el
@@ -437,9 +438,21 @@ export function PagoOrden({ ordenId, estadoOrden, esCliente, onPagoConfirmado }:
           <div className="flex flex-wrap gap-x-8 gap-y-2">
             <div>
               <p className="text-xs text-muted-foreground">Valor acordado</p>
-              <p className="text-sm font-semibold">
-                {pagos.monto_acordado ?? (pagos.precio_acordado_usd != null ? `US$${pagos.precio_acordado_usd.toLocaleString("es-CO")}` : "Ver propuesta")}
-              </p>
+              {pagos.valor ? (
+                <>
+                  <p className="text-sm font-semibold">{FORMATO_COP.format(pagos.valor.total_cop)} con IVA</p>
+                  {pagos.valor.subtotal_cop != null && pagos.valor.iva_cop != null && (
+                    <p className="text-xs text-muted-foreground">Subtotal {FORMATO_COP.format(pagos.valor.subtotal_cop)} + IVA {FORMATO_COP.format(pagos.valor.iva_cop)}</p>
+                  )}
+                  {pagos.valor.unitario_sin_iva_cop != null && pagos.valor.unitario_con_iva_cop != null && (
+                    <p className="text-xs text-muted-foreground">Por unidad: {FORMATO_COP.format(pagos.valor.unitario_sin_iva_cop)} + IVA · {FORMATO_COP.format(pagos.valor.unitario_con_iva_cop)} con IVA</p>
+                  )}
+                </>
+              ) : (
+                <p className="text-sm font-semibold">
+                  {pagos.monto_acordado ?? (pagos.precio_acordado_usd != null ? `US$${pagos.precio_acordado_usd.toLocaleString("es-CO")}` : "Ver propuesta")}
+                </p>
+              )}
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Referencia</p>
@@ -464,6 +477,7 @@ export function PagoOrden({ ordenId, estadoOrden, esCliente, onPagoConfirmado }:
               </p>
             </div>
           </div>
+          <CuentaRegistradaPago cuenta={pagos.cuenta_registrada} />
           {pagos.hitos_pago.length > 0 && (
             <ol className="space-y-2">
               {pagos.hitos_pago.map((hito) => {

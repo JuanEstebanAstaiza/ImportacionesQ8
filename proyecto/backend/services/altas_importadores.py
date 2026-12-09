@@ -277,6 +277,8 @@ def enviar_a_revision(db: Session, importador: Importador, usuario_id: str) -> d
 
 
 def listar_altas_admin(db: Session, estado: Optional[str] = None) -> list[dict]:
+    from services import cuenta_registrada
+
     consulta = db.query(Importador).join(
         Usuario,
         (Usuario.importador_id == Importador.id) & (Usuario.rol == "importador"),
@@ -301,6 +303,7 @@ def listar_altas_admin(db: Session, estado: Optional[str] = None) -> list[dict]:
             "plazo_revision_hasta": expediente["plazo_revision_hasta"],
             "faltantes": expediente["faltantes"],
             "documentos": expediente["documentos"],
+            "cuenta_registrada": cuenta_registrada.a_dict(cuenta_registrada.de_empresa(db, empresa.id), completa=True),
         })
     return resultados
 
@@ -331,6 +334,12 @@ def decidir_alta(
         )
 
     if decision == "aprobar":
+        from services import cuenta_registrada
+
+        # Aprobar el expediente es comparar la cuenta con la certificación bancaria.
+        cuenta = cuenta_registrada.de_empresa(db, importador.id)
+        if cuenta is not None and cuenta.verificada_en is None:
+            cuenta_registrada.verificar(db, importador.id, {"user_id": admin_id, "rol": "admin"})
         importador.estado = "activo"
         importador.verificado = True
         importador.estado_expediente = "verificada"

@@ -101,7 +101,7 @@ Para la cuenta dueña o un asesor; siempre de su propia empresa. `dias=0` es tod
 | `pedidos_por_etapa` | Pedidos actuales por etapa (compra … entrega) |
 | `pedidos_entregados` | Pedidos entregados |
 | `motivos_perdida` | Descartes por motivo: precio, tiempo, condiciones, otro, sin_motivo |
-| `pendientes_responder` | Hasta 20, el más antiguo primero, con `horas_esperando` y `nivel`: `a_tiempo` (< 24 h), `atencion` (24–48 h), `urgente` (> 48 h) |
+| `pendientes_responder` | Hasta 20, el más antiguo primero, con `horas_esperando` y `nivel`: `a_tiempo` (< 1 día hábil), `atencion` (1–2 días hábiles), `urgente` (> 2 días hábiles). Desde 2026-12-08 son **horas hábiles** (sin sábados, domingos ni festivos de Colombia, `utils/dias_habiles.horas_habiles`) y corren desde la publicación, no desde la creación |
 | `trm`, `trm_fuente`, `moneda` | Siempre `COP` |
 
 Las tasas son de cohorte, es decir, sobre lo que entró en el periodo, aunque se cierre después. Por eso no superan el 100 %.

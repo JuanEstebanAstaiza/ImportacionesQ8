@@ -85,7 +85,7 @@ export function ImporterAdvisorsScreen({sb,initialAdvisors,onCreateAdvisor,onSet
     try{
       await onOpenInternalChat(asesor.id);
     }catch(err){
-      setStatusMessage(err instanceof Error ? err.message : "No se pudo abrir el canal con el asesor.");
+      setStatusMessage(err instanceof Error ? err.message : "No se pudo abrir el canal con esa persona.");
     }
   }
 
@@ -117,7 +117,7 @@ export function ImporterAdvisorsScreen({sb,initialAdvisors,onCreateAdvisor,onSet
   async function deactivate(id:string){
     // Se advierte del traspaso: el backend mueve sus cotizaciones y chats a la
     // cuenta dueña para que ninguna negociación quede sin responsable.
-    if(!confirm("¿Desactivar asesor? Sus cotizaciones y conversaciones abiertas pasarán a tu cuenta."))return;
+    if(!confirm("¿Quitar a esta persona del equipo? Sus solicitudes y conversaciones abiertas pasarán a tu cuenta."))return;
     setStatusMessage(await onSetAdvisorActive(id, false));
     setAdvisors((prev) => prev.map((advisor) => (
       advisor.id === id
@@ -140,11 +140,11 @@ export function ImporterAdvisorsScreen({sb,initialAdvisors,onCreateAdvisor,onSet
         <main className="flex-1 overflow-y-auto px-6 py-6 space-y-5">
           <div className="flex items-center justify-between">
             <div>
-              <Breadcrumb items={[{label:"Inicio",onClick:()=>sb.onNav("imp-dashboard")},{label:"Asesores"}]}/>
-              <h1 className="text-xl font-semibold mt-3">Gestión de asesores</h1>
+              <Breadcrumb items={[{label:"Inicio",onClick:()=>sb.onNav("imp-dashboard")},{label:"Equipo"}]}/>
+              <h1 className="text-xl font-semibold mt-3">Equipo de la importadora</h1>
               <p className="text-sm text-muted-foreground">{advisors.filter(a=>a.status==="activo").length} activos · {advisors.length} en total</p>
             </div>
-            <Button variant="primary" icon={<Plus className="w-4 h-4"/>} onClick={openCreate}>Nuevo asesor</Button>
+            <Button variant="primary" icon={<Plus className="w-4 h-4"/>} onClick={openCreate}>Agregar persona</Button>
           </div>
           {statusMessage&&(
             <Card padding="sm" className="border-emerald-200 bg-emerald-50">
@@ -161,7 +161,7 @@ export function ImporterAdvisorsScreen({sb,initialAdvisors,onCreateAdvisor,onSet
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-xs text-muted-foreground uppercase tracking-wide">
-                  <th className="text-left px-5 py-3 font-medium">Asesor</th>
+                  <th className="text-left px-5 py-3 font-medium">Persona</th>
                   <th className="text-left px-3 py-3 font-medium hidden md:table-cell">Estado</th>
                   <th className="text-left px-3 py-3 font-medium hidden lg:table-cell">Disponibilidad</th>
                   <th className="text-left px-3 py-3 font-medium hidden lg:table-cell">Cotizaciones</th>
@@ -213,7 +213,7 @@ export function ImporterAdvisorsScreen({sb,initialAdvisors,onCreateAdvisor,onSet
           </Card>
         </main>
       </div>
-      <Modal open={showModal} onClose={()=>setShowModal(false)} title={editAdv?"Editar asesor":"Nuevo asesor"}>
+      <Modal open={showModal} onClose={()=>setShowModal(false)} title={editAdv?"Editar persona del equipo":"Agregar persona al equipo"}>
         <div className="space-y-4">
           <div className="grid sm:grid-cols-2 gap-4">
             <Input label="Nombre completo" value={form.name} onChange={e=>setForm(p=>({...p,name:e.target.value}))}/>

@@ -114,6 +114,17 @@ export interface BackendCotizacion {
   /** Abiertas: propuestas ya enviadas y el tope (parámetro `propuestas_por_abierta`). */
   propuestas_enviadas?: number | null;
   cupo_propuestas?: number | null;
+  /** Solo en la vista de una importadora: quién pide, sin decir quién es. */
+  resumen_comprador?: ResumenComprador | null;
+  /** Solo en la cola de revisión del equipo (Z1). */
+  solicitante_nombre?: string | null;
+  /** Estado para el comprador (C0/C2); la vista de la importadora no lo trae. */
+  estado_publico?: EstadoPublicoSolicitud | null;
+  /** Decisión E: cuándo se cierra sola si el comprador no elige. */
+  cierre_sin_eleccion_en?: string | null;
+  motivo_cierre?: string | null;
+  motivo_cierre_detalle?: string | null;
+  cerrada_en?: string | null;
   plazo_suspendido_en?: string | null;
   aclaraciones_previas_habilitadas?: boolean;
 }
@@ -127,6 +138,38 @@ export interface PendienteVencimiento {
 }
 
 /** Una versión de una propuesta (`GET /propuestas/{id}/versiones`). */
+export type EstadoPublicoSolicitud =
+  | "en_revision" | "devuelta" | "publicada" | "con_propuestas" | "elegida_por_confirmar"
+  | "conectada" | "cerrada_sin_eleccion" | "vencida_sin_propuestas"
+  | "rechazada" | "rechazada_por_importadora" | "cancelada";
+
+export type MotivoCierre = "precio" | "tiempo" | "condiciones" | "ya_no_lo_necesito" | "otro";
+
+/** La única cuenta a la que el comprador le paga a la importadora. */
+export interface CuentaRegistrada {
+  banco: string;
+  tipo_cuenta: string;
+  titular: string;
+  ultimos_digitos: string;
+  numero_cuenta: string | null;
+  verificada: boolean;
+  verificada_en: string | null;
+  actualizada_en: string | null;
+}
+
+export interface ContextoRevision {
+  comprador: { nombre: string | null; email: string | null; tipo_negocio: string | null; ciudad: string | null };
+  llego_en: string;
+  contactos_detectados: Array<{ campo: string; tipo: string | null; valor: string | null }>;
+  historial: Array<{ tipo: string; fecha: string; quien: string | null; rol: string | null; estado_nuevo: string | null; motivo: string | null; detalle: string | null }>;
+}
+
+export interface ResumenComprador {
+  tipo_negocio: string | null;
+  ciudad: string | null;
+  ha_importado: boolean;
+}
+
 export interface PropuestaVersion {
   version: number;
   actual: boolean;
@@ -849,12 +892,22 @@ export const businessService = {
     return apiRequest<BackendCotizacion[]>("/cotizaciones/revision/pendientes", { method: "GET" });
   },
 
+  /** Z1: comprador, contactos que se ocultan al publicar e historial de acciones. */
+  getReviewContext(id: string): Promise<ContextoRevision> {
+    return apiRequest<ContextoRevision>(`/cotizaciones/revision/${id}/contexto`, { method: "GET" });
+  },
+
   listDeadlinesForReview(): Promise<PendienteVencimiento[]> {
     return apiRequest<PendienteVencimiento[]>("/cotizaciones/revision/por-vencer", { method: "GET" });
   },
 
   reviewQuote(id: string, accion: "publicar" | "devolver" | "rechazar", categoria?: string, mensaje?: string, proveedor_revisado = false): Promise<BackendCotizacion> {
     return apiRequest<BackendCotizacion>(`/cotizaciones/${id}/revision`, { method: "POST", body: { accion, categoria, mensaje, proveedor_revisado } });
+  },
+
+  /** «Cerrar sin elegir» (decisión E). */
+  closeWithoutChoosing(id: string, motivo: MotivoCierre, detalle?: string): Promise<BackendCotizacion> {
+    return apiRequest<BackendCotizacion>(`/cotizaciones/${id}/cerrar-sin-elegir`, { method: "POST", body: { motivo, detalle: detalle || null } });
   },
 
   resubmitQuote(id: string, payload: { nombre_producto: string; descripcion_cliente: string; cantidad_minima: number; ciudad_entrega: string; fotos_producto: string[]; tiene_proveedor: boolean; cotizacion_proveedor_archivo_id?: string; lugar_recepcion: string; medidas?: string; color?: string; fecha_requerida?: string | null }): Promise<BackendCotizacion> {
@@ -909,6 +962,14 @@ export const businessService = {
       method: "POST",
       body: payload,
     });
+  },
+
+  getRegisteredAccount(): Promise<CuentaRegistrada | null> {
+    return apiRequest<CuentaRegistrada | null>("/importadores/cuenta-registrada", { method: "GET" });
+  },
+
+  saveRegisteredAccount(payload: { banco: string; tipo_cuenta: string; titular: string; numero_cuenta: string }): Promise<CuentaRegistrada> {
+    return apiRequest<CuentaRegistrada>("/importadores/cuenta-registrada", { method: "PUT", body: payload });
   },
 
   submitImporterExpediente(): Promise<BackendExpedienteImportador> {

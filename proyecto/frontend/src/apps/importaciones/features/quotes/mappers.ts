@@ -1,13 +1,16 @@
 import type { BackendCotizacion } from "@/services/business.service";
 import type { Importer } from "@/types/importer";
 import type { Quote } from "@/types/quote";
+import { parseBackendDate } from "@/utils/date";
 
 const PRICE_CURRENCIES = ["USD", "EUR", "COP", "MXN", "CLP", "PEN", "GBP"];
 
+// El backend guarda UTC sin zona: se lee como UTC y se muestra el día en Colombia,
+// el mismo que usan el historial y los plazos.
 function formatShortDate(value: string): string {
-  const date = new Date(value);
+  const date = parseBackendDate(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("es-CO", { day: "2-digit", month: "short" });
+  return date.toLocaleDateString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short" });
 }
 
 function backendEstadoToUi(estado: string): Quote["status"] {
@@ -92,6 +95,14 @@ export function mapBackendQuoteToUi(cot: BackendCotizacion, importers: Importer[
     fechaLimitePropuestas: cot.fecha_limite_propuestas ?? null,
     propuestasEnviadas: cot.propuestas_enviadas ?? null,
     cupoPropuestas: cot.cupo_propuestas ?? null,
+    resumenComprador: cot.resumen_comprador
+      ? { tipoNegocio: cot.resumen_comprador.tipo_negocio, ciudad: cot.resumen_comprador.ciudad, haImportado: cot.resumen_comprador.ha_importado }
+      : null,
+    estadoPublico: cot.estado_publico ?? null,
+    cierreSinEleccionEn: cot.cierre_sin_eleccion_en ?? null,
+    motivoCierre: cot.motivo_cierre ?? null,
+    motivoCierreDetalle: cot.motivo_cierre_detalle ?? null,
+    cerradaEn: cot.cerrada_en ?? null,
     plazoSuspendidoEn: cot.plazo_suspendido_en ?? null,
     aclaracionesPreviasHabilitadas: cot.aclaraciones_previas_habilitadas ?? false,
   };

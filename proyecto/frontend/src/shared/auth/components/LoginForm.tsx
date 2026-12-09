@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Building2, Eye, EyeOff, Factory, Info, Loader2, LogIn, Mail, Lock, UserRound, Users } from "lucide-react";
+import { Building2, Eye, EyeOff, Factory, Info, Loader2, LogIn, Mail, Lock, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -34,10 +34,10 @@ interface LoginFormProps {
 
 // El backend guarda "importador", no "importadora": este selector es la única
 // pantalla donde ese desajuste de nombres tiene que traducirse antes de viajar.
+// El equipo de la importadora (rol `asesor`) entra por «Importadora».
 const ROLE_OPTIONS: Array<{ role: PortalRole; backendRole: BackendAuthRole; label: string; icon: React.ReactNode }> = [
   { role: "solicitante", backendRole: "solicitante", label: "Comprador", icon: <UserRound className="h-4 w-4" /> },
   { role: "importadora", backendRole: "importador", label: "Importadora", icon: <Building2 className="h-4 w-4" /> },
-  { role: "asesor", backendRole: "asesor", label: "Asesor", icon: <Users className="h-4 w-4" /> },
   { role: "maquiladora", backendRole: "maquiladora", label: "Maquila", icon: <Factory className="h-4 w-4" /> },
 ];
 

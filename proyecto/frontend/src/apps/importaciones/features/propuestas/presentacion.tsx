@@ -1,6 +1,6 @@
 import { clsx } from "clsx";
 import type { BackendPropuesta } from "@/services/business.service";
-import { leerPropuesta, pesos as pesosCop } from "@apps/importaciones/features/propuestas/calculo";
+import { leerPropuesta, pesos as pesosCop, textoLibre } from "@apps/importaciones/features/propuestas/calculo";
 import type { MotivoEleccion } from "@/services/business.service";
 
 export function leerCondicionesPropuesta(texto: string | null | undefined): { descripcion: string; ventajas: string; detalles: string[] } {
@@ -29,7 +29,7 @@ export function leerCondicionesPropuesta(texto: string | null | undefined): { de
   } catch {
     // El texto puede ser una observación libre.
   }
-  return { ...vacio, descripcion: texto };
+  return { ...vacio, descripcion: textoLibre(texto) };
 }
 
 export function PrecioPropuesta({ propuesta, tamano = "sm" }: { propuesta: BackendPropuesta; tamano?: "sm" | "base" }) {
