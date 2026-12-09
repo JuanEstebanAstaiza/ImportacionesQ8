@@ -221,6 +221,10 @@ class ComprobanteEntrada(BaseModel):
     nota: str = Field("", max_length=500)
 
 
+class FacturaEntrada(BaseModel):
+    archivo_id: str = Field(..., max_length=40)
+
+
 class MensajeEntrada(BaseModel):
     contenido: str = Field("", max_length=4000)
     archivo_id: Optional[str] = Field(None, max_length=40)

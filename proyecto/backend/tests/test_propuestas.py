@@ -1,12 +1,13 @@
 import pytest
 from uuid import uuid4
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import MagicMock
 
 # Importar modelos y schemas necesarios
 from models.propuesta import Propuesta, EstadoPropuesta
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.usuario import Usuario
+from models.chat import ConversacionChat
 from utils.security import hash_password, create_access_token
 from conftest import asignar_en_bd, crear_empresa_importadora, auth_headers_for
 
@@ -74,6 +75,25 @@ def auth_headers_importador(test_importador_user):
 
 
 class TestEnviarPropuesta:
+
+    def test_no_acepta_propuestas_fuera_del_plazo(
+        self, client, db_session, test_cotizacion_abierta, auth_headers_importador,
+    ):
+        test_cotizacion_abierta.fecha_limite_propuestas = datetime.utcnow() - timedelta(seconds=1)
+        db_session.commit()
+        response = client.post(
+            "/propuestas",
+            json={
+                "cotizacion_id": str(test_cotizacion_abierta.id),
+                "precio_ofrecido_usd": 3.20,
+                "tiempo_estimado_entrega": "45 días",
+                "incoterm": "FOB",
+            },
+            headers=auth_headers_importador,
+        )
+
+        assert response.status_code == 409
+        assert response.json()["detail"] == "El plazo para enviar propuestas terminó."
     
     def test_enviar_propuesta_exitoso(self, client, db_session, test_cotizacion_abierta, test_importador_user, auth_headers_importador):
         """POST /propuestas - Crear propuesta exitosamente"""
@@ -252,12 +272,9 @@ class TestListarPropuestas:
 
 
 class TestAceptarPropuesta:
-    """Semana 4 - Fase 5: `PUT /cotizaciones/{id}/propuestas/aceptar` ya NO finaliza
-    la propuesta de forma unilateral; solo abre el chat de negociación. La
-    finalización real requiere doble aceptación mutua (ver `TestPreaceptarPropuesta`)."""
+    """La ruta heredada no abre chat; la Conexión requiere confirmación mutua."""
 
-    def test_aceptar_propuesta_abre_chat_sin_finalizar(self, client, db_session, test_cotizacion_abierta, auth_headers_solicitante):
-        """PUT /cotizaciones/{id}/propuestas/aceptar - Abre negociación sin aceptar definitivamente"""
+    def test_ruta_heredada_bloquea_chat_antes_de_la_conexion(self, client, db_session, test_cotizacion_abierta, auth_headers_solicitante):
         importador_user = Usuario(
             id=str(uuid4()),
             email="importador_acepta@example.com",
@@ -311,9 +328,9 @@ class TestAceptarPropuesta:
             headers=auth_headers_solicitante
         )
 
-        assert response.status_code == 200
+        assert response.status_code == 409
 
-        # La propuesta sigue pendiente: aceptar aquí solo abre el chat de negociación
+        # La ruta no cambia el estado ni crea una conversación.
         db_session.refresh(propuesta)
         assert propuesta.estado == EstadoPropuesta.pendiente
 
@@ -324,6 +341,7 @@ class TestAceptarPropuesta:
         # La cotización sigue en "propuestas_recibidas" hasta la doble aceptación
         db_session.refresh(test_cotizacion_abierta)
         assert test_cotizacion_abierta.estado == EstadoCotizacion.propuestas_recibidas
+        assert db_session.query(ConversacionChat).filter_by(cotizacion_id=test_cotizacion_abierta.id).first() is None
 
     def test_aceptar_propuesta_sin_autorizacion(self, client, db_session, test_cotizacion_abierta, auth_headers_importador):
         """PUT /cotizaciones/{id}/propuestas/aceptar - Importador no puede aceptar propuestas"""
@@ -336,14 +354,14 @@ class TestAceptarPropuesta:
         assert response.status_code == 403
     
     def test_aceptar_propuesta_sin_propuestas(self, client, db_session, test_cotizacion_abierta, auth_headers_solicitante):
-        """PUT /cotizaciones/{id}/propuestas/aceptar - Error si no hay propuestas pendientes"""
+        """La ruta heredada queda bloqueada incluso si no hay propuestas."""
         response = client.put(
             f"/cotizaciones/{test_cotizacion_abierta.id}/propuestas/aceptar",
             json={"importador_id": str(uuid4())},
             headers=auth_headers_solicitante
         )
         
-        assert response.status_code == 400
+        assert response.status_code == 409
 
 
 class TestPreaceptarPropuesta:

@@ -192,7 +192,7 @@ export function HelpSupportScreen({sb,role,onPedirSoporte}:{sb:SidebarCtrl;role:
                 ))}
               </div>
               <div className="mt-4 rounded-lg border border-border p-3 text-xs text-muted-foreground">
-                Al abrir un ticket, incluye el código de cotización (COT-…) o de operación (ORD-…) y el mensaje de error
+                Al abrir un ticket, incluye el código de cotización (COT-…) o de orden u operación (ORD-… u OP-…) y el mensaje de error
                 completo. Con eso el equipo reproduce el caso sin tener que preguntarte.
               </div>
             </Card>

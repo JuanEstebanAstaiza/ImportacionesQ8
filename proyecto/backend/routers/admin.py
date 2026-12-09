@@ -3,10 +3,10 @@ from html import escape
 from datetime import datetime
 from pathlib import Path
 from uuid import UUID as PyUUID, uuid4
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, aliased
 
@@ -16,14 +16,17 @@ from models.tier import MovimientoPuntoCotizacion, UmbralTierCotizante
 from models.importador import Importador
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.propuesta import Propuesta, EstadoPropuesta
-from models.orden import Orden
+from models.orden import EstadoOrden, Orden
+from services.formulario_propuesta import proyectar_condiciones_adicionales
 from models.certificacion import Certificacion, CertificacionImportador
 from models.solicitud_recreacion import SolicitudRecreacion, EstadoSolicitudRecreacion
 from models.credito import MovimientoCredito, TipoMovimientoCredito
 from schemas.importador import AdminCrearImportadorRequest, AdminCrearImportadorResponse, ImportadorResponse
+from schemas.altas import AceptarAltaImportadorRequest, AltaImportadorAdminItem
 from schemas.admin import (
     UsuarioAdminResponse,
     UsuarioEstadoUpdate,
+    UsuarioListaEsperaUpdate,
     DisputaOrdenResponse,
     MetricasResponse,
     ConversacionAdminItem,
@@ -70,6 +73,7 @@ from services.certificacion_service import (
     certificaciones_por_importador,
     puntaje_de,
 )
+from services.altas_importadores import decidir_alta, listar_altas_admin
 from utils.dependencies import get_db, require_rol, require_rol_in
 
 # Lo que el equipo de atención al cliente comparte con la administración: la
@@ -84,6 +88,74 @@ logger = logging.getLogger("importacionesq8")
 router = APIRouter(prefix="/admin", tags=["Administración"])
 
 ROLES_CORREO_ADMIN = {"solicitante", "importador", "asesor", "soporte", "designer", "admin"}
+
+
+@router.get("/altas", response_model=List[AltaImportadorAdminItem])
+async def listar_altas_importadores(
+    estado: Optional[str] = Query(None, pattern="^(por_completar|en_revision|devuelto|rechazada|reverificacion)$"),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin")),
+):
+    if estado == "reverificacion":
+        from datetime import datetime
+        from services import cuenta_registrada
+        from services.altas_importadores import construir_expediente
+
+        empresas = db.query(Importador).filter(
+            Importador.estado_expediente == "verificada",
+            Importador.proxima_verificacion_en.is_not(None),
+            Importador.proxima_verificacion_en <= datetime.utcnow(),
+        ).order_by(Importador.proxima_verificacion_en.asc()).limit(300).all()
+        resultado = []
+        for empresa in empresas:
+            expediente = construir_expediente(db, empresa)
+            resultado.append({
+                "importador_id": str(empresa.id),
+                "nombre_empresa": empresa.nombre_empresa,
+                "nit": empresa.nit,
+                "email_representante": db.query(Usuario.email).filter(
+                    Usuario.importador_id == empresa.id,
+                    Usuario.rol == "importador",
+                ).order_by(Usuario.fecha_creacion.asc()).scalar(),
+                "estado": "reverificacion",
+                "enviado_a_revision_en": empresa.enviado_a_revision_en,
+                "plazo_revision_hasta": expediente["plazo_revision_hasta"],
+                "faltantes": expediente["faltantes"],
+                "documentos": expediente["documentos"],
+                "cuenta_registrada": cuenta_registrada.a_dict(cuenta_registrada.de_empresa(db, empresa.id), completa=True),
+            })
+        return resultado
+    return listar_altas_admin(db, estado)
+
+
+@router.put("/importadores/{importador_id}/cuenta-registrada/verificar")
+async def verificar_cuenta_registrada(
+    importador_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin")),
+):
+    """El equipo comparó la Cuenta Registrada con la certificación bancaria."""
+    from services import cuenta_registrada
+
+    cuenta = cuenta_registrada.verificar(db, importador_id, current_user)
+    db.commit()
+    return cuenta_registrada.a_dict(cuenta, completa=True)
+
+
+@router.put("/altas/{importador_id}", response_model=dict)
+async def resolver_alta_importador(
+    importador_id: str,
+    datos: AceptarAltaImportadorRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin")),
+):
+    return decidir_alta(
+        db,
+        importador_id=importador_id,
+        admin_id=str(current_user["user_id"]),
+        decision=datos.decision,
+        motivo=datos.motivo,
+    )
 
 
 def _validar_tier_admin(tier: str) -> str:
@@ -563,10 +635,19 @@ class CambioModulos(BaseModel):
     registro: Optional[bool] = None
     solo_con_plan: Optional[bool] = None
     cotizaciones_abiertas: Optional[bool] = None
+    publicar_sin_revision: Optional[bool] = None
     cobro_cotizaciones: Optional[bool] = None
     pago_manual_cursos: Optional[bool] = None
+    gratuidad_cotizaciones: Optional[bool] = None
+    gratuidad_cursos: Optional[bool] = None
+    gratuidad_planes: Optional[bool] = None
+    gratuidad_tendencias: Optional[bool] = None
+    gratuidad_comisiones: Optional[bool] = None
     liquidaciones: Optional[bool] = None
     maquilas: Optional[bool] = None
+    pagos_importaciones: Optional[bool] = None
+    pagos_maquilas: Optional[bool] = None
+    pagos_liquidaciones: Optional[bool] = None
 
 
 @router.get("/modulos")
@@ -575,6 +656,31 @@ async def ver_modulos(db: Session = Depends(get_db), current_user: dict = Depend
     from services import modulos
 
     return modulos.todos(db)
+
+
+@router.get("/parametros-importacion")
+async def ver_parametros_importacion(db: Session = Depends(get_db), current_user: dict = Depends(require_rol("admin"))):
+    """Plazos, cupos y opciones del flujo de Importación, con su descripción y los últimos cambios."""
+    from services import parametros_importacion as parametros
+
+    return {"valores": parametros.todos(db), **parametros.descripcion(), "cambios": parametros.historial(db)}
+
+
+@router.put("/parametros-importacion")
+async def cambiar_parametros_importacion(
+    datos: Dict[str, Any] = Body(...),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin")),
+):
+    """Solo los campos enviados; se validan todos antes de guardar. Aplica a lo que ocurra después."""
+    from services import parametros_importacion as parametros
+
+    try:
+        parametros.guardar(db, datos, current_user["user_id"])
+    except parametros.ParametroInvalido as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    db.commit()
+    return {"valores": parametros.todos(db), **parametros.descripcion(), "cambios": parametros.historial(db)}
 
 
 @router.put("/modulos")
@@ -860,17 +966,48 @@ async def buscar_usuarios(
 async def listar_usuarios(
     rol: Optional[str] = Query(None, description="Filtrar por rol"),
     activo: Optional[bool] = Query(None, description="Filtrar por estado activo/inactivo"),
+    en_lista_espera: Optional[bool] = Query(None, description="Cuentas en la lista de espera de apertura"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_rol("admin"))
 ):
-    """Monitoreo de cuentas de la plataforma, filtrable por rol y estado."""
+    """Monitoreo de cuentas de la plataforma, filtrable por rol, estado y lista de espera."""
     query = db.query(Usuario)
     if rol:
         query = query.filter(Usuario.rol == rol)
     if activo is not None:
         query = query.filter(Usuario.activo == activo)
+    if en_lista_espera is not None:
+        query = query.filter(Usuario.en_lista_espera.is_(en_lista_espera))
 
     return query.order_by(Usuario.fecha_creacion.desc()).limit(200).all()
+
+
+@router.put("/usuarios/{usuario_id}/lista-espera", response_model=UsuarioAdminResponse)
+async def actualizar_lista_espera_usuario(
+    usuario_id: str,
+    datos: UsuarioListaEsperaUpdate,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin"))
+):
+    """Deja entrar a una cuenta de la lista de espera antes de abrir el registro."""
+    from services import lista_espera
+
+    try:
+        usuario_id_str = str(PyUUID(usuario_id))
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID de usuario inválido")
+
+    usuario = db.query(Usuario).filter(Usuario.id == usuario_id_str).first()
+    if not usuario:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
+
+    if datos.en_lista_espera:
+        usuario.en_lista_espera = True
+    else:
+        lista_espera.dejar_entrar(db, usuario)
+    db.commit()
+    db.refresh(usuario)
+    return usuario
 
 
 @router.put("/usuarios/{usuario_id}/estado", response_model=UsuarioAdminResponse)
@@ -1075,6 +1212,7 @@ async def resolver_disputa(
 
     db.commit()
     db.refresh(orden)
+    from services import pagos_orden
 
     return OrdenResponse(
         id=str(orden.id),
@@ -1085,8 +1223,12 @@ async def resolver_disputa(
         estado=orden.estado.value if hasattr(orden.estado, "value") else orden.estado,
         precio_acordado_usd=orden.precio_acordado_usd,
         tiempo_estimado_entrega=orden.tiempo_estimado_entrega,
-        condiciones_adicionales=orden.condiciones_adicionales,
+        condiciones_adicionales=proyectar_condiciones_adicionales(
+            orden.condiciones_adicionales, current_user.get("rol")
+        ),
         shipping_mark=orden.shipping_mark,
+        codigo=pagos_orden.codigo(orden),
+        etapa=pagos_orden.etiqueta_etapa(orden),
         en_disputa=orden.en_disputa,
         motivo_disputa=orden.motivo_disputa,
         historial_estados=[],
@@ -1224,6 +1366,26 @@ async def resolver_recreacion(
     cotizacion.estado = EstadoCotizacion.cancelada.value
     cotizacion.cancelada_por_error = datos.parte_atribuida_final
     cotizacion.motivo_cancelacion = solicitud.motivo
+
+    # La orden de esa solicitud tampoco sigue: se cancela, y su comisión sin
+    # pagar se anula para no cobrarle a la importadora una operación que no existe.
+    orden = db.query(Orden).filter(Orden.cotizacion_id == cotizacion.id).first()
+    if orden is not None and orden.estado != EstadoOrden.cancelada.value:
+        from models.orden import HistorialEstadosOrden
+        from services import comisiones as comisiones_svc
+        from services.eventos import evento_pedido
+
+        orden_previo = orden.estado.value if hasattr(orden.estado, "value") else orden.estado
+        orden.estado = EstadoOrden.cancelada.value
+        orden.fecha_actualizacion = datetime.utcnow()
+        db.add(HistorialEstadosOrden(
+            orden_id=orden.id, estado_anterior=orden_previo, estado_nuevo=EstadoOrden.cancelada.value,
+            fecha_cambio=datetime.utcnow(),
+        ))
+        evento_pedido(db, orden, estado_anterior=orden_previo, estado_nuevo=EstadoOrden.cancelada.value,
+                      usuario=current_user)
+        comisiones_svc.anular_por_cancelacion(db, orden, str(current_user["user_id"]),
+                                              motivo="recreacion_aprobada")
 
     from services.eventos import TiposEvento, evento_solicitud
 
@@ -1922,6 +2084,7 @@ async def listar_conversaciones_admin(
         .outerjoin(solicitante, solicitante.id == ConversacionChat.solicitante_id)
         .outerjoin(contraparte, contraparte.id == ConversacionChat.importador_usuario_id)
         .outerjoin(Importador, Importador.id == contraparte.importador_id)
+        .filter(ConversacionChat.tipo != "reserva")
     )
 
     if importador_id:
@@ -2008,7 +2171,7 @@ async def leer_conversacion_admin(
     from models.chat import ConversacionChat, MensajeChat
 
     conversacion = db.query(ConversacionChat).filter(ConversacionChat.id == conversacion_id).first()
-    if not conversacion:
+    if not conversacion or conversacion.tipo == "reserva":
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversación no encontrada")
 
     filas = (
@@ -2059,7 +2222,7 @@ async def responder_conversacion_admin(
     from services.notificacion_service import notificar
 
     conversacion = db.query(ConversacionChat).filter(ConversacionChat.id == conversacion_id).first()
-    if not conversacion:
+    if not conversacion or conversacion.tipo == "reserva":
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversación no encontrada")
 
     texto = datos.contenido.strip()

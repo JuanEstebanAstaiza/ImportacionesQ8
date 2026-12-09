@@ -40,9 +40,9 @@ export function LegalPolicyScreen({ page, onBack, onOpen }: LegalPolicyScreenPro
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="sticky top-0 flex items-center justify-between px-6 py-3.5 bg-white border-b border-border z-10">
+      <header className="sticky top-0 flex items-center justify-between bg-white px-4 py-3.5 border-b border-border z-10 sm:px-6">
         <img src={dark ? "/brand/zarpi-wordmark-acid.svg" : "/brand/zarpi-wordmark.svg"} alt="Zarpi" className="h-8 w-28 object-contain object-left" />
-        <div className="flex items-center gap-2">
+        <div className="flex flex-shrink-0 items-center gap-2">
             <button
               onClick={toggleTheme}
               title={dark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
@@ -70,8 +70,8 @@ export function LegalPolicyScreen({ page, onBack, onOpen }: LegalPolicyScreenPro
               aria-current={otro === page ? "page" : undefined}
               className={
                 otro === page
-                  ? "h-8 px-3 rounded-full text-xs font-semibold bg-primary text-primary-foreground dark:bg-accent dark:text-accent-foreground"
-                  : "h-8 px-3 rounded-full text-xs font-medium border border-border text-muted-foreground transition-colors hover:text-foreground hover:bg-muted"
+                  ? "min-h-8 max-w-full rounded-full bg-primary px-3 py-1 text-left text-xs font-semibold text-primary-foreground dark:bg-accent dark:text-accent-foreground"
+                  : "min-h-8 max-w-full rounded-full border border-border px-3 py-1 text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:bg-muted"
               }
             >
               {ETIQUETA[otro]}
@@ -87,7 +87,7 @@ export function LegalPolicyScreen({ page, onBack, onOpen }: LegalPolicyScreenPro
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{documento.titulo}</h1>
         {documento.resumen && <p className="text-muted-foreground mt-3">{documento.resumen}</p>}
         <p className="text-xs text-muted-foreground mt-3">
-          Versión {documento.version} · Vigente desde el {documento.vigenteDesde}
+          Versión {documento.version} · {documento.provisional ? "Pendiente de aprobación legal" : `Vigente desde el ${documento.vigenteDesde}`}
         </p>
 
         <div className="mt-8 p-5 bg-muted rounded-xl border border-border">
@@ -129,7 +129,7 @@ export function LegalPolicyScreen({ page, onBack, onOpen }: LegalPolicyScreenPro
 
         <div className="mt-14 p-6 rounded-xl border border-border text-sm">
           <p className="font-semibold text-foreground mb-3">{documento.tituloDatos}</p>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-muted-foreground">
+          <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-muted-foreground">
             <dt>Razón social</dt><dd className="text-foreground">{EMPRESA.razonSocial}</dd>
             <dt>NIT</dt><dd className="text-foreground">{EMPRESA.nit}</dd>
             {documento.mostrarMatricula && (
@@ -138,7 +138,7 @@ export function LegalPolicyScreen({ page, onBack, onOpen }: LegalPolicyScreenPro
             <dt>Domicilio</dt><dd className="text-foreground">{EMPRESA.domicilio}</dd>
             <dt>Teléfono</dt><dd className="text-foreground">{EMPRESA.telefono}</dd>
             <dt>Correo</dt>
-            <dd>
+            <dd className="min-w-0 break-all">
               <a href={`mailto:${EMPRESA.correo}`} className="text-primary dark:text-accent font-medium hover:underline">{EMPRESA.correo}</a>
             </dd>
           </dl>

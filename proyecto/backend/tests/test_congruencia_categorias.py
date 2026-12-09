@@ -25,6 +25,11 @@ from utils.security import hash_password
 from conftest import asignar_en_bd, auth_headers_for, crear_empresa_importadora, crear_usuario_con_token
 
 
+# Estas pruebas cubren lo que pasa después de publicar: la solicitud se publica
+# al crearla (Módulos › Publicar sin revisión).
+pytestmark = pytest.mark.usefixtures("sin_revision")
+
+
 class TestClaveCategoria:
     @pytest.mark.parametrize(
         "a, b",

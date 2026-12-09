@@ -25,7 +25,8 @@ const ESTILO: Record<string, string> = {
   muestra: "bg-sky-500/10 text-sky-800 dark:text-sky-300",
   produccion: "bg-primary/10 text-primary dark:bg-accent/15 dark:text-accent",
   despachado: "bg-amber-500/10 text-amber-800 dark:text-amber-300",
-  entregado: "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
+  entregado: "bg-amber-500/10 text-amber-800 dark:text-amber-300",
+  cerrado: "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
   cancelado: "bg-muted text-muted-foreground",
 };
 
@@ -282,7 +283,7 @@ function SeccionResena({ p }: { p: Pedido }) {
   const { ocupado, ejecutar } = useAccion();
   const [valores, setValores] = useState({ calificacion: 0, puntualidad: 0, calidad: 0, comunicacion: 0 });
   const [comentario, setComentario] = useState("");
-  if (p.estado !== "entregado") return null;
+  if (p.estado !== "entregado" && p.estado !== "cerrado") return null;
   if (p.resena) {
     return (
       <Card padding="lg" className="space-y-3">
@@ -357,6 +358,31 @@ function RepetirModal({ p, abierto, onCerrar, onRepetido }: { p: Pedido; abierto
   );
 }
 
+/** Entregado · por facturar: la maquila sube la factura y el pedido se cierra. */
+function SeccionFactura({ p }: { p: Pedido }) {
+  const { ocupado, ejecutar } = useAccion();
+  if (p.estado !== "entregado" && p.estado !== "cerrado") return null;
+  return (
+    <Card padding="lg" className="space-y-3">
+      <div>
+        <h3 className="font-semibold">Factura</h3>
+        <p className="text-sm text-muted-foreground">
+          {p.factura
+            ? "Pedido cerrado con la factura electrónica de la maquila."
+            : p.acciones.subir_factura
+              ? "Sube la factura electrónica del pedido. Sin factura el pedido no se cierra."
+              : "La maquila subirá la factura electrónica para cerrar el pedido."}
+        </p>
+      </div>
+      {p.factura && <ArchivosVista archivos={[p.factura.archivo]} tamano="sm" />}
+      {p.acciones.subir_factura && (
+        <SubirArchivoMaquila tipo="factura" etiqueta={ocupado === "factura" ? "Subiendo…" : "Subir factura y cerrar"}
+          onSubido={(a) => void ejecutar("factura", () => maquilasService.subirFactura(p.id, a.id), "Factura enviada: el pedido quedó cerrado")} />
+      )}
+    </Card>
+  );
+}
+
 function SeccionPagos({ p }: { p: Pedido }) {
   const { ocupado, ejecutar } = useAccion();
   const [rechazando, setRechazando] = useState<string | null>(null);
@@ -368,7 +394,10 @@ function SeccionPagos({ p }: { p: Pedido }) {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h3 className="font-semibold">Pagos</h3>
-          <p className="text-sm text-muted-foreground">El pago va directo a la maquila; aquí queda el registro de cada comprobante.</p>
+          <p className="text-sm text-muted-foreground">
+            El pago va directo a la maquila; aquí queda el registro de cada comprobante.
+            {p.pagos_obligatorios === false && " Por ahora el pago es opcional: no frena la muestra, la producción ni el despacho."}
+          </p>
         </div>
         <p className="text-sm"><span className="font-semibold">{pesos(p.pagado)}</span> <span className="text-muted-foreground">de {pesos(p.total)} confirmados</span></p>
       </div>
@@ -470,6 +499,7 @@ function DetallePedido({ id, onVolver, onReportar, onRepetido }: {
 
       <div className="grid gap-5 xl:grid-cols-[1.4fr_1fr]">
         <div className="space-y-5">
+          <SeccionFactura p={p} />
           <SeccionResena p={p} />
           <SeccionMuestra p={p} />
           <SeccionEtapas p={p} />

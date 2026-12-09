@@ -21,9 +21,8 @@ class TipoMensajeChat(str, enum.Enum):
     # Precio estimado con la calculadora que hubo en el chat, ya retirada. Se
     # conserva para leer los mensajes viejos (se muestran como texto).
     estimacion = "estimacion"
-    # Tarjeta de una propuesta enviada (services/formulario_propuesta.py). Solo
-    # la crea el backend al enviar o editar la propuesta: el cliente no puede
-    # forjarla por los canales genéricos.
+    # Tarjetas de propuestas históricas; las propuestas nuevas no se publican
+    # en el chat antes de la Conexión.
     propuesta = "propuesta"
 
 
@@ -72,11 +71,9 @@ PESO_URGENCIA = {
 class ConversacionChat(Base):
     """Hilo de mensajería, en cualquiera de sus dos formas.
 
-    **negociacion** — solicitante ↔ empresa importadora. Nace en cuanto un asesor
-    reclama la cotización, para que la negociación empiece sin esperar a que el
-    cliente dé el primer paso. `orden_id` se rellena cuando la propuesta queda
-    aceptada por ambas partes; a partir de ahí el mismo hilo pasa a ser el del
-    seguimiento del embarque.
+    **negociacion** — solicitante ↔ empresa importadora. Nace tras la confirmación
+    mutua de una propuesta, asociada desde el inicio a su orden; desde entonces
+    también sirve para el seguimiento del embarque.
 
     **interna** — cuenta dueña ↔ asesor. Canal de coordinación del equipo, donde
     la empresa le indica al asesor cuándo mover el estado de una orden

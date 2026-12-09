@@ -1,4 +1,5 @@
 import type { Screen } from "@/app/rutas";
+import type { Producto } from "@shared/suite/suite";
 
 export interface AppNotification {
   id: string;
@@ -7,6 +8,7 @@ export interface AppNotification {
   body: string;
   date: string;
   read: boolean;
+  producto?: Producto;
   cotizacionId?: string;
   conversationId?: string;
   approval?: boolean;

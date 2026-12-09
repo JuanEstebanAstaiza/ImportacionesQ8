@@ -37,7 +37,7 @@ export function OrdersScreen({onViewOrder,sb,orders,importers}:{onViewOrder:(id:
           <div><Breadcrumb items={[{label:"Inicio",onClick:()=>sb.onNav(sb.navItems[0]?.key || "dashboard")},{label:"Operaciones"}]}/><h1 className="text-xl font-semibold tracking-tight mt-3">Operaciones</h1></div>
           <PendientesDeResena/>
           {orders.length===0 ? (
-            <Card padding="lg" className="border-dashed"><div className="flex flex-col items-center text-center py-8 gap-2"><ShoppingCart className="w-10 h-10 text-muted-foreground/30"/><p className="font-medium">Sin operaciones</p><p className="text-sm text-muted-foreground">No tienes operaciones activas en backend.</p></div></Card>
+            <Card padding="lg" className="border-dashed"><div className="flex flex-col items-center text-center py-8 gap-2"><ShoppingCart className="w-10 h-10 text-muted-foreground/30"/><p className="font-medium">Sin operaciones</p><p className="text-sm text-muted-foreground">Aún no tienes operaciones activas.</p></div></Card>
           ) : (
           <div className="space-y-3">{orders.map(ord=>{const imp=importers.find(i=>i.id===ord.importerId);return(
             <Card key={ord.id} padding="md" className="hover:shadow-md transition-all">

@@ -23,6 +23,8 @@ class TiposEvento:
     SOLICITUD_DESASIGNADA = "solicitud_desasignada"
     SOLICITUD_VISTA = "solicitud_vista"
     SOLICITUD_CANCELADA = "solicitud_cancelada"
+    ACLARACION_SOLICITADA = "aclaracion_solicitada"
+    ACLARACION_RESPONDIDA = "aclaracion_respondida"
     PROPUESTA_ENVIADA = "propuesta_enviada"
     PROPUESTA_EDITADA = "propuesta_editada"
     PROPUESTA_EN_NEGOCIACION = "propuesta_en_negociacion"
@@ -53,6 +55,8 @@ ETAPA_POR_ESTADO_ORDEN = {
     "aduana_nacionalizacion": "nacionalizacion",
     "bodega_local": "entrega",
     "entregado": "entregado",
+    "cerrada": "entregado",
+    "cancelada": "cancelada",
 }
 
 

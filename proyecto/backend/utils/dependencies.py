@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import Depends, HTTPException, status
@@ -13,6 +13,8 @@ except Exception:
 
 from utils.security import decode_access_token, JWTError
 from services.token_revocation import jti_revocado
+from models.usuario import ROLES_EQUIPO
+import config
 
 security = HTTPBearer(auto_error=False)
 
@@ -88,12 +90,40 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    try:
+        token_session_version = int(payload.get("session_version", 0))
+        auth_time = float(payload.get("auth_time") or payload.get("iat"))
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token inválido",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if token_session_version != usuario.session_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sesión revocada",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if usuario.rol in ROLES_EQUIPO:
+        limite_sesion = config.SESION_EQUIPO_MAX_HORAS * 60 * 60
+        if datetime.now(timezone.utc).timestamp() - auth_time >= limite_sesion:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="La sesión del equipo expiró; inicia sesión nuevamente",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
     return {
         "user_id": str(usuario.id),
         "rol": usuario.rol,
         "importador_id": usuario.importador_id,
         "jti": jti,
         "exp": payload.get("exp"),
+        "auth_time": auth_time,
+        "session_version": token_session_version,
         "token": token,
     }
 

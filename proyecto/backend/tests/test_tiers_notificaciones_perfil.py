@@ -69,6 +69,31 @@ def _movimientos(db_session, usuario_id):
 
 # ==================== 1. Tier de empresa y desbloqueo server-side ====================
 
+def test_lanzamiento_no_cobra_ni_bloquea_por_tier_o_plan(client, db_session, monkeypatch):
+    import config
+    from services import modulos
+    monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", True)
+    monkeypatch.setattr(config, "COBRO_A_SOLICITANTES", True)
+    activo_original = modulos.activo
+    monkeypatch.setattr(modulos, "activo", lambda db, nombre: True if nombre in {
+        "cobro_cotizaciones",
+    } else activo_original(db, nombre))
+    empresa, _ = _empresa(db_session, tier="Gold")
+    usuario, headers = _cotizante(db_session, puntos=0)
+
+    response = client.post("/cotizaciones", json=_payload(empresa.id), headers=headers)
+    assert response.status_code == 201, response.text
+    assert response.json()["bloqueada"] is False
+    assert response.json()["costo_creditos"] == 0
+    db_session.refresh(usuario)
+    assert usuario.puntos_cotizacion == 0
+    assert _movimientos(db_session, usuario.id) == []
+    flags = client.get("/configuracion-publica").json()
+    assert flags["cotizaciones_gratis_lanzamiento"] is True
+    assert flags["cobro_cotizaciones"] is False
+    assert flags["solo_con_plan"] is False
+
+
 class TestTierEmpresaPersistencia:
     def test_put_empresa_persiste_tier_de_primer_nivel(self, client, db_session):
         importador, dueño = _empresa(db_session)
@@ -122,6 +147,17 @@ class TestTierEmpresaPersistencia:
 
 
 class TestDesbloqueoAlCrearCotizacion:
+    @pytest.fixture(autouse=True)
+    def modo_historico(self, monkeypatch):
+        import config
+        from services import modulos
+        monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
+        monkeypatch.setattr(config, "COBRO_COTIZACIONES_TOKENS", False)
+        activo_original = modulos.activo
+        monkeypatch.setattr(modulos, "activo", lambda db, nombre: False if nombre in {
+            "gratuidad_cotizaciones", "cobro_cotizaciones",
+        } else activo_original(db, nombre))
+
     def test_tier_suficiente_no_consume_puntos(self, client, db_session):
         importador, _ = _empresa(db_session, tier="Silver")
         usuario, headers = _cotizante(db_session, tier="Gold", puntos=3)
@@ -197,6 +233,11 @@ class TestDesbloqueoAlCrearCotizacion:
 
 
 class TestEndpointDesbloquear:
+    @pytest.fixture(autouse=True)
+    def modo_historico(self, monkeypatch):
+        import config
+        monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
+
     def _cotizacion_bloqueada(self, db_session, usuario, importador):
         cot = Cotizacion(
             id=str(uuid4()), solicitante_id=usuario.id, importador_id=importador.id, modalidad="dirigida",
@@ -406,29 +447,40 @@ class TestAdminTiers:
 
 # ==================== 3. Notificaciones ====================
 
+@pytest.mark.usefixtures("sin_revision")
 class TestNotificacionAlReclamar:
-    def test_reclamar_persiste_notificacion_con_cotizacion_y_chat(self, client, db_session):
+    """Reclamar avisa al comprador, pero no abre chat: no hay contacto antes de la Conexión."""
+
+    @pytest.fixture(autouse=True)
+    def publicacion_abierta(self, monkeypatch):
+        import config
+        monkeypatch.setattr(config, "PUBLICAR_SOLO_CON_PLAN", False)
+
+    def test_reclamar_persiste_notificacion_con_cotizacion_sin_chat(self, client, db_session):
         importador, dueño = _empresa(db_session)
         usuario, headers = _cotizante(db_session)
-        creada = client.post("/cotizaciones", json=_payload(importador.id), headers=headers).json()
+        respuesta = client.post("/cotizaciones", json=_payload(importador.id), headers=headers)
+        assert respuesta.status_code == 201, respuesta.text
+        creada = respuesta.json()
+        assert db_session.query(Cotizacion).filter_by(id=creada["id"]).count() == 1
 
         r = client.post(f"/cotizaciones/{creada['id']}/reclamar", headers=auth_headers_for(dueño))
         assert r.status_code == 200, r.text
 
         db_session.expire_all()
-        conversacion = db_session.query(ConversacionChat).filter(ConversacionChat.cotizacion_id == creada["id"]).one()
+        assert db_session.query(ConversacionChat).filter(ConversacionChat.cotizacion_id == creada["id"]).count() == 0
         notif = db_session.query(Notificacion).filter(
             Notificacion.usuario_id == usuario.id,
             Notificacion.cotizacion_id == creada["id"],
         ).one()
-        assert notif.conversacion_id == str(conversacion.id)
-        assert notif.data["conversacion_id"] == str(conversacion.id)
+        assert notif.conversacion_id is None
+        assert "conversacion_id" not in (notif.data or {})
         assert notif.leida is False
 
         listado = client.get("/notificaciones", headers=headers).json()
         item = next(n for n in listado["items"] if n["id"] == notif.id)
         assert item["cotizacion_id"] == creada["id"]
-        assert item["conversacion_id"] == str(conversacion.id)
+        assert item["conversacion_id"] is None
         assert item["cuerpo"] == item["mensaje"]
 
     def test_reclamar_emite_en_tiempo_real_tras_commit(self, client, db_session, monkeypatch):
@@ -439,7 +491,10 @@ class TestNotificacionAlReclamar:
 
         importador, dueño = _empresa(db_session)
         usuario, headers = _cotizante(db_session)
-        creada = client.post("/cotizaciones", json=_payload(importador.id), headers=headers).json()
+        respuesta = client.post("/cotizaciones", json=_payload(importador.id), headers=headers)
+        assert respuesta.status_code == 201, respuesta.text
+        creada = respuesta.json()
+        assert db_session.query(Cotizacion).filter_by(id=creada["id"]).count() == 1
         emitidas.clear()
 
         r = client.post(f"/cotizaciones/{creada['id']}/reclamar", headers=auth_headers_for(dueño))
@@ -447,8 +502,8 @@ class TestNotificacionAlReclamar:
         propias = [p for uid, p in emitidas if uid == usuario.id]
         assert len(propias) == 1
         assert propias[0]["cotizacion_id"] == creada["id"]
-        assert propias[0]["conversacion_id"]
-        assert propias[0]["titulo"] == "Un asesor tomó tu cotización"
+        assert not propias[0].get("conversacion_id")
+        assert propias[0]["titulo"] == "Una importadora está revisando tu solicitud"
 
 
 class TestPatchLeida:
@@ -579,9 +634,8 @@ class TestPerfilPublico:
         assert legacy.json() == body
 
     def test_cotizante_sin_actividad(self, client, db_session):
-        _, dueño = _empresa(db_session)
-        usuario, _ = _cotizante(db_session)
-        body = client.get(f"/cotizantes/{usuario.id}/perfil-publico", headers=auth_headers_for(dueño)).json()
+        usuario, headers = _cotizante(db_session)
+        body = client.get(f"/cotizantes/{usuario.id}/perfil-publico", headers=headers).json()
         assert body["cantidad_importaciones"]["total"] == 0
         assert body["volumen_total_importaciones"]["peso_total_kg"] == 0
         assert body["actividad_plataforma"]["valor_promedio_cotizaciones_usd"] == 0
@@ -604,9 +658,8 @@ class TestPerfilPublico:
         assert client.get(f"/cotizantes/{usuario.id}/perfil-publico", headers=headers).status_code == 200
         assert client.get(f"/cotizantes/{otro.id}/perfil-publico", headers=headers).status_code == 403
 
-    def test_inexistente_da_404(self, client, db_session):
-        _, dueño = _empresa(db_session)
-        r = client.get(f"/cotizantes/{uuid4()}/perfil-publico", headers=auth_headers_for(dueño))
+    def test_inexistente_da_404(self, client, db_session, admin_user):
+        r = client.get(f"/cotizantes/{uuid4()}/perfil-publico", headers=auth_headers_for(admin_user))
         assert r.status_code == 404
 
     def test_cotizante_declara_importaciones_externas(self, client, db_session):

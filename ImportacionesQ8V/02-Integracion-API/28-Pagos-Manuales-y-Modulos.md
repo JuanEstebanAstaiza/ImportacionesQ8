@@ -70,13 +70,21 @@ El token también desbloquea a las empresas de nivel superior, así que no se co
 | Módulo | Por defecto (`.env`) | Apagado |
 |---|---|---|
 | `academico` | `MODULO_EDUCATIVO_HABILITADO` | Cursos fuera del menú; `/cursos` responde 404 |
-| `registro` | `REGISTRO_PUBLICO_HABILITADO` (apagado, salvo en tests) | `/auth/register` responde 403. La landing y el login no ofrecen «Crear cuenta». `/registro` muestra la línea de la lista cerrada y «Avísame cuando abra», que lleva a `/lista-espera`. La cuenta se crea al activar la inscripción a un plan, o la crea el equipo desde *Usuarios* |
+| `registro` | `REGISTRO_PUBLICO_HABILITADO` (apagado, salvo en tests) | `/auth/register` crea la cuenta y la deja en la **lista de espera de apertura** (`usuarios.en_lista_espera`; `en_lista_espera: true` en la respuesta). Desde 2026-12-08 la lista frena de verdad: la cuenta entra y navega, pero `POST /cotizaciones` responde 403 «Tu cuenta está en la lista de espera de apertura…» (`services/lista_espera.py`). Al **encender** el módulo se liberan todas las cuentas que esperaban y cada una recibe el aviso «Ya puedes publicar solicitudes» (in-app y correo). El login ofrece «Crear cuenta y quedar en lista de espera». Las importadoras y el equipo no se ven afectados |
 | `solo_con_plan` | `PUBLICAR_SOLO_CON_PLAN` (encendido, salvo en tests) | Encendido, `POST /cotizaciones` responde 403 a un comprador sin plan vigente (`plan_vence_en` en el futuro), aunque tenga tokens sueltos. El formulario de «Nueva solicitud» muestra el aviso y no deja enviar. Las importadoras no cambian. Se apaga al abrir al público |
+| `publicar_sin_revision` | `PUBLICAR_SIN_REVISION` (apagado) | Lo normal: la solicitud nace «en revisión» y el equipo la publica, la devuelve o la rechaza. Encendido, se publica al crearla con el mismo plazo y reparto, salvo si trae la cotización del proveedor. Ver [[05-Cotizaciones-y-Propuestas]] |
 | `cotizaciones_abiertas` | `COTIZACIONES_ABIERTAS` (encendido) | `POST /cotizaciones` con `modalidad: "abierta"` responde 400. El formulario de «Nueva solicitud» solo ofrece la cotización dirigida. Las abiertas que ya existen siguen su curso |
 | `cobro_cotizaciones` | `COBRO_COTIZACIONES_TOKENS` (encendido, salvo en tests) | Cotizar no consume tokens |
+| `pagos_importaciones` · `pagos_maquilas` · `pagos_liquidaciones` | Encendidos | Desde 2026-12-08. Apagado, el pago de ese producto es opcional: el comprobante sigue disponible pero no frena etapas ni entregas. En Importaciones la comisión de cada hito se causa igual al dejar su etapa. Ver [[30-Pago-de-Ordenes]], [[32-Maquilas]] y [[31-Liquidaciones]] |
 | `pago_manual_cursos` | `PAGO_MANUAL_CURSOS` (encendido, salvo en tests) | Los cursos se compran directo, como antes |
 
-`/configuracion-publica` expone `registro_abierto`, `cobro_cotizaciones`, `solo_con_plan`, `cotizaciones_abiertas` y `correo_contacto`. `/usuarios/me` trae `plan_vigente` y `solicitudes_plan_vigentes`; el formulario de «Nueva solicitud» cuenta esas solicitudes como saldo, junto con los tokens y las gratis.
+`/configuracion-publica` expone `pagos_importaciones`, `pagos_maquilas`, `pagos_liquidaciones`, `registro_abierto`, `cobro_cotizaciones`, `solo_con_plan`, `cotizaciones_abiertas` y `correo_contacto`. `/usuarios/me` trae `plan_vigente`, `solicitudes_plan_vigentes` y `en_lista_espera`; el formulario de «Nueva solicitud» cuenta esas solicitudes como saldo, junto con los tokens y las gratis.
+
+### Lista de espera de apertura
+
+- Comprador en espera: *Solicitudes* muestra «Estás en la lista de espera…» y deja «Nueva solicitud» deshabilitado; el formulario muestra el mismo aviso y no envía (`AvisoListaEspera.tsx`).
+- *Admin › Usuarios*: el filtro de estado tiene «en lista de espera» (`GET /admin/usuarios?en_lista_espera=true`) y cada cuenta en espera trae **«Dejar entrar»** (`PUT /admin/usuarios/{id}/lista-espera` con `{"en_lista_espera": false}`), que la libera antes de abrir y le avisa una sola vez. Con `true` la vuelve a poner en espera, sin aviso.
+- Es independiente de `solo_con_plan` y de la gratuidad (decisión del 8 dic 2026): quien sale de la lista sigue sin publicar si «Solo publican con plan» está encendido y no tiene plan. La lista de interesados sin cuenta de `/planes/lista-espera` ([[29-Planes]]) es otra cosa y no se toca.
 
 ## Carpetas por módulo en gestión documental
 

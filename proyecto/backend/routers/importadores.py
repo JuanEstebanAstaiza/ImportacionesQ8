@@ -1,16 +1,15 @@
 import logging
+from datetime import datetime, time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy import func, or_, and_
-from typing import List, Optional
+from typing import List, Optional, Union
 from uuid import UUID
 import json
 
-import config
-from schemas.importador import TIERS_EMPRESA, CupoDiarioResponse, ImportadorResponse, ImportadorUpdate
+from schemas.importador import TIERS_EMPRESA, CupoDiarioResponse, ImportadorCatalogoPublico, ImportadorResponse, ImportadorUpdate
 from schemas.usuario import (
-    AsesorCreate,
     AsesorResponse,
     AsesorEstadoUpdate,
     AsesorEstadoResponse,
@@ -21,8 +20,19 @@ from schemas.campo_personalizado import (
     CampoPersonalizadoCreate, CampoPersonalizadoUpdate, CampoPersonalizadoResponse,
     FormularioImportadorResponse
 )
-from schemas.features import EvidenciaImportadorCreate, EvidenciaImportadorResponse
+from schemas.features import (
+    EvidenciaImportadorCreate,
+    EvidenciaImportadorPublicaResponse,
+    EvidenciaImportadorResponse,
+)
 from schemas.metricas_empresa import MetricasImportadorResponse, PanelEmpresaResponse
+from schemas.altas import (
+    CuentaRegistradaRequest, CuentaRegistradaResponse,
+    ExpedienteDocumentoCreate,
+    ExpedienteImportadorResponse,
+    InvitacionEquipoResponse,
+    InvitarEquipoImportadorRequest,
+)
 from models.importador import Importador
 from models.usuario import Usuario
 from models.cotizacion import Cotizacion, EstadoCotizacion
@@ -31,9 +41,16 @@ from models.campo_personalizado import CampoPersonalizado
 from models.orden import EstadoOrden, Orden
 from services.certificacion_service import (
     adjuntar_certificaciones,
-    subconsulta_puntaje_publicidad,
 )
-from utils.dependencies import get_db, require_rol, require_rol_in, get_current_user
+from services.altas_importadores import (
+    construir_expediente,
+    enviar_a_revision,
+    filtro_verificacion_vigente,
+    guardar_documento,
+    notificar_reverificacion_si_corresponde,
+)
+from services.invitaciones_importador import crear_invitacion
+from utils.dependencies import get_db, require_rol, require_rol_in, get_current_user, get_optional_current_user
 from utils.security import hash_password
 from utils.limiter import limiter, RATE_LIMIT_PUBLIC_READ
 from utils.query_safety import clamp_str
@@ -50,27 +67,40 @@ def json_contains_column(column, value):
     # Usar LIKE para buscar el valor dentro del JSON (compatible con ambos)
     return column.like(f'%"{value}"%')
 
-@router.get("", response_model=List[ImportadorResponse])
+def _catalogo_publico(importador: Importador) -> ImportadorCatalogoPublico:
+    perfil = importador.perfil_publico if isinstance(importador.perfil_publico, dict) else {}
+    ciudad = perfil.get("ciudad")
+    return ImportadorCatalogoPublico(
+        id=str(importador.id),
+        nombre_empresa=importador.nombre_empresa,
+        ciudad=ciudad if isinstance(ciudad, str) else None,
+        especialidad_producto=importador.especialidad_producto or [],
+        verificado=bool(importador.verificado),
+    )
+
+
+@router.get("", response_model=List[Union[ImportadorResponse, ImportadorCatalogoPublico]])
 @limiter.limit(RATE_LIMIT_PUBLIC_READ)
 async def listar_importadores(
     request: Request,
     especialidad: Optional[str] = Query(None, description="Filtrar por especialidad de producto"),
     pais: Optional[str] = Query(None, description="Filtrar por país de origen"),
-    orden: Optional[str] = Query(None, description="'calificacion' o 'reciente'"),
+    orden: Optional[str] = Query(None, description="'reciente'; de lo contrario, nombre de empresa"),
     certificado: Optional[bool] = Query(None, description="Filtrar por empresas verificadas (true/false)"),
     limit: int = Query(50, ge=1, le=200, description="Máximo de filas (paginación anti-DoS)"),
     offset: int = Query(0, ge=0, le=10_000),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: Optional[dict] = Depends(get_optional_current_user),
 ):
     """
     Lista importadores activos con filtros y paginación (default 50, max 200).
     
     - **especialidad**: Filtrar por especialidad de producto (ej: "Textiles")
     - **pais**: Filtrar por país de origen (ej: "China")
-    - **orden**: 'calificacion' (mejor calificados primero) o 'reciente' (más nuevos primero)
+    - **orden**: 'reciente' (más nuevos primero); en otro caso, nombre de empresa
     - **certificado**: `true` para solo empresas verificadas, `false` para no verificadas
     """
-    query = db.query(Importador).filter(Importador.estado == "activo")
+    query = db.query(Importador).filter(Importador.estado == "activo", filtro_verificacion_vigente())
     
     especialidad = clamp_str(especialidad, 80)
     pais = clamp_str(pais, 80)
@@ -85,33 +115,34 @@ async def listar_importadores(
     if certificado is not None:
         query = query.filter(Importador.verificado == certificado)
 
-    # El orden por defecto lo decide el peso de las certificaciones que la
-    # plataforma otorgó: es el "algoritmo de publicidad" del catálogo. Se hace
-    # con un outerjoin para que las empresas sin sello sigan apareciendo (con 0).
-    puntajes = subconsulta_puntaje_publicidad(db)
-    query = query.outerjoin(puntajes, puntajes.c.importador_id == Importador.id)
-    puntaje_col = func.coalesce(puntajes.c.puntaje, 0.0)
-
     if orden == "reciente":
-        query = query.order_by(Importador.fecha_registro.desc())
-    elif orden == "calificacion":
-        query = query.order_by(Importador.calificacion_promedio.desc())
+        query = query.order_by(Importador.fecha_registro.desc(), Importador.id.asc())
     else:
-        # Desempate estable: a igual peso, primero la empresa verificada y luego
-        # la más antigua, para que el orden no baile entre peticiones.
-        query = query.order_by(
-            puntaje_col.desc(),
-            Importador.verificado.desc(),
-            Importador.fecha_registro.asc(),
-        )
+        query = query.order_by(func.lower(Importador.nombre_empresa), Importador.id)
 
     filas = query.offset(offset).limit(limit).all()
-    return _con_certificaciones(db, filas)
+    if current_user is None:
+        return [_catalogo_publico(fila) for fila in filas]
+    return _con_certificaciones(db, filas, current_user)
 
 
-def _con_certificaciones(db: Session, importadores: List[Importador]) -> List[ImportadorResponse]:
+def _con_certificaciones(db: Session, importadores: List[Importador], current_user: Optional[dict] = None) -> List[ImportadorResponse]:
     """Adjunta a cada empresa sus sellos vigentes y su puntaje agregado."""
-    return adjuntar_certificaciones(db, importadores)
+    respuestas = adjuntar_certificaciones(db, importadores)
+    if current_user and current_user.get("rol") == "solicitante":
+        return [
+            respuesta.model_copy(update={
+                "calificacion_promedio": None,
+                "tiempo_respuesta_promedio": None,
+                "puntaje_publicidad": None,
+                "asesores": [],
+                "perfil_publico": {"ciudad": respuesta.perfil_publico["ciudad"]}
+                if respuesta.perfil_publico and isinstance(respuesta.perfil_publico.get("ciudad"), str)
+                else None,
+            })
+            for respuesta in respuestas
+        ]
+    return respuestas
 
 
 def _una_con_certificaciones(db: Session, importador: Importador) -> ImportadorResponse:
@@ -122,46 +153,124 @@ def _una_con_certificaciones(db: Session, importador: Importador) -> ImportadorR
 # deben registrarse ANTES de "/{importador_id}" para que FastAPI no las capture como
 # si "asesores"/"campos-personalizados" fueran un importador_id.
 
-@router.post("/asesores", response_model=AsesorResponse, status_code=status.HTTP_201_CREATED)
-async def crear_asesor(
-    datos: AsesorCreate,
-    db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol("importador"))
-):
-    """
-    Crea una cuenta de asesor para la empresa del usuario autenticado (solo la
-    cuenta dueña puede crear asesores). El asesor solo podrá ver cuántas
-    cotizaciones tiene asignadas y negociar por chat.
-    """
-    importador_id_str = current_user.get("importador_id")
-    if not importador_id_str:
+def _importador_actual(db: Session, current_user: dict) -> Importador:
+    importador_id = current_user.get("importador_id")
+    if not importador_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="La cuenta no está asociada a ninguna empresa importadora"
+            detail="La cuenta no está asociada a una empresa importadora.",
         )
+    importador = db.query(Importador).filter(Importador.id == str(importador_id)).first()
+    if not importador:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa importadora no encontrada.")
+    return importador
 
-    usuario_existente = db.query(Usuario).filter(Usuario.email == datos.email).first()
-    if usuario_existente:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El email ya está registrado")
 
-    from uuid import uuid4
-    nuevo_asesor = Usuario(
-        id=str(uuid4()),
-        email=datos.email,
-        password_hash=hash_password(datos.password),
-        rol="asesor",
-        importador_id=importador_id_str,
-        nombre=datos.nombre,
-        telefono=datos.telefono,
-        activo=True,
-        email_verificado=True,
-        perfil_completo=bool(datos.nombre)
+@router.get("/expediente", response_model=ExpedienteImportadorResponse)
+async def obtener_expediente_importador(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("importador")),
+):
+    importador = _importador_actual(db, current_user)
+    notificar_reverificacion_si_corresponde(db, importador)
+    return construir_expediente(db, importador)
+
+
+@router.post("/expediente/documentos", response_model=ExpedienteImportadorResponse)
+async def guardar_documento_expediente(
+    datos: ExpedienteDocumentoCreate,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("importador")),
+):
+    importador = _importador_actual(db, current_user)
+    fecha_emision = datetime.combine(datos.fecha_emision, time.min) if datos.fecha_emision else None
+    guardar_documento(
+        db,
+        importador=importador,
+        usuario_id=str(current_user["user_id"]),
+        tipo=datos.tipo,
+        archivo_id=datos.archivo_id,
+        fecha_emision=fecha_emision,
     )
-    db.add(nuevo_asesor)
-    db.commit()
-    db.refresh(nuevo_asesor)
+    return construir_expediente(db, importador)
 
-    return nuevo_asesor
+
+@router.post("/expediente/enviar", response_model=ExpedienteImportadorResponse)
+async def enviar_expediente_importador(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("importador")),
+):
+    importador = _importador_actual(db, current_user)
+    return enviar_a_revision(db, importador, str(current_user["user_id"]))
+
+
+@router.get("/cuenta-registrada", response_model=Optional[CuentaRegistradaResponse])
+async def obtener_cuenta_registrada(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("importador")),
+):
+    """La cuenta a la que los compradores le pagan a la empresa (solo la cuenta dueña)."""
+    from services import cuenta_registrada
+
+    importador = _importador_actual(db, current_user)
+    return cuenta_registrada.a_dict(cuenta_registrada.de_empresa(db, importador.id), completa=True)
+
+
+@router.put("/cuenta-registrada", response_model=CuentaRegistradaResponse)
+async def guardar_cuenta_registrada(
+    datos: CuentaRegistradaRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("importador")),
+):
+    """Registra o cambia la cuenta. Un cambio la deja por verificar hasta que
+    Zarpi la compare con la certificación bancaria del expediente."""
+    from services import cuenta_registrada
+
+    importador = _importador_actual(db, current_user)
+    cuenta = cuenta_registrada.guardar(db, importador.id, datos.model_dump(), current_user)
+    db.commit()
+    db.refresh(cuenta)
+    return cuenta_registrada.a_dict(cuenta, completa=True)
+
+
+@router.get("/invitaciones", response_model=list[InvitacionEquipoResponse])
+async def listar_invitaciones_equipo(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("importador")),
+):
+    from models.registro import InvitacionEquipoImportador
+
+    importador = _importador_actual(db, current_user)
+    return db.query(InvitacionEquipoImportador).filter(
+        InvitacionEquipoImportador.importador_id == importador.id,
+        InvitacionEquipoImportador.estado.in_(("pendiente", "aceptada", "vencida", "error_envio")),
+    ).order_by(InvitacionEquipoImportador.fecha_creacion.desc()).limit(100).all()
+
+
+@router.post("/invitaciones", response_model=InvitacionEquipoResponse, status_code=status.HTTP_201_CREATED)
+async def invitar_miembro_equipo(
+    datos: InvitarEquipoImportadorRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("importador")),
+):
+    importador = _importador_actual(db, current_user)
+    return crear_invitacion(
+        db,
+        importador_id=str(importador.id),
+        creador_id=str(current_user["user_id"]),
+        email=str(datos.email),
+        nombre=datos.nombre,
+    )
+
+
+@router.post("/asesores", response_model=AsesorResponse, status_code=status.HTTP_201_CREATED)
+async def crear_asesor(
+    current_user: dict = Depends(require_rol("importador"))
+):
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="La creación directa de cuentas del equipo está deshabilitada. Envía una invitación para que cada persona cree su contraseña.",
+    )
 
 @router.get("/asesores", response_model=List[AsesorResponse])
 async def listar_asesores(
@@ -263,7 +372,7 @@ async def actualizar_estado_asesor(
     try:
         asesor_id_str = str(UUID(asesor_id))
     except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID de asesor inválido")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Persona del equipo no válida")
 
     importador_id_str = current_user.get("importador_id")
     asesor = db.query(Usuario).filter(
@@ -273,7 +382,7 @@ async def actualizar_estado_asesor(
     ).first()
 
     if not asesor:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asesor no encontrado")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Persona del equipo no encontrada")
 
     estaba_activo = bool(asesor.activo)
     asesor.activo = datos.activo
@@ -284,13 +393,13 @@ async def actualizar_estado_asesor(
         if not dueno:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="La empresa no tiene cuenta dueña a la que reasignar el trabajo del asesor",
+                detail="La empresa no tiene cuenta dueña a la que reasignar el trabajo de esa persona",
             )
         traspaso = _traspasar_carga_de_trabajo(
             db,
             desde_usuario_id=asesor_id_str,
             hacia_usuario=dueno,
-            motivo="el asesor fue desactivado",
+            motivo="la persona del equipo fue desactivada",
         )
 
     db.commit()
@@ -356,7 +465,7 @@ async def asignar_asesor_a_cotizacion(
     try:
         nuevo_id = str(UUID(datos.asesor_id))
     except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID de asesor inválido")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Persona del equipo no válida")
 
     destino = db.query(Usuario).filter(
         Usuario.id == nuevo_id,
@@ -367,7 +476,7 @@ async def asignar_asesor_a_cotizacion(
     if not destino:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="El asesor no existe, no pertenece a tu empresa o está desactivado",
+            detail="Esa persona no existe, no pertenece al equipo de tu empresa o está desactivada",
         )
 
     cotizacion.asesor_asignado_id = nuevo_id
@@ -410,7 +519,7 @@ async def eliminar_asesor(
     try:
         asesor_id_str = str(UUID(asesor_id))
     except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID de asesor inválido")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Persona del equipo no válida")
 
     importador_id_str = current_user.get("importador_id")
     asesor = db.query(Usuario).filter(
@@ -419,7 +528,7 @@ async def eliminar_asesor(
         Usuario.rol == "asesor",
     ).first()
     if not asesor:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asesor no encontrado")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Persona del equipo no encontrada")
 
     cotizaciones_asignadas = db.query(Cotizacion).filter(
         Cotizacion.asesor_asignado_id == asesor_id_str
@@ -428,7 +537,7 @@ async def eliminar_asesor(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "El asesor tiene cotizaciones asignadas. "
+                "Esa persona tiene solicitudes asignadas. "
                 "Desactívalo con PUT .../estado o reasigna las cotizaciones antes de eliminarlo."
             ),
         )
@@ -444,7 +553,7 @@ async def eliminar_asesor(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "El asesor participa en conversaciones de chat. "
+                "Esa persona participa en conversaciones de chat. "
                 "Usa soft-delete (PUT .../estado) para conservar el historial."
             ),
         )
@@ -454,7 +563,7 @@ async def eliminar_asesor(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "El asesor tiene mensajes de chat históricos. "
+                "Esa persona tiene mensajes de chat históricos. "
                 "Usa soft-delete (PUT .../estado) para conservar la trazabilidad."
             ),
         )
@@ -466,7 +575,7 @@ async def eliminar_asesor(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "El asesor redactó propuestas. "
+                "Esa persona redactó propuestas. "
                 "Usa soft-delete (PUT .../estado); el hard delete borraría trazabilidad comercial."
             ),
         )
@@ -585,13 +694,11 @@ async def metricas_importador(
     ordenes_totales = db.query(func.count(Orden.id)).filter(
         Orden.importador_id == importador_id
     ).scalar() or 0
-    # `EstadoOrden.entregado` es el único estado final del modelo. La lista que
-    # había aquí ("entregada", "cancelada", "completada") no existe en el enum,
-    # así que ninguna orden casaba y las ya entregadas seguían contando como
-    # activas en el panel de la empresa.
+    # `EstadoOrden.cerrada` es el único estado final del modelo: «Entregado» sigue
+    # activa hasta que la empresa envía la factura.
     ordenes_activas = db.query(func.count(Orden.id)).filter(
         Orden.importador_id == importador_id,
-        Orden.estado != EstadoOrden.entregado.value,
+        Orden.estado.notin_((EstadoOrden.cerrada.value, EstadoOrden.cancelada.value)),
     ).scalar() or 0
 
     asesores_activos = db.query(func.count(Usuario.id)).filter(
@@ -740,43 +847,51 @@ async def eliminar_campo_personalizado(
 # ==================== Catálogo enriquecido del dashboard del solicitante (Fase 6) ====================
 # NOTA: rutas de un solo segmento literal, deben registrarse ANTES de "/{importador_id}".
 
-@router.get("/destacados", response_model=List[ImportadorResponse])
+@router.get("/destacados", response_model=List[Union[ImportadorResponse, ImportadorCatalogoPublico]])
 async def listar_importadores_destacados(
     limite: int = Query(10, ge=1, le=50, description="Cantidad máxima de empresas a devolver"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: Optional[dict] = Depends(get_optional_current_user),
 ):
     """
     Empresas destacadas del dashboard del solicitante.
 
-    El criterio es el peso de las certificaciones que la plataforma les otorgó,
-    no una calificación promedio: ese campo nunca se alimentó de reseñas reales.
+    Conserva el mismo orden neutral del directorio; los sellos no alteran la
+    posición de una empresa mientras no haya reglas de visibilidad aprobadas.
     """
-    puntajes = subconsulta_puntaje_publicidad(db)
     filas = (
         db.query(Importador)
-        .outerjoin(puntajes, puntajes.c.importador_id == Importador.id)
-        .filter(Importador.estado == "activo")
-        .order_by(
-            func.coalesce(puntajes.c.puntaje, 0.0).desc(),
-            Importador.verificado.desc(),
-            Importador.fecha_registro.asc(),
-        )
+        .filter(Importador.estado == "activo", filtro_verificacion_vigente())
+        .order_by(func.lower(Importador.nombre_empresa), Importador.id)
         .limit(limite)
         .all()
     )
-    return _con_certificaciones(db, filas)
+    if current_user is None:
+        return [_catalogo_publico(fila) for fila in filas]
+    return _con_certificaciones(db, filas, current_user)
 
 @router.get("/por-categoria", response_model=dict)
 async def listar_importadores_por_categoria(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: Optional[dict] = Depends(get_optional_current_user),
 ):
     """
     Empresas importadoras activas agrupadas por categoría/especialidad de
     producto, para la sección "Por categoría" del dashboard del solicitante.
     Una empresa con varias especialidades aparece en cada una de sus categorías.
     """
-    importadores = db.query(Importador).filter(Importador.estado == "activo").all()
-    respuestas = {r.id: r for r in _con_certificaciones(db, importadores)}
+    importadores = (
+        db.query(Importador)
+        .filter(Importador.estado == "activo", filtro_verificacion_vigente())
+        .order_by(func.lower(Importador.nombre_empresa), Importador.id)
+        .all()
+    )
+    respuestas = {
+        r.id: r for r in (
+            _con_certificaciones(db, importadores, current_user) if current_user
+            else [_catalogo_publico(imp) for imp in importadores]
+        )
+    }
 
     agrupado: dict[str, list] = {}
     for imp in importadores:
@@ -786,27 +901,29 @@ async def listar_importadores_por_categoria(
 
     return agrupado
 
-@router.get("/certificados", response_model=List[ImportadorResponse])
+@router.get("/certificados", response_model=List[Union[ImportadorResponse, ImportadorCatalogoPublico]])
 async def listar_importadores_certificados(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: Optional[dict] = Depends(get_optional_current_user),
 ):
     """
     Empresas importadoras activas y verificadas ("socio verificado" por el
     equipo de la plataforma), para la sección "Empresas certificadas" del
     dashboard del solicitante.
     """
-    puntajes = subconsulta_puntaje_publicidad(db)
     filas = (
         db.query(Importador)
-        .outerjoin(puntajes, puntajes.c.importador_id == Importador.id)
         .filter(
             Importador.estado == "activo",
+            filtro_verificacion_vigente(),
             Importador.verificado == True,  # noqa: E712 - comparación explícita requerida por SQLAlchemy
         )
-        .order_by(func.coalesce(puntajes.c.puntaje, 0.0).desc(), Importador.fecha_registro.asc())
+        .order_by(func.lower(Importador.nombre_empresa), Importador.id)
         .all()
     )
-    return _con_certificaciones(db, filas)
+    if current_user is None:
+        return [_catalogo_publico(fila) for fila in filas]
+    return _con_certificaciones(db, filas, current_user)
 
 
 # ==================== Evidencias de perfil ====================
@@ -881,7 +998,7 @@ async def eliminar_evidencia(
     return None
 
 
-@router.get("/{importador_id}/evidencias", response_model=List[EvidenciaImportadorResponse])
+@router.get("/{importador_id}/evidencias", response_model=List[EvidenciaImportadorPublicaResponse])
 async def listar_evidencias_aprobadas_publicas(
     importador_id: str,
     db: Session = Depends(get_db),
@@ -899,10 +1016,11 @@ async def listar_evidencias_aprobadas_publicas(
     ).order_by(EvidenciaImportador.fecha_creacion.desc()).all()
 
 
-@router.get("/{importador_id}", response_model=ImportadorResponse)
+@router.get("/{importador_id}", response_model=Union[ImportadorResponse, ImportadorCatalogoPublico])
 async def obtener_importador(
     importador_id: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: Optional[dict] = Depends(get_optional_current_user),
 ):
     """
     Obtiene los detalles de un importador específico.
@@ -920,7 +1038,8 @@ async def obtener_importador(
     
     importador = db.query(Importador).filter(
         Importador.id == str(uuid_obj),  # Convertir a string para SQLite
-        Importador.estado == "activo"
+        Importador.estado == "activo",
+        filtro_verificacion_vigente(),
     ).first()
     
     if not importador:
@@ -929,7 +1048,9 @@ async def obtener_importador(
             detail="Importador no encontrado"
         )
 
-    return _una_con_certificaciones(db, importador)
+    if current_user is None:
+        return _catalogo_publico(importador)
+    return _con_certificaciones(db, [importador], current_user)[0]
 
 # El alta de importadoras vive solo en `POST /admin/importadores`: crea la empresa
 # junto con su cuenta dueño (representante legal) en un paso. Aquí no se expone un
@@ -969,13 +1090,14 @@ async def listar_solicitudes_dirigidas(
         Cotizacion.estado.in_([EstadoCotizacion.dirigida.value, EstadoCotizacion.propuestas_recibidas.value])
     ).order_by(Cotizacion.fecha_creacion.desc()).all()
     
+    from routers.cotizaciones import _vista_para_empresa
     return [
         {
             "id": str(c.id),
-            "solicitante_id": c.solicitante_id,
+            "solicitante_id": vista.solicitante_id,
             "modalidad": c.modalidad,
-            "nombre_producto": c.nombre_producto,
-            "descripcion_cliente": c.descripcion_cliente,
+            "nombre_producto": vista.nombre_producto,
+            "descripcion_cliente": vista.descripcion_cliente,
             "cantidad_minima": c.cantidad_minima,
             "precio_objetivo_usd": c.precio_objetivo_usd,
             "incoterm": c.incoterm,
@@ -988,6 +1110,7 @@ async def listar_solicitudes_dirigidas(
             ) if hasattr(c, 'propuestas') else False
         }
         for c in cotizaciones
+        for vista in [_vista_para_empresa(c, importador_id_str)]
     ]
 
 @router.get("/{importador_id}/solicitudes-abiertas", response_model=List[dict])
@@ -1027,6 +1150,7 @@ async def listar_solicitudes_abiertas(
     asignadas = cotizaciones_asignadas(db, importador_id_str)
 
     resultados = []
+    from routers.cotizaciones import _vista_para_empresa
     for c in cotizaciones:
         if str(c.id) not in asignadas:
             continue
@@ -1037,12 +1161,13 @@ async def listar_solicitudes_abiertas(
             for p in c.propuestas
         ) if hasattr(c, 'propuestas') else False
         
+        vista = _vista_para_empresa(c, importador_id_str)
         resultados.append({
             "id": str(c.id),
-            "solicitante_id": c.solicitante_id,
+            "solicitante_id": vista.solicitante_id,
             "modalidad": c.modalidad,
-            "nombre_producto": c.nombre_producto,
-            "descripcion_cliente": c.descripcion_cliente,
+            "nombre_producto": vista.nombre_producto,
+            "descripcion_cliente": vista.descripcion_cliente,
             "cantidad_minima": c.cantidad_minima,
             "unidad_cantidad": c.unidad_cantidad or "unidades",
             "precio_objetivo_usd": c.precio_objetivo_usd,
@@ -1083,8 +1208,8 @@ async def listar_ordenes_activas_importador(
         )
     
     
-    # Listar órdenes activas (estado diferente a "entregado")
-    estados_activos = [e.value for e in EstadoOrden if e != EstadoOrden.entregado]
+    # Activas: todo menos «cerrada». «Entregado» sigue activa: falta la factura.
+    estados_activos = [e.value for e in EstadoOrden if e not in (EstadoOrden.cerrada, EstadoOrden.cancelada)]
     ordenes = db.query(Orden).filter(
         Orden.importador_id == importador_id_str,
         Orden.estado.in_(estados_activos)

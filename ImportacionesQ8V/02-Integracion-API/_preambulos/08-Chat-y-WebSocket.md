@@ -56,6 +56,16 @@ Si el WebSocket no está disponible, usa:
 - `GET /chat/conversaciones/{id}/mensajes` (historial / polling)
 - `POST /chat/conversaciones/{id}/mensajes` (enviar)
 
+### Aviso de cambio de cuenta (desde 2026-12-08)
+
+Cuando un mensaje habla de cambiar la cuenta de pago y trae un número
+(«cambiamos de cuenta, consigna a la nueva 0123…»), el backend guarda
+`metadata.advertencia_cuenta = true`, tanto por REST como por WebSocket. El
+cliente no puede ponerla ni quitarla: la clave que mande se descarta. El chat de
+la operación muestra el aviso «Un cambio de cuenta bancaria no se hace por chat»
+debajo de ese mensaje. La detección es `advertencia_cuenta_bancaria` en
+`utils/contacto_prohibido.py`.
+
 ---
 
 ## Endpoints REST de chat

@@ -13,7 +13,7 @@ import { BuscadorUsuarios } from "@/components/busqueda/BuscadorUsuarios";
 const SEGMENTS = [
   { value: "solicitante", label: "Cotizantes" },
   { value: "importador", label: "Empresas importadoras" },
-  { value: "asesor", label: "Asesores" },
+  { value: "asesor", label: "Equipos de importadoras" },
   { value: "soporte", label: "Soporte" },
   { value: "admin", label: "Administradores" },
 ] as const;

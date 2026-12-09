@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.importador import Importador
+from services.altas_importadores import filtro_verificacion_vigente
 from models.orden import Orden
 from models.propuesta import EstadoPropuesta, Propuesta
 from models.recepcion_cotizacion import RecepcionCotizacion
@@ -101,11 +102,13 @@ def _desempeno(db: Session, importador_ids: List[str]) -> Dict[str, dict]:
     aceptadas = contar(db.query(Propuesta.importador_id, func.count(Propuesta.id)).filter(
         Propuesta.importador_id.in_(importador_ids), Propuesta.estado == EstadoPropuesta.aceptada.value,
     ).group_by(Propuesta.importador_id))
+    from models.orden import ESTADOS_ENTREGADOS, ESTADOS_FINALES
+
     entregadas = contar(db.query(Orden.importador_id, func.count(Orden.id)).filter(
-        Orden.importador_id.in_(importador_ids), Orden.estado == "entregado",
+        Orden.importador_id.in_(importador_ids), Orden.estado.in_(ESTADOS_ENTREGADOS),
     ).group_by(Orden.importador_id))
     activas = contar(db.query(Orden.importador_id, func.count(Orden.id)).filter(
-        Orden.importador_id.in_(importador_ids), Orden.estado != "entregado",
+        Orden.importador_id.in_(importador_ids), Orden.estado.notin_(ESTADOS_FINALES),
     ).group_by(Orden.importador_id))
 
     resultado = {}
@@ -167,6 +170,7 @@ def evaluar_candidatos(db: Session, cotizacion: Cotizacion, *, solo_que_encajan:
 
     empresas = db.query(Importador).filter(
         Importador.estado == "activo",
+        filtro_verificacion_vigente(),
         Importador.solo_cotizaciones_directas == False,  # noqa: E712
     ).all()
     ids = [str(e.id) for e in empresas]
@@ -274,6 +278,7 @@ def asignar(db: Session, cotizacion: Cotizacion, importador_ids: List[str], *, a
     agotado; y entre todas no pasar del cupo por solicitud.
     """
     from services.cupo_cotizaciones import cupo_agotado, recibidas_hoy, registrar_recepcion
+    from services.suspension_rotacion import suspendida_hasta
 
     if cotizacion.modalidad != "abierta":
         raise ErrorAsignacion("Solo se asignan las solicitudes abiertas; las dirigidas ya tienen su empresa")
@@ -296,7 +301,9 @@ def asignar(db: Session, cotizacion: Cotizacion, importador_ids: List[str], *, a
             409,
         )
 
-    empresas = {str(e.id): e for e in db.query(Importador).filter(Importador.id.in_(nuevas)).all()}
+    empresas = {str(e.id): e for e in db.query(Importador).filter(
+        Importador.id.in_(nuevas)
+    ).order_by(Importador.id).with_for_update().all()}
     hoy = recibidas_hoy(db, nuevas)
     for importador_id in nuevas:
         empresa = empresas.get(importador_id)
@@ -304,6 +311,8 @@ def asignar(db: Session, cotizacion: Cotizacion, importador_ids: List[str], *, a
             raise ErrorAsignacion("Empresa no encontrada o inactiva", 404)
         if empresa.solo_cotizaciones_directas:
             raise ErrorAsignacion(f"{empresa.nombre_empresa} solo recibe cotizaciones dirigidas")
+        if suspendida_hasta(db, importador_id, datetime.utcnow()):
+            raise ErrorAsignacion(f"{empresa.nombre_empresa} está suspendida temporalmente de la rotación", 409)
         if not categoria_en(cotizacion.linea_producto, empresa.especialidad_producto):
             raise ErrorAsignacion(
                 f"{empresa.nombre_empresa} no trabaja la categoría '{cotizacion.linea_producto}': no podría responderla"

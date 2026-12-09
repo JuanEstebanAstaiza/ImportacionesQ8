@@ -42,6 +42,7 @@ router = APIRouter(prefix="/resenas", tags=["Reseñas"])
 ESTADOS_RESENABLES = (
     EstadoOrden.bodega_local.value,
     EstadoOrden.entregado.value,
+    EstadoOrden.cerrada.value,
 )
 
 

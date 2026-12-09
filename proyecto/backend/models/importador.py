@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, Float, Boolean, DateTime, JSON
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from uuid import uuid4
 from datetime import datetime
 import enum
@@ -10,10 +10,12 @@ class EstadoImportador(str, enum.Enum):
 
 class Importador(Base):
     __tablename__ = "importadores"
+    __table_args__ = (UniqueConstraint("nit", name="uq_importadores_nit"),)
 
     # Usar String(36) para UUID portable entre MySQL y SQLite
     id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
     nombre_empresa = Column(String(255), nullable=False)
+    nit = Column(String(50), nullable=True)
     logo_url = Column(String(500), nullable=True)
     especialidad_producto = Column(JSON, nullable=True)  # ["Textiles", "Electrónica"]
     paises_origen = Column(JSON, nullable=True)  # ["China", "Vietnam"]
@@ -31,6 +33,11 @@ class Importador(Base):
     # `estado`: una empresa puede estar activa sin estar verificada. Solo el
     # admin puede fijarlo (`POST /admin/importadores/{id}/verificar`).
     verificado = Column(Boolean, default=False, nullable=False)
+    estado_expediente = Column(String(30), default="verificada", server_default="verificada", nullable=False)
+    enviado_a_revision_en = Column(DateTime, nullable=True)
+    fecha_verificacion = Column(DateTime, nullable=True)
+    proxima_verificacion_en = Column(DateTime, nullable=True)
+    aviso_reverificacion_en = Column(DateTime, nullable=True)
     # Prefijo fijo de la empresa en el shipping mark de sus embarques (ej. "ctl").
     # Se combina con el sufijo que aporta cada cliente en su cotización para
     # rotular las cajas: "ctl" + "prendas control" → "ctl-prendascontrol".
@@ -53,3 +60,25 @@ class Importador(Base):
 
     def __repr__(self):
         return f"<Importador(id={self.id}, nombre_empresa={self.nombre_empresa}, estado={self.estado})>"
+
+
+class CuentaRegistrada(Base):
+    """La única cuenta a la que el comprador le paga a la importadora (Conexión, C6).
+
+    La registra la cuenta dueña de la empresa y Zarpi la verifica contra la
+    certificación bancaria del expediente. Cambiarla la deja otra vez «por
+    verificar». El número va cifrado (utils/cifrado.py): completo solo lo ven la
+    empresa, el admin y el comprador de una operación con Conexión.
+    """
+    __tablename__ = "cuentas_registradas"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    importador_id = Column(String(36), ForeignKey("importadores.id"), nullable=False, unique=True)
+    banco = Column(String(80), nullable=False)
+    tipo_cuenta = Column(String(20), nullable=False)  # ahorros | corriente
+    titular = Column(String(150), nullable=False)
+    numero_cifrado = Column(Text, nullable=False)
+    ultimos_digitos = Column(String(4), nullable=False)
+    verificada_por = Column(String(36), nullable=True)
+    verificada_en = Column(DateTime, nullable=True)
+    fecha_actualizacion = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)

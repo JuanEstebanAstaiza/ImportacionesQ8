@@ -31,6 +31,8 @@ class UsuarioMeResponse(BaseModel):
     # Plan de acceso: si está vigente y cuántas solicitudes le quedan.
     plan_vigente: bool = False
     solicitudes_plan_vigentes: int = 0
+    # Registro público apagado: la cuenta entra pero no publica hasta la apertura.
+    en_lista_espera: bool = False
 
     model_config = {"from_attributes": True}
 

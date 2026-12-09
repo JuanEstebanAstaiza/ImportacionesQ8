@@ -58,9 +58,7 @@ class TestListarImportadores:
         assert isinstance(data, list)
         assert len(data) >= 1
         
-        # Todos los importadores deben tener China como país de origen
-        for imp in data:
-            assert "China" in imp["paises_origen"]
+        assert any(imp["id"] == test_importador_china.id for imp in data)
     
     def test_listar_importadores_filtro_multiple(self, client, test_importador_china):
         """Listar importadores con múltiples filtros"""
@@ -74,7 +72,60 @@ class TestListarImportadores:
         # Todos deben cumplir ambas condiciones
         for imp in data:
             assert "Textiles" in imp["especialidad_producto"]
-            assert "China" in imp["paises_origen"]
+            assert "paises_origen" not in imp
+
+    def test_catalogo_anonimo_no_expone_datos_internos(self, client, db_session, test_importador):
+        test_importador.verificado = True
+        test_importador.perfil_publico = {"ciudad": "Bogotá", "telefono": "1234567890", "contacto": "Persona"}
+        db_session.commit()
+        permitidos = {"id", "nombre_empresa", "ciudad", "especialidad_producto", "verificado"}
+        rutas = [
+            "/importadores",
+            "/importadores/destacados",
+            "/importadores/certificados",
+            f"/importadores/{test_importador.id}",
+        ]
+        for ruta in rutas:
+            response = client.get(ruta)
+            assert response.status_code == 200
+            filas = response.json() if isinstance(response.json(), list) else [response.json()]
+            fila = next(item for item in filas if item["id"] == test_importador.id)
+            assert set(fila) == permitidos
+            assert fila["ciudad"] == "Bogotá"
+        agrupado = client.get("/importadores/por-categoria").json()
+        assert all(set(fila) == permitidos for filas in agrupado.values() for fila in filas)
+
+    def test_catalogo_autenticado_conserva_contrato(self, client, db_session, test_importador):
+        _, headers = crear_usuario_con_token(db_session, rol="solicitante")
+        response = client.get("/importadores", headers=headers)
+        fila = next(item for item in response.json() if item["id"] == test_importador.id)
+        assert "asesores" in fila
+        assert "puntaje_publicidad" in fila
+
+    @pytest.mark.parametrize("solo_tras_conexion", [True, False])
+    def test_comprador_no_recibe_contactos_del_catalogo(self, client, db_session, test_importador, monkeypatch, solo_tras_conexion):
+        import config
+        monkeypatch.setattr(config, "CHAT_SOLO_TRAS_CONEXION", solo_tras_conexion)
+        test_importador.verificado = True
+        test_importador.calificacion_promedio = 4.8
+        test_importador.tiempo_respuesta_promedio = "1h"
+        test_importador.perfil_publico = {"ciudad": "Bogotá", "telefono": "1234567890", "email": "persona@example.com"}
+        db_session.commit()
+        _, headers = crear_usuario_con_token(db_session, rol="solicitante")
+        for ruta in ("/importadores", "/importadores/destacados", "/importadores/certificados", f"/importadores/{test_importador.id}"):
+            response = client.get(ruta, headers=headers)
+            assert response.status_code == 200
+            filas = response.json() if isinstance(response.json(), list) else [response.json()]
+            fila = next(item for item in filas if item["id"] == test_importador.id)
+            assert fila["perfil_publico"] == {"ciudad": "Bogotá"}
+            assert fila["asesores"] == []
+            assert fila["calificacion_promedio"] is None
+            assert fila["tiempo_respuesta_promedio"] is None
+            assert fila["puntaje_publicidad"] is None
+        agrupado = client.get("/importadores/por-categoria", headers=headers).json()
+        fila = next(item for filas in agrupado.values() for item in filas if item["id"] == test_importador.id)
+        assert fila["perfil_publico"] == {"ciudad": "Bogotá"}
+        assert fila["asesores"] == []
 
 class TestObtenerImportador:
     """Tests para el endpoint GET /importadores/{id}"""
@@ -87,7 +138,7 @@ class TestObtenerImportador:
         data = response.json()
         assert data["nombre_empresa"] == "Importadora Test"
         assert data["especialidad_producto"] == ["Textiles", "Ropa"]
-        assert data["paises_origen"] == ["China", "Vietnam"]
+        assert "paises_origen" not in data
     
     def test_obtener_importador_no_existente(self, client):
         """Intentar obtener un importador que no existe"""
@@ -495,40 +546,30 @@ class TestCatalogoEnriquecido:
         importador, _dueño = crear_empresa_importadora(db_session, **kwargs)
         return importador
 
-    def test_destacados_ordena_por_peso_de_certificaciones(self, client, db_session):
-        """Las destacadas salen por el respaldo que les dio la plataforma.
-
-        Antes se ordenaba por `calificacion_promedio`, un campo que nunca se
-        alimentó de reseñas reales: ahora manda el peso publicitario de los
-        sellos que el admin otorga.
-        """
-        sin_sello = self._crear(db_session, nombre_empresa="Sin Respaldo", email_dueño="sin@example.com")
-        con_sello = self._crear(db_session, nombre_empresa="Con Respaldo", email_dueño="con@example.com")
+    def test_destacados_mantiene_orden_neutral_sin_priorizar_sellos(self, client, db_session):
+        primero = self._crear(db_session, nombre_empresa="A Importadora", email_dueño="a@example.com")
+        segundo = self._crear(db_session, nombre_empresa="Z Importadora", email_dueño="z@example.com")
 
         _admin, headers_admin = crear_usuario_con_token(db_session, rol="admin")
         certificacion = client.post(
             "/admin/certificaciones",
-            json={"nombre": "Socio Destacado", "descripcion": "", "peso_publicidad": 50},
+            json={"nombre": "Sello", "descripcion": "", "peso_publicidad": 50},
             headers=headers_admin,
         )
         assert certificacion.status_code == status.HTTP_201_CREATED, certificacion.text
 
         otorgada = client.post(
-            f"/admin/importadores/{con_sello.id}/certificaciones",
+            f"/admin/importadores/{segundo.id}/certificaciones",
             json={"certificacion_id": certificacion.json()["id"]},
             headers=headers_admin,
         )
         assert otorgada.status_code == status.HTTP_201_CREATED, otorgada.text
 
-        response = client.get("/importadores/destacados")
+        response = client.get("/importadores/destacados", headers=headers_admin)
         assert response.status_code == 200
         data = response.json()
-        assert len(data) >= 2
-        nombres = [i["nombre_empresa"] for i in data]
-        assert nombres.index("Con Respaldo") < nombres.index("Sin Respaldo")
-        assert data[nombres.index("Con Respaldo")]["puntaje_publicidad"] == 50
-        assert data[nombres.index("Sin Respaldo")]["puntaje_publicidad"] == 0
-        assert sin_sello.id  # la empresa sin sello sigue apareciendo en el catálogo
+        nombres = [i["nombre_empresa"] for i in data if i["id"] in {primero.id, segundo.id}]
+        assert nombres == ["A Importadora", "Z Importadora"]
 
     def test_destacados_respeta_limite(self, client, db_session):
         for i in range(5):
@@ -581,15 +622,15 @@ class TestCatalogoEnriquecido:
         nombres = [i["nombre_empresa"] for i in data]
         assert "Empresa Certificada 2" in nombres
 
-    def test_listar_importadores_orden_calificacion(self, client, db_session):
+    def test_listar_importadores_no_ordena_por_calificacion_no_verificada(self, client, db_session):
         self._crear(db_session, nombre_empresa="Baja Orden", email_dueño="bajaorden@example.com", calificacion_promedio=1.5)
         self._crear(db_session, nombre_empresa="Alta Orden", email_dueño="altaorden@example.com", calificacion_promedio=5.0)
 
         response = client.get("/importadores?orden=calificacion")
         assert response.status_code == 200
         data = response.json()
-        nombres = [i["nombre_empresa"] for i in data]
-        assert nombres.index("Alta Orden") < nombres.index("Baja Orden")
+        nombres = [i["nombre_empresa"] for i in data if i["nombre_empresa"] in {"Alta Orden", "Baja Orden"}]
+        assert nombres == ["Alta Orden", "Baja Orden"]
 
     def test_admin_verificar_marca_verificado_true(self, client, db_session, admin_user):
         from models.usuario import Usuario
@@ -615,10 +656,8 @@ class TestCatalogoEnriquecido:
         assert response.status_code == 200
         assert response.json()["verificado"] is True
 
-def test_la_ficha_publica_muestra_a_quien_atiende_sin_inventar_ni_exponer_correos(client, db_session):
-    """Antes la ficha mostraba «Asesor asignado» y un «Suplente / Asesor Jr.»
-    inventado. Ahora salen los asesores activos reales; si no hay, la cuenta
-    responsable. Solo el nombre: la ficha es pública."""
+def test_la_ficha_de_administracion_muestra_a_quien_atiende_sin_exponer_correos(client, db_session):
+    """La respuesta de administración conserva los asesores activos reales."""
     empresa, _ = crear_empresa_importadora(db_session, nombre_dueño="Diana Responsable")
     activo, _ = crear_usuario_con_token(db_session, rol="asesor", importador_id=empresa.id, nombre="Carlos")
     activo.apellido = "Mendoza"
@@ -626,12 +665,13 @@ def test_la_ficha_publica_muestra_a_quien_atiende_sin_inventar_ni_exponer_correo
     inactivo.activo = False
     db_session.commit()
 
-    asesores = client.get(f"/importadores/{empresa.id}").json()["asesores"]
+    _, headers = crear_usuario_con_token(db_session, rol="admin")
+    asesores = client.get(f"/importadores/{empresa.id}", headers=headers).json()["asesores"]
     assert asesores == [{"id": activo.id, "nombre": "Carlos Mendoza", "rol": "asesor"}]
 
     sin_asesores, dueno = crear_empresa_importadora(db_session, nombre_empresa="Sin Asesores",
                                                     nombre_dueño="Diana Responsable")
-    catalogo = {e["id"]: e for e in client.get("/importadores").json()}
+    catalogo = {e["id"]: e for e in client.get("/importadores", headers=headers).json()}
     assert catalogo[sin_asesores.id]["asesores"] == [
         {"id": dueno.id, "nombre": "Diana Responsable", "rol": "importador"}]
     assert "email" not in str(catalogo[empresa.id]["asesores"])

@@ -31,7 +31,7 @@ export function useChatManager(importers: Importer[] = SIN_IMPORTADORAS, userId?
       const importer = importerById.get(importerId);
       return {
         id: row.id, type: team ? "equipo" : support ? "soporte" : internal ? "interno" : row.orden_id ? "orden" : "cotizacion",
-        refCode: team ? "Plataforma" : support ? "Soporte" : internal ? "Equipo" : row.orden_id ? `ORD-${row.orden_id.slice(0, 8).toUpperCase()}` : `COT-${(row.cotizacion_id || "").slice(0, 8).toUpperCase()}`,
+        refCode: team ? "Plataforma" : support ? "Soporte" : internal ? "Equipo" : row.orden_id ? row.orden_codigo || `ORD-${row.orden_id.slice(0, 8).toUpperCase()}` : `COT-${(row.cotizacion_id || "").slice(0, 8).toUpperCase()}`,
         refId: row.orden_id ?? row.cotizacion_id ?? "", quoteId: row.cotizacion_id ?? "",
         cotizanteTier: row.cotizacion_id ? tiers.get(row.cotizacion_id) : undefined,
         counterpartName: row.contraparte_nombre ?? undefined, counterpartId: row.contraparte_id ?? undefined,

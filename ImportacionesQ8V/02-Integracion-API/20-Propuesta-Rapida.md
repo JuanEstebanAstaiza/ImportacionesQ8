@@ -70,18 +70,19 @@ Sin `formulario`, los endpoints siguen aceptando el formato anterior (`precio_of
 
 **Quién envía:** no cambia. El asesor deja borrador y la cuenta dueña lo envía (`POST /propuestas/{id}/enviar`). Si la llena la dueña, sale directo.
 
-### La tarjeta en el chat
+### Propuesta antes y después de la Conexión
 
-Cuando la propuesta le llega al cliente (envío directo, envío de un borrador o edición de una ya enviada), el backend deja en el chat de la negociación un mensaje `tipo: "propuesta"`:
+La propuesta se muestra en el detalle de la cotización, no como mensaje en el
+chat. Enviarla o editarla no crea una conversación ni publica una tarjeta. El
+cliente puede elegirla desde ese detalle; la orden y el chat de Conexión aparecen
+solo después de que ambas partes confirman. Las preguntas sobre una propuesta
+usan sus endpoints propios y no abren el chat de operación.
 
-- `contenido`: resumen en texto, que es lo que se ve en la bandeja y en los avisos.
-- `metadata`: `{tipo_evento: "propuesta_enviada", propuesta_id, cotizacion_id, version, empresa, producto, propuesta: <el JSON de arriba>}`.
-
-Si el chat no existe, lo crea. Cada versión es una tarjeta; el frontend marca las anteriores como reemplazadas. Solo lo genera el backend: el tipo no se acepta por REST ni por WebSocket.
-
-**Lo que ve el cliente:** total con IVA, valor por unidad, entrega, tiempo, pago, permisos, qué incluye y qué no, la nota, el desglose si la empresa lo deja ver, y las condiciones completas. Los botones son:
-- **Elegir esta propuesta:** lleva al detalle de la cotización, donde se acepta (doble aceptación de siempre).
-- **Hacer una pregunta:** escribe en el mismo chat.
+El detalle muestra el total con IVA, valor por unidad, entrega, tiempo, pago,
+permisos, qué incluye y qué no, la nota y las condiciones completas. El desglose
+interno solo se proyecta según las reglas de privacidad vigentes. Los mensajes
+históricos de tipo `propuesta` se conservan para lectura, pero las propuestas
+nuevas no generan tarjetas en el chat.
 
 ### Al cerrar la orden
 
@@ -116,7 +117,7 @@ El formulario llena desde aquí la bodega, la entrega por defecto, los días de 
 **Lo mismo para todas las importadoras** (no se configura y se muestra en Mi empresa):
 - precio cerrado en pesos con variación máxima de 10 % por supuestos declarados y con aprobación del cliente;
 - punto de entrega exacto;
-- propuesta en máximo 3 días hábiles;
+- propuesta en máximo 3 días hábiles (parámetro `dias_propuestas`);
 - documentos al cliente;
 - pagos solo a la cuenta registrada;
 - métricas con la misma fórmula para todas.
@@ -136,4 +137,4 @@ La ciudad de entrega es la base de la sección «Entrega» del formulario de la 
 
 ## Pruebas
 
-`tests/test_formulario_propuesta.py`: cálculo del ejemplo, validaciones, condiciones por empresa y permisos, envío con tarjeta en el chat y versión 2 al editar, borrador del asesor sin tarjeta hasta que la dueña lo envía, cobro en pesos al cerrar la orden, ciudad de entrega y que la calculadora ya no existe.
+`tests/test_formulario_propuesta.py`: cálculo del ejemplo, validaciones, condiciones por empresa y permisos, envío y edición sin mensajes ni tarjetas de chat, borrador del asesor, cobro en pesos al cerrar la orden, ciudad de entrega y que la calculadora ya no existe.

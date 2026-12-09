@@ -16,6 +16,7 @@ from routers.auth import router as auth_router
 from routers.importadores import router as importadores_router
 from routers.cotizaciones import router as cotizaciones_router, propuestas_router
 from routers.ordenes import router as ordenes_router
+from routers.comisiones import router as comisiones_router
 from routers.pagos import router as pagos_router, creditos_router
 from routers.usuarios import router as usuarios_router, asesores_router, cotizantes_router
 from routers.chat import router as chat_router, ws_router as chat_ws_router
@@ -132,6 +133,33 @@ async def _devolver_solicitudes_periodicamente(intervalo_minutos: int) -> None:
         await asyncio.sleep(intervalo_minutos * 60)
 
 
+async def _vencer_plazos_periodicamente() -> None:
+    from database import SessionLocal
+    from datetime import datetime
+    from services.cierre_sin_eleccion import revisar_pendientes
+    from services.plazo_eleccion import vencer_elecciones
+    from services.plazo_solicitud import vencer_solicitudes
+    def _pasada() -> None:
+        db = SessionLocal()
+        try:
+            ahora = datetime.utcnow()
+            solicitudes = vencer_solicitudes(db, ahora)
+            elecciones = vencer_elecciones(db, ahora)
+            avisos, cierres = revisar_pendientes(db, ahora)
+            if solicitudes or elecciones or avisos or cierres:
+                logger.info("Plazos vencidos: %s solicitudes, %s elecciones; sin elección: %s avisos, %s cerradas",
+                            solicitudes, elecciones, avisos, cierres)
+        except Exception:
+            db.rollback()
+            logger.exception("Falló la revisión de plazos vencidos")
+        finally:
+            db.close()
+
+    while True:
+        await asyncio.to_thread(_pasada)
+        await asyncio.sleep(60)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Gestiona el inicio y parada de la aplicación"""
@@ -170,8 +198,14 @@ async def lifespan(app: FastAPI):
         tarea_devolucion = asyncio.create_task(
             _devolver_solicitudes_periodicamente(config.DEVOLUCION_SOLICITUDES_MINUTOS))
 
+    tarea_elecciones = None
+    if config.APP_ENV != "test":
+        tarea_elecciones = asyncio.create_task(_vencer_plazos_periodicamente())
+
     yield
 
+    if tarea_elecciones:
+        tarea_elecciones.cancel()
     if tarea_devolucion:
         tarea_devolucion.cancel()
     if tarea_tiers:
@@ -305,6 +339,7 @@ app.include_router(importadores_router)
 app.include_router(cotizaciones_router)
 app.include_router(propuestas_router)
 app.include_router(ordenes_router)
+app.include_router(comisiones_router)
 app.include_router(pagos_router)
 app.include_router(creditos_router)
 app.include_router(usuarios_router)
@@ -355,12 +390,13 @@ def configuracion_publica(db=Depends(get_db)):
     import config as app_config
     from utils.security_middleware import MAX_UPLOAD_BYTES
 
-    from services import modulos
+    from services import modulos, parametros_importacion
 
     # Los módulos los enciende el admin en tiempo real (configuracion_plataforma).
     modulo_educativo = modulos.activo(db, "academico")
     registro_abierto = modulos.activo(db, "registro")
-    cobro_cotizaciones = modulos.activo(db, "cobro_cotizaciones")
+    gratis_lanzamiento = modulos.activo(db, "gratuidad_cotizaciones")
+    cobro_cotizaciones = not gratis_lanzamiento
     solo_con_plan = modulos.activo(db, "solo_con_plan")
     cotizaciones_abiertas = modulos.activo(db, "cotizaciones_abiertas")
     liquidaciones = modulos.activo(db, "liquidaciones")
@@ -371,6 +407,11 @@ def configuracion_publica(db=Depends(get_db)):
         # Registro público abierto; si no, las cuentas las crea el equipo.
         "registro_abierto": registro_abierto,
         "cobro_cotizaciones": cobro_cotizaciones,
+        "cotizaciones_gratis_lanzamiento": gratis_lanzamiento,
+        "cursos_gratis": modulos.activo(db, "gratuidad_cursos"),
+        "planes_gratis": modulos.activo(db, "gratuidad_planes"),
+        "tendencias_gratis": modulos.activo(db, "gratuidad_tendencias"),
+        "comisiones_gratis": modulos.activo(db, "gratuidad_comisiones"),
         # Solo publican solicitudes los cotizantes con plan vigente.
         "solo_con_plan": solo_con_plan,
         # Apagadas, el formulario solo ofrece la cotización dirigida.
@@ -379,6 +420,16 @@ def configuracion_publica(db=Depends(get_db)):
         "modulo_liquidaciones_habilitado": liquidaciones,
         # Zarpi Maquilas: apagado, desaparece del selector, del registro de maquilas y del panel.
         "modulo_maquilas_habilitado": maquilas,
+        # Pagos por módulo: encendidos, el comprobante confirmado frena el avance; apagados, es opcional.
+        "pagos_importaciones": modulos.activo(db, "pagos_importaciones"),
+        "pagos_maquilas": modulos.activo(db, "pagos_maquilas"),
+        "pagos_liquidaciones": modulos.activo(db, "pagos_liquidaciones"),
+        # Plazos y cupos que el formulario y las pantallas muestran (Admin › Parámetros de Importación).
+        "parametros_importacion": {
+            clave: valor for clave, valor in parametros_importacion.todos(db).items()
+            if clave in ("dias_revision_solicitud", "dias_propuestas", "dias_confirmar_eleccion",
+                         "abiertas_por_comprador", "propuestas_por_abierta", "lugares_recepcion")
+        },
         "correo_contacto": app_config.CONTACT_EMAIL,
         "notificaciones_whatsapp": app_config.NOTIFICACIONES_WHATSAPP and bool(app_config.OPENWA_API_URL),
         "notificaciones_email": app_config.NOTIFICACIONES_EMAIL,

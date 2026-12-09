@@ -61,11 +61,15 @@ export interface Comprobante {
 export interface ResumenPagos {
   /** Los cursos con precio se pagan subiendo el comprobante (carpeta «Cursos»). */
   cursos_pago_manual: boolean;
+  cursos_gratis: boolean;
+  planes_gratis: boolean;
   precio_token_cop: number | null;
   /** Cuenta y titular para transferir, como lo escribió el admin. */
   datos_pago: string | null;
   tokens: number;
   cotizaciones_gratis: number;
+  cotizaciones_gratis_activas: boolean;
+  tendencias_gratis: boolean;
   /** Plan de acceso de la cuenta (inscripción activada o plan dado por el admin). */
   plan: { id: string; nombre: string | null; solicitudes: number; vence_en: string | null; vigente: boolean } | null;
   suscripcion: { precio_cop: number | null; dias: number; vigente_hasta: string | null };

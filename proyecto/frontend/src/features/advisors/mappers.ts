@@ -16,7 +16,7 @@ export function mapBackendAdvisorToUi(a: BackendAsesor): CompanyAdvisor {
   return {
     id: a.id,
     name,
-    role: "Asesor",
+    role: "Equipo de la importadora",
     email: a.email,
     phone: a.telefono || "",
     initials: initialsFromName(name),

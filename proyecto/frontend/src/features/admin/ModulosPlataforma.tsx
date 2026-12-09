@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Blocks, Loader2, RefreshCw } from "lucide-react";
+import { Blocks, Gift, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 import { CLASE_BOTON_SECUNDARIO, mensajeError } from "@apps/importaciones/features/tendencias/AprobacionComun";
@@ -11,7 +11,7 @@ import { modulosService, type ModulosPlataforma as Modulos } from "@/services/mo
  * que recargue la configuración pública y el menú se actualice.
  */
 
-function Interruptor({
+export function Interruptor({
   activo,
   disabled,
   etiqueta,
@@ -81,12 +81,62 @@ export function ModulosPlataforma({ onCambio }: { onCambio?: () => void }) {
   };
 
   const entradas = modulos ? Object.entries(modulos) : [];
+  const modulosSistema = entradas.filter(([, modulo]) => modulo.tipo !== "gratuidad");
+  const gratuidades = entradas.filter(([, modulo]) => modulo.tipo === "gratuidad");
+
+  const listaInterruptores = (elementos: typeof entradas, Icono: typeof Blocks) => (
+    <ul className="grid gap-3">
+      {elementos.map(([clave, modulo]) => {
+        const idDescripcion = `modulo-${clave}-descripcion`;
+        return (
+          <li key={clave} className="flex items-start gap-3 rounded-xl border border-border bg-white p-4 shadow-sm">
+            <span
+              className={`inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg ${
+                modulo.activo
+                  ? "bg-emerald-50 text-emerald-700 dark:!bg-accent/20 dark:!text-accent"
+                  : "bg-muted text-muted-foreground"
+              }`}
+            >
+              <Icono className="h-4 w-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                {modulo.nombre}
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    modulo.activo
+                      ? "bg-emerald-50 text-emerald-700 dark:!bg-accent/20 dark:!text-accent"
+                      : "bg-muted text-muted-foreground"
+                  }`}
+                >
+                  {modulo.tipo === "gratuidad"
+                    ? modulo.activo ? "Gratis" : "Cobro activo"
+                    : modulo.activo ? "Encendido" : "Apagado"}
+                </span>
+              </p>
+              <p id={idDescripcion} className="mt-0.5 text-sm text-muted-foreground">{modulo.descripcion}</p>
+            </div>
+            <div className="flex flex-shrink-0 items-center gap-2 pt-1">
+              {guardando === clave && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-hidden="true" />}
+              <Interruptor
+                activo={modulo.activo}
+                disabled={guardando !== null}
+                etiqueta={modulo.nombre}
+                descripcionId={idDescripcion}
+                onCambio={(valor) => void cambiar(clave, valor)}
+              />
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   return (
     <div className="space-y-4">
       <div>
         <h1 className="text-xl font-semibold">Módulos</h1>
-        <p className="text-sm text-muted-foreground">Enciende o apaga secciones completas de la plataforma sin redesplegar.</p>
+        <p className="text-sm text-muted-foreground">Configura los módulos de Zarpi y activa o pausa cada cobro de forma independiente.</p>
       </div>
 
       {cargando && !modulos ? (
@@ -105,49 +155,20 @@ export function ModulosPlataforma({ onCambio }: { onCambio?: () => void }) {
           No hay módulos para configurar.
         </p>
       ) : (
-        <ul className="grid gap-3">
-          {entradas.map(([clave, modulo]) => {
-            const idDescripcion = `modulo-${clave}-descripcion`;
-            return (
-              <li key={clave} className="flex items-start gap-3 rounded-xl border border-border bg-white p-4 shadow-sm">
-                <span
-                  className={`inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg ${
-                    modulo.activo
-                      ? "bg-emerald-50 text-emerald-700 dark:!bg-accent/20 dark:!text-accent"
-                      : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  <Blocks className="h-4 w-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-                    {modulo.nombre}
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                        modulo.activo
-                          ? "bg-emerald-50 text-emerald-700 dark:!bg-accent/20 dark:!text-accent"
-                          : "bg-muted text-muted-foreground"
-                      }`}
-                    >
-                      {modulo.activo ? "Encendido" : "Apagado"}
-                    </span>
-                  </p>
-                  <p id={idDescripcion} className="mt-0.5 text-sm text-muted-foreground">{modulo.descripcion}</p>
-                </div>
-                <div className="flex flex-shrink-0 items-center gap-2 pt-1">
-                  {guardando === clave && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-hidden="true" />}
-                  <Interruptor
-                    activo={modulo.activo}
-                    disabled={guardando !== null}
-                    etiqueta={modulo.nombre}
-                    descripcionId={idDescripcion}
-                    onCambio={(valor) => void cambiar(clave, valor)}
-                  />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="space-y-6">
+          <section aria-labelledby="modulos-operativos">
+            <h2 id="modulos-operativos" className="mb-3 text-base font-semibold">Módulos y acceso</h2>
+            {listaInterruptores(modulosSistema, Blocks)}
+          </section>
+          <section aria-labelledby="modulos-gratuidad">
+            <h2 id="modulos-gratuidad" className="mb-3 text-base font-semibold">Gratuidad y cobros</h2>
+            <p className="mb-3 text-sm text-muted-foreground">
+              Cada interruptor es independiente y solo afecta cobros nuevos; los pagos y comisiones ya registrados se conservan.
+              Liquidaciones no cobra una comisión de Zarpi: el pago del lote es entre las empresas.
+            </p>
+            {listaInterruptores(gratuidades, Gift)}
+          </section>
+        </div>
       )}
     </div>
   );

@@ -16,6 +16,7 @@ const ACEPTA: Record<TipoArchivoMaquila, string> = {
   muestra: "image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime",
   evidencia: "image/jpeg,image/png,image/webp",
   comprobante: "application/pdf,image/jpeg,image/png",
+  factura: "application/pdf,image/jpeg,image/png",
   adjunto: "application/pdf,image/jpeg,image/png",
   producto: "image/jpeg,image/png,image/webp",
   marca: "image/jpeg,image/png,image/webp",

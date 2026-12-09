@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 
 from conftest import crear_empresa_importadora, auth_headers_for, crear_usuario_con_token
+from conftest import MongoTestInfrastructureBlocked, mongo_test_database
 from maquilas import db as mongo
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
@@ -15,11 +16,15 @@ PDF = b"%PDF-1.4\n" + b"0" * 64
 
 @pytest.fixture(autouse=True)
 def mongo_maq():
-    base = mongo.obtener_db()
-    for nombre in base.list_collection_names():
-        base.drop_collection(nombre)
-    mongo.asegurar_indices(base)
-    yield base
+    try:
+        base = mongo_test_database("maquilas_fase2")
+    except MongoTestInfrastructureBlocked as exc:
+        pytest.skip(str(exc))
+    try:
+        mongo.asegurar_indices(base)
+        yield base
+    finally:
+        base.client.drop_database(base.name)
 
 
 def _maquila(db_session, mongo_maq, *, nombre="Maquila", categorias=("textil",), pedido_minimo=100, ciudad="Medellín",

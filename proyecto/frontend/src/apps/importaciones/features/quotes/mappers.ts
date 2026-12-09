@@ -1,29 +1,42 @@
 import type { BackendCotizacion } from "@/services/business.service";
 import type { Importer } from "@/types/importer";
 import type { Quote } from "@/types/quote";
+import { parseBackendDate } from "@/utils/date";
 
 const PRICE_CURRENCIES = ["USD", "EUR", "COP", "MXN", "CLP", "PEN", "GBP"];
 
+// El backend guarda UTC sin zona: se lee como UTC y se muestra el día en Colombia,
+// el mismo que usan el historial y los plazos.
 function formatShortDate(value: string): string {
-  const date = new Date(value);
+  const date = parseBackendDate(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("es-CO", { day: "2-digit", month: "short" });
+  return date.toLocaleDateString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short" });
 }
 
 function backendEstadoToUi(estado: string): Quote["status"] {
   switch (estado) {
     case "creada":
       return "created";
+    case "en_revision":
+      return "review";
+    case "devuelta":
+      return "returned";
+    case "rechazada_revision":
+      return "rejected-review";
     case "dirigida":
       return "directed";
     case "abierta":
       return "open";
+    case "propuestas_recibidas":
+      return "responses";
     case "aceptada":
       return "accepted";
     case "orden_activa":
       return "active-order";
     case "rechazada":
       return "rejected-importer";
+    case "vencida":
+      return "expired";
     default:
       return "created";
   }
@@ -66,11 +79,31 @@ export function mapBackendQuoteToUi(cot: BackendCotizacion, importers: Importer[
     shippingMark: cot.shipping_mark ?? null,
     shippingMarkSufijo: cot.shipping_mark_sufijo ?? null,
     deliveryCity: cot.ciudad_entrega ?? null,
+    receivePlace: cot.lugar_recepcion ?? null,
+    dimensions: cot.medidas ?? null,
+    color: cot.color ?? null,
+    neededBy: cot.fecha_requerida ?? null,
+    tieneProveedor: cot.tiene_proveedor ?? null,
+    cotizacionProveedorArchivoId: cot.cotizacion_proveedor_archivo_id ?? null,
     customFields: cot.campos_personalizados_valores ?? null,
-    requesterId: cot.solicitante_id,
+    requesterId: cot.solicitante_id ?? undefined,
     tierMinimoRequerido: cot.tier_minimo_requerido ?? "Bronze",
     solicitanteTier: cot.solicitante_tier ?? "Bronze",
     solicitantePuntosCotizacion: cot.solicitante_puntos_cotizacion ?? 0,
     bloqueada: Boolean(cot.bloqueada),
+    abiertaEnCurso: cot.modalidad === "abierta" && ["creada", "en_revision", "devuelta", "abierta", "propuestas_recibidas", "cotizacion_aceptada"].includes(cot.estado),
+    fechaLimitePropuestas: cot.fecha_limite_propuestas ?? null,
+    propuestasEnviadas: cot.propuestas_enviadas ?? null,
+    cupoPropuestas: cot.cupo_propuestas ?? null,
+    resumenComprador: cot.resumen_comprador
+      ? { tipoNegocio: cot.resumen_comprador.tipo_negocio, ciudad: cot.resumen_comprador.ciudad, haImportado: cot.resumen_comprador.ha_importado }
+      : null,
+    estadoPublico: cot.estado_publico ?? null,
+    cierreSinEleccionEn: cot.cierre_sin_eleccion_en ?? null,
+    motivoCierre: cot.motivo_cierre ?? null,
+    motivoCierreDetalle: cot.motivo_cierre_detalle ?? null,
+    cerradaEn: cot.cerrada_en ?? null,
+    plazoSuspendidoEn: cot.plazo_suspendido_en ?? null,
+    aclaracionesPreviasHabilitadas: cot.aclaraciones_previas_habilitadas ?? false,
   };
 }

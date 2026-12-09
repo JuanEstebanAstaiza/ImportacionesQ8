@@ -107,9 +107,13 @@ EMAIL_FROM_PAGOS = os.getenv("EMAIL_FROM_PAGOS", "Zarpi Pagos <pagos@zarpi.co>")
 EMAIL_FROM_ADMIN = os.getenv("EMAIL_FROM_ADMIN", "Zarpi <admin@zarpi.co>").strip()
 FRONTEND_URL = os.getenv("FRONTEND_URL", "https://zarpi.co").rstrip("/")
 PASSWORD_RESET_EXPIRE_MINUTES = int(os.getenv("PASSWORD_RESET_EXPIRE_MINUTES", "15"))
-OTP_EXPIRE_MINUTES = int(os.getenv("OTP_EXPIRE_MINUTES", "15"))
+OTP_EXPIRE_MINUTES = int(os.getenv("OTP_EXPIRE_MINUTES", "10"))
 LOGIN_TARDIO_HORAS = int(os.getenv("LOGIN_TARDIO_HORAS", "72"))
 RATE_LIMIT_OTP = os.getenv("RATE_LIMIT_OTP", "10/minute")
+OTP_MAX_INTENTOS = int(os.getenv("OTP_MAX_INTENTOS", "5"))
+OTP_REENVIO_ESPERA_SEGUNDOS = int(os.getenv("OTP_REENVIO_ESPERA_SEGUNDOS", "60"))
+OTP_REENVIO_MAXIMO_POR_HORA = int(os.getenv("OTP_REENVIO_MAXIMO_POR_HORA", "5"))
+SESION_EQUIPO_MAX_HORAS = 12
 
 # Cobro a quien cotiza (solicitante natural/jurídica). Por defecto OFF:
 # el modelo actual cobra solo a empresas importadoras (contrato/suscripción),
@@ -119,6 +123,12 @@ RATE_LIMIT_OTP = os.getenv("RATE_LIMIT_OTP", "10/minute")
 TIER_RECALCULO_MINUTOS = int(os.getenv("TIER_RECALCULO_MINUTOS", "0" if APP_ENV == "test" else "60"))
 
 COBRO_A_SOLICITANTES = os.getenv("COBRO_A_SOLICITANTES", "false").lower() == "true"
+# Durante el lanzamiento ninguna de las modalidades de cobro o desbloqueo se aplica.
+COTIZACIONES_GRATIS_LANZAMIENTO = os.getenv("COTIZACIONES_GRATIS_LANZAMIENTO", "true").lower() == "true"
+# Compatibilidad: el chat y los contactos siempre exigen confirmación mutua.
+CHAT_SOLO_TRAS_CONEXION = os.getenv("CHAT_SOLO_TRAS_CONEXION", "true").lower() == "true"
+# El canal de aclaraciones previas sigue pendiente de aprobación.
+ACLARACIONES_PREVIAS_HABILITADAS = os.getenv("ACLARACIONES_PREVIAS_HABILITADAS", "false").lower() == "true"
 
 # Cada cuántas horas corre la tarea de Tendencias: revisa que los videos
 # publicados sigan disponibles, avisa a los inactivos del reto y cierra las
@@ -187,6 +197,8 @@ REGISTRO_PUBLICO_HABILITADO = os.getenv(
 # Cotizaciones abiertas (repartidas entre importadoras compatibles). El admin las
 # puede apagar en Módulos: entonces solo se crean cotizaciones dirigidas.
 COTIZACIONES_ABIERTAS = os.getenv("COTIZACIONES_ABIERTAS", "true").lower() == "true"
+# Publicar la solicitud al enviarla, sin la revisión del equipo (Admin › Módulos manda sobre esto).
+PUBLICAR_SIN_REVISION = os.getenv("PUBLICAR_SIN_REVISION", "false").lower() == "true"
 # Solo publican solicitudes los cotizantes con un plan vigente (Módulos). Apagado
 # en tests: casi todas crean cotizaciones sin plan.
 PUBLICAR_SOLO_CON_PLAN = os.getenv(

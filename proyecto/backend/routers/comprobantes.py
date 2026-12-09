@@ -56,20 +56,30 @@ def _usuario(db: Session, current_user: dict) -> Usuario:
 @router.get("/resumen")
 def resumen(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
     """Cómo pagar y el saldo: precio por token, datos de la cuenta, suscripción."""
-    from services import acceso_cursos, planes
+    from services import acceso_cursos, modulos, planes
 
     usuario = _usuario(db, current_user)
+    cotizaciones_gratis = modulos.activo(db, "gratuidad_cotizaciones")
+    cursos_gratis = modulos.activo(db, "gratuidad_cursos")
+    planes_gratis = modulos.activo(db, "gratuidad_planes")
+    tendencias_gratis = modulos.activo(db, "gratuidad_tendencias")
     return {
         # Los cursos con precio se pagan subiendo el comprobante (carpeta «Cursos»).
         "cursos_pago_manual": acceso_cursos.pago_manual_activo(db),
+        "cursos_gratis": cursos_gratis,
+        "planes_gratis": planes_gratis,
         # Con un plan que tenga precio propio de solicitud adicional (VIP), ese es el que paga.
-        "precio_token_cop": planes.precio_solicitud_adicional(db, usuario) or svc.precio_token(db),
+        "precio_token_cop": None if cotizaciones_gratis else (
+            planes.precio_solicitud_adicional(db, usuario) or svc.precio_token(db)
+        ),
         "plan": planes.plan_del_usuario(db, usuario),
         "datos_pago": svc.datos_pago(db),
         "tokens": int(usuario.puntos_cotizacion or 0),
         "cotizaciones_gratis": int(usuario.cotizaciones_gratis or 0),
+        "cotizaciones_gratis_activas": cotizaciones_gratis,
+        "tendencias_gratis": tendencias_gratis,
         "suscripcion": {
-            "precio_cop": tendencias_svc.precio_suscripcion(db),
+            "precio_cop": None if tendencias_gratis else tendencias_svc.precio_suscripcion(db),
             "dias": tendencias_svc.dias_suscripcion(db),
             "vigente_hasta": (h.isoformat() + "Z") if (h := tendencias_svc.acceso_hasta(db, usuario.id)) else None,
         },
@@ -109,6 +119,17 @@ def mis_comprobantes(tipo: Optional[Literal["tokens", "suscripcion", "reto", "cu
 def subir(datos: NuevoComprobante, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
     """Registra un comprobante ya subido a gestión documental (`archivo_id`).
     Queda pendiente hasta que el admin lo revise."""
+    from services import acceso_cursos, modulos
+
+    if datos.tipo == "tokens" and modulos.activo(db, "gratuidad_cotizaciones"):
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail="No se reciben pagos por tokens mientras cotizar sea gratis.",
+        )
+    if datos.tipo == "suscripcion" and modulos.activo(db, "gratuidad_tendencias"):
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail="Tendencias está gratis y no recibe pagos de suscripción.")
+    if datos.tipo == "curso" and modulos.activo(db, "gratuidad_cursos"):
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail="Los cursos están gratis y no reciben comprobantes de pago.")
     usuario = _usuario(db, current_user)
     c = svc.crear(db, usuario, tipo=datos.tipo, archivo_id=datos.archivo_id, cantidad=datos.cantidad,
                   monto_cop=datos.monto_cop, nota=datos.nota, curso_id=datos.curso_id)

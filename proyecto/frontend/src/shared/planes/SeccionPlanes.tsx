@@ -158,10 +158,14 @@ export function SeccionPlanes({ onInscribirme, onCondiciones, onAvisame }: {
   onAvisame: () => void;
 }) {
   const [planes, setPlanes] = useState<Plan[] | null>(null);
+  const [gratuidadActiva, setGratuidadActiva] = useState(false);
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    planesService.listar().then((r) => setPlanes(r.planes)).catch(() => setError(true));
+    planesService.listar().then((r) => {
+      setPlanes(r.planes);
+      setGratuidadActiva(r.gratuidad_activa);
+    }).catch(() => setError(true));
   }, []);
 
   return (
@@ -169,10 +173,14 @@ export function SeccionPlanes({ onInscribirme, onCondiciones, onAvisame }: {
       <div className="zarpi-blob zarpi-blob-violet absolute -right-24 top-10 pointer-events-none opacity-30 scale-90" />
       <div className="max-w-7xl mx-auto relative z-10">
         <div className="text-center mb-12">
-          <p className="text-xs uppercase tracking-[0.18em] text-primary dark:text-accent font-semibold mb-3">Precio de lanzamiento</p>
+          <p className="text-xs uppercase tracking-[0.18em] text-primary dark:text-accent font-semibold mb-3">
+            {gratuidadActiva ? "Gratis" : "Precio de lanzamiento"}
+          </p>
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Elige cómo entrar a Zarpi</h2>
           <p className="text-muted-foreground mt-3 max-w-2xl mx-auto">
-            Cupos limitados para los primeros compradores. El precio de lanzamiento se mantiene mientras haya cupos.
+            {gratuidadActiva
+              ? "Solicita tu plan gratis. El equipo revisará tu inscripción y la disponibilidad de cupos."
+              : "Cupos limitados para los primeros compradores. El precio de lanzamiento se mantiene mientras haya cupos."}
           </p>
         </div>
         {planes === null && !error ? (
@@ -189,8 +197,8 @@ export function SeccionPlanes({ onInscribirme, onCondiciones, onAvisame }: {
         <AvisoListaCerrada onAvisame={onAvisame} />
         <p className="mt-8 max-w-5xl mx-auto text-center text-xs leading-relaxed text-muted-foreground">
           Una solicitud es una publicación con producto y cantidad que llega a las empresas importadoras. Si no recibe
-          propuestas en 72 horas, la unidad vuelve a tu saldo. Pago por transferencia; activamos tu plan en máximo 2 horas
-          en horario hábil.{" "}
+          propuestas en 72 horas, la unidad vuelve a tu saldo.{" "}
+          {gratuidadActiva ? "El equipo revisará tu solicitud antes de activar el plan. " : "Pago por transferencia; activamos tu plan en máximo 2 horas en horario hábil. "}
           <button type="button" onClick={onCondiciones} className="font-medium text-primary underline-offset-2 hover:underline dark:text-accent">
             Ver condiciones de los planes
           </button>

@@ -18,6 +18,11 @@ from models.notificacion import Notificacion
 from services import configuracion
 
 
+# Estas pruebas cubren lo que pasa después de publicar: la solicitud se publica
+# al crearla (Módulos › Publicar sin revisión).
+pytestmark = pytest.mark.usefixtures("sin_revision")
+
+
 @pytest.fixture()
 def modo(db_session):
     """Fija modo y cupo de asignación para el test y los deja como estaban."""
@@ -82,7 +87,76 @@ def _asignar(client, admin_headers, cotizacion_id, *importadores):
     )
 
 
+def test_suspension_por_elecciones_no_confirmadas(db_session, modo):
+    from datetime import datetime, timedelta
+    from models.cotizacion import Cotizacion
+    from services.asignacion import ErrorAsignacion, asignar
+    from services.eventos import registrar_evento
+    from services.matching_service import matching_cotizacion_abierta
+    from services.suspension_rotacion import registrar_fallo, suspendida_hasta
+
+    pais = f"P-{uuid4().hex[:6]}"
+    empresa, dueño = _empresa(db_session, pais)
+    ahora = datetime.utcnow()
+    for dias, tipo in ((400, "eleccion_vencida"), (2, "eleccion_vencida"),
+                       (1, "propuesta_no_confirmada"), (0, "eleccion_vencida")):
+        fecha = ahora - timedelta(days=dias)
+        registrar_evento(db_session, tipo, importador_id=empresa.id, fecha=fecha)
+        if dias != 400:
+            registrar_fallo(db_session, empresa.id, fecha)
+        db_session.commit()
+        if dias == 1:
+            assert db_session.query(Notificacion).filter_by(
+                usuario_id=dueño.id, titulo="Aviso sobre elecciones sin confirmar"
+            ).count() == 1
+            assert suspendida_hasta(db_session, empresa.id, fecha) is None
+
+    assert suspendida_hasta(db_session, empresa.id, ahora) == ahora + timedelta(days=30)
+    assert suspendida_hasta(db_session, empresa.id, ahora + timedelta(days=30)) is None
+    assert db_session.query(Notificacion).filter_by(
+        usuario_id=dueño.id, titulo="Suspensión temporal de la rotación"
+    ).count() == 1
+
+    comprador, _ = crear_usuario_con_token(db_session, rol="solicitante")
+    cotizacion = Cotizacion(
+        id=str(uuid4()), solicitante_id=comprador.id, modalidad="abierta",
+        pais_importacion=pais, nombre_producto="Producto", descripcion_cliente="Descripción de prueba",
+        linea_producto="Textiles", tipo_calidad="estandar", cantidad_minima=10,
+        incoterm="DDP", estado="abierta",
+    )
+    db_session.add(cotizacion)
+    db_session.commit()
+    with pytest.raises(ErrorAsignacion, match="suspendida"):
+        asignar(db_session, cotizacion, [empresa.id], admin={"user_id": dueño.id, "rol": "admin"})
+    modo("automatica")
+    assert empresa.id not in [imp.id for imp in matching_cotizacion_abierta(
+        cotizacion.id, pais, "Textiles", db_session
+    )]
+
+
 class TestModoManual:
+    def test_oculta_texto_con_contacto_a_empresa_sin_alterar_original(self, client, db_session, modo, admin, monkeypatch):
+        import config
+
+        monkeypatch.setattr(config, "CHAT_SOLO_TRAS_CONEXION", True)
+        pais = f"P-{uuid4().hex[:6]}"
+        empresa, dueño = _empresa(db_session, pais)
+        _, admin_headers = admin
+        _, comprador_headers = crear_usuario_con_token(db_session, rol="solicitante")
+        descripcion = "Camisetas personalizadas, llámame al 310 123 4567"
+        cotizacion_id = _abierta(client, comprador_headers, pais, descripcion_cliente=descripcion,
+                                  notas_adicionales="contacto@example.com")
+        assert _asignar(client, admin_headers, cotizacion_id, empresa).status_code == 200
+        empresa_headers = auth_headers_for(dueño)
+
+        lista = client.get("/cotizaciones", headers=empresa_headers).json()
+        detalle = client.get(f"/cotizaciones/{cotizacion_id}", headers=empresa_headers).json()
+        for vista in (lista[0], detalle):
+            assert "310 123 4567" not in vista["descripcion_cliente"]
+            assert "contacto@example.com" not in vista["notas_adicionales"]
+            assert "oculto" in vista["descripcion_cliente"]
+        assert client.get(f"/cotizaciones/{cotizacion_id}", headers=comprador_headers).json()["descripcion_cliente"] == descripcion
+
     def test_la_abierta_espera_al_admin(self, client, db_session, modo, admin):
         pais = f"P-{uuid4().hex[:6]}"
         importador, dueño = _empresa(db_session, pais)

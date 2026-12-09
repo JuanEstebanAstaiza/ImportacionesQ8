@@ -52,9 +52,9 @@ const MOTIVOS: { clave: MotivoPerdida; etiqueta: string }[] = [
 ];
 
 const NIVEL_ESPERA: Record<BackendPendienteResponder["nivel"], { etiqueta: string; punto: string; chip: string }> = {
-  a_tiempo: { etiqueta: "Menos de 24 h", punto: "bg-emerald-500", chip: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-  atencion: { etiqueta: "24 a 48 h", punto: "bg-amber-500", chip: "bg-amber-50 text-amber-800 border-amber-200" },
-  urgente: { etiqueta: "Más de 48 h", punto: "bg-rose-500", chip: "bg-rose-50 text-rose-700 border-rose-200" },
+  a_tiempo: { etiqueta: "Menos de 1 día hábil", punto: "bg-emerald-500", chip: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  atencion: { etiqueta: "1 a 2 días hábiles", punto: "bg-amber-500", chip: "bg-amber-50 text-amber-800 border-amber-200" },
+  urgente: { etiqueta: "Más de 2 días hábiles", punto: "bg-rose-500", chip: "bg-rose-50 text-rose-700 border-rose-200" },
 };
 
 /** "$4.250.000 COP" — sin abreviar, con la moneda. */
@@ -63,10 +63,12 @@ export function pesos(valor: number | null | undefined): string {
   return `$${Math.round(valor).toLocaleString("es-CO")} COP`;
 }
 
+/** La espera llega en horas hábiles: fines de semana y festivos no cuentan. */
 function espera(horas: number): string {
   if (horas < 1) return "menos de 1 h";
-  if (horas < 48) return `${Math.round(horas)} h`;
-  return `${Math.round(horas / 24)} días`;
+  if (horas < 24) return `${Math.round(horas)} h`;
+  const dias = Math.floor(horas / 24);
+  return `${dias} ${dias === 1 ? "día hábil" : "días hábiles"}`;
 }
 
 function cantidad(valor: number, unidad: string): string {
@@ -174,7 +176,7 @@ export function PanelEmpresa({
           valor={pesos(panel.valor_esperando_cop)} detalle={`${panel.propuestas_esperando} ${panel.propuestas_esperando === 1 ? "propuesta" : "propuestas"}`} />
         <Metrica icono={<Clock className="h-5 w-5" />} color="bg-sky-50 text-sky-600" etiqueta="Tiempo promedio de respuesta"
           valor={panel.tiempo_promedio_respuesta_horas === null ? "—" : panel.tiempo_promedio_respuesta_horas < 1 ? "< 1 h" : `${panel.tiempo_promedio_respuesta_horas.toLocaleString("es-CO", { maximumFractionDigits: 1 })} h`} detalle={`${chatsActivos} chats activos`} />
-        <Metrica icono={<Users className="h-5 w-5" />} color="bg-lime-50 text-lime-600" etiqueta="Asesores conectados" valor={String(asesoresConectados)} />
+        <Metrica icono={<Users className="h-5 w-5" />} color="bg-lime-50 text-lime-600" etiqueta="Equipo conectado" valor={String(asesoresConectados)} />
       </div>
 
       {panel.resumen_financiero_confirmado ? (

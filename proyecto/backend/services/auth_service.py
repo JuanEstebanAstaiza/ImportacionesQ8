@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 import secrets
 import string
+import logging
 
 import config
 from models.usuario import ROLES_EQUIPO, Usuario
@@ -18,23 +19,33 @@ from schemas.auth import (
     ReenviarOtpResponse, LoginOtpRequest,
 )
 from utils.security import (
-    hash_password, verify_password, create_access_token, generar_otp,
+    hash_password, verify_password, create_access_token_for_session, generar_otp,
     generar_token_seguro, hash_token, password_cumple_politica,
 )
 from utils.email import enviar_correo_recuperacion_password
 from services.credito_wallet import obtener_wallet, acreditar
 from services.otp_service import (
     emitir_otp, consumir_otp, requiere_login_tardio, marcar_login_exitoso,
+    validar_limite_reenvio,
 )
-from models.otp import PropositoOtp
+from services.dispositivo_service import (
+    dispositivo_activo, hash_dispositivo, registrar_dispositivo,
+)
+from services.session_service import invalidar_sesiones_usuario
+from models.otp import CodigoOtp, PropositoOtp
+from models.registro import ConsentimientoRegistro
+from utils.email import enviar_correo_acceso_nuevo
 from fastapi import HTTPException, status
+
+logger = logging.getLogger("importacionesq8")
 
 
 def _respuesta_login(usuario: Usuario) -> LoginResponse:
-    access_token = create_access_token(
+    access_token = create_access_token_for_session(
         str(usuario.id),
         usuario.rol,
         importador_id=usuario.importador_id,
+        session_version=usuario.session_version,
     )
     return LoginResponse(
         access_token=access_token,
@@ -97,7 +108,49 @@ def aplicar_referido_si_aplica(db: Session, nuevo_usuario: Usuario, codigo: Opti
     ))
 
 
-def crear_cuenta_solicitante(db: Session, datos, *, email_verificado: bool, acepto_politica: bool) -> Usuario:
+def _registrar_consentimientos(
+    db: Session,
+    usuario: Usuario,
+    datos,
+    *,
+    ip_address: Optional[str],
+    user_agent: Optional[str],
+) -> None:
+    legal_version = "1.0"
+    registros = (
+        ("terminos_uso", bool(getattr(datos, "acepto_terminos", False)),
+         f"Acepto los Términos de uso (versión {legal_version})"),
+        ("tratamiento_datos", bool(getattr(datos, "acepto_politica_datos", False)),
+         "Autorizo el tratamiento de mis datos personales"),
+        ("promociones", bool(getattr(datos, "acepto_promociones", False)),
+         "Quiero recibir novedades y promociones (opcional)"),
+    )
+    ahora = datetime.utcnow()
+    for tipo, aceptado, texto in registros:
+        db.add(ConsentimientoRegistro(
+            id=str(uuid4()),
+            usuario_id=str(usuario.id),
+            tipo=tipo,
+            aceptado=aceptado,
+            version=legal_version,
+            texto_aceptado=texto,
+            fecha_hora=ahora,
+            ip_address=ip_address,
+            user_agent=(user_agent or "")[:500] or None,
+        ))
+
+
+def crear_cuenta_solicitante(
+    db: Session,
+    datos,
+    *,
+    email_verificado: bool,
+    acepto_politica: bool,
+    en_lista_espera: bool = False,
+    registrar_consentimientos: bool = False,
+    ip_address: Optional[str] = None,
+    user_agent: Optional[str] = None,
+) -> Usuario:
     """Crea la cuenta de un cotizante (natural o jurídica) con su organización y
     wallet. La usan el registro público (sin verificar: falta el OTP) y el admin
     (verificada: la crea el equipo). `datos` trae los campos de `RegistroRequest`."""
@@ -121,8 +174,12 @@ def crear_cuenta_solicitante(db: Session, datos, *, email_verificado: bool, acep
         razon_social=datos.razon_social,
         nombre=nombre_registro,
         apellido=datos.apellido,
+        nombre_negocio=getattr(datos, "nombre_negocio", None),
+        tipo_negocio=getattr(datos, "tipo_negocio", None),
+        ciudad=getattr(datos, "ciudad", None),
         indicativo_pais_telefono=datos.indicativo_pais_telefono,
         telefono=datos.telefono,
+        en_lista_espera=en_lista_espera,
         acepto_politica_datos=acepto_politica,
         fecha_aceptacion_politica=datetime.utcnow() if acepto_politica else None,
         creditos_balance=saldo_personal_inicial,
@@ -131,6 +188,15 @@ def crear_cuenta_solicitante(db: Session, datos, *, email_verificado: bool, acep
     )
     db.add(nuevo_usuario)
     db.flush()
+
+    if registrar_consentimientos:
+        _registrar_consentimientos(
+            db,
+            nuevo_usuario,
+            datos,
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
 
     if datos.tipo_persona == "juridica":
         org = OrganizacionSolicitante(
@@ -178,7 +244,13 @@ def crear_cuenta_solicitante(db: Session, datos, *, email_verificado: bool, acep
     return nuevo_usuario
 
 
-def register_user(registro: RegistroRequest, db: Session) -> RegistroPendienteResponse:
+def register_user(
+    registro: RegistroRequest,
+    db: Session,
+    *,
+    ip_address: Optional[str] = None,
+    user_agent: Optional[str] = None,
+) -> RegistroPendienteResponse:
     """
     Registra un nuevo solicitante. Persona jurídica crea OrganizaciónSolicitante
     con wallet corporativo. Persona natural usa wallet personal.
@@ -188,11 +260,7 @@ def register_user(registro: RegistroRequest, db: Session) -> RegistroPendienteRe
     """
     from services import modulos
 
-    if not modulos.activo(db, "registro"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"El registro está cerrado por ahora. Escríbenos a {config.CONTACT_EMAIL} y te creamos la cuenta.",
-        )
+    en_lista_espera = not modulos.activo(db, "registro")
 
     if registro.rol != "solicitante":
         detalle = "Rol inválido. El auto-registro público solo permite el rol 'solicitante'"
@@ -220,6 +288,10 @@ def register_user(registro: RegistroRequest, db: Session) -> RegistroPendienteRe
     nuevo_usuario = crear_cuenta_solicitante(
         db, registro, email_verificado=bool(config.LOAD_TEST_AUTO_VERIFY),
         acepto_politica=registro.acepto_politica_datos,
+        en_lista_espera=en_lista_espera,
+        registrar_consentimientos=True,
+        ip_address=ip_address,
+        user_agent=user_agent,
     )
 
     correo_enviado = True
@@ -234,11 +306,99 @@ def register_user(registro: RegistroRequest, db: Session) -> RegistroPendienteRe
             user_id=str(nuevo_usuario.id),
             email=nuevo_usuario.email,
             correo_enviado=False,
-            mensaje="Creamos tu cuenta, pero no pudimos enviarte el código. Pide uno nuevo en unos minutos.",
+            en_lista_espera=en_lista_espera,
+            mensaje=(
+                "Creamos tu cuenta, pero no pudimos enviarte el código. Pide uno nuevo en unos minutos."
+                + (" Tu cuenta quedó en la lista de espera de apertura." if en_lista_espera else "")
+            ),
         )
     return RegistroPendienteResponse(
         user_id=str(nuevo_usuario.id),
         email=nuevo_usuario.email,
+        en_lista_espera=en_lista_espera,
+        mensaje=(
+            "Te enviamos un código de 6 dígitos para activar tu cuenta. Quedaste en la lista de espera de apertura."
+            if en_lista_espera
+            else "Te enviamos un código de 6 dígitos a tu correo para activar la cuenta"
+        ),
+    )
+
+
+def register_importador(
+    registro,
+    db: Session,
+    *,
+    ip_address: Optional[str] = None,
+    user_agent: Optional[str] = None,
+) -> RegistroPendienteResponse:
+    from models.importador import Importador
+
+    if db.query(Usuario).filter(Usuario.email == registro.email).first():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No se pudo completar el registro con los datos proporcionados",
+        )
+    if db.query(Importador.id).filter(Importador.nit == registro.nit).first():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No se pudo completar el registro con los datos proporcionados",
+        )
+
+    ahora = datetime.utcnow()
+    importador = Importador(
+        id=str(uuid4()),
+        nombre_empresa=registro.nombre_empresa,
+        nit=registro.nit,
+        especialidad_producto=[],
+        paises_origen=[],
+        tiempo_respuesta_promedio="~48h",
+        estado="inactivo",
+        verificado=False,
+        estado_expediente="por_completar",
+    )
+    db.add(importador)
+    db.flush()
+
+    usuario = Usuario(
+        id=str(uuid4()),
+        email=registro.email,
+        password_hash=hash_password(registro.password),
+        rol="importador",
+        importador_id=importador.id,
+        tipo_persona="juridica",
+        nit=registro.nit,
+        razon_social=registro.nombre_empresa,
+        nombre=registro.nombre_representante,
+        indicativo_pais_telefono=registro.indicativo_pais_telefono,
+        telefono=registro.telefono,
+        acepto_politica_datos=True,
+        fecha_aceptacion_politica=ahora,
+        activo=True,
+        email_verificado=False,
+        perfil_completo=False,
+    )
+    db.add(usuario)
+    db.flush()
+    _registrar_consentimientos(
+        db,
+        usuario,
+        registro,
+        ip_address=ip_address,
+        user_agent=user_agent,
+    )
+    db.commit()
+    db.refresh(usuario)
+
+    correo_enviado = emitir_otp(db, usuario, PropositoOtp.verificacion_email.value).enviado
+    return RegistroPendienteResponse(
+        user_id=str(usuario.id),
+        email=usuario.email,
+        correo_enviado=correo_enviado,
+        mensaje=(
+            "Te enviamos un código para verificar el correo y completar el expediente de tu empresa."
+            if correo_enviado
+            else "Creamos la cuenta, pero no pudimos enviar el código. Pide uno nuevo en unos minutos."
+        ),
     )
 
 
@@ -254,13 +414,15 @@ def verificar_email(solicitud: VerificarEmailRequest, db: Session) -> LoginRespo
             detail="OTP inválido o expirado",
         )
 
-    usuario = consumir_otp(
+    consumido = consumir_otp(
         db,
         proposito=PropositoOtp.verificacion_email.value,
         otp=solicitud.otp,
         usuario=usuario,
     )
+    usuario = consumido.usuario
     usuario.email_verificado = True
+    registrar_dispositivo(db, usuario.id, hash_dispositivo(solicitud.device_token))
     marcar_login_exitoso(db, usuario)
     return _respuesta_login(usuario)
 
@@ -276,14 +438,34 @@ def reenviar_otp(solicitud: ReenviarOtpRequest, db: Session) -> ReenviarOtpRespo
     usuario = db.query(Usuario).filter(Usuario.email == solicitud.email).first()
     if usuario and usuario.activo:
         if solicitud.proposito == PropositoOtp.verificacion_email.value and not usuario.email_verificado:
+            validar_limite_reenvio(
+                db, usuario.id, PropositoOtp.verificacion_email.value
+            )
             emitir_otp(db, usuario, PropositoOtp.verificacion_email.value)
-        elif (
-            solicitud.proposito == PropositoOtp.login_tardio.value
-            and usuario.email_verificado
-            and requiere_login_tardio(usuario)
-        ):
+        elif solicitud.proposito == PropositoOtp.login_tardio.value and usuario.email_verificado:
+            if not solicitud.challenge_token:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="La solicitud de reenvío no es válida",
+                )
+            otp_anterior = db.query(CodigoOtp).filter(
+                CodigoOtp.usuario_id == usuario.id,
+                CodigoOtp.proposito == PropositoOtp.login_tardio.value,
+                CodigoOtp.challenge_token_hash == hash_token(solicitud.challenge_token),
+                CodigoOtp.usado == False,  # noqa: E712
+            ).first()
+            if not otp_anterior:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="La solicitud de reenvío no es válida",
+                )
+            validar_limite_reenvio(db, usuario.id, PropositoOtp.login_tardio.value)
             challenge = emitir_otp(
-                db, usuario, PropositoOtp.login_tardio.value, con_challenge=True
+                db,
+                usuario,
+                PropositoOtp.login_tardio.value,
+                con_challenge=True,
+                device_hash=otp_anterior.device_hash,
             ).challenge
 
     return ReenviarOtpResponse(challenge_token=challenge)
@@ -291,7 +473,9 @@ def reenviar_otp(solicitud: ReenviarOtpRequest, db: Session) -> ReenviarOtpRespo
 
 def _normalizar_rol_login(valor: str) -> str:
     normalizado = valor.strip().lower()
-    if normalizado in ("importador", "importadora"):
+    # El equipo de la importadora (rol `asesor`) entra por la pestaña «Importadora»;
+    # la pestaña «Asesor» ya no existe, pero un cliente viejo puede seguir mandándola.
+    if normalizado in ("importador", "importadora", "asesor"):
         return "importador"
     return normalizado
 
@@ -319,7 +503,7 @@ def login_user(login: LoginRequest, db: Session) -> LoginResponse:
     # acceso.
     #
     # La excepción cubre a todo el equipo interno, no solo a administración: el
-    # selector ofrece los tres roles de fuera (solicitante, importadora, asesor)
+    # selector ofrece los roles de fuera (comprador, importadora con su equipo, maquila)
     # y ninguno es el de un agente de soporte, así que exigirle coincidencia lo
     # dejaba sin ninguna forma de entrar por la web —se podían dar de alta
     # agentes desde el panel que después no podían iniciar sesión—.
@@ -343,31 +527,58 @@ def login_user(login: LoginRequest, db: Session) -> LoginResponse:
             detail="Debes verificar tu correo con el código OTP enviado antes de iniciar sesión",
         )
 
-    if requiere_login_tardio(usuario):
+    device_hash = hash_dispositivo(login.device_token)
+    dispositivo_conocido = dispositivo_activo(db, usuario.id, device_hash)
+    login_tardio = requiere_login_tardio(usuario)
+    requiere_otp = (
+        usuario.rol in ROLES_EQUIPO
+        or not dispositivo_conocido
+        or login_tardio
+    )
+    if requiere_otp:
         challenge = emitir_otp(
-            db, usuario, PropositoOtp.login_tardio.value, con_challenge=True
+            db,
+            usuario,
+            PropositoOtp.login_tardio.value,
+            con_challenge=True,
+            device_hash=device_hash,
         ).challenge
+        if usuario.rol in ROLES_EQUIPO:
+            motivo = "El equipo de Zarpi confirma cada inicio de sesión"
+        elif not dispositivo_conocido:
+            motivo = "Detectamos un dispositivo nuevo"
+        else:
+            motivo = "El inicio ocurrió tras un periodo de inactividad"
         return LoginResponse(
             requiere_otp=True,
             motivo_otp=PropositoOtp.login_tardio.value,
             challenge_token=challenge,
-            mensaje="Por seguridad, confirma el código OTP enviado a tu correo",
+            mensaje=f"{motivo}. Ingresa el código de 6 dígitos enviado a tu correo.",
         )
 
+    registrar_dispositivo(db, usuario.id, device_hash)
     marcar_login_exitoso(db, usuario)
     return _respuesta_login(usuario)
 
 
 def verificar_login_otp(solicitud: LoginOtpRequest, db: Session) -> LoginResponse:
-    usuario = consumir_otp(
+    consumido = consumir_otp(
         db,
         proposito=PropositoOtp.login_tardio.value,
         otp=solicitud.otp,
         challenge_token=solicitud.challenge_token,
     )
+    usuario = consumido.usuario
     if not usuario.email_verificado:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Correo no verificado")
+    es_dispositivo_nuevo = (
+        consumido.device_hash is not None
+        and not dispositivo_activo(db, usuario.id, consumido.device_hash)
+    )
+    registrar_dispositivo(db, usuario.id, consumido.device_hash)
     marcar_login_exitoso(db, usuario)
+    if es_dispositivo_nuevo and not enviar_correo_acceso_nuevo(usuario.email):
+        logger.warning("No se pudo enviar aviso de nuevo acceso usuario_id=%s", usuario.id)
     return _respuesta_login(usuario)
 
 
@@ -409,7 +620,13 @@ def refresh_token(token: str, db: Session) -> TokenResponse:
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    access_token = create_access_token(str(usuario.id), usuario.rol, importador_id=usuario.importador_id)
+    access_token = create_access_token_for_session(
+        str(usuario.id),
+        usuario.rol,
+        importador_id=usuario.importador_id,
+        session_version=usuario.session_version,
+        session_started_at=payload.get("auth_time") or payload.get("iat"),
+    )
 
     return TokenResponse(
         access_token=access_token,
@@ -480,5 +697,6 @@ def reset_password(solicitud: ResetPasswordRequest, db: Session) -> None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Token u OTP inválido o expirado")
 
     usuario.password_hash = hash_password(solicitud.nueva_password)
+    invalidar_sesiones_usuario(db, usuario)
     registro_token.usado = True
     db.commit()

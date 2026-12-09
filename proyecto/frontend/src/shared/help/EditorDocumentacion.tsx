@@ -6,7 +6,7 @@ import { ayudaService, type ArticuloAyuda, type ArticuloAyudaPayload } from "@/s
 const PERFILES: Array<{ valor: string; etiqueta: string }> = [
   { valor: "solicitante", etiqueta: "Comprador" },
   { valor: "importadora", etiqueta: "Empresa" },
-  { valor: "asesor", etiqueta: "Asesor" },
+  { valor: "asesor", etiqueta: "Equipo de importadora" },
 ];
 
 const VACIO: ArticuloAyudaPayload = {

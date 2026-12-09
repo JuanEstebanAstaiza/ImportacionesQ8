@@ -63,7 +63,7 @@ function etiquetaSitioWeb(valor: string | null | undefined): string {
     .replace(/\/+$/, "");
 }
 
-const ROL_ASESOR_PUBLICO: Record<string, string> = { asesor: "Asesor", importador: "Responsable de la cuenta" };
+const ROL_ASESOR_PUBLICO: Record<string, string> = { asesor: "Equipo de la importadora", importador: "Responsable de la cuenta" };
 const PRICE_CURRENCIES = ["USD", "EUR", "COP", "MXN", "CLP", "PEN", "GBP"];
 
 /**
@@ -84,7 +84,7 @@ function resolveImporterAdvisorProfile(
     companyName;
   const advisorRole =
     readPerfilPublicoString(perfil, "advisor_role", "asesor_rol", "cargo_contacto", "contact_role") ||
-    (principal ? ROL_ASESOR_PUBLICO[principal.rol] || "Asesor" : "Equipo comercial");
+    (principal ? ROL_ASESOR_PUBLICO[principal.rol] || "Equipo de la importadora" : "Equipo comercial");
   const advisorEmail = readPerfilPublicoString(perfil, "advisor_email", "asesor_email", "email", "correo");
   const advisorPhone = readPerfilPublicoString(perfil, "advisor_phone", "asesor_telefono", "phone", "telefono");
 
@@ -124,12 +124,12 @@ export function mapBackendImporterToUi(imp: BackendImporter): Importer {
       logoUrl: cert.logo_url || "",
       peso: Number(cert.peso_publicidad || 0),
     })),
-    adScore: Number(imp.puntaje_publicidad || 0),
+    adScore: imp.puntaje_publicidad == null ? undefined : Number(imp.puntaje_publicidad),
     id: imp.id,
     name,
     specialty: `${primaryCategory} internacional`,
     rating: Number(imp.calificacion_promedio || 0),
-    responseTime: imp.tiempo_respuesta_promedio || "~48h",
+    responseTime: imp.tiempo_respuesta_promedio || "",
     initials: initialsFromName(name),
     color: importerColorFromId(imp.id),
     memberSince: formatShortDate(imp.fecha_registro),
@@ -144,7 +144,7 @@ export function mapBackendImporterToUi(imp: BackendImporter): Importer {
     advisors: (imp.asesores ?? []).map((asesor) => ({
       id: asesor.id,
       name: asesor.nombre,
-      role: ROL_ASESOR_PUBLICO[asesor.rol] || "Asesor",
+      role: ROL_ASESOR_PUBLICO[asesor.rol] || "Equipo de la importadora",
       initials: initialsFromName(asesor.nombre),
       color: "bg-slate-600",
     })),

@@ -49,6 +49,8 @@ TIPOS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     "muestra": (mongo.BUCKET_MEDIOS, _IMAGENES + ("mp4", "webm", "mov")),
     "evidencia": (mongo.BUCKET_MEDIOS, _IMAGENES),
     "comprobante": (mongo.BUCKET_DOCUMENTOS, _DOCUMENTOS),
+    # Factura electrónica de la maquila: sin ella el pedido entregado no se cierra.
+    "factura": (mongo.BUCKET_DOCUMENTOS, _DOCUMENTOS),
     # Chat
     "adjunto": (mongo.BUCKET_DOCUMENTOS, _DOCUMENTOS),
     # Catálogo de marca blanca
@@ -60,7 +62,7 @@ TIPOS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
 }
 TIPOS_EXPEDIENTE = ("rut", "camara_comercio", "certificado", "foto")
 # Qué sube cada lado.
-TIPOS_MAQUILADORA = TIPOS_EXPEDIENTE + ("muestra", "evidencia", "adjunto", "producto")
+TIPOS_MAQUILADORA = TIPOS_EXPEDIENTE + ("muestra", "evidencia", "adjunto", "producto", "factura")
 # Vitrina: públicos si la maquiladora está verificada.
 TIPOS_VITRINA = ("foto", "producto")
 TIPOS_CLIENTE = ("referencia", "ficha_tecnica", "comprobante", "adjunto", "marca", "marca_archivo")

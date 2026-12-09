@@ -1,4 +1,4 @@
-import { Award, BadgeCheck, Building2, Clock, FileText, MapPin, MessageSquare, Package2, Plus, Shield, Star, UserRound } from "lucide-react";
+import { Award, BadgeCheck, Building2, FileText, MapPin, MessageSquare, Package2, Plus, Shield, Star, UserRound } from "lucide-react";
 import { clsx } from "clsx";
 
 import { AppHeader } from "@shared/layout/AppHeader";
@@ -72,9 +72,8 @@ export function ImporterProfileScreen({importerId,onBack,onCreateQuote,onOpenCha
                   <div className="flex items-center gap-4 mt-2 flex-wrap">
                     {platformCerts.length>0&&<div className="flex items-center gap-1 text-primary"><BadgeCheck className="w-3.5 h-3.5"/><span className="text-xs font-medium">{platformCerts.length} {platformCerts.length===1?"sello":"sellos"} de Zarpi</span></div>}
                     {certs.length>0&&<div className="flex items-center gap-1 text-muted-foreground"><Award className="w-3.5 h-3.5"/><span className="text-xs">{certs.length} {certs.length===1?"certificación":"certificaciones"}</span></div>}
-                    <div className="flex items-center gap-1 text-muted-foreground"><Clock className="w-3.5 h-3.5"/><span className="text-xs">{imp.responseTime} respuesta</span></div>
                     <div className="flex items-center gap-1 text-muted-foreground"><MapPin className="w-3.5 h-3.5"/><span className="text-xs">{imp.country}</span></div>
-                    <div className="flex items-center gap-1 text-muted-foreground"><Package2 className="w-3.5 h-3.5"/><span className="text-xs">{imp.projects} proyectos</span></div>
+                    <div className="flex items-center gap-1 text-muted-foreground"><Package2 className="w-3.5 h-3.5"/><span className="text-xs">{imp.projects>0?`${imp.projects} operaciones entregadas`:"Sin operaciones todavía"}</span></div>
                   </div>
                 </div>
               </div>
@@ -164,7 +163,7 @@ export function ImporterProfileScreen({importerId,onBack,onCreateQuote,onOpenCha
 
               {/* Advisors */}
               <Card padding="md">
-                <h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><UserRound className="w-4 h-4 text-primary"/>{ADVISORS.length===1?"Quién te atiende":"Asesores disponibles"}</h3>
+                <h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><UserRound className="w-4 h-4 text-primary"/>{ADVISORS.length===1?"Quién te atiende":"Equipo de la importadora"}</h3>
                 <div className="space-y-3">
                   {ADVISORS.map((adv,i)=>(
                     <div key={i} className="flex items-center gap-3 p-3 bg-muted/40 rounded-xl">
@@ -204,7 +203,7 @@ export function ImporterProfileScreen({importerId,onBack,onCreateQuote,onOpenCha
               <Card padding="md">
                 <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-4">Estadísticas</h3>
                 <div className="space-y-2.5">
-                  {[["Miembro desde",imp.memberSince],["Proyectos totales",imp.projects.toString()],["Tiempo de respuesta",imp.responseTime],["País principal",imp.country]].map(([k,v])=>(
+                  {[["Miembro desde",imp.memberSince],["Operaciones entregadas",imp.projects>0?imp.projects.toString():"Sin operaciones todavía"],["País principal",imp.country]].map(([k,v])=>(
                     <div key={k} className="flex justify-between items-start gap-2"><span className="text-xs text-muted-foreground">{k}</span><span className="text-xs font-medium text-right">{v}</span></div>
                   ))}
                 </div>

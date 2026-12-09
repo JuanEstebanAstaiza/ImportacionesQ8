@@ -3,6 +3,20 @@ from typing import Optional
 from utils.password_policy import password_cumple_politica
 
 
+class ConsentimientosRegistro(BaseModel):
+    acepto_terminos: bool
+    acepto_politica_datos: bool
+    acepto_promociones: bool = False
+
+    @model_validator(mode="after")
+    def validar_aceptaciones(self):
+        if not self.acepto_terminos:
+            raise ValueError("Debes aceptar los Términos de uso para registrarte")
+        if not self.acepto_politica_datos:
+            raise ValueError("Debes autorizar el tratamiento de datos para registrarte")
+        return self
+
+
 class RegistroRequest(BaseModel):
     """
     Registro público de solicitante (persona natural o jurídica).
@@ -33,7 +47,12 @@ class RegistroRequest(BaseModel):
     # Comunes a ambos tipos
     indicativo_pais_telefono: str = Field(..., description="Indicativo de país del teléfono, ej. '+57'")
     telefono: str = Field(..., description="Número de teléfono sin el indicativo de país")
+    nombre_negocio: Optional[str] = Field(None, max_length=255)
+    tipo_negocio: Optional[str] = Field(None, max_length=120)
+    ciudad: Optional[str] = Field(None, max_length=120)
+    acepto_terminos: bool = False
     acepto_politica_datos: bool = Field(..., description="Debe ser true: aceptación de la política de tratamiento de datos")
+    acepto_promociones: bool = False
     codigo_referido: Optional[str] = Field(None, description="Código de referido opcional al registrarse")
 
     @field_validator("password")
@@ -48,19 +67,56 @@ class RegistroRequest(BaseModel):
         if self.tipo_persona not in ("natural", "juridica"):
             raise ValueError("tipo_persona debe ser 'natural' o 'juridica'")
 
+        if not self.acepto_terminos:
+            raise ValueError("Debes aceptar los Términos de uso para registrarte")
         if not self.acepto_politica_datos:
-            raise ValueError("Debes aceptar la política de tratamiento de datos para registrarte")
+            raise ValueError("Debes autorizar el tratamiento de datos para registrarte")
 
         if self.tipo_persona == "juridica":
             faltantes = [campo for campo in ("nit", "razon_social") if not getattr(self, campo)]
             if faltantes:
                 raise ValueError(f"Para persona jurídica son obligatorios: {', '.join(faltantes)}")
         else:  # natural
-            faltantes = [campo for campo in ("tipo_documento", "numero_documento", "nombre", "apellido") if not getattr(self, campo)]
+            faltantes = [campo for campo in ("nombre",) if not getattr(self, campo)]
             if faltantes:
                 raise ValueError(f"Para persona natural son obligatorios: {', '.join(faltantes)}")
 
         return self
+
+
+class RegistroImportadorRequest(ConsentimientosRegistro):
+    email: EmailStr
+    password: str = Field(..., min_length=9)
+    nombre_empresa: str = Field(..., min_length=2, max_length=255)
+    nit: str = Field(..., min_length=5, max_length=50)
+    nombre_representante: str = Field(..., min_length=2, max_length=255)
+    indicativo_pais_telefono: str = Field(..., pattern=r"^\+\d{1,4}$")
+    telefono: str = Field(..., min_length=7, max_length=30)
+
+    @field_validator("password")
+    @classmethod
+    def validar_password(cls, v: str) -> str:
+        if not password_cumple_politica(v):
+            raise ValueError("La contraseña debe tener al menos 9 caracteres, una letra y un dígito")
+        return v
+
+    @field_validator("nit", "nombre_empresa", "nombre_representante", "telefono")
+    @classmethod
+    def normalizar_texto(cls, v: str) -> str:
+        return v.strip()
+
+
+class AceptarInvitacionRequest(BaseModel):
+    token: str = Field(..., min_length=32, max_length=128)
+    password: str = Field(..., min_length=9)
+    nombre: str = Field(..., min_length=2, max_length=255)
+
+    @field_validator("password")
+    @classmethod
+    def validar_password(cls, v: str) -> str:
+        if not password_cumple_politica(v):
+            raise ValueError("La contraseña debe tener al menos 9 caracteres, una letra y un dígito")
+        return v
 
 
 class LoginRequest(BaseModel):
@@ -70,6 +126,9 @@ class LoginRequest(BaseModel):
     # romper integraciones antiguas, pero si viene se valida contra el rol
     # real del usuario (ver `login_user`): el selector deja de ser decorativo.
     rol: Optional[str] = None
+    device_token: Optional[str] = Field(
+        None, min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$"
+    )
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -102,17 +161,22 @@ class RegistroPendienteResponse(BaseModel):
     requiere_verificacion: bool = True
     # False: la cuenta se creó pero el correo con el código no salió.
     correo_enviado: bool = True
+    en_lista_espera: bool = False
     mensaje: str = "Te enviamos un código de 6 dígitos a tu correo para activar la cuenta"
 
 
 class VerificarEmailRequest(BaseModel):
     email: EmailStr
     otp: str = Field(..., min_length=6, max_length=6)
+    device_token: Optional[str] = Field(
+        None, min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$"
+    )
 
 
 class ReenviarOtpRequest(BaseModel):
     email: EmailStr
     proposito: str = Field(..., description="'verificacion_email' o 'login_tardio'")
+    challenge_token: Optional[str] = None
 
 
 class ReenviarOtpResponse(BaseModel):

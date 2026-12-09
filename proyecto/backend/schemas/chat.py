@@ -53,6 +53,8 @@ class ConversacionChatResponse(BaseModel):
     tipo: str = "negociacion"
     cotizacion_id: Optional[str] = None
     orden_id: Optional[str] = None
+    # «ORD-…» u «OP-…» de la orden del hilo (el frontend no sabe si ya pasó a operación).
+    orden_codigo: Optional[str] = None
     solicitante_id: Optional[str] = None
     importador_usuario_id: Optional[str] = None
     importador_id: Optional[str] = None

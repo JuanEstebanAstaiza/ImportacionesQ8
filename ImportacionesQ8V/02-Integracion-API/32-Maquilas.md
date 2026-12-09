@@ -98,12 +98,13 @@ Se construye por fases:
 | `muestra` | La maquila envía la muestra por rondas; el cliente la aprueba o pide ajustes |
 | `produccion` | La maquila completa las etapas en orden, con nota y fotos |
 | `despachado` | Se completó el despacho; el cliente confirma que lo recibió |
-| `entregado` | Cerrado |
+| `entregado` | Por facturar: el cliente confirmó que lo recibió; la maquila debe subir la factura electrónica |
+| `cerrado` | La maquila subió la factura (`POST /pedidos/{id}/factura`, archivo tipo `factura`); el cliente la ve en el pedido (desde 2026-12-08) |
 | `cancelado` | Cualquiera de las partes, mientras está en la muestra, con motivo |
 
 - **Total:** precio por unidad × cantidad + costo de la muestra. La fecha comprometida es la de aceptación + días de muestra + días de producción; pasada sin entregar, el pedido sale como «Retrasado».
 - **Etapas** (parámetros): compra de insumos, corte o preparación, fabricación, acabado, control de calidad, empaque y despacho.
-- **Pagos:** Zarpi no recibe el dinero. Cada hito va `pendiente` → `enviado` (el cliente subió el comprobante) → `confirmado` o `rechazado` (con motivo; el cliente puede subir otro). Lo revisa la maquila.
+- **Pagos:** Zarpi no recibe el dinero. Cada hito va `pendiente` → `enviado` (el cliente subió el comprobante) → `confirmado` o `rechazado` (con motivo; el cliente puede subir otro). Lo revisa la maquila. Con el módulo `pagos_maquilas` apagado (desde 2026-12-08) el pago es opcional: comprobante y revisión siguen disponibles, pero ningún hito sin confirmar frena la muestra, las etapas ni el despacho, y el pedido trae `pagos_obligatorios: false`.
 - **Compuertas:**
   - La muestra se envía cuando el anticipo está confirmado (si lo hay).
   - La producción avanza cuando la muestra está aprobada y el pago contra muestra confirmado (si lo hay).
@@ -129,7 +130,7 @@ Se construye por fases:
 | PUT | `/solicitudes/{id}/propuesta` | Maquiladora (crea o edita) |
 | POST | `/propuestas/{id}/aceptar` | Cliente |
 | GET | `/pedidos` · `/pedidos/{id}` | Las dos partes (el equipo puede ver el detalle) |
-| POST | `/pedidos/{id}/muestras` · `/etapas/{clave}` · `/hitos/{clave}/confirmar` · `/hitos/{clave}/rechazar` | Maquiladora |
+| POST | `/pedidos/{id}/muestras` · `/etapas/{clave}` · `/hitos/{clave}/confirmar` · `/hitos/{clave}/rechazar` · `/factura` | Maquiladora |
 | POST | `/pedidos/{id}/muestras/responder` · `/hitos/{clave}/comprobante` · `/recibido` | Cliente |
 | POST | `/pedidos/{id}/cancelar` | Cualquiera de las partes |
 | GET · POST | `/hilos/{hilo}/mensajes` | Las partes (el equipo solo lee) |
@@ -165,7 +166,7 @@ Solo en el frontend (`features/calculadora.ts`, función pura). Costo por unidad
 
 ### Reseñas y métricas (`resenas`)
 
-- Una por pedido entregado (índice único), del cliente: general, puntualidad, calidad y comunicación (1 a 5) y comentario. Firma con la empresa o el nombre de pila.
+- Una por pedido entregado o cerrado (índice único), del cliente: general, puntualidad, calidad y comunicación (1 a 5) y comentario. Firma con la empresa o el nombre de pila.
 - La maquila responde una vez. El equipo oculta (con motivo) o vuelve a mostrar; oculta no se ve ni cuenta.
 - `maquiladoras.metricas` se recalcula al entregar un pedido y al cambiar una reseña: calificación promedio y por dimensión, número de reseñas, pedidos entregados y cumplimiento (% entregados con la confirmación del cliente antes de la fecha comprometida). El directorio ordena por calificación y el reparto de solicitudes abiertas la usa como desempate.
 

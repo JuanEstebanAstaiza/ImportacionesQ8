@@ -13,13 +13,22 @@ import {
 import { abrirArchivoEnPestana, descargarArchivo } from "@/utils/abrir-archivo";
 import type { BackendArchivoItem } from "@/services/business.service";
 import { ACEPTA_COMPROBANTE, ORIGEN_COMPROBANTE } from "@/services/comprobantes.service";
-import { pagosOrdenService, type ComprobanteOrden, type PagosOrden } from "@/services/pagosOrden.service";
+import {
+  pagosOrdenService,
+  type ComprobanteOrden,
+  type HitoPagoOrden,
+  type PagosOrden,
+  type SoporteEtapaOrden,
+} from "@/services/pagosOrden.service";
+import { orderStateLabel } from "./constants";
+import { CuentaRegistradaPago } from "@apps/importaciones/features/importador/CuentaRegistrada";
 
 /**
- * «Pago» de una orden. La orden nace como «Orden generada · pago pendiente»:
- * el cliente sube el comprobante (queda en su carpeta «Pagos/Operaciones/ORD-…»
- * de Documentos) y la empresa lo confirma o lo rechaza con un motivo. Con el
- * pago confirmado la empresa puede pasar la orden a producción.
+ * «Pago» de una orden. La orden nace como «Anticipo pendiente» (ORD-…): el
+ * cliente sube el comprobante (queda en su carpeta «Pagos/Operaciones» de
+ * Documentos) y la empresa lo confirma o lo rechaza con un motivo. Con el
+ * anticipo confirmado pasa a operación (OP-…, mismo número) y la empresa puede
+ * pasarla a producción. Entregada, la empresa adjunta la factura para cerrarla.
  */
 
 const FORMATO_COP = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
@@ -31,32 +40,60 @@ const CHIP_COMPROBANTE: Record<ComprobanteOrden["estado"], { texto: string; clas
 };
 
 function estadoGeneral(p: PagosOrden): { texto: string; clase: string } {
-  if (p.pago_confirmado) return { texto: "Pago confirmado", clase: CHIP_COMPROBANTE.confirmado.clase };
   if (p.comprobante_por_revisar) return { texto: "Comprobante en revisión", clase: "bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300" };
+  if (p.pago_confirmado && p.saldo_pendiente_cop === 0) return { texto: "Pago completo", clase: CHIP_COMPROBANTE.confirmado.clase };
+  if (p.total_pagado_cop != null && p.total_pagado_cop > 0 && (p.saldo_pendiente_cop ?? 0) > 0 && p.hitos_pago.length === 0) {
+    return { texto: "Anticipo confirmado", clase: CHIP_COMPROBANTE.confirmado.clase };
+  }
+  const ultimoHitoConfirmado = [...p.hitos_pago].reverse().find((hito) => hito.estado === "confirmado");
+  if (ultimoHitoConfirmado) {
+    return { texto: `${ultimoHitoConfirmado.nombre} confirmado`, clase: CHIP_COMPROBANTE.confirmado.clase };
+  }
+  if (p.pago_confirmado) return { texto: "Comprobante confirmado", clase: CHIP_COMPROBANTE.confirmado.clase };
+  if (p.pagos_obligatorios === false) return { texto: "Pago opcional", clase: "bg-muted text-muted-foreground" };
   return { texto: "Pago pendiente", clase: CHIP_COMPROBANTE.pendiente.clase };
 }
 
 function explicacion(p: PagosOrden, esCliente: boolean): string {
-  if (p.pago_confirmado) {
-    return esCliente
-      ? "La empresa confirmó tu pago. El siguiente paso es la producción."
-      : "Pago confirmado. Ya puedes pasar la orden a «Orden en producción».";
+  if (p.pago_confirmado && p.saldo_pendiente_cop === 0) {
+    return "La empresa confirmó todos los pagos acordados para esta operación.";
+  }
+  if (p.pago_confirmado && p.saldo_pendiente_cop == null) {
+    return "La empresa confirmó el comprobante; el monto pagado y el saldo no constan en el historial.";
   }
   if (p.comprobante_por_revisar) {
     return esCliente
       ? "Enviaste el comprobante: la empresa lo está revisando."
-      : "El cliente envió el comprobante. Verifica que el dinero llegó y confirma el pago para pasar a producción.";
+      : "El cliente envió un comprobante. Verifica que el dinero llegó y confírmalo o envíale el motivo para observarlo.";
   }
-  return esCliente
-    ? "Realiza el pago acordado a la empresa y sube aquí el comprobante. La orden pasa a producción cuando la empresa confirme el pago."
-    : "Esperando el comprobante del cliente. La orden no puede pasar a producción hasta que confirmes el pago.";
+  if (p.total_pagado_cop != null && p.total_pagado_cop > 0) {
+    return `Pago confirmado: ${FORMATO_COP.format(p.total_pagado_cop)}. Saldo pendiente: ${
+      p.saldo_pendiente_cop == null ? "por determinar" : FORMATO_COP.format(p.saldo_pendiente_cop)
+    }.`;
+  }
+  const hito = p.hitos_pago.find((item) => item.disponible);
+  if (hito) {
+    return esCliente
+      ? `Realiza el pago de «${hito.nombre}» (${hito.porcentaje} %) y sube aquí el comprobante. Condición: ${hito.condicion}`
+      : `Esperando el comprobante del hito «${hito.nombre}» (${hito.porcentaje} %). Condición: ${hito.condicion}`;
+  }
+  if (p.estado_orden === "cotizacion_aceptada" && p.hitos_pago.length === 0) {
+    const monto = p.monto_hito_disponible_cop == null ? "" : ` (${FORMATO_COP.format(p.monto_hito_disponible_cop)})`;
+    return esCliente
+      ? `Realiza el pago total acordado${monto} y sube aquí el comprobante.`
+      : `Esperando el comprobante del pago total acordado${monto}.`;
+  }
+  return "El siguiente pago se habilitará cuando la operación alcance la etapa y condición acordadas.";
 }
 
 function FormularioComprobante({ pagos, onEnviado }: { pagos: PagosOrden; onEnviado: () => Promise<void> }) {
   const [archivo, setArchivo] = useState<BackendArchivoItem | null>(null);
-  const [monto, setMonto] = useState("");
+  const [monto, setMonto] = useState(
+    pagos.monto_hito_disponible_cop == null ? "" : String(pagos.monto_hito_disponible_cop),
+  );
   const [nota, setNota] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const hito = pagos.hitos_pago.find((item) => item.disponible);
 
   const enviar = async (e: FormEvent) => {
     e.preventDefault();
@@ -70,6 +107,7 @@ function FormularioComprobante({ pagos, onEnviado }: { pagos: PagosOrden; onEnvi
     try {
       await pagosOrdenService.enviar(pagos.orden_id, {
         archivo_id: archivo.id,
+        hito_pago_id: pagos.hito_pago_disponible_id,
         monto_cop: monto.trim() === "" ? undefined : Math.round(montoNum),
         nota: nota.trim() || undefined,
       });
@@ -87,6 +125,12 @@ function FormularioComprobante({ pagos, onEnviado }: { pagos: PagosOrden; onEnvi
 
   return (
     <form onSubmit={(e) => void enviar(e)} className="space-y-3 rounded-lg border border-border p-3">
+      {hito && (
+        <div className="rounded-lg bg-muted/40 px-3 py-2 text-sm">
+          <p className="font-medium">{hito.nombre} · {hito.porcentaje}%</p>
+          <p className="text-xs text-muted-foreground">{hito.condicion}</p>
+        </div>
+      )}
       <div>
         <p className="mb-1 text-xs font-medium text-muted-foreground">
           Comprobante <span className="text-rose-600">*</span>
@@ -121,7 +165,9 @@ function FormularioComprobante({ pagos, onEnviado }: { pagos: PagosOrden; onEnvi
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
-          <span className="mb-1 block text-xs font-medium text-muted-foreground">Monto pagado (COP, opcional)</span>
+          <span className="mb-1 block text-xs font-medium text-muted-foreground">
+            {pagos.monto_hito_disponible_cop == null ? "Monto pagado (COP, opcional)" : "Monto acordado para esta etapa (COP)"}
+          </span>
           <input
             type="number"
             inputMode="numeric"
@@ -129,7 +175,8 @@ function FormularioComprobante({ pagos, onEnviado }: { pagos: PagosOrden; onEnvi
             step={1}
             value={monto}
             onChange={(e) => setMonto(e.target.value)}
-            placeholder="Ej.: 7000000"
+            readOnly={pagos.monto_hito_disponible_cop != null}
+            placeholder="Monto en pesos"
             className={CLASE_INPUT}
           />
         </label>
@@ -152,6 +199,89 @@ function FormularioComprobante({ pagos, onEnviado }: { pagos: PagosOrden; onEnvi
   );
 }
 
+/** Cuándo se habilita un hito: la etapa como hecho («Conexión», «En tránsito»), no como pendiente. */
+function etapaDeHito(estado: string): string {
+  if (estado === "cotizacion_aceptada") return "Conexión";
+  if (estado === "entregado") return "Entregado";
+  return orderStateLabel(estado);
+}
+
+function etiquetaHito(estado: HitoPagoOrden["estado"]): { texto: string; clase: string } {
+  if (estado === "confirmado") return CHIP_COMPROBANTE.confirmado;
+  if (estado === "rechazado") return CHIP_COMPROBANTE.rechazado;
+  if (estado === "en_revision") return CHIP_COMPROBANTE.pendiente;
+  return { texto: "Por pagar", clase: CHIP_COMPROBANTE.pendiente.clase };
+}
+
+function SoporteEtapa({ pagos, onSubido }: { pagos: PagosOrden; onSubido: () => Promise<void> }) {
+  const esFactura = pagos.estado_siguiente === "cerrada";
+  const subir = async (archivo: BackendArchivoItem) => {
+    if (!pagos.estado_siguiente) return;
+    try {
+      await pagosOrdenService.subirSoporte(pagos.orden_id, {
+        archivo_id: archivo.id,
+        estado: pagos.estado_siguiente,
+      });
+      toast.success(esFactura ? "Factura adjunta. Ya puedes cerrar la operación." : "Soporte adjuntado a la siguiente etapa.");
+      await onSubido();
+    } catch (err) {
+      toast.error(mensajeError(err, "No se pudo adjuntar el soporte."));
+    }
+  };
+
+  const abrir = async (soporte: SoporteEtapaOrden, descargar: boolean) => {
+    const nombre = soporte.nombre || "Soporte de etapa";
+    const resultado = descargar
+      ? await descargarArchivo(soporte.archivo.url, nombre)
+      : await abrirArchivoEnPestana(soporte.archivo.url, nombre);
+    if (!resultado.ok) toast.error(resultado.motivo);
+  };
+
+  return (
+    <div className="space-y-2 rounded-lg border border-border p-3">
+      <div>
+        <p className="text-sm font-medium">{esFactura ? "Factura de la operación" : "Soportes de la operación"}</p>
+        <p className="text-xs text-muted-foreground">
+          {esFactura
+            ? (pagos.puede_subir_soporte
+              ? "Entregado · por facturar: adjunta la factura electrónica por el total. Sin factura la operación no se cierra."
+              : "La empresa adjuntará la factura electrónica para cerrar la operación. La verás aquí.")
+            : pagos.estado_siguiente
+            ? <>Adjunta el soporte de «{orderStateLabel(pagos.estado_siguiente)}» antes de actualizar la etapa.</>
+            : "Operación cerrada: la factura quedó adjunta."}
+        </p>
+      </div>
+      {pagos.puede_subir_soporte && pagos.estado_siguiente && (
+        <DocumentUploadButton
+          label={esFactura ? "Adjuntar factura electrónica" : "Adjuntar soporte de etapa"}
+          carpetaId={null}
+          origen="soporte-orden"
+          accept={ACEPTA_COMPROBANTE}
+          onUploaded={subir}
+          onError={(mensaje) => toast.error(mensaje)}
+        />
+      )}
+      {pagos.soportes.length > 0 ? (
+        <ul className="divide-y divide-border/60">
+          {pagos.soportes.map((soporte) => (
+            <li key={soporte.id} className="flex items-center justify-between gap-2 py-2">
+              <span className="min-w-0 truncate text-xs">
+                {orderStateLabel(soporte.estado)} · {soporte.nombre || "Soporte"}{soporte.fecha ? ` · ${fechaCorta(soporte.fecha)}` : ""}
+              </span>
+              <span className="flex shrink-0 gap-1">
+                <button type="button" className="text-xs text-primary hover:underline" onClick={() => void abrir(soporte, false)}>Ver</button>
+                <button type="button" className="text-xs text-primary hover:underline" onClick={() => void abrir(soporte, true)}>Descargar</button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-muted-foreground">Todavía no hay soportes adjuntos.</p>
+      )}
+    </div>
+  );
+}
+
 function FilaComprobante({ c, puedeRevisar, ordenId, onRevisado }: {
   c: ComprobanteOrden;
   puedeRevisar: boolean;
@@ -168,7 +298,7 @@ function FilaComprobante({ c, puedeRevisar, ordenId, onRevisado }: {
     setTrabajando(true);
     try {
       await pagosOrdenService.confirmar(ordenId, c.id);
-      toast.success("Pago confirmado. Ya puedes pasar la orden a producción.");
+      toast.success("Comprobante confirmado. Ya puedes pasar la operación a producción.");
       await onRevisado();
     } catch (err) {
       toast.error(mensajeError(err, "No se pudo confirmar el pago."));
@@ -263,10 +393,11 @@ function FilaComprobante({ c, puedeRevisar, ordenId, onRevisado }: {
   );
 }
 
-export function PagoOrden({ ordenId, esCliente, onPagoConfirmado }: {
+export function PagoOrden({ ordenId, estadoOrden, esCliente, onPagoConfirmado }: {
   ordenId: string;
+  estadoOrden: string;
   esCliente: boolean;
-  /** Avisa si el pago está confirmado: el botón de «Orden en producción» depende de esto. */
+  /** Avisa si se cumplen los pagos y soportes necesarios para la siguiente etapa. */
   onPagoConfirmado?: (confirmado: boolean) => void;
 }) {
   const [pagos, setPagos] = useState<PagosOrden | null>(null);
@@ -277,11 +408,11 @@ export function PagoOrden({ ordenId, esCliente, onPagoConfirmado }: {
       const datos = await pagosOrdenService.ver(ordenId);
       setPagos(datos);
       setError("");
-      onPagoConfirmado?.(datos.pago_confirmado);
+      onPagoConfirmado?.(datos.puede_avanzar_estado);
     } catch (err) {
       setError(mensajeError(err, "No se pudo cargar el pago de la orden."));
     }
-  }, [ordenId, onPagoConfirmado]);
+  }, [ordenId, estadoOrden, onPagoConfirmado]);
 
   useEffect(() => {
     setPagos(null);
@@ -307,17 +438,83 @@ export function PagoOrden({ ordenId, esCliente, onPagoConfirmado }: {
           <div className="flex flex-wrap gap-x-8 gap-y-2">
             <div>
               <p className="text-xs text-muted-foreground">Valor acordado</p>
-              <p className="text-sm font-semibold">
-                {pagos.monto_acordado ?? (pagos.precio_acordado_usd != null ? `US$${pagos.precio_acordado_usd.toLocaleString("es-CO")}` : "Ver propuesta")}
-              </p>
+              {pagos.valor ? (
+                <>
+                  <p className="text-sm font-semibold">{FORMATO_COP.format(pagos.valor.total_cop)} con IVA</p>
+                  {pagos.valor.subtotal_cop != null && pagos.valor.iva_cop != null && (
+                    <p className="text-xs text-muted-foreground">Subtotal {FORMATO_COP.format(pagos.valor.subtotal_cop)} + IVA {FORMATO_COP.format(pagos.valor.iva_cop)}</p>
+                  )}
+                  {pagos.valor.unitario_sin_iva_cop != null && pagos.valor.unitario_con_iva_cop != null && (
+                    <p className="text-xs text-muted-foreground">Por unidad: {FORMATO_COP.format(pagos.valor.unitario_sin_iva_cop)} + IVA · {FORMATO_COP.format(pagos.valor.unitario_con_iva_cop)} con IVA</p>
+                  )}
+                </>
+              ) : (
+                <p className="text-sm font-semibold">
+                  {pagos.monto_acordado ?? (pagos.precio_acordado_usd != null ? `US$${pagos.precio_acordado_usd.toLocaleString("es-CO")}` : "Ver propuesta")}
+                </p>
+              )}
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Referencia</p>
               <p className="font-mono text-sm font-medium">{pagos.codigo}</p>
             </div>
+            {pagos.etapa && (
+              <div>
+                <p className="text-xs text-muted-foreground">Etapa</p>
+                <p className="text-sm font-medium">{pagos.etapa}</p>
+              </div>
+            )}
+            <div>
+              <p className="text-xs text-muted-foreground">Pagado</p>
+              <p className="text-sm font-semibold">
+                {pagos.total_pagado_cop == null ? "No consta" : FORMATO_COP.format(pagos.total_pagado_cop)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Saldo pendiente</p>
+              <p className="text-sm font-semibold">
+                {pagos.saldo_pendiente_cop == null ? "No consta" : FORMATO_COP.format(pagos.saldo_pendiente_cop)}
+              </p>
+            </div>
           </div>
+          <CuentaRegistradaPago cuenta={pagos.cuenta_registrada} />
+          {pagos.hitos_pago.length > 0 && (
+            <ol className="space-y-2">
+              {pagos.hitos_pago.map((hito) => {
+                const chipHito = etiquetaHito(hito.estado);
+                return (
+                  <li key={hito.id || `${hito.numero}-${hito.nombre}`} className="rounded-lg border border-border px-3 py-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-medium">{hito.numero}. {hito.nombre} · {hito.porcentaje}%</p>
+                      <span className={`rounded px-2 py-0.5 text-xs font-medium ${chipHito.clase}`}>{chipHito.texto}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {hito.monto_cop == null ? "Monto no registrado" : FORMATO_COP.format(hito.monto_cop)}
+                      {" · "}{etapaDeHito(hito.estado_condicion)} · {hito.condicion}
+                    </p>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
           <p className="text-sm text-muted-foreground">{explicacion(pagos, esCliente)}</p>
-          {pagos.puede_subir && <FormularioComprobante pagos={pagos} onEnviado={cargar} />}
+          {pagos.pagos_obligatorios === false && (
+            <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              Pago opcional: {esCliente
+                ? "puedes subir el comprobante para que quede el registro, pero no hace falta para que la operación avance."
+                : "el comprobante queda como registro y no frena las etapas; basta el soporte de cada etapa."}
+            </p>
+          )}
+          {pagos.puede_subir && (
+            <FormularioComprobante
+              key={pagos.hito_pago_disponible_id || `${pagos.estado_orden}-pago`}
+              pagos={pagos}
+              onEnviado={cargar}
+            />
+          )}
+          {(pagos.flujo_operativo_v2 || pagos.requiere_factura || pagos.estado_orden === "cerrada") && (
+            <SoporteEtapa pagos={pagos} onSubido={cargar} />
+          )}
           {pagos.comprobantes.length > 0 ? (
             <ul className="divide-y divide-border/60 border-t border-border">
               {pagos.comprobantes.map((c) => (

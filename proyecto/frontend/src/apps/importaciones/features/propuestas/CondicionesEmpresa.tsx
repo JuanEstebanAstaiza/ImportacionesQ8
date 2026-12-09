@@ -4,13 +4,12 @@ import { Check, Loader2, Lock, Plus, Save, X } from "lucide-react";
 import { clsx } from "clsx";
 
 import { businessService } from "@/services/business.service";
+import { usePlatformConfig } from "@/hooks/usePlatformConfig";
 
 import {
   CONDICIONES_POR_DEFECTO,
-  FORMAS_PAGO,
-  IGUAL_PARA_TODAS,
+  igualParaTodas,
   type CondicionesPropuesta,
-  type FormaPago,
   type IvaPct,
   type ModoEntrega,
   type RangoDias,
@@ -76,6 +75,7 @@ function Rango({ etiqueta, valor, onChange }: { etiqueta: string; valor: RangoDi
 
 export function CondicionesEmpresa({ puedeEditar }: { puedeEditar: boolean }) {
   const [c, setC] = useState<CondicionesPropuesta | null>(null);
+  const diasPropuestas = usePlatformConfig().config.parametros_importacion.dias_propuestas;
   const [guardadas, setGuardadas] = useState<CondicionesPropuesta | null>(null);
   const [nuevaCiudad, setNuevaCiudad] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -93,6 +93,7 @@ export function CondicionesEmpresa({ puedeEditar }: { puedeEditar: boolean }) {
   const set = (cambios: Partial<CondicionesPropuesta>) => setC((x) => (x ? { ...x, ...cambios } : x));
   const cambiado = JSON.stringify(c) !== JSON.stringify(guardadas);
   const rangoMal = [c.tiempo_maritimo, c.tiempo_aereo].some((r) => r.minimo < 1 || r.maximo < r.minimo);
+  const pagoFaltante = !c.forma_pago.trim();
 
   const agregarCiudad = () => {
     const ciudad = nuevaCiudad.trim();
@@ -104,6 +105,7 @@ export function CondicionesEmpresa({ puedeEditar }: { puedeEditar: boolean }) {
 
   const guardar = async () => {
     if (rangoMal) { toast.error("Revisa los tiempos de entrega: el máximo tiene que ser igual o mayor que el mínimo."); return; }
+    if (pagoFaltante) { toast.error("Indica las condiciones de pago de tu empresa."); return; }
     setGuardando(true);
     try {
       const { configuradas: _c, ...datos } = await businessService.saveProposalConditions(c);
@@ -179,9 +181,11 @@ export function CondicionesEmpresa({ puedeEditar }: { puedeEditar: boolean }) {
 
         <Bloque titulo="Pago y recepción">
           <Campo texto="Forma de pago">
-            <Opciones<FormaPago> etiqueta="Forma de pago" valor={c.forma_pago} onChange={(v) => set({ forma_pago: v })}
-              opciones={(Object.keys(FORMAS_PAGO) as FormaPago[]).map((v) => ({ v, t: FORMAS_PAGO[v] }))} />
+            <textarea className={`${CLASE_INPUT} h-auto min-h-[72px] py-2`} value={c.forma_pago}
+              onChange={(e) => set({ forma_pago: e.target.value })} maxLength={500}
+              placeholder="Escribe las condiciones acordadas para el pago" />
           </Campo>
+          <p className="text-xs text-muted-foreground">Los porcentajes de ejemplo no son obligatorios; indica las condiciones propias de tu empresa.</p>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={c.seguro_incluido} onChange={(e) => set({ seguro_incluido: e.target.checked })} />
             Incluir seguro de transporte en todas mis propuestas
@@ -216,7 +220,7 @@ export function CondicionesEmpresa({ puedeEditar }: { puedeEditar: boolean }) {
         <h3 className="flex items-center gap-2 text-sm font-semibold"><Lock className="h-4 w-4 text-muted-foreground" /> Igual para todas las importadoras</h3>
         <p className="mb-3 text-xs text-muted-foreground">No se configura: es lo que le permite al cliente comparar y confiar.</p>
         <ul className="space-y-1.5 text-sm">
-          {IGUAL_PARA_TODAS.map((linea) => (
+          {igualParaTodas(diasPropuestas).map((linea) => (
             <li key={linea} className="flex items-start gap-2"><Check className="mt-0.5 h-4 w-4 flex-shrink-0 text-primary dark:text-accent" />{linea}</li>
           ))}
         </ul>
@@ -226,7 +230,7 @@ export function CondicionesEmpresa({ puedeEditar }: { puedeEditar: boolean }) {
         <div className="flex justify-end gap-2">
           <button type="button" disabled={!cambiado || guardando} onClick={() => guardadas && setC(guardadas)}
             className="h-10 rounded-lg border border-border px-4 text-sm font-medium hover:bg-muted disabled:opacity-50">Cancelar</button>
-          <button type="button" disabled={!cambiado || guardando} onClick={() => void guardar()}
+          <button type="button" disabled={!cambiado || guardando || pagoFaltante} onClick={() => void guardar()}
             className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-50 dark:bg-accent dark:text-accent-foreground">
             {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Guardar condiciones
           </button>

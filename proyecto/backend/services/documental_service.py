@@ -21,6 +21,7 @@ VIDEO_EXTENSIONS = {"mp4", "webm", "mov", "m4v"}
 ALLOWED_EXTENSIONS = DOC_EXTENSIONS | IMAGE_EXTENSIONS | VIDEO_EXTENSIONS
 
 DOCUMENTAL_URL_RE = re.compile(r"/documentos/archivos/([0-9a-fA-F-]{36})/descargar")
+BACKEND_ROOT = Path(__file__).resolve().parent.parent
 
 VIDEO_MIME_TYPES = {
     "mp4": "video/mp4",
@@ -219,7 +220,7 @@ def soft_delete_file(archivo: Archivo) -> None:
 
 
 def ensure_generated_docs_dir() -> Path:
-    folder = Path(__file__).resolve().parent.parent / "generated_docs"
+    folder = BACKEND_ROOT / "generated_docs"
     folder.mkdir(parents=True, exist_ok=True)
     return folder
 

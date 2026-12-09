@@ -45,7 +45,7 @@ export function UserCreationModal({ form, categorias, submitting, onChange, onCl
               <option value="maquiladora">Maquila · Zarpi Maquilas (crea también su empresa)</option>
               <option value="soporte">Atención al cliente</option>
               <option value="designer">Diseño (portadas de Tendencias)</option>
-              <option value="asesor">Asesor</option>
+              <option value="asesor">Equipo de importadora</option>
               <option value="admin">Admin</option>
             </select>
           </label>

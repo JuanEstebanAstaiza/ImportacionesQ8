@@ -1,11 +1,112 @@
-from pydantic import AliasChoices, BaseModel, Field, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, Field, computed_field, field_validator, model_validator
 from typing import Optional, List, Dict, Any, Literal
-from datetime import datetime
+from datetime import date, datetime
+import unicodedata
+
+
+def _sin_tildes(texto: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn").lower().strip()
+
+
+def validar_pais_origen(v: str) -> str:
+    """Se importa desde fuera: Colombia no es un país de origen."""
+    if _sin_tildes(v or "") == "colombia":
+        raise ValueError("El producto se importa desde otro país: Colombia no es un país de origen.")
+    return v
+
+
+def validar_fecha_requerida(v: Optional[date]) -> Optional[date]:
+    if v is not None and v < date.today():
+        raise ValueError("La fecha en que lo necesitas ya pasó.")
+    return v
+
+
+def limpiar_opcional(v: Optional[str]) -> Optional[str]:
+    v = (v or "").strip()
+    return v or None
 
 from services.formulario_propuesta import FormularioPropuesta
 from utils.shipping_mark import LONGITUD_MAX_SUFIJO, normalizar_segmento
 
 MAX_FOTOS_PRODUCTO = 10
+
+
+class TextoPreguntaPropuesta(BaseModel):
+    texto: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("texto")
+    @classmethod
+    def validar_texto_pregunta(cls, valor: str) -> str:
+        from utils.contacto_prohibido import contiene_contacto
+
+        valor = valor.strip()
+        if not valor:
+            raise ValueError("Escribe una pregunta o respuesta.")
+        if contiene_contacto(valor):
+            raise ValueError("No incluyas teléfonos, correos, enlaces ni redes sociales antes de la Conexión.")
+        return valor
+
+
+class TextoAclaracionCotizacion(BaseModel):
+    texto: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("texto")
+    @classmethod
+    def validar_texto_aclaracion(cls, valor: str) -> str:
+        return TextoPreguntaPropuesta(texto=valor).texto
+
+
+class PreguntaPropuestaResponse(BaseModel):
+    id: str
+    propuesta_id: str
+    pregunta: str
+    fecha_pregunta: datetime
+    respuesta: Optional[str] = None
+    fecha_respuesta: Optional[datetime] = None
+
+    @computed_field
+    @property
+    def responder_hasta(self) -> datetime:
+        from utils.dias_habiles import fin_dias_habiles
+
+        return fin_dias_habiles(self.fecha_pregunta, 1)
+
+    @computed_field
+    @property
+    def estado(self) -> Literal["pendiente", "respondida", "vencida"]:
+        if self.respuesta is not None:
+            return "respondida"
+        return "vencida" if datetime.utcnow() > self.responder_hasta else "pendiente"
+
+    model_config = {"from_attributes": True}
+
+
+class AclaracionCotizacionResponse(BaseModel):
+    id: str
+    cotizacion_id: str
+    pregunta: str
+    fecha_pregunta: datetime
+    respuesta: Optional[str] = None
+    fecha_respuesta: Optional[datetime] = None
+
+    @computed_field
+    @property
+    def estado(self) -> Literal["pendiente", "respondida"]:
+        return "respondida" if self.respuesta is not None else "pendiente"
+
+    model_config = {"from_attributes": True}
+
+
+class ResumenCompradorResponse(BaseModel):
+    """Quién pide, sin decir quién es: lo que la importadora ve antes de la Conexión.
+
+    Nunca lleva nombre, empresa, documento ni datos de contacto.
+    """
+    tipo_negocio: Optional[str] = None
+    ciudad: Optional[str] = None
+    # Si ya importó: por la plataforma (una operación entregada) o, según dijo, por fuera.
+    ha_importado: bool = False
+
 
 class ContactoAsignadoResponse(BaseModel):
     """Contacto de la empresa importadora a cargo de negociar una cotización
@@ -93,11 +194,34 @@ class CotizacionCreate(BaseModel):
     # A dónde quiere el producto: la empresa arma la entrega de su propuesta
     # con esto.
     ciudad_entrega: Optional[str] = Field(None, max_length=100)
+    # «¿Dónde lo recibes?»: una de las opciones del parámetro `lugares_recepcion`.
+    lugar_recepcion: Optional[str] = Field(None, max_length=80)
+    # «Más detalles (opcional)».
+    medidas: Optional[str] = Field(None, max_length=300)
+    color: Optional[str] = Field(None, max_length=120)
+    fecha_requerida: Optional[date] = None
+    tiene_proveedor: Optional[bool] = None
+    cotizacion_proveedor_archivo_id: Optional[str] = None
     origen: Literal["directa", "tendencias", "catalogo"] = Field(
         default="directa", description="De dónde sale la solicitud: formulario, Tendencias o catálogo de una empresa"
     )
     tendencia_item_id: Optional[str] = None
     catalogo_producto_id: Optional[str] = None
+
+    @field_validator("pais_importacion")
+    @classmethod
+    def pais_fuera_de_colombia(cls, v: str) -> str:
+        return validar_pais_origen(v)
+
+    @field_validator("lugar_recepcion", "medidas", "color")
+    @classmethod
+    def limpiar_textos_opcionales(cls, v: Optional[str]) -> Optional[str]:
+        return limpiar_opcional(v)
+
+    @field_validator("fecha_requerida")
+    @classmethod
+    def fecha_requerida_futura(cls, v: Optional[date]) -> Optional[date]:
+        return validar_fecha_requerida(v)
 
     @field_validator("fotos_producto")
     @classmethod
@@ -134,6 +258,14 @@ class CotizacionCreate(BaseModel):
         # Fracciones solo en m³: "2,5 unidades" no se puede despachar.
         if self.unidad_cantidad == "unidades" and float(self.cantidad_minima) != int(self.cantidad_minima):
             raise ValueError("La cantidad en unidades debe ser un número entero")
+        return self
+
+    @model_validator(mode="after")
+    def validar_proveedor(self):
+        if self.tiene_proveedor is True and not self.cotizacion_proveedor_archivo_id:
+            raise ValueError("Adjunta la cotización del proveedor.")
+        if self.tiene_proveedor is not True and self.cotizacion_proveedor_archivo_id:
+            raise ValueError("Indica que tienes proveedor para adjuntar su cotización.")
         return self
 
     @field_validator("precio_objetivo_moneda")
@@ -173,7 +305,7 @@ class CotizacionResponse(BaseModel):
         return v
 
     id: str
-    solicitante_id: str
+    solicitante_id: Optional[str]
     importador_id: Optional[str]
     modalidad: str
     tier_minimo_requerido: str = "Bronze"
@@ -218,6 +350,12 @@ class CotizacionResponse(BaseModel):
     shipping_mark: Optional[str] = None
     campos_personalizados_valores: Optional[Dict[str, Any]] = None
     ciudad_entrega: Optional[str] = None
+    lugar_recepcion: Optional[str] = None
+    medidas: Optional[str] = None
+    color: Optional[str] = None
+    fecha_requerida: Optional[date] = None
+    tiene_proveedor: Optional[bool] = None
+    cotizacion_proveedor_archivo_id: Optional[str] = None
     asesor_asignado_id: Optional[str] = None
     estado: str  # "creada", "dirigida", "abierta", etc.
     costo_creditos: Optional[float] = None
@@ -227,15 +365,104 @@ class CotizacionResponse(BaseModel):
     motivo_rechazo: Optional[str] = None
     motivo_eleccion: Optional[str] = None
     motivo_eleccion_detalle: Optional[str] = None
+    # Estado para el comprador (ver `Cotizacion.estado_publico`) y decisión E.
+    # La vista de una importadora no los lleva.
+    estado_publico: Optional[str] = None
+    # Solo en la cola de revisión del equipo (Z1).
+    solicitante_nombre: Optional[str] = None
+    cierre_sin_eleccion_en: Optional[datetime] = None
+    motivo_cierre: Optional[str] = None
+    motivo_cierre_detalle: Optional[str] = None
+    cerrada_en: Optional[datetime] = None
     # --- Navegación cruzada (Fase 7): saltar de la cotización al chat/contacto ---
     conversacion_id: Optional[str] = None
     contacto_asignado: Optional[ContactoAsignadoResponse] = None
     fecha_creacion: datetime
     fecha_actualizacion: datetime
+    fecha_publicacion: Optional[datetime] = None
+    fecha_limite_propuestas: Optional[datetime] = None
+    plazo_suspendido_en: Optional[datetime] = None
+    # Abiertas: propuestas ya enviadas (cupos ocupados). El tope está en
+    # `/configuracion-publica` → `parametros_importacion.propuestas_por_abierta`.
+    propuestas_enviadas: Optional[int] = None
+    cupo_propuestas: Optional[int] = None
+    # Solo en la vista de una importadora (ver `_vista_para_empresa`).
+    resumen_comprador: Optional[ResumenCompradorResponse] = None
+
+    @computed_field
+    @property
+    def aclaraciones_previas_habilitadas(self) -> bool:
+        import config
+
+        return config.ACLARACIONES_PREVIAS_HABILITADAS
 
     model_config = {"from_attributes": True}
 
 # ==================== Propuesta Schemas ====================
+
+class RevisionCotizacionRequest(BaseModel):
+    accion: Literal["publicar", "devolver", "rechazar"]
+    categoria: Optional[str] = Field(default=None, max_length=100)
+    mensaje: Optional[str] = Field(default=None, max_length=2000)
+    proveedor_revisado: bool = False
+
+    @model_validator(mode="after")
+    def validar_revision(self):
+        self.categoria = (self.categoria or "").strip() or None
+        self.mensaje = (self.mensaje or "").strip() or None
+        if self.accion == "publicar" and not self.categoria:
+            raise ValueError("Selecciona una categoría para publicar.")
+        if self.accion != "publicar" and not self.mensaje:
+            raise ValueError("Escribe un mensaje para el comprador.")
+        return self
+
+
+class PendienteVencimientoResponse(BaseModel):
+    tipo: Literal["recepcion", "eleccion", "pregunta"]
+    id: str
+    cotizacion_id: str
+    producto: str
+    fecha_limite: datetime
+
+
+class ReenvioCotizacionRequest(BaseModel):
+    nombre_producto: str = Field(min_length=1, max_length=255)
+    descripcion_cliente: str = Field(min_length=10)
+    cantidad_minima: float = Field(gt=0)
+    ciudad_entrega: str = Field(min_length=2, max_length=100)
+    lugar_recepcion: Optional[str] = Field(None, max_length=80)
+    medidas: Optional[str] = Field(None, max_length=300)
+    color: Optional[str] = Field(None, max_length=120)
+    fecha_requerida: Optional[date] = None
+    fotos_producto: List[str] = Field(min_length=1, max_length=MAX_FOTOS_PRODUCTO)
+    tiene_proveedor: bool
+    cotizacion_proveedor_archivo_id: Optional[str] = None
+
+    @field_validator("lugar_recepcion", "medidas", "color")
+    @classmethod
+    def limpiar_textos_opcionales(cls, v: Optional[str]) -> Optional[str]:
+        return limpiar_opcional(v)
+
+    @field_validator("fecha_requerida")
+    @classmethod
+    def fecha_requerida_futura(cls, v: Optional[date]) -> Optional[date]:
+        return validar_fecha_requerida(v)
+
+    @model_validator(mode="after")
+    def limpiar_campos(self):
+        self.nombre_producto = self.nombre_producto.strip()
+        self.descripcion_cliente = self.descripcion_cliente.strip()
+        self.ciudad_entrega = self.ciudad_entrega.strip()
+        self.fotos_producto = [url.strip() for url in self.fotos_producto]
+        if not self.nombre_producto or len(self.descripcion_cliente) < 10 or len(self.ciudad_entrega) < 2:
+            raise ValueError("Completa el producto, la descripción y la ciudad.")
+        if any(not url or len(url) > 500 for url in self.fotos_producto):
+            raise ValueError("Las fotos deben tener una dirección válida.")
+        if self.tiene_proveedor is True and not self.cotizacion_proveedor_archivo_id:
+            raise ValueError("Adjunta la cotización del proveedor.")
+        if self.tiene_proveedor is not True and self.cotizacion_proveedor_archivo_id:
+            raise ValueError("Indica que tienes proveedor para adjuntar su cotización.")
+        return self
 
 class PropuestaCreate(BaseModel):
     cotizacion_id: str  # ID de la cotización a la que responde
@@ -289,6 +516,9 @@ class PropuestaResponse(BaseModel):
     creado_por_usuario_id: Optional[str] = None
     preaceptada_por_solicitante: bool = False
     preaceptada_por_empresa: bool = False
+    elegida_en: Optional[datetime] = None
+    confirmar_hasta: Optional[datetime] = None
+    version_elegida: Optional[int] = None
     cantidad: Optional[float] = None
     moq_unit: Optional[Literal["unidades", "USD"]] = None
     fecha_envio: Optional[datetime] = None
@@ -306,9 +536,34 @@ class PropuestaResponse(BaseModel):
 
     model_config = {"from_attributes": True}
 
+class PropuestaVersionResponse(BaseModel):
+    """Una versión de la propuesta: la actual o una anterior a una edición."""
+    version: int
+    actual: bool
+    # La que el comprador eligió (la que vale para la orden), si la hay.
+    elegida: bool
+    precio_ofrecido_usd: Optional[float] = None
+    tiempo_estimado_entrega: Optional[str] = None
+    condiciones_adicionales: Optional[str] = None
+    cantidad: Optional[float] = None
+    moq_unit: Optional[str] = None
+    # Desde cuándo estuvo vigente y hasta cuándo (None en la actual).
+    vigente_desde: Optional[datetime] = None
+    vigente_hasta: Optional[datetime] = None
+
+
 class RechazoCotizacionRequest(BaseModel):
     """Por qué la empresa no toma la cotización. Le llega al cotizante."""
     motivo: str = Field(..., min_length=10, max_length=1000)
+
+
+class NoConfirmarPropuestaRequest(BaseModel):
+    motivo: str = Field(..., min_length=1, max_length=1000)
+
+    @field_validator("motivo")
+    @classmethod
+    def validar_motivo(cls, valor: str) -> str:
+        return TextoPreguntaPropuesta(texto=valor).texto
 
 
 class PropuestaAceptadaRequest(BaseModel):
@@ -344,3 +599,17 @@ class MatchingStatusResponse(BaseModel):
     importadores_pendientes: List[ImportadorPendienteResponse]
 
 # ==================== Actualizar schemas/__init__.py exports ====================
+
+
+class CierreSinEleccionRequest(BaseModel):
+    """«Cerrar sin elegir» (decisión E): el comprador dice por qué."""
+    motivo: Literal["precio", "tiempo", "condiciones", "ya_no_lo_necesito", "otro"]
+    detalle: Optional[str] = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _detalle_si_es_otro(self):
+        if self.detalle is not None:
+            self.detalle = self.detalle.strip() or None
+        if self.motivo == "otro" and not self.detalle:
+            raise ValueError("Cuéntanos el motivo")
+        return self

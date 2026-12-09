@@ -45,6 +45,7 @@ type Props = {
   appId: string;
   nombre: string;
   destinos: DestinosSuite;
+  notificationCounts?: Record<string, number>;
   secciones: readonly { id: string; label: string }[];
   /** Hex del acento de la app; sin él se usan los colores de marca de Zarpi. */
   acento?: string;
@@ -63,7 +64,7 @@ type Props = {
  * radial, menú de secciones, tema claro/oscuro, acceso y pie. El contenido va en `children`.
  */
 export function LandingShell({
-  appId, nombre, destinos, secciones, acento, autenticado, onIniciarSesion, onCrearCuenta, onEntrar,
+  appId, nombre, destinos, notificationCounts, secciones, acento, autenticado, onIniciarSesion, onCrearCuenta, onEntrar,
   textoEntrar = "Entrar", onPolicy, notaPie, children,
 }: Props) {
   const { dark, toggleTheme } = useBrandTheme();
@@ -88,7 +89,7 @@ export function LandingShell({
               <img src={dark ? "/brand/zarpi-wordmark-acid.svg" : "/brand/zarpi-wordmark.svg"} alt="Zarpi" className="h-8 w-28 object-contain object-left" />
               <span className="border-l border-border pl-2.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground md:hidden">{nombre}</span>
             </button>
-            <SuiteWheelSwitcher actual={appId} destinos={destinos} className="hidden md:inline-flex" />
+            <SuiteWheelSwitcher actual={appId} destinos={destinos} notificationCounts={notificationCounts} className="hidden md:inline-flex" />
           </div>
 
           <nav aria-label="Secciones" className="hidden items-center gap-1 min-[1400px]:flex">
@@ -138,7 +139,7 @@ export function LandingShell({
 
         {menuAbierto && (
           <div className="border-t border-border/50 px-4 pb-4 pt-2 backdrop-blur-md min-[1400px]:hidden">
-            <SuiteWheelSwitcher actual={appId} destinos={destinos} className="mb-2 mt-1 inline-flex md:hidden" />
+            <SuiteWheelSwitcher actual={appId} destinos={destinos} notificationCounts={notificationCounts} className="mb-2 mt-1 inline-flex md:hidden" />
             <nav aria-label="Secciones" className="flex flex-col">
               {secciones.map((s) => (
                 <button

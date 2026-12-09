@@ -2,7 +2,7 @@ import enum
 from uuid import uuid4
 from datetime import datetime
 
-from sqlalchemy import Column, String, DateTime, Boolean, ForeignKey
+from sqlalchemy import Column, String, DateTime, Boolean, ForeignKey, Integer
 
 from database import Base
 
@@ -15,8 +15,8 @@ class PropositoOtp(str, enum.Enum):
 class CodigoOtp(Base):
     """
     OTP de un solo uso para verificación de email al registrarse y para
-    re-autenticación cuando el último login supera LOGIN_TARDIO_HORAS (72h).
-    El código se guarda hasheado; en login tardío también un challenge_token.
+    re-autenticación de dispositivos nuevos, equipo Zarpi y sesiones inactivas.
+    El código, el challenge y el identificador de dispositivo se guardan hasheados.
     """
     __tablename__ = "codigos_otp"
 
@@ -25,7 +25,9 @@ class CodigoOtp(Base):
     proposito = Column(String(30), nullable=False, index=True)
     otp_hash = Column(String(64), nullable=False)
     challenge_token_hash = Column(String(64), nullable=True, unique=True, index=True)
+    device_hash = Column(String(64), nullable=True)
     expira_en = Column(DateTime, nullable=False)
+    intentos = Column(Integer, default=0, server_default="0", nullable=False)
     usado = Column(Boolean, default=False, nullable=False)
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
 

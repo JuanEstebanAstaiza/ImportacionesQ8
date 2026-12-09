@@ -21,7 +21,9 @@ from models.propuesta import EstadoPropuesta, Propuesta
 from models.recepcion_cotizacion import RecepcionCotizacion
 from services.eventos import ETAPA_POR_ESTADO_ORDEN, ETAPAS_PEDIDO, MOTIVOS_DESCARTE, TiposEvento
 from services.trm import obtener_trm
+from utils.dias_habiles import horas_habiles
 
+# En horas hábiles (sin fines de semana ni festivos): 1 y 2 días hábiles.
 HORAS_ATENCION = 24
 HORAS_URGENTE = 48
 ESTADOS_SIN_CERRAR = (
@@ -78,7 +80,11 @@ def _pendientes(db: Session, importador_id: str, ahora: datetime) -> List[dict]:
         if estado and estado != EstadoPropuesta.borrador.value:
             continue
         recibida = recibidas.get(c.id) or c.fecha_creacion or ahora
-        horas = max((ahora - recibida).total_seconds() / 3600, 0)
+        # La dirigida reserva su cupo al crearse, antes de la revisión: la empresa
+        # la tiene desde que se publica, y desde ahí corre la espera.
+        if c.fecha_publicacion and c.fecha_publicacion > recibida:
+            recibida = c.fecha_publicacion
+        horas = horas_habiles(recibida, ahora)
         pendientes.append({
             "cotizacion_id": str(c.id),
             "nombre_producto": c.nombre_producto,

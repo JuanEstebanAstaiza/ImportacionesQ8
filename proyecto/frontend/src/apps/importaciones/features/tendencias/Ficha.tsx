@@ -6,7 +6,6 @@ import {
   BadgeCheck,
   ChevronLeft,
   ChevronRight,
-  Clock,
   ExternalLink,
   FileText,
   Flame,
@@ -17,7 +16,6 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
-  Star,
   Users,
   Video,
   X,
@@ -149,7 +147,6 @@ function Dato({ icono: Icono, texto, tono = "neutro" }: { icono: typeof Users; t
 }
 
 function BloqueEmpresa({ empresa }: { empresa: EmpresaTendencia }) {
-  const calificacion = typeof empresa.calificacion_promedio === "number" && empresa.calificacion_promedio > 0 ? empresa.calificacion_promedio : null;
   const especialidades = empresa.especialidades ?? [];
   return (
     <div className="rounded-xl border border-border bg-white p-4 shadow-sm">
@@ -168,16 +165,6 @@ function BloqueEmpresa({ empresa }: { empresa: EmpresaTendencia }) {
             {empresa.verificado ? (
               <span className="inline-flex items-center gap-0.5 font-medium text-emerald-700 dark:text-emerald-300">
                 <BadgeCheck className="h-3.5 w-3.5" /> Verificada
-              </span>
-            ) : null}
-            {calificacion ? (
-              <span className="inline-flex items-center gap-0.5">
-                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" /> {calificacion.toFixed(1)}
-              </span>
-            ) : null}
-            {empresa.tiempo_respuesta_promedio ? (
-              <span className="inline-flex items-center gap-0.5">
-                <Clock className="h-3.5 w-3.5" /> Responde en {empresa.tiempo_respuesta_promedio}
               </span>
             ) : null}
           </div>

@@ -1,3 +1,4 @@
+import type { CuentaRegistrada } from "@/services/business.service";
 import { apiRequest, getStoredToken, resolveApiUrl } from "@/services/api-client";
 import type { BackendImporter } from "@/services/business.service";
 import type { RegisterResponse } from "@/types/auth";
@@ -28,6 +29,8 @@ export interface AdminUser {
   tier?: string;
   tier_manual?: boolean;
   puntos_cotizacion?: number;
+  /** Registro público apagado: la cuenta espera la apertura para publicar. */
+  en_lista_espera?: boolean;
 }
 
 export interface AdminCotizante {
@@ -485,6 +488,29 @@ export interface CandidatosResponse {
   candidatos: CandidatoAsignacion[];
 }
 
+export interface AdminAltaImportador {
+  importador_id: string;
+  nombre_empresa: string;
+  nit?: string | null;
+  email_representante?: string | null;
+  estado: string;
+  enviado_a_revision_en?: string | null;
+  plazo_revision_hasta?: string | null;
+  faltantes: string[];
+  cuenta_registrada?: CuentaRegistrada | null;
+  documentos: Array<{
+    tipo: string;
+    titulo: string;
+    estado: string;
+    obligatorio: boolean;
+    por_confirmar: boolean;
+    archivo_id: string | null;
+    fecha_emision: string | null;
+    vence_en: string | null;
+    nota_revision: string | null;
+  }>;
+}
+
 export const adminService = {
   /**
    * `/importadores` pagina con un tope por defecto de 50: sin pedir el máximo,
@@ -520,6 +546,24 @@ export const adminService = {
     });
   },
 
+  listImporterApplications(estado = "en_revision"): Promise<AdminAltaImportador[]> {
+    return apiRequest<AdminAltaImportador[]>(`/admin/altas?estado=${encodeURIComponent(estado)}`, { method: "GET" });
+  },
+
+  verifyRegisteredAccount(importadorId: string): Promise<CuentaRegistrada> {
+    return apiRequest<CuentaRegistrada>(`/admin/importadores/${encodeURIComponent(importadorId)}/cuenta-registrada/verificar`, { method: "PUT" });
+  },
+
+  resolveImporterApplication(
+    importadorId: string,
+    payload: { decision: "aprobar" | "devolver" | "rechazar"; motivo?: string },
+  ): Promise<AdminAltaImportador> {
+    return apiRequest<AdminAltaImportador>(`/admin/altas/${encodeURIComponent(importadorId)}`, {
+      method: "PUT",
+      body: payload,
+    });
+  },
+
   /** Retira el sello dejando escrito el motivo. No desactiva la empresa. */
   revokeImporterVerification(importadorId: string, motivo: string): Promise<BackendImporter> {
     return apiRequest<BackendImporter>(`/admin/importadores/${importadorId}/retirar-verificacion`, {
@@ -537,13 +581,16 @@ export const adminService = {
     return apiRequest<UsuarioEncontrado[]>(`/admin/usuarios/buscar?${query.toString()}`, { method: "GET" });
   },
 
-  listUsers(filters?: { rol?: string; activo?: boolean }): Promise<AdminUser[]> {
+  listUsers(filters?: { rol?: string; activo?: boolean; en_lista_espera?: boolean }): Promise<AdminUser[]> {
     const query = new URLSearchParams();
     if (filters?.rol) {
       query.set("rol", filters.rol);
     }
     if (typeof filters?.activo === "boolean") {
       query.set("activo", String(filters.activo));
+    }
+    if (typeof filters?.en_lista_espera === "boolean") {
+      query.set("en_lista_espera", String(filters.en_lista_espera));
     }
     const suffix = query.toString();
     return apiRequest<AdminUser[]>(`/admin/usuarios${suffix ? `?${suffix}` : ""}`, {
@@ -559,6 +606,14 @@ export const adminService = {
     return apiRequest<EnvioCorreoMasivoResponse>("/admin/correos/masivo", {
       method: "POST",
       body: payload,
+    });
+  },
+
+  /** Deja entrar a una cuenta de la lista de espera antes de abrir el registro. */
+  dejarEntrar(usuarioId: string): Promise<AdminUser> {
+    return apiRequest<AdminUser>(`/admin/usuarios/${usuarioId}/lista-espera`, {
+      method: "PUT",
+      body: { en_lista_espera: false },
     });
   },
 

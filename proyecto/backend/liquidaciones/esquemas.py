@@ -6,7 +6,9 @@ from typing import List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 Condicion = Literal["nuevo", "devolucion", "empaque_abierto", "con_averias"]
-Entrega = Literal["vendedor_despacha", "comprador_recoge"]
+Entrega = Literal["vendedor_despacha", "comprador_recoge", "ambas"]
+MetodoEntrega = Literal["vendedor_despacha", "comprador_recoge"]
+EstadoEntrega = Literal["pendiente", "listo_para_recoger", "recogido", "despachado", "recibido"]
 UnidadVenta = Literal["unidades", "juegos", "cajas", "paquetes", "pares", "kilos"]
 
 
@@ -60,6 +62,25 @@ class LoteEntrada(BaseModel):
         return self
 
 
+class ReservaEntrada(BaseModel):
+    metodo_entrega: Optional[MetodoEntrega] = None
+
+
+class NovedadEntrada(BaseModel):
+    contenido: str = Field(min_length=3, max_length=2000)
+
+    @field_validator("contenido")
+    @classmethod
+    def _sin_vacio(cls, valor: str) -> str:
+        if not valor.strip():
+            raise ValueError("Describe la novedad")
+        return valor.strip()
+
+
+class EstadoEntregaEntrada(BaseModel):
+    estado: EstadoEntrega
+
+
 class RechazoEntrada(BaseModel):
     motivos: List[str] = Field(min_length=1, max_length=10)
     nota: Optional[str] = Field(default=None, max_length=1000)
@@ -78,6 +99,11 @@ class MensajeEntrada(BaseModel):
 
 class AdjuntoEntrada(BaseModel):
     archivo_id: str = Field(min_length=10, max_length=40)
+
+
+class RevisionComprobanteEntrada(BaseModel):
+    confirmado: bool
+    motivo: Optional[str] = Field(default=None, max_length=300)
 
 
 class MotivoEntrada(BaseModel):

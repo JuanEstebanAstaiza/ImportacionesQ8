@@ -21,6 +21,7 @@ from maquilas.db import BUCKETS, get_mongo
 from utils import gridfs_archivos
 from maquilas.esquemas import (
     AceptarPropuestaEntrada, AdminCrearMaquilaEntrada, ColaboradorEntrada, ComprobanteEntrada, ConfiguracionEntrada,
+    FacturaEntrada,
     DocumentosEntrada, EncargoEntrada, EtapaEntrada, MarcaEntrada, PasoRutaEntrada, RespuestaEncargoEntrada, VersionEntrada,
     FichaVistaPreviaEntrada, MensajeEntrada, MotivoEntrada, MuestraEntrada, PerfilEntrada, ProductoEntrada,
     PropuestaEntrada, RegistroMaquilaEntrada, RepetirEntrada, ReporteCalidadEntrada, ResenaEntrada,
@@ -412,13 +413,15 @@ def aceptar_propuesta(propuesta_id: str, datos: AceptarPropuestaEntrada, mongo: 
 # ==================== Pedidos ====================
 
 @router.get("/pedidos")
-def listar_pedidos(mongo: Database = Depends(get_mongo), usuario: dict = Depends(require_parte)):
-    return pedidos.listar(mongo, usuario)
+def listar_pedidos(mongo: Database = Depends(get_mongo), db: Session = Depends(get_db),
+                   usuario: dict = Depends(require_parte)):
+    return pedidos.listar(mongo, usuario, pedidos.pagos_obligatorios(db))
 
 
 @router.get("/pedidos/{pedido_id}")
-def ver_pedido(pedido_id: str, mongo: Database = Depends(get_mongo), usuario: dict = Depends(require_modulo)):
-    return pedidos.detalle(mongo, usuario, pedido_id)
+def ver_pedido(pedido_id: str, mongo: Database = Depends(get_mongo), db: Session = Depends(get_db),
+               usuario: dict = Depends(require_modulo)):
+    return pedidos.detalle(mongo, usuario, pedido_id, pedidos.pagos_obligatorios(db))
 
 
 @router.post("/pedidos/{pedido_id}/muestras")
@@ -486,6 +489,13 @@ def rechazar_pago(pedido_id: str, clave: str, datos: MotivoEntrada, mongo: Datab
 def marcar_recibido(pedido_id: str, mongo: Database = Depends(get_mongo), db: Session = Depends(get_db),
                     usuario: dict = Depends(require_cliente)):
     return pedidos.marcar_recibido(mongo, db, usuario, pedido_id)
+
+
+@router.post("/pedidos/{pedido_id}/factura")
+def subir_factura(pedido_id: str, datos: FacturaEntrada, mongo: Database = Depends(get_mongo),
+                  db: Session = Depends(get_db), usuario: dict = Depends(require_maquiladora)):
+    """La maquila sube la factura electrónica del pedido entregado y lo cierra."""
+    return pedidos.subir_factura(mongo, db, usuario, pedido_id, datos.archivo_id)
 
 
 @router.post("/pedidos/{pedido_id}/cancelar")
@@ -631,9 +641,11 @@ def pedidos_admin(
     q: Optional[str] = Query(None, max_length=80),
     retrasados: bool = Query(False),
     mongo: Database = Depends(get_mongo),
+    db: Session = Depends(get_db),
     usuario: dict = Depends(require_equipo),
 ):
-    return admin.listar_pedidos(mongo, usuario, estado=estado, q=q, retrasados=retrasados)
+    return admin.listar_pedidos(mongo, usuario, estado=estado, q=q, retrasados=retrasados,
+                                obligatorio=pedidos.pagos_obligatorios(db))
 
 
 @router.get("/admin/configuracion")

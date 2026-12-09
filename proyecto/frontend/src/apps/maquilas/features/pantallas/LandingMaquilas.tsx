@@ -344,7 +344,7 @@ function Pregunta({ p, r }: { p: string; r: string }) {
 type Props = Omit<PropsLandingApp, "contenido" | "onCtaSecundario"> & { onRegistrarMaquila: () => void };
 
 /** Landing pública de Zarpi Maquilas. «Registra tu maquila» lleva al registro propio de las maquiladoras. */
-export function LandingMaquilas({ autenticado, destinos, onIniciarSesion, onCrearCuenta, onEntrar, onPolicy, onRegistrarMaquila }: Props) {
+export function LandingMaquilas({ autenticado, destinos, notificationCounts, onIniciarSesion, onCrearCuenta, onEntrar, onPolicy, onRegistrarMaquila }: Props) {
   const { data: vitrina } = useVitrinaMaquilas();
   const fabricar = () => (autenticado ? onEntrar() : onCrearCuenta());
   const ruta = vitrina?.ruta_legal.length ? vitrina.ruta_legal : RUTA_POR_DEFECTO;
@@ -354,6 +354,7 @@ export function LandingMaquilas({ autenticado, destinos, onIniciarSesion, onCrea
       appId="maquilas"
       nombre="Zarpi Maquilas"
       destinos={destinos}
+      notificationCounts={notificationCounts}
       secciones={SECCIONES}
       acento={ACENTO}
       autenticado={autenticado}

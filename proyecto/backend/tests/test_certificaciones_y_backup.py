@@ -102,7 +102,7 @@ class TestOtorgarYOrdenarCatalogo:
         assert len(otorgada.json()["certificaciones"]) == 1
 
         # El catálogo público ya la muestra con su sello.
-        catalogo = client.get("/importadores").json()
+        catalogo = client.get("/importadores", headers=headers).json()
         fila = next(item for item in catalogo if item["id"] == importador.id)
         assert fila["puntaje_publicidad"] == 30
         assert fila["certificaciones"][0]["nombre"] == certificacion["nombre"]
@@ -114,7 +114,7 @@ class TestOtorgarYOrdenarCatalogo:
         assert revocada.status_code == 200
         assert revocada.json()["puntaje_publicidad"] == 0
 
-        catalogo = client.get("/importadores").json()
+        catalogo = client.get("/importadores", headers=headers).json()
         fila = next(item for item in catalogo if item["id"] == importador.id)
         assert fila["certificaciones"] == []
 
@@ -128,8 +128,12 @@ class TestOtorgarYOrdenarCatalogo:
         repetida = client.post(f"/admin/importadores/{importador.id}/certificaciones", json=cuerpo, headers=headers)
         assert repetida.status_code == status.HTTP_409_CONFLICT
 
-    def test_el_peso_decide_el_orden_del_catalogo(self, client, db_session, admin):
-        """Es el "algoritmo de publicidad": más peso, más arriba en el dashboard."""
+    def test_los_sellos_no_alteran_el_orden_del_catalogo(self, client, db_session, admin):
+        """El directorio es neutral: va por nombre de empresa y un sello no sube a nadie.
+
+        El peso de publicidad queda guardado, pero no ordena mientras no haya
+        reglas de visibilidad aprobadas.
+        """
         _, headers = admin
         floja, _ = crear_empresa_importadora(db_session, nombre_empresa="AAA Empresa sin sello")
         media, _ = crear_empresa_importadora(db_session, nombre_empresa="BBB Empresa con sello medio")
@@ -150,11 +154,11 @@ class TestOtorgarYOrdenarCatalogo:
         )
 
         ids = [item["id"] for item in client.get("/importadores").json()]
-        assert ids.index(fuerte.id) < ids.index(media.id) < ids.index(floja.id)
+        assert ids.index(floja.id) < ids.index(media.id) < ids.index(fuerte.id)
 
         # Y las destacadas de la portada siguen el mismo criterio.
         destacadas = [item["id"] for item in client.get("/importadores/destacados").json()]
-        assert destacadas[0] == fuerte.id
+        assert destacadas.index(floja.id) < destacadas.index(media.id) < destacadas.index(fuerte.id)
 
     def test_retirar_el_sello_lo_quita_de_todas_las_empresas(self, client, db_session, admin):
         _, headers = admin
@@ -168,7 +172,7 @@ class TestOtorgarYOrdenarCatalogo:
 
         client.delete(f"/admin/certificaciones/{certificacion['id']}", headers=headers)
 
-        fila = next(item for item in client.get("/importadores").json() if item["id"] == importador.id)
+        fila = next(item for item in client.get("/importadores", headers=headers).json() if item["id"] == importador.id)
         assert fila["certificaciones"] == []
         assert fila["puntaje_publicidad"] == 0
 

@@ -39,6 +39,7 @@ export const ESTADOS_LOTE: Record<EstadoLote, { label: string; chip: string; dot
 export const ESTADOS_OPERACION: Record<EstadoOperacion, { label: string; chip: string; dot: string }> = {
   activa: { label: "Reservado", dot: "bg-violet-500", chip: `bg-violet-50 text-violet-700 dark:border ${OSCURO.violet}` },
   vendida: { label: "Vendido", dot: "bg-emerald-500", chip: `bg-emerald-50 text-emerald-700 dark:border ${OSCURO.emerald}` },
+  cerrada: { label: "Cerrada", dot: "bg-slate-500", chip: `bg-slate-100 text-slate-700 dark:border ${OSCURO.slate}` },
   cancelada: { label: "Cancelada", dot: "bg-slate-400", chip: `bg-slate-100 text-slate-600 dark:border ${OSCURO.slate}` },
   vencida: { label: "Vencida", dot: "bg-slate-400", chip: `bg-slate-100 text-slate-600 dark:border ${OSCURO.slate}` },
 };
@@ -46,6 +47,7 @@ export const ESTADOS_OPERACION: Record<EstadoOperacion, { label: string; chip: s
 export const ENTREGAS: Record<Entrega, string> = {
   vendedor_despacha: "El vendedor despacha",
   comprador_recoge: "El comprador recoge",
+  ambas: "El comprador recoge o el vendedor despacha",
 };
 
 export const UNIDADES_VENTA: Record<UnidadVenta, { plural: string; singular: string }> = {

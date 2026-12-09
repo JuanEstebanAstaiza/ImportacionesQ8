@@ -15,8 +15,10 @@ from sqlalchemy.orm import Session
 from liquidaciones import archivos, parametros, servicio
 from liquidaciones.db import BUCKETS, get_mongo
 from liquidaciones.esquemas import (
-    ActivacionEntrada, AdjuntoEntrada, DespublicarEntrada, DestacarEntrada, LoteEntrada, MensajeEntrada,
-    MotivoEntrada, ParametrosEntrada, RechazoEntrada, SuspensionEntrada,
+    ActivacionEntrada, AdjuntoEntrada, DespublicarEntrada, DestacarEntrada, EstadoEntregaEntrada, LoteEntrada,
+    MensajeEntrada, MotivoEntrada, NovedadEntrada, ParametrosEntrada, RechazoEntrada, ReservaEntrada,
+    RevisionComprobanteEntrada,
+    SuspensionEntrada,
 )
 from liquidaciones.identidad import ROLES_CLIENTE, ROLES_EMPRESA, ROLES_EQUIPO, ROLES_MODULO, cuenta_de
 from utils import gridfs_archivos
@@ -173,11 +175,39 @@ def detalle_lote(
 @router.post("/lotes/{lote_id}/reservar", status_code=status.HTTP_201_CREATED)
 def reservar(
     lote_id: str,
+    datos: ReservaEntrada = ReservaEntrada(),
     mongo: Database = Depends(get_mongo),
     db: Session = Depends(get_db),
     usuario: dict = Depends(require_cliente),
 ):
-    return servicio.reservar(mongo, db, usuario, lote_id)
+    return servicio.reservar(mongo, db, usuario, lote_id, datos.metodo_entrega)
+
+
+@router.get("/lotes/{lote_id}/aviso-disponibilidad")
+def estado_aviso_disponibilidad(
+    lote_id: str,
+    mongo: Database = Depends(get_mongo),
+    usuario: dict = Depends(require_cliente),
+):
+    return servicio.estado_aviso_disponibilidad(mongo, usuario, lote_id)
+
+
+@router.post("/lotes/{lote_id}/aviso-disponibilidad")
+def suscribir_disponibilidad(
+    lote_id: str,
+    mongo: Database = Depends(get_mongo),
+    usuario: dict = Depends(require_cliente),
+):
+    return servicio.suscribir_disponibilidad(mongo, usuario, lote_id)
+
+
+@router.delete("/lotes/{lote_id}/aviso-disponibilidad")
+def cancelar_suscripcion_disponibilidad(
+    lote_id: str,
+    mongo: Database = Depends(get_mongo),
+    usuario: dict = Depends(require_cliente),
+):
+    return servicio.cancelar_suscripcion_disponibilidad(mongo, usuario, lote_id)
 
 
 # ==================== Operaciones ====================
@@ -192,6 +222,15 @@ def listar_operaciones(
     return servicio.operaciones(mongo, db, usuario, lado)
 
 
+@router.get("/conversaciones")
+def listar_conversaciones_liquidaciones(
+    mongo: Database = Depends(get_mongo),
+    db: Session = Depends(get_db),
+    usuario: dict = Depends(require_cliente),
+):
+    return servicio.bandeja_conversaciones(mongo, db, usuario)
+
+
 @router.get("/operaciones/{operacion_id}")
 def detalle_operacion(
     operacion_id: str,
@@ -200,6 +239,16 @@ def detalle_operacion(
     usuario: dict = Depends(require_modulo),
 ):
     return servicio.detalle_operacion(mongo, db, usuario, operacion_id)
+
+
+@router.post("/operaciones/{operacion_id}/leida", status_code=status.HTTP_204_NO_CONTENT)
+def marcar_conversacion_liquidaciones_leida(
+    operacion_id: str,
+    mongo: Database = Depends(get_mongo),
+    db: Session = Depends(get_db),
+    usuario: dict = Depends(require_cliente),
+):
+    servicio.marcar_conversacion_leida(mongo, db, usuario, operacion_id)
 
 
 @router.post("/operaciones/{operacion_id}/mensajes", status_code=status.HTTP_201_CREATED)
@@ -211,6 +260,39 @@ def enviar_mensaje(
     usuario: dict = Depends(require_cliente),
 ):
     return servicio.enviar_mensaje(mongo, db, usuario, operacion_id, datos.contenido)
+
+
+@router.post("/operaciones/{operacion_id}/estado-entrega")
+def actualizar_estado_entrega(
+    operacion_id: str,
+    datos: EstadoEntregaEntrada,
+    mongo: Database = Depends(get_mongo),
+    db: Session = Depends(get_db),
+    usuario: dict = Depends(require_cliente),
+):
+    return servicio.actualizar_estado_entrega(mongo, db, usuario, operacion_id, datos.estado)
+
+
+@router.post("/operaciones/{operacion_id}/soportes")
+def adjuntar_soporte_entrega(
+    operacion_id: str,
+    datos: AdjuntoEntrada,
+    mongo: Database = Depends(get_mongo),
+    db: Session = Depends(get_db),
+    usuario: dict = Depends(require_cliente),
+):
+    return servicio.adjuntar_soporte_entrega(mongo, db, usuario, operacion_id, datos.archivo_id)
+
+
+@router.post("/operaciones/{operacion_id}/novedades")
+def reportar_novedad(
+    operacion_id: str,
+    datos: NovedadEntrada,
+    mongo: Database = Depends(get_mongo),
+    db: Session = Depends(get_db),
+    usuario: dict = Depends(require_cliente),
+):
+    return servicio.reportar_novedad(mongo, db, usuario, operacion_id, datos.contenido)
 
 
 @router.post("/operaciones/{operacion_id}/vendido")
@@ -243,6 +325,18 @@ def adjuntar_comprobante(
     usuario: dict = Depends(require_cliente),
 ):
     return servicio.adjuntar(mongo, db, usuario, operacion_id, datos.archivo_id, "comprobante_pago")
+
+
+@router.post("/operaciones/{operacion_id}/comprobantes/{archivo_id}/revisar")
+def revisar_comprobante(
+    operacion_id: str,
+    archivo_id: str,
+    datos: RevisionComprobanteEntrada,
+    mongo: Database = Depends(get_mongo),
+    db: Session = Depends(get_db),
+    usuario: dict = Depends(require_empresa),
+):
+    return servicio.revisar_comprobante(mongo, db, usuario, operacion_id, archivo_id, datos.confirmado, datos.motivo)
 
 
 @router.post("/operaciones/{operacion_id}/factura")

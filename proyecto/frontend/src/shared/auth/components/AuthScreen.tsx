@@ -27,7 +27,8 @@ interface AuthScreenProps {
 
 export function AuthScreen({ onLogin, onRegister, onLanding, onPolicy, logo, initialEmail, initialRole }: AuthScreenProps) {
   const { signIn, verifyLoginOtp, requestPasswordReset } = useAuth();
-  const [view, setView] = useState<AuthView>("login");
+  const securityNotice = new URLSearchParams(window.location.search).get("security") === "unknown";
+  const [view, setView] = useState<AuthView>(securityNotice ? "forgot" : "login");
   const { dark, toggleTheme } = useBrandTheme();
   const [success, setSuccess] = useState(false);
   const [submittedEmail, setSubmittedEmail] = useState("");
@@ -105,6 +106,7 @@ export function AuthScreen({ onLogin, onRegister, onLanding, onPolicy, logo, ini
       authService.resendOtp({
         email: otpEmail,
         proposito: "login_tardio",
+        challenge_token: otpChallengeToken,
       }),
     onSuccess: (response) => {
       if (response.challenge_token) {
@@ -179,7 +181,7 @@ export function AuthScreen({ onLogin, onRegister, onLanding, onPolicy, logo, ini
         </button>
       </header>
 
-      <main className="relative flex flex-1 items-center justify-center px-4 py-10 overflow-hidden">
+      <main className="relative flex flex-1 items-start justify-center overflow-hidden px-4 py-6 sm:items-center sm:py-10">
         {/* Fondo*/}
         <div className="absolute inset-0 z-0 pointer-events-none">
           <img
@@ -220,6 +222,7 @@ export function AuthScreen({ onLogin, onRegister, onLanding, onPolicy, logo, ini
               isPending={forgotMutation.isPending}
               successEmail={submittedEmail}
               errorMessage={authError}
+              securityNotice={securityNotice}
               onSubmit={handleForgot}
               onBackToLogin={() => switchTo("login")}
             />

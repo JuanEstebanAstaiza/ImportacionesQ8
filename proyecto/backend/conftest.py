@@ -1,20 +1,24 @@
 import sys
 import os
+import shutil
+import tempfile
+from pathlib import Path
+from uuid import uuid4
 
-# Crear directorio de base de datos si no existe (compatible con Windows y Linux/Docker)
-if os.name == 'nt':  # Windows
-    # Temp del usuario actual: una ruta fija de otro equipo rompe la suite.
-    import tempfile
-    DB_DIR = tempfile.gettempdir()
-else:  # Linux/Mac/Docker
-    DB_DIR = "/tmp"
+TEST_RUN_ID = uuid4().hex
+TEST_RUN_DIR = Path(tempfile.mkdtemp(prefix=f"zarpi-pytest-{TEST_RUN_ID[:8]}-"))
+DB_DIR = TEST_RUN_DIR / "sqlite"
+DB_DIR.mkdir()
+DATABASE_PATH = DB_DIR / f"test-{TEST_RUN_ID}.db"
+TEST_STORAGE_DIR = TEST_RUN_DIR / "files"
+TEST_STORAGE_DIR.mkdir()
 
-os.makedirs(DB_DIR, exist_ok=True)
-
-# Sobrescribir DATABASE_URL ANTES de importar cualquier módulo del proyecto
-os.environ["DATABASE_URL"] = f"sqlite:///{DB_DIR}/test.db"
-os.environ.setdefault("APP_ENV", "test")
-os.environ.setdefault("SECRET_KEY", "test-secret-key-not-for-production-use-only!!")
+# Sobrescribir destinos antes de importar módulos de la aplicación.
+os.environ["DATABASE_URL"] = f"sqlite:///{DATABASE_PATH}"
+os.environ["BACKUP_DIR"] = str(TEST_STORAGE_DIR / "backups")
+os.environ["ZARPI_TEST_STORAGE_DIR"] = str(TEST_STORAGE_DIR)
+os.environ["APP_ENV"] = "test"
+os.environ["SECRET_KEY"] = "test-secret-key-not-for-production-use-only!!"
 
 # Secreto de eventos de Wompi usado en tests para firmar webhooks simulados
 os.environ.setdefault("WOMPI_EVENTS_SECRET", "test_events_secret_for_ci")
@@ -24,27 +28,24 @@ os.environ.setdefault("RATE_LIMIT_REGISTER", "1000/minute")
 os.environ.setdefault("RATE_LIMIT_FORGOT_PASSWORD", "1000/minute")
 os.environ.setdefault("RATE_LIMIT_OTP", "1000/minute")
 os.environ.setdefault("LOGIN_TARDIO_HORAS", "72")
-os.environ.setdefault("OTP_EXPIRE_MINUTES", "15")
+os.environ.setdefault("OTP_EXPIRE_MINUTES", "10")
 # Los tests anteriores a la asignación manual esperan el reparto automático a
 # todas las empresas que encajan; los de asignación fijan el modo y el cupo.
 os.environ.setdefault("ASIGNACION_COTIZACIONES", "automatica")
 os.environ.setdefault("ASIGNACION_CUPO_POR_SOLICITUD", "1000")
 
 import pytest
-from uuid import uuid4
 from datetime import datetime
 from sqlalchemy import create_engine, Column, String, Boolean, DateTime, Text, Integer, Float, JSON
 from sqlalchemy.orm import sessionmaker
-from unittest.mock import MagicMock
 
 # Agregar el directorio del proyecto al path para imports
 sys.path.insert(0, os.path.dirname(__file__))
 
 from utils.security import hash_password, create_access_token
 
-# Usar SQLite para tests (más rápido y no requiere MySQL)
-# Nota: Usamos un archivo temporal en Windows porque /tmp no existe
-SQLALCHEMY_DATABASE_URL = f"sqlite:///{DB_DIR}/test.db"
+# Usar SQLite propio de esta ejecución (más rápido y no requiere MySQL).
+SQLALCHEMY_DATABASE_URL = os.environ["DATABASE_URL"]
 
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
@@ -61,6 +62,79 @@ def override_get_db():
 
 # Importar Base desde database (después de sobrescribir DATABASE_URL)
 from database import Base, get_db as _get_db
+import database as app_database
+import config
+
+_APPLICATION_MONGO_URL = config.MONGO_URL
+
+
+class MongoTestInfrastructureBlocked(RuntimeError):
+    """La suite Mongo requiere un destino aislado autorizado explícitamente."""
+
+
+_AUTHORIZED_TEST_MONGO_URL = None
+
+
+def mongo_test_database(module: str):
+    """Obtiene una base propia de la ejecución; nunca usa la URL de la aplicación."""
+    global _AUTHORIZED_TEST_MONGO_URL
+
+    if os.getenv("ZARPI_TEST_MONGO_ISOLATED") != "1":
+        raise MongoTestInfrastructureBlocked(
+            "Integración Mongo bloqueada: define ZARPI_TEST_MONGO_ISOLATED=1 "
+            "solo para una instancia dedicada y desechable."
+        )
+    mongo_url = os.getenv("ZARPI_TEST_MONGO_URL", "").strip()
+    if not mongo_url:
+        raise MongoTestInfrastructureBlocked(
+            "Integración Mongo bloqueada: falta ZARPI_TEST_MONGO_URL."
+        )
+    if mongo_url == _APPLICATION_MONGO_URL:
+        raise MongoTestInfrastructureBlocked(
+            "Integración Mongo bloqueada: ZARPI_TEST_MONGO_URL no puede ser "
+            "la URL Mongo normal de la aplicación."
+        )
+    if not module.replace("_", "").isalnum():
+        raise ValueError("Nombre de módulo Mongo de pruebas inválido.")
+
+    from utils import mongo as cliente_mongo
+
+    if cliente_mongo._cliente is not None and _AUTHORIZED_TEST_MONGO_URL != mongo_url:
+        raise MongoTestInfrastructureBlocked(
+            "Integración Mongo bloqueada: ya se inicializó un cliente antes "
+            "de autorizar el destino de pruebas."
+        )
+
+    _AUTHORIZED_TEST_MONGO_URL = mongo_url
+    config.MONGO_URL = mongo_url
+    nombre_db = f"zarpi_test_{module}_{TEST_RUN_ID[:12]}"
+    if module == "liquidaciones":
+        config.MONGO_DB = nombre_db
+    else:
+        config.MONGO_DB_MAQUILAS = nombre_db
+    return cliente_mongo.cliente()[nombre_db]
+
+
+def _redis_mock():
+    from unittest.mock import MagicMock
+
+    mock = MagicMock()
+    mock.hgetall.return_value = {}
+    mock.get.return_value = None
+    mock.ttl.return_value = 259200
+    mock.exists.return_value = False
+    mock.smembers.return_value = set()
+    mock.ping.return_value = True
+    mock.pipeline.return_value = mock
+    return mock
+
+
+# Nunca heredar por accidente un Redis definido en el .env del desarrollador.
+# Sin Redis la aplicación usa sus caminos locales (p. ej. el indicador de
+# mantenimiento del proceso). Un MagicMock global no sirve: acepta `set()` pero
+# su `get()` devuelve None, así que lo escrito «desaparece» y oculta errores.
+# Las pruebas que necesitan un Redis simulado piden el fixture `mock_redis_client`.
+config.redis_client = None
 
 # Sobrescribir la dependencia get_db globalmente
 import utils.dependencies as deps
@@ -71,7 +145,10 @@ from models.usuario import Usuario
 from models.importador import Importador
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.propuesta import Propuesta, EstadoPropuesta
-from models.orden import Orden, HistorialEstadosOrden, DocumentoOrden, EstadoOrden
+from models.orden import (
+    Orden, HistorialEstadosOrden, DocumentoOrden, EstadoOrden, ComprobantePagoOrden,
+)
+from models.comision import CambioConfigComision, ComisionOrden, FraccionComision, ObjecionComision, EventoComision
 from models.pago import Pago, EstadoPago
 from models.campo_personalizado import CampoPersonalizado
 from models.ayuda import ArticuloAyuda
@@ -93,7 +170,9 @@ from models.certificacion import Certificacion, CertificacionImportador  # noqa:
 from models.notificacion import Notificacion  # noqa: F401
 from models.recepcion_cotizacion import RecepcionCotizacion  # noqa: F401
 from models.evento import Evento  # noqa: F401
-from models.configuracion import ConfiguracionPlataforma  # noqa: F401
+from models.configuracion import (  # noqa: F401
+    CambioConfiguracionPlataforma, ConfiguracionPlataforma,
+)
 from models.tendencias import (  # noqa: F401
     AccesoTendencias, CambioTendencias, CierreFabricas, EdicionProducto, EdicionTendencias,
     GuardadoTendencia, ProductoTendencia, SuscripcionAvisoTendencias, Temporada,
@@ -147,11 +226,18 @@ def cotizacion_id():
     return str(uuid4())
 
 @pytest.fixture()
-def client(db_session):
+def client(db_session, monkeypatch):
     """Fixture que proporciona un cliente TestClient de FastAPI"""
+    from contextlib import asynccontextmanager
     from fastapi.testclient import TestClient
     from main import app
     from utils.dependencies import get_db
+
+    @asynccontextmanager
+    async def isolated_lifespan(_app):
+        yield
+
+    monkeypatch.setattr(app.router, "lifespan_context", isolated_lifespan)
     
     # Sobrescribir la dependencia get_db para usar la sesión de test
     def override_get_db():
@@ -166,8 +252,36 @@ def client(db_session):
     
     yield client
     
+    client.close()
     # Limpiar dependencias sobrescritas
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def isolate_test_filesystem(tmp_path, monkeypatch):
+    """Aísla rutas relativas y almacenamiento local de cada prueba."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ZARPI_TEST_STORAGE_DIR", str(tmp_path))
+
+    import main  # noqa: F401 - importa routers antes de cambiar sus destinos
+    from routers import documentos
+    from services import backup_service, documental_service, planes, tipografia
+
+    monkeypatch.setattr(documentos, "BACKEND_ROOT", tmp_path)
+    monkeypatch.setattr(
+        documentos,
+        "LOCAL_STORAGE_ROOTS",
+        [tmp_path, tmp_path / "generated_docs", tmp_path / "uploads", tmp_path / "media"],
+    )
+    monkeypatch.setattr(documentos, "LOCAL_UPLOADS_DIR", tmp_path / "uploads" / "documentos")
+    monkeypatch.setattr(backup_service, "BACKEND_DIR", tmp_path)
+    monkeypatch.setattr(backup_service, "BACKUPS_DIR", tmp_path / "backups")
+    monkeypatch.setattr(planes, "BACKEND_ROOT", tmp_path)
+    monkeypatch.setattr(planes, "DIR_COMPROBANTES", tmp_path / "uploads" / "planes")
+    monkeypatch.setattr(tipografia, "CARPETA", tmp_path / "uploads" / "fuentes")
+    monkeypatch.setattr(tipografia, "CARPETA_PREVIAS", tmp_path / "uploads" / "fuentes" / "_previas")
+    monkeypatch.setattr(documental_service, "BACKEND_ROOT", tmp_path, raising=False)
+
 
 @pytest.fixture()
 def test_user(db_session):
@@ -245,6 +359,26 @@ def crear_empresa_importadora(db_session, nombre_empresa="Empresa Importadora Te
     db_session.refresh(dueño)
     return importador, dueño
 
+
+def crear_asesor_equipo(db_session, importador_id, email, nombre=None):
+    """Crea un miembro ya invitado para tests que necesitan ejercitar su acceso."""
+    asesor = Usuario(
+        id=str(uuid4()),
+        email=email,
+        password_hash=hash_password("ClaveSegura1"),
+        rol="asesor",
+        importador_id=str(importador_id),
+        nombre=nombre,
+        activo=True,
+        email_verificado=True,
+        perfil_completo=True,
+        fecha_creacion=datetime.utcnow(),
+    )
+    db_session.add(asesor)
+    db_session.commit()
+    db_session.refresh(asesor)
+    return asesor
+
 def confirmar_pago_orden(db_session, orden):
     """Helper: deja confirmado el pago del cliente de una orden, que es lo que
     exige pasarla a producción (services/pagos_orden.py)."""
@@ -264,6 +398,26 @@ def confirmar_pago_orden(db_session, orden):
     db_session.commit()
 
 
+def subir_soporte_etapa(client, db_session, orden_id, usuario, estado):
+    """Helper: la importadora adjunta el soporte de una etapa de la Operación.
+
+    En el flujo operativo nuevo cada etapa exige su soporte antes de marcarla
+    (`pagos_orden.soporte_de_etapa_presente`).
+    """
+    from models.documental import Archivo
+
+    archivo = Archivo(
+        owner_user_id=usuario.id, nombre=f"soporte-{estado}.pdf", extension="pdf",
+        mime_type="application/pdf", tipo_recurso="documento", origen="comprobante-pago",
+    )
+    db_session.add(archivo)
+    db_session.commit()
+    r = client.post(f"/ordenes/{orden_id}/soportes", json={"archivo_id": archivo.id, "estado": estado},
+                    headers=auth_headers_for(usuario))
+    assert r.status_code == 201, r.text
+    return archivo
+
+
 def registro_payload(email, password="ClaveSegura1", rol="solicitante", tipo_persona="natural", **overrides):
     """
     Devuelve un payload válido para POST /auth/register (Semana 4: distingue
@@ -278,6 +432,7 @@ def registro_payload(email, password="ClaveSegura1", rol="solicitante", tipo_per
         "tipo_persona": tipo_persona,
         "indicativo_pais_telefono": "+57",
         "telefono": "3001234567",
+        "acepto_terminos": True,
         "acepto_politica_datos": True,
     }
     if tipo_persona == "natural":
@@ -296,6 +451,40 @@ def registro_payload(email, password="ClaveSegura1", rol="solicitante", tipo_per
     return payload
 
 
+def conectar_conversacion(db_session, conversacion, *, estado="cotizacion_aceptada"):
+    """Cuelga una conversación de una Operación nueva de su solicitud.
+
+    El chat de negociación solo existe desde la Conexión (`acceso_chat`): sin
+    `orden_id` nadie lo abre. Las pruebas que arman un chat a mano lo conectan así.
+    """
+    from models.cotizacion import Cotizacion
+    from models.orden import Orden
+
+    cotizacion = db_session.query(Cotizacion).filter(Cotizacion.id == conversacion.cotizacion_id).one()
+    orden = Orden(
+        id=str(uuid4()), cotizacion_id=cotizacion.id,
+        importador_id=cotizacion.importador_id or "", solicitante_id=cotizacion.solicitante_id,
+        estado=estado, precio_acordado_usd=100.0,
+    )
+    db_session.add(orden)
+    db_session.flush()
+    conversacion.orden_id = orden.id
+    db_session.flush()
+    return orden
+
+
+@pytest.fixture
+def sin_revision(monkeypatch):
+    """Módulos › Publicar sin revisión: la solicitud se publica al crearla.
+
+    Para las pruebas de lo que pasa *después* de publicar (reparto, cupos,
+    eventos, propuestas). La revisión del equipo tiene sus propias pruebas.
+    """
+    import config
+
+    monkeypatch.setattr(config, "PUBLICAR_SIN_REVISION", True)
+
+
 def capturar_otp_envio(monkeypatch):
     """Monkeypatch del envío SMTP de OTP; retorna dict mutable con el último otp."""
     capturado = {}
@@ -307,6 +496,7 @@ def capturar_otp_envio(monkeypatch):
         return True
 
     monkeypatch.setattr("services.otp_service.enviar_correo_otp", _fake)
+    monkeypatch.setattr("services.auth_service.enviar_correo_acceso_nuevo", lambda _: True)
     return capturado
 
 
@@ -317,12 +507,18 @@ def registrar_verificado(client, monkeypatch, email, **kwargs):
     """
     capturado = capturar_otp_envio(monkeypatch)
     password = kwargs.pop("password", "ClaveSegura1")
+    device_token = "a" * 64
     r = client.post("/auth/register", json=registro_payload(email, password=password, **kwargs))
     assert r.status_code == 201, r.text
-    v = client.post("/auth/verificar-email", json={"email": email, "otp": capturado["otp"]})
+    v = client.post("/auth/verificar-email", json={
+        "email": email,
+        "otp": capturado["otp"],
+        "device_token": device_token,
+    })
     assert v.status_code == 200, v.text
     data = v.json()
     assert data.get("access_token")
+    data["device_token"] = device_token
     return data
 
 
@@ -558,30 +754,14 @@ def auth_headers_admin(admin_user):
 def mock_redis_client(monkeypatch):
     """Mock del cliente Redis para tests"""
     import config
-    from unittest.mock import MagicMock
-    
-    # Crear mock y sobrescribir el redis_client en el módulo config
-    redis_mock = MagicMock()
-    
-    # Configurar comportamiento por defecto
-    redis_mock.hgetall.return_value = {}
-    redis_mock.get.return_value = None
-    redis_mock.ttl.return_value = 259200
-    redis_mock.exists.return_value = False
-    redis_mock.smembers.return_value = set()
-    redis_mock.ping.return_value = True
-    # pipeline() encadenable para índice SET (sadd/expire/srem/execute)
-    redis_mock.pipeline.return_value = redis_mock
-    
-    # Sobrescribir en el módulo config
-    original_redis = config.redis_client
+
+    redis_mock = _redis_mock()
     monkeypatch.setattr(config, 'redis_client', redis_mock)
-    
     return redis_mock
 
 # Limpiar base de datos de test después de cada test
 @pytest.fixture(autouse=True)
-def cleanup_test_db(db_session):
+def cleanup_test_db(db_session, isolate_test_filesystem):
     """Limpiar la base de datos después de cada test.
 
     El orden respeta las claves foráneas: hijos antes que padres. Las tablas del
@@ -624,6 +804,12 @@ def cleanup_test_db(db_session):
         db_session.query(CatalogoEmpresa).delete()
 
         db_session.query(Pago).delete()
+        db_session.query(EventoComision).delete()
+        db_session.query(CambioConfigComision).delete()
+        db_session.query(ObjecionComision).delete()
+        db_session.query(FraccionComision).delete()
+        db_session.query(ComisionOrden).delete()
+        db_session.query(ComprobantePagoOrden).delete()
         db_session.query(OrdenDocumento).delete()
         db_session.query(DocumentoOrden).delete()
         db_session.query(HistorialEstadosOrden).delete()
@@ -651,6 +837,8 @@ def cleanup_test_db(db_session):
 
         db_session.query(Notificacion).delete()
         db_session.query(InscripcionPlan).delete()
+        db_session.query(CambioConfiguracionPlataforma).delete()
+        db_session.query(ConfiguracionPlataforma).delete()
         # Los sellos referencian empresas y admins: van antes que ambos.
         db_session.query(CertificacionImportador).delete()
         db_session.query(Certificacion).delete()
@@ -665,6 +853,14 @@ def cleanup_test_db(db_session):
             db_session.rollback()
         except Exception:
             pass
+
+
+def pytest_unconfigure(config):
+    """Cierra SQLite y elimina solo el directorio temporal creado en esta ejecución."""
+    engine.dispose()
+    app_database.engine.dispose()
+    if TEST_RUN_DIR.name.startswith(f"zarpi-pytest-{TEST_RUN_ID[:8]}-"):
+        shutil.rmtree(TEST_RUN_DIR)
 
 # Importar modelos para usar en fixtures
 from models.usuario import Usuario

@@ -35,7 +35,7 @@ Documentación **orientada al desarrollador frontend/fullstack** para conectar e
 | [[17-Documentos-y-Multimedia]] | Drive documental, adjuntos chat, reglas LMS y PDFs automáticos |
 | [[18-Tiers-y-Perfil-Cotizante]] | Tier mínimo de empresa, desbloqueo con puntos, recálculo de tiers y perfil público |
 | [[19-Limite-Diario-Cotizaciones]] | Límite diario de cotizaciones que recibe cada empresa importadora |
-| [[20-Propuesta-Rapida]] | Propuesta rápida: precio cerrado en pesos, entrega, tiempo y permisos; tarjeta en el chat y condiciones de la empresa (reemplaza la calculadora) |
+| [[20-Propuesta-Rapida]] | Propuesta rápida: precio cerrado en pesos, entrega, tiempo y permisos; detalle privado antes de la Conexión y condiciones de la empresa (reemplaza la calculadora) |
 | [[21-Ayuda-y-Soporte]] | Centro de ayuda: artículos, categorías, votos (generado desde OpenAPI) |
 | [[22-Landing-CMS]] | Landing pública por bloques, aliados, noticias y contacto (generado desde OpenAPI) |
 | [[23-Asignacion-de-Solicitudes]] | Asignación de abiertas a máx. 3 empresas por encaje, propuestas selladas y comparador |
@@ -46,6 +46,7 @@ Documentación **orientada al desarrollador frontend/fullstack** para conectar e
 | [[30-Pago-de-Ordenes]] | Pago del cliente a la empresa por cada orden: carpeta de pagos de la operación, comprobante, confirmación de la empresa y paso a producción |
 | [[31-Liquidaciones]] | Zarpi Liquidaciones: lotes a precio fijo en MongoDB + GridFS, revisión, reserva «primero en dar clic», operación con chat y documentos, panel del equipo y mesa de ayuda por módulo |
 | [[32-Maquilas]] | Zarpi Maquilas: rol `maquiladora` con registro propio, expediente (RUT, cámara de comercio, galería) en MongoDB + GridFS y verificación desde el panel; directorio, solicitudes con confidencialidad, propuestas comparables y pedido con muestra, etapas, pagos por hitos y chat |
+| [[33-Parametros-de-Importacion]] | Plazos, cupos y reglas de rotación de Importación editables desde el admin, con bitácora; opciones de «¿Dónde lo recibes?» |
 | [[29-Planes]] | Planes de acceso con pago manual: sección Planes del inicio, inscripción pública con comprobante, cupos y lista de espera, activación en Admin › Planes, saldo del plan y devolución a las 72 horas sin propuestas |
 | [[28-Pagos-Manuales-y-Modulos]] | Comprobantes de pago (tokens, suscripción, reto), 1 token por cotización, módulos (académico, registro, cobro) y carpetas por módulo |
 | `Zarpi.postman_collection.json` | Importar en Postman o Insomnia |

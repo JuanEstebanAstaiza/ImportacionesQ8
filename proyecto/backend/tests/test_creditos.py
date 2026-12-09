@@ -110,6 +110,8 @@ class TestCobroSolicitanteOpcional:
     """Si se reactiva COBRO_A_SOLICITANTES, vuelve el débito (regresión)."""
 
     def test_con_flag_activo_exige_creditos(self, client, db_session, solicitante_sin_creditos, monkeypatch):
+        monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
+        monkeypatch.setattr(config, "COBRO_COTIZACIONES_TOKENS", True)
         monkeypatch.setattr(config, "COBRO_A_SOLICITANTES", True)
         response = client.post(
             "/cotizaciones", json=_payload_cotizacion_abierta(), headers=_auth_headers(solicitante_sin_creditos)
@@ -117,6 +119,8 @@ class TestCobroSolicitanteOpcional:
         assert response.status_code == status.HTTP_402_PAYMENT_REQUIRED
 
     def test_con_flag_activo_descuenta(self, client, db_session, solicitante_con_creditos, monkeypatch):
+        monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
+        monkeypatch.setattr(config, "COBRO_COTIZACIONES_TOKENS", True)
         monkeypatch.setattr(config, "COBRO_A_SOLICITANTES", True)
         saldo_inicial = solicitante_con_creditos.creditos_balance
         response = client.post(
@@ -126,3 +130,21 @@ class TestCobroSolicitanteOpcional:
         assert response.json()["costo_creditos"] == config.CREDITO_COSTO_COTIZACION_ABIERTA
         db_session.refresh(solicitante_con_creditos)
         assert solicitante_con_creditos.creditos_balance == saldo_inicial - config.CREDITO_COSTO_COTIZACION_ABIERTA
+
+    def test_lanzamiento_gratis_prevalece_sobre_el_flag_de_cobro(
+        self, client, db_session, solicitante_con_creditos, monkeypatch
+    ):
+        monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", True)
+        monkeypatch.setattr(config, "COBRO_A_SOLICITANTES", True)
+        saldo_inicial = solicitante_con_creditos.creditos_balance
+
+        response = client.post(
+            "/cotizaciones",
+            json=_payload_cotizacion_abierta(),
+            headers=_auth_headers(solicitante_con_creditos),
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.json()["costo_creditos"] in (0, 0.0, None)
+        db_session.refresh(solicitante_con_creditos)
+        assert solicitante_con_creditos.creditos_balance == saldo_inicial

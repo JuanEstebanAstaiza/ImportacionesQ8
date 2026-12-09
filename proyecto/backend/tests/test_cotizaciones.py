@@ -135,7 +135,7 @@ class TestCrearCotizacion:
         assert response.status_code == status.HTTP_201_CREATED
         data = response.json()
         assert data["modalidad"] == "dirigida"
-        assert data["estado"] == "dirigida"
+        assert data["estado"] == "en_revision"
     
     def test_crear_cotizacion_abierta_exitosa(self, client, monkeypatch, db_session):
         """Crear cotización abierta exitosamente"""
@@ -158,7 +158,221 @@ class TestCrearCotizacion:
         assert response.status_code == status.HTTP_201_CREATED
         data = response.json()
         assert data["modalidad"] == "abierta"
-        assert data["estado"] == "abierta"
+        assert data["estado"] == "en_revision"
+
+    def test_maximo_dos_solicitudes_abiertas_en_curso(self, client, db_session, monkeypatch):
+        from models.cotizacion import Cotizacion
+        from services import modulos
+
+        monkeypatch.setattr(modulos, "activo", lambda db, modulo: modulo == "cotizaciones_abiertas")
+        usuario, headers = crear_usuario_con_token(db_session, rol="solicitante")
+        payload = {
+            "modalidad": "abierta", "pais_importacion": "China", "nombre_producto": "Producto",
+            "descripcion_cliente": "Descripción del producto de prueba", "linea_producto": "Textiles",
+            "tipo_calidad": "estandar", "cantidad_minima": 10, "incoterm": "FOB",
+        }
+        primera = client.post("/cotizaciones", json=payload, headers=headers)
+        segunda = client.post("/cotizaciones", json=payload, headers=headers)
+        assert primera.status_code == 201
+        assert segunda.status_code == 201
+        tercera = client.post("/cotizaciones", json=payload, headers=headers)
+        assert tercera.status_code == 409
+        assert "2 solicitudes abiertas" in tercera.json()["detail"]
+        cotizacion = db_session.query(Cotizacion).filter_by(id=primera.json()["id"]).one()
+        cotizacion.estado = "cancelada"
+        db_session.commit()
+        assert client.post("/cotizaciones", json=payload, headers=headers).status_code == 201
+
+    def test_plazo_y_vencimiento_liberan_cupo_sin_afectar_historicas(self, client, db_session, monkeypatch):
+        from datetime import datetime, timedelta
+        from models.cotizacion import Cotizacion
+        from services import modulos
+        from services.plazo_solicitud import vencer_solicitudes
+        from utils.dias_habiles import fin_dias_habiles
+
+        monkeypatch.setattr(modulos, "activo", lambda db, modulo: modulo == "cotizaciones_abiertas")
+        _, headers = crear_usuario_con_token(db_session, rol="solicitante")
+        _, admin = crear_usuario_con_token(db_session, rol="admin")
+        payload = {
+            "modalidad": "abierta", "pais_importacion": "China", "nombre_producto": "Producto",
+            "descripcion_cliente": "Descripción del producto de prueba", "linea_producto": "Textiles",
+            "tipo_calidad": "estandar", "cantidad_minima": 10, "incoterm": "FOB",
+            "foto_producto": "/imagen.png", "ciudad_entrega": "Medellín", "lugar_recepcion": "Oficina", "tiene_proveedor": False,
+        }
+        primera = client.post("/cotizaciones", json=payload, headers=headers).json()
+        primera = client.post(f"/cotizaciones/{primera['id']}/revision", json={"accion": "publicar", "categoria": "Textiles"}, headers=admin).json()
+        inicio = datetime.fromisoformat(primera["fecha_publicacion"])
+        assert datetime.fromisoformat(primera["fecha_limite_propuestas"]) == fin_dias_habiles(inicio, 3)
+        segunda = client.post("/cotizaciones", json=payload, headers=headers).json()
+        segunda = client.post(f"/cotizaciones/{segunda['id']}/revision", json={"accion": "publicar", "categoria": "Textiles"}, headers=admin).json()
+        cotizacion = db_session.query(Cotizacion).filter_by(id=primera["id"]).one()
+        cotizacion.fecha_limite_propuestas = datetime.utcnow() - timedelta(seconds=1)
+        historica = db_session.query(Cotizacion).filter_by(id=segunda["id"]).one()
+        historica.fecha_publicacion = None
+        historica.fecha_limite_propuestas = None
+        db_session.commit()
+        assert client.post("/cotizaciones", json=payload, headers=headers).status_code == 201
+        db_session.refresh(cotizacion)
+        assert cotizacion.estado == "vencida"
+        assert vencer_solicitudes(db_session, datetime.utcnow()) == 0
+        db_session.refresh(historica)
+        assert historica.estado == "abierta"
+
+    def test_listar_cotizaciones_actualiza_vencidas_sin_tocar_historial_sin_fecha(
+        self, client, db_session,
+    ):
+        from datetime import datetime, timedelta
+        from models.cotizacion import Cotizacion, EstadoCotizacion
+        from models.evento import Evento
+        from models.notificacion import Notificacion
+
+        usuario, headers = crear_usuario_con_token(db_session, rol="solicitante")
+        otro_usuario, _ = crear_usuario_con_token(db_session, rol="solicitante")
+        _, admin_headers = crear_usuario_con_token(db_session, rol="admin")
+        vencida = Cotizacion(
+            id=str(uuid4()), solicitante_id=usuario.id, modalidad="abierta",
+            pais_importacion="China", nombre_producto="Solicitud vencida",
+            descripcion_cliente="Descripción suficiente", linea_producto="Textiles",
+            tipo_calidad="estandar", cantidad_minima=10, incoterm="FOB",
+            estado=EstadoCotizacion.abierta.value,
+            fecha_limite_propuestas=datetime.utcnow() - timedelta(seconds=1),
+        )
+        historica = Cotizacion(
+            id=str(uuid4()), solicitante_id=usuario.id, modalidad="abierta",
+            pais_importacion="China", nombre_producto="Solicitud histórica",
+            descripcion_cliente="Descripción suficiente", linea_producto="Textiles",
+            tipo_calidad="estandar", cantidad_minima=10, incoterm="FOB",
+            estado=EstadoCotizacion.abierta.value,
+        )
+        de_otro = Cotizacion(
+            id=str(uuid4()), solicitante_id=otro_usuario.id, modalidad="abierta",
+            pais_importacion="China", nombre_producto="Solicitud de otra persona",
+            descripcion_cliente="Descripción suficiente", linea_producto="Textiles",
+            tipo_calidad="estandar", cantidad_minima=10, incoterm="FOB",
+            estado=EstadoCotizacion.abierta.value,
+            fecha_limite_propuestas=datetime.utcnow() - timedelta(seconds=1),
+        )
+        db_session.add_all([vencida, historica, de_otro])
+        db_session.commit()
+
+        response = client.get("/cotizaciones", headers=headers)
+
+        assert response.status_code == 200
+        estados = {fila["id"]: fila["estado"] for fila in response.json()}
+        assert estados[vencida.id] == EstadoCotizacion.vencida.value
+        assert estados[historica.id] == EstadoCotizacion.abierta.value
+        assert de_otro.estado == EstadoCotizacion.abierta.value
+        assert db_session.query(Evento).filter_by(
+            cotizacion_id=vencida.id, tipo="solicitud_vencida",
+        ).count() == 1
+        assert db_session.query(Notificacion).filter_by(
+            usuario_id=usuario.id, tipo="cotizacion",
+        ).count() == 1
+
+        pendientes = client.get("/cotizaciones/revision/por-vencer", headers=admin_headers)
+        assert pendientes.status_code == 200
+        db_session.refresh(de_otro)
+        assert de_otro.estado == EstadoCotizacion.vencida.value
+        assert all(item["cotizacion_id"] != de_otro.id for item in pendientes.json())
+
+    def test_revision_devuelta_reenvio_y_publicacion_dirigida(self, client, db_session, monkeypatch):
+        import config
+        from datetime import datetime
+        from conftest import crear_empresa_importadora, auth_headers_for
+        from models.evento import Evento
+        from models.recepcion_cotizacion import RecepcionCotizacion
+        from services import modulos
+        from utils.dias_habiles import fin_dias_habiles
+
+        monkeypatch.setattr(modulos, "activo", lambda db, modulo: False)
+        monkeypatch.setattr(config, "CHAT_SOLO_TRAS_CONEXION", True)
+        empresa, dueño = crear_empresa_importadora(db_session)
+        comprador, comprador_h = crear_usuario_con_token(db_session, rol="solicitante")
+        admin, admin_h = crear_usuario_con_token(db_session, rol="admin")
+        _, ajeno_h = crear_usuario_con_token(db_session, rol="solicitante")
+        empresa_h = auth_headers_for(dueño)
+        payload = {
+            "modalidad": "dirigida", "importador_id": empresa.id, "pais_importacion": "China",
+            "nombre_producto": "Producto", "descripcion_cliente": "Una descripción del producto",
+            "linea_producto": "Textiles", "tipo_calidad": "estandar", "cantidad_minima": 10,
+        }
+        creada = client.post("/cotizaciones", json=payload, headers=comprador_h)
+        assert creada.status_code == 201
+        cotizacion_id = creada.json()["id"]
+        ruta = f"/cotizaciones/{cotizacion_id}"
+        assert creada.json()["estado"] == "en_revision"
+        assert creada.json()["fecha_publicacion"] is None
+        assert client.get(ruta, headers=empresa_h).status_code == 404
+        assert client.post(f"{ruta}/reclamar", headers=empresa_h).status_code == 404
+        assert not db_session.query(RecepcionCotizacion).filter_by(cotizacion_id=cotizacion_id).count()
+        assert client.post(f"{ruta}/revision", json={"accion": "publicar", "categoria": "Textiles"}, headers=comprador_h).status_code == 403
+        assert client.post(f"{ruta}/revision", json={"accion": "publicar", "categoria": "Textiles"}, headers=admin_h).status_code == 409
+        assert client.post(f"{ruta}/revision", json={"accion": "devolver"}, headers=admin_h).status_code == 422
+        devuelta = client.post(f"{ruta}/revision", json={"accion": "devolver", "mensaje": "Agrega foto y ciudad."}, headers=admin_h)
+        assert devuelta.status_code == 200 and devuelta.json()["estado"] == "devuelta"
+        cambios = {"nombre_producto": "Producto corregido", "descripcion_cliente": "Una descripción corregida, teléfono 3001234567",
+                   "cantidad_minima": 10, "ciudad_entrega": "Medellín", "lugar_recepcion": "Oficina", "fotos_producto": ["/foto.png"], "tiene_proveedor": False}
+        cambios_sin_respuesta_proveedor = {k: v for k, v in cambios.items() if k != "tiene_proveedor"}
+        assert client.put(f"{ruta}/reenviar", json=cambios_sin_respuesta_proveedor, headers=comprador_h).status_code == 422
+        assert client.put(f"{ruta}/reenviar", json=cambios, headers=ajeno_h).status_code == 404
+        reenviada = client.put(f"{ruta}/reenviar", json=cambios, headers=comprador_h)
+        assert reenviada.status_code == 200 and reenviada.json()["estado"] == "en_revision"
+        publicada = client.post(f"{ruta}/revision", json={"accion": "publicar", "categoria": "Textiles"}, headers=admin_h)
+        assert publicada.status_code == 200
+        assert publicada.json()["estado"] == "dirigida"
+        inicio = datetime.fromisoformat(publicada.json()["fecha_publicacion"])
+        assert datetime.fromisoformat(publicada.json()["fecha_limite_propuestas"]) == fin_dias_habiles(inicio, 3)
+        assert db_session.query(RecepcionCotizacion).filter_by(cotizacion_id=cotizacion_id, entregada=True).count() == 1
+        detalle_empresa = client.get(ruta, headers=empresa_h)
+        assert detalle_empresa.status_code == 200
+        assert detalle_empresa.json()["solicitante_id"] is None
+        assert "3001234567" not in detalle_empresa.json()["descripcion_cliente"]
+        # Se tapa el teléfono, no la descripción entera.
+        assert detalle_empresa.json()["descripcion_cliente"] == "Una descripción corregida, teléfono [dato de contacto oculto]"
+        bandeja = client.get(f"/importadores/{empresa.id}/solicitudes-dirigidas", headers=empresa_h).json()
+        assert bandeja[0]["solicitante_id"] is None
+        assert "3001234567" not in bandeja[0]["descripcion_cliente"]
+        assert client.post(f"{ruta}/revision", json={"accion": "publicar", "categoria": "Textiles"}, headers=admin_h).status_code == 409
+        eventos = db_session.query(Evento).filter(Evento.cotizacion_id == cotizacion_id).all()
+        assert any(e.tipo == "solicitud_devolver" and e.usuario_id == admin.id for e in eventos)
+        assert any(e.tipo == "solicitud_publicar" and e.usuario_id == admin.id for e in eventos)
+        assert any(e.tipo == "solicitud_reenviada" and e.usuario_id == comprador.id for e in eventos)
+
+    def test_adjunto_proveedor_requiere_revision_y_destinatario(self, client, db_session, monkeypatch):
+        from conftest import crear_empresa_importadora, auth_headers_for
+        from models.documental import Archivo
+        from services import modulos
+        from services.catalogos import es_cotizacion_proveedor_visible
+
+        monkeypatch.setattr(modulos, "activo", lambda db, modulo: False)
+        empresa, dueño = crear_empresa_importadora(db_session)
+        _, otro_dueño = crear_empresa_importadora(db_session)
+        comprador, comprador_h = crear_usuario_con_token(db_session, rol="solicitante")
+        _, admin_h = crear_usuario_con_token(db_session, rol="admin")
+        archivo = Archivo(id=str(uuid4()), owner_user_id=comprador.id, nombre="cotizacion.pdf",
+                          extension="pdf", mime_type="application/pdf", tipo_recurso="documento", origen="cotizacion")
+        db_session.add(archivo)
+        db_session.commit()
+        payload = {
+            "modalidad": "dirigida", "importador_id": empresa.id, "pais_importacion": "China",
+            "nombre_producto": "Producto", "descripcion_cliente": "Una descripción del producto",
+            "linea_producto": "Textiles", "tipo_calidad": "estandar", "cantidad_minima": 10,
+            "foto_producto": "/imagen.png", "ciudad_entrega": "Medellín", "lugar_recepcion": "Oficina", "tiene_proveedor": True,
+            "cotizacion_proveedor_archivo_id": archivo.id,
+        }
+        creada = client.post("/cotizaciones", json=payload, headers=comprador_h)
+        assert creada.status_code == 201
+        ruta = f"/cotizaciones/{creada.json()['id']}/revision"
+        assert not es_cotizacion_proveedor_visible(db_session, archivo.id, dueño)
+        assert client.get(f"/documentos/archivos/{archivo.id}/descargar", headers=auth_headers_for(dueño)).status_code == 403
+        assert client.post(ruta, json={"accion": "publicar", "categoria": "Textiles"}, headers=admin_h).status_code == 409
+        publicada = client.post(ruta, json={"accion": "publicar", "categoria": "Textiles", "proveedor_revisado": True}, headers=admin_h)
+        assert publicada.status_code == 200
+        assert es_cotizacion_proveedor_visible(db_session, archivo.id, dueño)
+        assert not es_cotizacion_proveedor_visible(db_session, archivo.id, otro_dueño)
+        assert client.get(f"/documentos/archivos/{archivo.id}/descargar", headers=auth_headers_for(otro_dueño)).status_code == 403
+        payload["cotizacion_proveedor_archivo_id"] = str(uuid4())
+        assert client.post("/cotizaciones", json=payload, headers=comprador_h).status_code == 422
 
 class TestObtenerCotizacion:
     """Tests para el endpoint GET /cotizaciones/{id}"""
@@ -296,11 +510,20 @@ class TestCotizacionEndpointsIntegration:
             "linea_producto": "Textiles",
             "tipo_calidad": "premium",
             "cantidad_minima": 1000,
-            "incoterm": "CIF"
+            "incoterm": "CIF",
+            "ciudad_entrega": "Medellín", "lugar_recepcion": "Oficina",
+            "foto_producto": "/foto.png",
+            "fotos_producto": ["/foto.png"],
+            "tiene_proveedor": False,
         }, headers={"Authorization": f"Bearer {token_solicitante}"})
         
         assert response_cotizacion.status_code == status.HTTP_201_CREATED
         cotizacion_id = response_cotizacion.json()["id"]
+        # Entra a revisión y el equipo de Zarpi la publica.
+        assert response_cotizacion.json()["estado"] == "en_revision"
+        publicada = client.post(f"/cotizaciones/{cotizacion_id}/revision", json={"accion": "publicar", "categoria": "Textiles"},
+                                headers={"Authorization": f"Bearer {token_admin}"})
+        assert publicada.status_code == status.HTTP_200_OK, publicada.text
         
         # 4. Listar cotizaciones del solicitante (debería ver la nueva)
         response_listar = client.get("/cotizaciones", headers={"Authorization": f"Bearer {token_solicitante}"})
@@ -348,7 +571,7 @@ class TestImportadoresEndpointsIntegration:
         assert len(importadores) >= 1
         
         # 4. Obtener detalles del importador creado
-        response_detalle = client.get(f"/importadores/{importador_id}")
+        response_detalle = client.get(f"/importadores/{importador_id}", headers={"Authorization": f"Bearer {token_admin}"})
         
         assert response_detalle.status_code == status.HTTP_200_OK
         data = response_detalle.json()

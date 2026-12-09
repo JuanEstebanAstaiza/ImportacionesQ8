@@ -36,6 +36,7 @@ export type PropsLandingApp = {
   autenticado: boolean;
   /** Cómo se llega a las otras apps de la suite (alimenta el selector radial). */
   destinos: DestinosSuite;
+  notificationCounts?: Record<string, number>;
   onIniciarSesion: () => void;
   onCrearCuenta: () => void;
   onEntrar: () => void;
@@ -50,7 +51,7 @@ const SECCIONES = [
 ] as const;
 
 /** Landing pública genérica de una app de la suite; el acento llega por `contenido.acento`. */
-export function LandingApp({ contenido: c, autenticado, destinos, onIniciarSesion, onCrearCuenta, onEntrar, onPolicy, onCtaSecundario }: PropsLandingApp) {
+export function LandingApp({ contenido: c, autenticado, destinos, notificationCounts, onIniciarSesion, onCrearCuenta, onEntrar, onPolicy, onCtaSecundario }: PropsLandingApp) {
   const acentoTexto: CSSProperties = { color: c.acento };
   const acentoFondo: CSSProperties = { backgroundColor: c.acento };
   const cta = () => (autenticado ? onEntrar() : onCrearCuenta());
@@ -60,6 +61,7 @@ export function LandingApp({ contenido: c, autenticado, destinos, onIniciarSesio
       appId={c.appId}
       nombre={c.nombre}
       destinos={destinos}
+      notificationCounts={notificationCounts}
       secciones={SECCIONES}
       acento={c.acento}
       autenticado={autenticado}

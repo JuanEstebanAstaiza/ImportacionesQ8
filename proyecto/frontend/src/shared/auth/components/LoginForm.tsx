@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Building2, Eye, EyeOff, Factory, Info, Loader2, LogIn, Mail, Lock, UserRound, Users } from "lucide-react";
+import { Building2, Eye, EyeOff, Factory, Info, Loader2, LogIn, Mail, Lock, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -10,6 +10,7 @@ import { Input } from "@shared/ui/kit/input";
 import { Label } from "@shared/ui/kit/label";
 import { cn } from "@shared/ui/kit/utils";
 import type { BackendAuthRole } from "@/types/auth";
+import { AVISO_SESION_KEY } from "@/services/api-client";
 import { registroAbierto } from "@/app/registro";
 
 const loginSchema = z.object({
@@ -34,10 +35,10 @@ interface LoginFormProps {
 
 // El backend guarda "importador", no "importadora": este selector es la única
 // pantalla donde ese desajuste de nombres tiene que traducirse antes de viajar.
+// El equipo de la importadora (rol `asesor`) entra por «Importadora».
 const ROLE_OPTIONS: Array<{ role: PortalRole; backendRole: BackendAuthRole; label: string; icon: React.ReactNode }> = [
   { role: "solicitante", backendRole: "solicitante", label: "Comprador", icon: <UserRound className="h-4 w-4" /> },
   { role: "importadora", backendRole: "importador", label: "Importadora", icon: <Building2 className="h-4 w-4" /> },
-  { role: "asesor", backendRole: "asesor", label: "Asesor", icon: <Users className="h-4 w-4" /> },
   { role: "maquiladora", backendRole: "maquiladora", label: "Maquila", icon: <Factory className="h-4 w-4" /> },
 ];
 
@@ -53,6 +54,15 @@ export function LoginForm({
 }: LoginFormProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [selectedRole, setSelectedRole] = useState<PortalRole>(initialRole ?? "solicitante");
+  // Viene de una sesión que venció (services/api-client). Se borra al volver a
+  // entrar (AuthContext), no aquí: App lo lee después para elegir el login.
+  const [avisoSesion] = useState(() => {
+    try {
+      return sessionStorage.getItem(AVISO_SESION_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  });
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -83,6 +93,11 @@ export function LoginForm({
         <CardDescription>Selecciona tu rol y accede a tu portal</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
+        {avisoSesion && (
+          <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
+            {avisoSesion}
+          </p>
+        )}
         <div className="space-y-2">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Acceder como</p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -186,14 +201,14 @@ export function LoginForm({
             <p>
               No tienes cuenta?{"  "}
               <button type="button" onClick={onRegister} className="text-primary dark:text-accent hover:underline">
-                Registrate gratis
+                Crear cuenta
               </button>
             </p>
           ) : (
             <p>
               ¿No tienes cuenta?{"  "}
               <button type="button" onClick={onRegister} className="text-primary dark:text-accent hover:underline">
-                Solicita acceso
+                Crear cuenta y quedar en lista de espera
               </button>
             </p>
           )}

@@ -296,93 +296,64 @@ Avisos que ve el cliente al crear una cotización dirigida:
 
 ## Pantalla 5 · Formulario de Cotización
 
-> Mismos campos que el pantallazo original, reutilizado para ambas modalidades.
+> **Actualizado 2026-12-08** (documento «Zarpi · Flujos en pantallas», C1).
+> Componente: `features/buyer/components/tabs/NewQuoteScreen.tsx`, paso 2.
+> API y reglas: [[05-Cotizaciones-y-Propuestas#Campos de la nueva solicitud (desde 2026-12-08)]].
 
-### Estructura de la pantalla
+### Estructura del paso 2
 
 ```
-┌─────────────────────────────────────┐
-│  ← Volver                           │
-├─────────────────────────────────────┤
-│                                     │
-│   Nueva Cotización                  │
-│   Modalidad: [Dirigida | Abierta]   │
-│   Importador: Importadora ABC       │
-│                                     │
-│  ── Foto del Producto ──            │
-│  ┌───────────────────────────┐      │
-│  │  Cargar imagen del producto│      │
-│  │                           │      │
-│  └───────────────────────────┘      │
-│                                     │
-│  ── Información del Producto ──      │
-│                                     │
-│  País de importación: [China ▼]     │
-│  Nivel de personalización:          │
-│    ○ Estándar                       │
-│    ○ Personalización de marca       │
-│    ○ Personalización de diseño comp.│
-│                                     │
-│  Nombre del producto:               │
-│  [______________________________]   │
-│                                     │
-│  Descripción del cliente:           │
-│  ┌───────────────────────────┐      │
-│  │ Tamaño, material, colores, │      │
-│  │ usos, variantes...         │      │
-│  └───────────────────────────┘      │
-│                                     │
-│  Link / Enlace de referencia:       │
-│  [https://www.alibaba.com/...]      │
-│                                     │
-│  Línea de producto: [Textiles ▼]    │
-│  Tipo de calidad:                   │
-│    ○ Económica                      │
-│    ○ Estándar                       │
-│    ○ Premium                        │
-│                                     │
-│  ── Sección Importación ──          │
-│                                     │
-│  Modalidad: [Ecommerce | Corporativo]│
-│  Cantidad mínima: [___]             │
-│  Precio objetivo (USD): [$___]      │
-│  Incoterm: [FOB ▼]                  │
-│  Notas adicionales:                 │
-│  ┌───────────────────────────┐      │
-│  │ Notas opcionales...        │      │
-│  └───────────────────────────┘      │
-│                                     │
-├─────────────────────────────────────┤
-│   [Enviar Cotización]               │
-└─────────────────────────────────────┘
+── Información del producto ──
+  Fotos (obligatorio, 1 a 10)
+  ¿Ya tienes proveedor en el exterior? [Sí, adjunto su cotización | No]
+  Qué producto es
+  Para qué sirve y cómo es            (mín. 10 caracteres)
+  Cantidad  [____] [Unidades | m³]
+
+── Origen y entrega ──
+  País de origen [China ▼]  (sin Colombia)   Línea de producto [▼]
+  Ciudad de recepción [______]               ¿Dónde lo recibes? [▼]
+  Importación incluida: la importadora trae, nacionaliza y entrega con factura.
+
+▸ Más detalles (opcional)            (plegado; abierto si se duplicó una con datos)
+  Enlace de referencia
+  Medidas · Color
+  Fecha en que lo necesitas (desde hoy) · Precio objetivo por unidad [COP ▼]
+  Calidad · Personalización
+  Para qué lo compras [Para vender | Para mi empresa]
+  Notas
+  Shipping mark: tu identificador → marca resultante
 ```
 
-### Componentes necesarios
+- Sin Incoterm: se envía `DDP`.
+- Las opciones de «¿Dónde lo recibes?» vienen de `/configuracion-publica`
+  → `parametros_importacion.lugares_recepcion` (editables en Admin ›
+  Parámetros). Los valores por defecto están pendientes de validar con
+  comercio exterior.
+- El panel lateral (abierta) y el paso 3 muestran los plazos reales de los
+  parámetros: revisión de Zarpi, días para propuestas, cuántas propuestas y
+  días para confirmar la elección.
 
-- **Zona de carga de imagen:** Drag & drop con preview de la imagen
-- **Selector de país:** Dropdown con lista de países
-- **Radio buttons:** Nivel de personalización, tipo de calidad
-- **Text inputs:** Nombre del producto, descripción, enlace de referencia, notas adicionales
-- **Selector de línea de producto:** Dropdown con categorías predefinidas
-- **Toggle:** Modalidad Ecommerce / Corporativo
-- **Number inputs:** Cantidad mínima, precio objetivo
+### Validaciones (para avanzar del paso 2)
 
-### Validaciones
-
-| Campo | Regla | Mensaje de error |
-|-------|-------|-----------------|
-| País de importación | Requerido | "Selecciona el país de origen" |
-| Nombre del producto | Requerido, máx. 255 caracteres | "Ingresa un nombre para el producto" |
-| Descripción del cliente | Requerida, mín. 10 caracteres | "Describe tu producto con más detalle" |
-| Línea de producto | Requerida | "Selecciona la línea de producto" |
-| Tipo de calidad | Requerido | "Selecciona el tipo de calidad" |
-| Cantidad mínima | Requerido, mínimo 1 | "Ingresa una cantidad válida" |
-| Precio objetivo | Opcional, debe ser positivo si se ingresa | "El precio debe ser un número positivo" |
+| Campo | Regla | Mensaje |
+|-------|-------|---------|
+| Qué producto es | Requerido | «Escribe qué producto es.» |
+| Fotos | Al menos 1 | «Adjunta al menos una foto del producto.» |
+| Proveedor | Requerido; si «Sí», con archivo | «Indica si tienes proveedor y adjunta su cotización si corresponde.» |
+| Para qué sirve y cómo es | Mín. 10 caracteres | «Describe el producto con al menos 10 caracteres (llevas N).» |
+| País de origen | Requerido | «Selecciona el país de origen.» |
+| Línea de producto | Requerida | «Selecciona la línea de producto.» |
+| Ciudad de recepción | Mín. 2 caracteres | «Escribe la ciudad de recepción.» |
+| ¿Dónde lo recibes? | Requerido | «Elige dónde lo recibes.» |
+| Cantidad | > 0; entera en unidades | «Indica una cantidad mayor a cero; las unidades deben ser enteras.» |
 
 ### Comportamiento
 
-- Al enviar → Si modalidad="dirigida", la solicitud llega solo al importador seleccionado. Si modalidad="abierta", la plataforma distribuye a todos los importadores matching.
-- Redirige al Dashboard del solicitante con notificación de envío exitoso.
+- La solicitud nace `en_revision`. Dirigida: al publicarla llega solo a esa
+  empresa. Abierta: al reparto, hasta `propuestas_por_abierta` propuestas.
+- Una devuelta se corrige en `ReenviarSolicitud.tsx`, que también pide el
+  lugar y deja editar medidas, color y fecha.
 
 ---
 

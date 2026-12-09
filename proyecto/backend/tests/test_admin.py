@@ -10,7 +10,7 @@ from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.propuesta import Propuesta, EstadoPropuesta
 from models.orden import Orden, EstadoOrden
 from utils.security import hash_password, create_access_token
-from conftest import crear_usuario_con_token, crear_empresa_importadora, auth_headers_for
+from conftest import crear_usuario_con_token, crear_empresa_importadora, auth_headers_for, conectar_conversacion
 
 
 @pytest.fixture()
@@ -42,7 +42,10 @@ def empresa(db_session):
 
 
 class TestCrearImportadorConDueño:
-    def test_admin_crea_empresa_y_dueño_en_un_paso(self, client, auth_headers_admin):
+    def test_admin_crea_empresa_y_dueño_en_un_paso(self, client, auth_headers_admin, monkeypatch):
+        from conftest import capturar_otp_envio
+
+        capturado = capturar_otp_envio(monkeypatch)
         response = client.post(
             "/admin/importadores",
             json={
@@ -61,10 +64,15 @@ class TestCrearImportadorConDueño:
         assert data["importador"]["nombre_empresa"] == "Nueva Empresa desde Admin"
         assert data["email_dueño"] == "nuevo_dueño@example.com"
 
-        # La cuenta dueña puede iniciar sesión de inmediato.
+        # La cuenta dueña puede iniciar sesión de inmediato; desde un dispositivo
+        # nuevo confirma con el código que llega al correo.
         login = client.post("/auth/login", json={"email": "nuevo_dueño@example.com", "password": "ClaveSegura1"})
         assert login.status_code == status.HTTP_200_OK
-        assert login.json()["rol"] == "importador"
+        assert login.json()["requiere_otp"] is True
+        ok = client.post("/auth/login/verificar-otp", json={
+            "challenge_token": login.json()["challenge_token"], "otp": capturado["otp"]})
+        assert ok.status_code == status.HTTP_200_OK, ok.text
+        assert ok.json()["rol"] == "importador"
 
     def test_no_admin_no_puede_crear_empresas(self, client, solicitante):
         token = create_access_token(str(solicitante.id), "solicitante")
@@ -339,6 +347,9 @@ class TestSoporteEnConversacion:
             importador_usuario_id=str(dueño.id),
         )
         db_session.add(conversacion)
+        db_session.flush()
+        # El chat existe desde la Conexión: cuelga de la Operación.
+        conectar_conversacion(db_session, conversacion)
         db_session.commit()
         return conversacion
 

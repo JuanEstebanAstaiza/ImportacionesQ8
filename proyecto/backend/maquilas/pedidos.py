@@ -10,10 +10,14 @@ Ciclo:
   confirmados todos los pagos menos el de contra entrega.
 - `despachado` → `entregado`: el cliente confirma que lo recibió; ahí puede calificar
   a la maquila (`resenas.py`) y repetir el pedido.
+- `entregado` → `cerrado`: «por facturar» hasta que la maquila sube la factura
+  electrónica; con ella el pedido se cierra y el cliente la ve en el pedido.
 - `cancelado`: cualquiera de las partes, mientras el pedido está en la muestra.
 
 Pagos: Zarpi no recibe el dinero. Cada hito pasa por `pendiente` → `enviado` (el
 cliente subió el comprobante) → `confirmado` o `rechazado` (lo decide la maquiladora).
+Con el módulo «Pagos en Maquilas» apagado el pago es opcional: comprobante y revisión
+siguen disponibles, pero ningún hito sin pagar frena la muestra, las etapas ni el despacho.
 """
 from __future__ import annotations
 
@@ -36,10 +40,13 @@ ETIQUETAS = {
     "muestra": "Muestra",
     "produccion": "En producción",
     "despachado": "Despachado",
-    "entregado": "Entregado",
+    "entregado": "Entregado · por facturar",
+    "cerrado": "Cerrado",
     "cancelado": "Cancelado",
 }
 ESTADOS_ACTIVOS = ("muestra", "produccion")
+# La mercancía ya llegó: cuentan para reseñas, métricas y «Repetir pedido».
+ESTADOS_ENTREGADOS = ("entregado", "cerrado")
 # La etapa que se cierra con el reporte de calidad aprobado (si el admin la deja en las etapas).
 ETAPA_CALIDAD = "control_calidad"
 
@@ -94,11 +101,20 @@ def crear(db: Database, sql: Session, solicitud: Dict, propuesta: Dict, usuario:
 
 # ── Reglas que bloquean el avance ────────────────────────────────────────────
 
+def pagos_obligatorios(sql: Session) -> bool:
+    """Módulo «Pagos en Maquilas»: encendido, los hitos sin confirmar frenan el pedido."""
+    from services import modulos
+
+    return modulos.activo(sql, "pagos_maquilas")
+
+
 def _hito(pedido: Dict, clave: str) -> Optional[Dict]:
     return next((h for h in pedido.get("hitos") or [] if h["clave"] == clave), None)
 
 
-def _hito_pagado(pedido: Dict, clave: str) -> bool:
+def _hito_pagado(pedido: Dict, clave: str, obligatorio: bool = True) -> bool:
+    if not obligatorio:
+        return True
     hito = _hito(pedido, clave)
     return hito is None or hito["estado"] == "confirmado"
 
@@ -120,10 +136,10 @@ def _en_calidad(pedido: Dict) -> bool:
     return pedido["estado"] == "produccion" and bool(siguiente) and siguiente["clave"] == ETAPA_CALIDAD
 
 
-def bloqueo_muestra(pedido: Dict) -> Optional[str]:
+def bloqueo_muestra(pedido: Dict, obligatorio: bool = True) -> Optional[str]:
     if pedido["estado"] != "muestra":
         return "El pedido ya no está en la etapa de muestra"
-    if not _hito_pagado(pedido, "anticipo"):
+    if not _hito_pagado(pedido, "anticipo", obligatorio):
         return "Esperando que se confirme el anticipo"
     vigente = _muestra_vigente(pedido)
     if vigente and vigente["estado"] == "enviada":
@@ -131,26 +147,26 @@ def bloqueo_muestra(pedido: Dict) -> Optional[str]:
     return None
 
 
-def bloqueo_etapa(pedido: Dict) -> Optional[str]:
+def bloqueo_etapa(pedido: Dict, obligatorio: bool = True) -> Optional[str]:
     if pedido["estado"] == "muestra":
         return "Primero el cliente tiene que aprobar la muestra"
     if pedido["estado"] != "produccion":
         return "El pedido no está en producción"
-    if not _hito_pagado(pedido, "contra_muestra"):
+    if not _hito_pagado(pedido, "contra_muestra", obligatorio):
         return "Esperando que se confirme el pago contra muestra"
     siguiente = _siguiente_etapa(pedido)
-    if siguiente and siguiente["clave"] == "despacho":
+    if obligatorio and siguiente and siguiente["clave"] == "despacho":
         pendientes = [h["nombre"] for h in pedido["hitos"] if h["clave"] != "contra_entrega" and h["estado"] != "confirmado"]
         if pendientes:
             return "Antes de despachar se confirman estos pagos: " + ", ".join(pendientes)
     return None
 
 
-def bloqueo_calidad(pedido: Dict) -> Optional[str]:
+def bloqueo_calidad(pedido: Dict, obligatorio: bool = True) -> Optional[str]:
     """Por qué la maquila no puede subir el reporte de calidad ahora (None si puede)."""
     if not _en_calidad(pedido):
         return "El reporte de calidad se sube cuando el pedido llega a esa etapa"
-    motivo = bloqueo_etapa(pedido)
+    motivo = bloqueo_etapa(pedido, obligatorio)
     if motivo:
         return motivo
     vigente = _reporte_vigente(pedido)
@@ -159,9 +175,11 @@ def bloqueo_calidad(pedido: Dict) -> Optional[str]:
     return None
 
 
-def aviso_para(pedido: Dict, lado: str) -> Optional[str]:
+def aviso_para(pedido: Dict, lado: str, obligatorio: bool = True) -> Optional[str]:
     """Qué está frenando el pedido, dicho a quien mira: qué le toca hacer o a quién espera."""
     def pago(clave: str) -> Optional[str]:
+        if not obligatorio:
+            return None
         hito = _hito(pedido, clave)
         if not hito or hito["estado"] == "confirmado":
             return None
@@ -200,12 +218,15 @@ def aviso_para(pedido: Dict, lado: str) -> Optional[str]:
         return None
     if pedido["estado"] == "despachado" and lado == "cliente":
         return "Cuando recibas el pedido, confírmalo con «Ya lo recibí»."
+    if pedido["estado"] == "entregado":
+        return ("Sube la factura electrónica para cerrar el pedido." if lado == "maquiladora"
+                else "La maquila te enviará la factura electrónica para cerrar el pedido.")
     return None
 
 
 # ── Serialización ────────────────────────────────────────────────────────────
 
-def a_pedido(db: Database, doc: Dict, usuario: dict) -> Dict:
+def a_pedido(db: Database, doc: Dict, usuario: dict, obligatorio: bool = True) -> Dict:
     lado = "maquiladora" if es_maquiladora(usuario) else ("cliente" if acceso.cuenta_cliente(usuario) else "equipo")
     siguiente = _siguiente_etapa(doc)
     activo = doc["estado"] in ESTADOS_ACTIVOS
@@ -216,12 +237,13 @@ def a_pedido(db: Database, doc: Dict, usuario: dict) -> Dict:
     acciones: Dict[str, Any] = {}
     if lado == "maquiladora":
         acciones = {
-            "enviar_muestra": bloqueo_muestra(doc) is None,
+            "enviar_muestra": bloqueo_muestra(doc, obligatorio) is None,
             "completar_etapa": (siguiente["clave"] if siguiente and siguiente["clave"] != ETAPA_CALIDAD
-                                and doc["estado"] == "produccion" and bloqueo_etapa(doc) is None else None),
-            "enviar_reporte_calidad": bloqueo_calidad(doc) is None,
+                                and doc["estado"] == "produccion" and bloqueo_etapa(doc, obligatorio) is None else None),
+            "enviar_reporte_calidad": bloqueo_calidad(doc, obligatorio) is None,
             "revisar_comprobantes": [h["clave"] for h in doc["hitos"] if h["estado"] == "enviado"],
             "responder_resena": bool(resena) and not resena.get("respuesta"),
+            "subir_factura": doc["estado"] == "entregado",
             "cancelar": doc["estado"] == "muestra",
         }
     elif lado == "cliente":
@@ -231,8 +253,8 @@ def a_pedido(db: Database, doc: Dict, usuario: dict) -> Dict:
             "subir_comprobante": [h["clave"] for h in doc["hitos"] if h["estado"] in ("pendiente", "rechazado")
                                   and doc["estado"] != "cancelado"],
             "marcar_recibido": doc["estado"] == "despachado",
-            "resenar": doc["estado"] == "entregado" and not resena,
-            "repetir": doc["estado"] == "entregado",
+            "resenar": doc["estado"] in ESTADOS_ENTREGADOS and not resena,
+            "repetir": doc["estado"] in ESTADOS_ENTREGADOS,
             "cancelar": doc["estado"] == "muestra",
         }
     calidad = doc.get("calidad") or {"criterios": [], "reportes": []}
@@ -252,6 +274,7 @@ def a_pedido(db: Database, doc: Dict, usuario: dict) -> Dict:
         "costo_muestra": doc["costo_muestra"],
         "total": doc["total"],
         "pagado": pagado,
+        "pagos_obligatorios": obligatorio,
         "dias_muestra": doc["dias_muestra"],
         "dias_produccion": doc["dias_produccion"],
         "condiciones": doc.get("condiciones") or "",
@@ -277,15 +300,17 @@ def a_pedido(db: Database, doc: Dict, usuario: dict) -> Dict:
         "resena": resenas.a_resena(resena) if resena else None,
         "producto_mb_id": doc.get("producto_mb_id"),
         "acciones": acciones,
-        "bloqueo": aviso_para(doc, lado) if lado in ("cliente", "maquiladora") else None,
+        "bloqueo": aviso_para(doc, lado, obligatorio) if lado in ("cliente", "maquiladora") else None,
         "creado_en": iso(doc.get("creado_en")),
         "entregado_en": iso(doc.get("entregado_en")),
+        "factura": ({**doc["factura"], "archivo": archivos.con_url(doc["factura"].get("archivo")),
+                     "subida_en": iso(doc["factura"].get("subida_en"))} if doc.get("factura") else None),
         "cancelacion": ({**doc["cancelacion"], "en": iso(doc["cancelacion"].get("en"))} if doc.get("cancelacion") else None),
     }
 
 
-def _resumen(db: Database, doc: Dict, usuario: dict) -> Dict:
-    completo = a_pedido(db, doc, usuario)
+def _resumen(db: Database, doc: Dict, usuario: dict, obligatorio: bool = True) -> Dict:
+    completo = a_pedido(db, doc, usuario, obligatorio)
     hechas = sum(1 for e in doc["etapas"] if e["estado"] == "hecha")
     return {k: completo[k] for k in ("id", "codigo", "lado", "estado", "estado_etiqueta", "producto", "cantidad", "total", "pagado",
                                      "fecha_compromiso", "retrasado", "cliente", "maquiladora", "creado_en", "bloqueo")} | {
@@ -297,7 +322,7 @@ def _resumen(db: Database, doc: Dict, usuario: dict) -> Dict:
 
 # ── Consultas ────────────────────────────────────────────────────────────────
 
-def listar(db: Database, usuario: dict) -> List[Dict]:
+def listar(db: Database, usuario: dict, obligatorio: bool = True) -> List[Dict]:
     if es_maquiladora(usuario):
         filtro = {"maquiladora_id": maquiladora_id_de(db, usuario)}
     else:
@@ -305,7 +330,7 @@ def listar(db: Database, usuario: dict) -> List[Dict]:
         if not cuenta:
             raise error(status.HTTP_403_FORBIDDEN, "No tienes pedidos")
         filtro = {"cuenta_cliente": cuenta}
-    return [_resumen(db, doc, usuario) for doc in db.pedidos.find(filtro).sort("creado_en", -1).limit(200)]
+    return [_resumen(db, doc, usuario, obligatorio) for doc in db.pedidos.find(filtro).sort("creado_en", -1).limit(200)]
 
 
 def _pedido(db: Database, usuario: dict, pedido_id: str, *, incluir_equipo: bool = True) -> Dict:
@@ -315,8 +340,8 @@ def _pedido(db: Database, usuario: dict, pedido_id: str, *, incluir_equipo: bool
     return doc
 
 
-def detalle(db: Database, usuario: dict, pedido_id: str) -> Dict:
-    return a_pedido(db, _pedido(db, usuario, pedido_id), usuario)
+def detalle(db: Database, usuario: dict, pedido_id: str, obligatorio: bool = True) -> Dict:
+    return a_pedido(db, _pedido(db, usuario, pedido_id), usuario, obligatorio)
 
 
 # ── Acciones ─────────────────────────────────────────────────────────────────
@@ -346,7 +371,7 @@ def _guardar(db: Database, pedido_id: str, filtro_extra: Dict, cambios: Dict) ->
 def enviar_muestra(db: Database, sql: Session, usuario: dict, pedido_id: str, datos: MuestraEntrada) -> Dict:
     _solo("maquiladora", usuario)
     pedido = _pedido(db, usuario, pedido_id, incluir_equipo=False)
-    motivo = bloqueo_muestra(pedido)
+    motivo = bloqueo_muestra(pedido, pagos_obligatorios(sql))
     if motivo:
         raise error(status.HTTP_409_CONFLICT, motivo)
     try:
@@ -362,7 +387,7 @@ def enviar_muestra(db: Database, sql: Session, usuario: dict, pedido_id: str, da
     chat.sistema(db, pedido["hilo"], f"La maquila envió la muestra (ronda {ronda}).")
     _avisar_otro_lado(db, sql, pedido, "cliente", tipo="maquila_muestra", titulo="Tu muestra está lista para revisar",
                       mensaje=f"{pedido['producto']}: revisa la muestra (ronda {ronda}) y apruébala o pide ajustes.", correo=True)
-    return a_pedido(db, actualizado, usuario)
+    return a_pedido(db, actualizado, usuario, pagos_obligatorios(sql))
 
 
 def responder_muestra(db: Database, sql: Session, usuario: dict, pedido_id: str, datos: RespuestaMuestraEntrada) -> Dict:
@@ -389,13 +414,13 @@ def responder_muestra(db: Database, sql: Session, usuario: dict, pedido_id: str,
         chat.sistema(db, pedido["hilo"], f"El cliente pidió ajustes a la muestra (ronda {vigente['ronda']}): {comentario}")
         _avisar_otro_lado(db, sql, pedido, "maquiladora", tipo="maquila_muestra_ajustes", titulo="Piden ajustes a la muestra",
                           mensaje=f"{pedido['producto']}: {comentario}", correo=True)
-    return a_pedido(db, actualizado, usuario)
+    return a_pedido(db, actualizado, usuario, pagos_obligatorios(sql))
 
 
 def completar_etapa(db: Database, sql: Session, usuario: dict, pedido_id: str, clave: str, datos: EtapaEntrada) -> Dict:
     _solo("maquiladora", usuario)
     pedido = _pedido(db, usuario, pedido_id, incluir_equipo=False)
-    motivo = bloqueo_etapa(pedido)
+    motivo = bloqueo_etapa(pedido, pagos_obligatorios(sql))
     if motivo:
         raise error(status.HTTP_409_CONFLICT, motivo)
     siguiente = _siguiente_etapa(pedido)
@@ -422,13 +447,13 @@ def completar_etapa(db: Database, sql: Session, usuario: dict, pedido_id: str, c
                       tipo="maquila_despachado" if ultima else "maquila_etapa",
                       titulo="Tu pedido va en camino" if ultima else f"Avanzó tu pedido: {siguiente['nombre']}",
                       mensaje=f"{pedido['producto']} ({pedido['codigo']})", correo=ultima)
-    return a_pedido(db, actualizado, usuario)
+    return a_pedido(db, actualizado, usuario, pagos_obligatorios(sql))
 
 
 def enviar_reporte_calidad(db: Database, sql: Session, usuario: dict, pedido_id: str, datos: ReporteCalidadEntrada) -> Dict:
     _solo("maquiladora", usuario)
     pedido = _pedido(db, usuario, pedido_id, incluir_equipo=False)
-    motivo = bloqueo_calidad(pedido)
+    motivo = bloqueo_calidad(pedido, pagos_obligatorios(sql))
     if motivo:
         raise error(status.HTTP_409_CONFLICT, motivo)
     criterios = (pedido.get("calidad") or {}).get("criterios") or []
@@ -458,7 +483,7 @@ def enviar_reporte_calidad(db: Database, sql: Session, usuario: dict, pedido_id:
                  f"{datos.unidades_inspeccionadas} unidades inspeccionadas" + (f", {no_cumplen} criterio(s) sin cumplir." if no_cumplen else "."))
     _avisar_otro_lado(db, sql, pedido, "cliente", tipo="maquila_calidad", titulo="Revisa el reporte de calidad",
                       mensaje=f"{pedido['producto']}: apruébalo para que la maquila empaque y despache.", correo=True)
-    return a_pedido(db, actualizado, usuario)
+    return a_pedido(db, actualizado, usuario, pagos_obligatorios(sql))
 
 
 def responder_calidad(db: Database, sql: Session, usuario: dict, pedido_id: str, datos: RespuestaCalidadEntrada) -> Dict:
@@ -491,7 +516,7 @@ def responder_calidad(db: Database, sql: Session, usuario: dict, pedido_id: str,
         chat.sistema(db, pedido["hilo"], f"El cliente objetó el reporte de calidad (ronda {reporte['ronda']}): {comentario}")
         _avisar_otro_lado(db, sql, pedido, "maquiladora", tipo="maquila_calidad_objetada", titulo="El cliente objetó el reporte de calidad",
                           mensaje=f"{pedido['producto']}: {comentario}", correo=True)
-    return a_pedido(db, actualizado, usuario)
+    return a_pedido(db, actualizado, usuario, pagos_obligatorios(sql))
 
 
 def subir_comprobante(db: Database, sql: Session, usuario: dict, pedido_id: str, clave: str, datos: ComprobanteEntrada) -> Dict:
@@ -516,7 +541,7 @@ def subir_comprobante(db: Database, sql: Session, usuario: dict, pedido_id: str,
     chat.sistema(db, pedido["hilo"], f"El cliente subió el comprobante de «{hito['nombre']}».")
     _avisar_otro_lado(db, sql, pedido, "maquiladora", tipo="maquila_comprobante", titulo="Te enviaron un comprobante de pago",
                       mensaje=f"{pedido['producto']}: revisa el comprobante de «{hito['nombre']}» y confírmalo.", correo=True)
-    return a_pedido(db, actualizado, usuario)
+    return a_pedido(db, actualizado, usuario, pagos_obligatorios(sql))
 
 
 def revisar_comprobante(db: Database, sql: Session, usuario: dict, pedido_id: str, clave: str, *, confirmado: bool,
@@ -539,7 +564,7 @@ def revisar_comprobante(db: Database, sql: Session, usuario: dict, pedido_id: st
         chat.sistema(db, pedido["hilo"], f"La maquila rechazó el comprobante de «{hito['nombre']}»: {(motivo or '').strip()}")
         _avisar_otro_lado(db, sql, pedido, "cliente", tipo="maquila_pago_rechazado", titulo="Rechazaron tu comprobante",
                           mensaje=f"{pedido['producto']}: {(motivo or '').strip()}", correo=True)
-    return a_pedido(db, actualizado, usuario)
+    return a_pedido(db, actualizado, usuario, pagos_obligatorios(sql))
 
 
 def marcar_recibido(db: Database, sql: Session, usuario: dict, pedido_id: str) -> Dict:
@@ -550,7 +575,31 @@ def marcar_recibido(db: Database, sql: Session, usuario: dict, pedido_id: str) -
     chat.sistema(db, pedido["hilo"], "El cliente confirmó que recibió el pedido.")
     _avisar_otro_lado(db, sql, pedido, "maquiladora", tipo="maquila_entregado", titulo="Entregaste un pedido",
                       mensaje=f"El cliente confirmó que recibió {pedido['producto']} ({pedido['codigo']}).")
-    return a_pedido(db, actualizado, usuario)
+    return a_pedido(db, actualizado, usuario, pagos_obligatorios(sql))
+
+
+def subir_factura(db: Database, sql: Session, usuario: dict, pedido_id: str, archivo_id: str) -> Dict:
+    """Entregado → cerrado: sin la factura electrónica el pedido no se cierra."""
+    from maquilas.identidad import cuenta_de
+
+    _solo("maquiladora", usuario)
+    pedido = _pedido(db, usuario, pedido_id, incluir_equipo=False)
+    if pedido["estado"] != "entregado":
+        raise error(status.HTTP_409_CONFLICT, "La factura se sube cuando el cliente confirma que recibió el pedido")
+    try:
+        ref = archivos.ligar(db, ids=[archivo_id], tipo="factura", cuenta=cuenta_de(db, usuario),
+                             contexto={"pedido_id": pedido_id})[0]
+    except archivos.ArchivoInvalido as exc:
+        raise error(status.HTTP_400_BAD_REQUEST, str(exc))
+    actualizado = _guardar(db, pedido_id, {"estado": "entregado"}, {"$set": {
+        "estado": "cerrado", "cerrado_en": ahora(),
+        "factura": {"archivo": ref, "subida_en": ahora(), "subida_por": usuario["user_id"]},
+    }})
+    chat.sistema(db, pedido["hilo"], "La maquila subió la factura electrónica. Pedido cerrado.")
+    _avisar_otro_lado(db, sql, pedido, "cliente", tipo="maquila_factura", titulo="Recibiste la factura de tu pedido",
+                      mensaje=f"{pedido['producto']} ({pedido['codigo']}): la maquila subió la factura y el pedido quedó cerrado.",
+                      correo=True)
+    return a_pedido(db, actualizado, usuario, pagos_obligatorios(sql))
 
 
 def cancelar(db: Database, sql: Session, usuario: dict, pedido_id: str, motivo: str) -> Dict:
@@ -561,4 +610,4 @@ def cancelar(db: Database, sql: Session, usuario: dict, pedido_id: str, motivo: 
     chat.sistema(db, pedido["hilo"], f"El pedido fue cancelado por {'la maquila' if lado == 'maquiladora' else 'el cliente'}: {motivo.strip()}")
     _avisar_otro_lado(db, sql, pedido, "cliente" if lado == "maquiladora" else "maquiladora", tipo="maquila_pedido_cancelado",
                       titulo="Se canceló un pedido", mensaje=f"{pedido['producto']} ({pedido['codigo']}): {motivo.strip()}", correo=True)
-    return a_pedido(db, actualizado, usuario)
+    return a_pedido(db, actualizado, usuario, pagos_obligatorios(sql))

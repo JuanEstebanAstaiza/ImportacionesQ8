@@ -31,6 +31,14 @@ import { TarjetaPropuestaChat, type PropuestaEnMensaje } from "@apps/importacion
 import { leerPropuesta } from "@apps/importaciones/features/propuestas/calculo";
 import { TierBadge } from "@apps/importaciones/features/cotizante/TierBadge";
 import { URGENCIA_SOPORTE } from "@shared/help/SoporteModal";
+
+function posibleCambioDeCuenta(texto: string | undefined): boolean {
+  const normalizado = (texto || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return /\b(cuenta|banco|bancaria)\b/.test(normalizado)
+    && /\b(cambi\w*|nuev\w*|otra|actualiz\w*|reemplaz\w*)\b/.test(normalizado)
+    && /(?:\d[\s.\-]*){4,}/.test(normalizado);
+}
+
 function FileAttachmentBubble({file}:{file:MsgFile}) {
   const icons:Record<MsgFileType,{icon:React.ReactNode;bg:string;label:string}> = {
     pdf:   {icon:<FileIcon className="w-4 h-4 text-red-600"/>,   bg:"bg-red-50 border-red-100",   label:"PDF"},
@@ -54,7 +62,7 @@ function FileAttachmentBubble({file}:{file:MsgFile}) {
 const ETIQUETA_ROL_CONTRAPARTE: Record<string, string> = {
   solicitante: "Cliente",
   importador: "Empresa importadora",
-  asesor: "Asesor de la empresa",
+  asesor: "Equipo de la importadora",
   admin: "Equipo Zarpi",
   soporte: "Mesa de ayuda",
   plataforma: "Mesa de ayuda",
@@ -120,8 +128,9 @@ function etiquetaReferencia(referencia: string): string {
   return `${nombre} ${id.slice(0, 8).toUpperCase()}`;
 }
 
-export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquipo,onViewQuote,onViewOrder,onViewReserva,sb,initialConvId,conversations,messagesByConversation,onSendMessage,onOpenProposalForm,proposalStateByQuoteId={},onShareLocalAttachment,onShareExistingResource,onTransferConversation,onUpdateOrderStatus,onAttachOrderDocument,onActiveConversationChange,onArchiveChanged,onCloseTicket,onReopenTicket,onEscalateTicket,onRateTicket,companyAdvisors=[],currentUserRole,chatAttachmentsByConversation,orders,quotes,importers,onLoadResourceFolder,userPhotoUrl}:{modoEquipo?:boolean;miembrosEquipo?:BackendMiembroEquipo[];onAbrirHiloEquipo?:(miembroId:string)=>Promise<string|undefined>;onViewQuote:(id:string)=>void;onViewOrder:(id:string)=>void;onViewReserva?:(id:string,lado:"comprador"|"vendedor")=>void;sb:SidebarCtrl;initialConvId?:string;conversations:ChatConv[];messagesByConversation:Record<string,ChatMsg[]>;onSendMessage:(conversationId:string,contenido:string,metadata?:Record<string,unknown>)=>Promise<void>;onOpenProposalForm?:(quoteId:string)=>void;proposalStateByQuoteId?:Record<string,string>;onShareLocalAttachment:(conversationId:string,file:File)=>Promise<void>;onShareExistingResource:(conversationIds:string[],fileId:string,message?:string)=>Promise<void>;onTransferConversation:(conversationId:string,newAdvisorEmail:string)=>Promise<void>;onUpdateOrderStatus:(orderId:string,statusValue:string)=>Promise<void>;onAttachOrderDocument:(orderId:string,file:File)=>Promise<void>;onActiveConversationChange?:(conversationId:string|null)=>void;onArchiveChanged:(id:string,archivada:boolean)=>void;onCloseTicket:(conversationId:string,resolucion:string)=>Promise<void>;onReopenTicket:(conversationId:string)=>Promise<void>;onEscalateTicket:(conversationId:string,nivel:number)=>Promise<void>;onRateTicket:(conversationId:string,calificacion:number,comentario?:string)=>Promise<void>;companyAdvisors?:CompanyAdvisor[];currentUserRole:UserRole|"admin";chatAttachmentsByConversation:Record<string,BackendChatAttachmentItem[]>;orders:Order[];quotes:Quote[];importers:Importer[];onLoadResourceFolder?:(parentId:string|null)=>Promise<BackendExplorerResponse>;userPhotoUrl?:string}) {
+export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquipo,onViewQuote,onViewOrder,onViewReserva,maquilasEnabled=false,sb,initialConvId,conversations,messagesByConversation,onSendMessage,onOpenProposalForm,proposalStateByQuoteId={},onShareLocalAttachment,onShareExistingResource,onTransferConversation,onUpdateOrderStatus,onAttachOrderDocument,onActiveConversationChange,onArchiveChanged,onCloseTicket,onReopenTicket,onEscalateTicket,onRateTicket,companyAdvisors=[],currentUserRole,chatAttachmentsByConversation,orders,quotes,importers,onLoadResourceFolder,userPhotoUrl}:{modoEquipo?:boolean;miembrosEquipo?:BackendMiembroEquipo[];onAbrirHiloEquipo?:(miembroId:string)=>Promise<string|undefined>;onViewQuote:(id:string)=>void;onViewOrder:(id:string)=>void;onViewReserva?:(id:string,lado:"comprador"|"vendedor")=>void;maquilasEnabled?:boolean;sb:SidebarCtrl;initialConvId?:string;conversations:ChatConv[];messagesByConversation:Record<string,ChatMsg[]>;onSendMessage:(conversationId:string,contenido:string,metadata?:Record<string,unknown>)=>Promise<void>;onOpenProposalForm?:(quoteId:string)=>void;proposalStateByQuoteId?:Record<string,string>;onShareLocalAttachment:(conversationId:string,file:File)=>Promise<void>;onShareExistingResource:(conversationIds:string[],fileId:string,message?:string)=>Promise<void>;onTransferConversation:(conversationId:string,newAdvisorEmail:string)=>Promise<void>;onUpdateOrderStatus:(orderId:string,statusValue:string)=>Promise<void>;onAttachOrderDocument:(orderId:string,file:File)=>Promise<void>;onActiveConversationChange?:(conversationId:string|null)=>void;onArchiveChanged:(id:string,archivada:boolean)=>void;onCloseTicket:(conversationId:string,resolucion:string)=>Promise<void>;onReopenTicket:(conversationId:string)=>Promise<void>;onEscalateTicket:(conversationId:string,nivel:number)=>Promise<void>;onRateTicket:(conversationId:string,calificacion:number,comentario?:string)=>Promise<void>;companyAdvisors?:CompanyAdvisor[];currentUserRole:UserRole|"admin";chatAttachmentsByConversation:Record<string,BackendChatAttachmentItem[]>;orders:Order[];quotes:Quote[];importers:Importer[];onLoadResourceFolder?:(parentId:string|null)=>Promise<BackendExplorerResponse>;userPhotoUrl?:string}) {
   const [selectedId,setSelectedId]=useState<string|null>(initialConvId||conversations.find(c=>c.status==="activa")?.id||null);
+  const conversationsForModule=useMemo(()=>conversations.filter(c=>modoEquipo||(c.modulo||"importaciones")==="importaciones"),[modoEquipo,conversations]);
   const [mostrarArchivados,setMostrarArchivados]=useState(false);
   const [archivandoId,setArchivandoId]=useState<string|null>(null);
   const aperturaInicialAplicada=useRef<string|null>(null);
@@ -214,22 +223,24 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
   },[selectedId,onActiveConversationChange]);
 
   useEffect(()=>{
-    if (!selectedId && !mostrarArchivados) {
-      setSelectedId(conversations.find(c=>c.status==="activa")?.id || null);
+    if (selectedId && !conversationsForModule.some(c=>c.id===selectedId)) {
+      setSelectedId(conversationsForModule.find(c=>c.status==="activa")?.id || null);
+    } else if (!selectedId && !mostrarArchivados) {
+      setSelectedId(conversationsForModule.find(c=>c.status==="activa")?.id || null);
     }
-  }, [selectedId, conversations, mostrarArchivados]);
+  }, [selectedId, conversationsForModule, mostrarArchivados]);
 
   // Si desde fuera se pide abrir otra conversación (p. ej. un hilo privado del
   // equipo recién creado) estando ya en esta pantalla, se cambia a ella. Antes
   // la pantalla no se volvía a montar y seguía en el chat anterior.
   useEffect(()=>{
-    const inicial=conversations.find(c=>c.id===initialConvId);
+    const inicial=conversationsForModule.find(c=>c.id===initialConvId);
     if(initialConvId && inicial && aperturaInicialAplicada.current!==initialConvId) {
       aperturaInicialAplicada.current=initialConvId;
       setMostrarArchivados(inicial.status==="archivada");
       setSelectedId(initialConvId);
     }
-  },[initialConvId,conversations]);
+  },[initialConvId,conversationsForModule]);
 
   useEffect(() => {
     if (selectedId) {
@@ -237,20 +248,20 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
     }
   }, [selectedId]);
 
-  const conv=selectedId?conversations.find(c=>c.id===selectedId)||null:null;
+  const conv=selectedId?conversationsForModule.find(c=>c.id===selectedId)||null:null;
   const imp=conv?importers.find(i=>i.id===conv.importerId)||null:null;
   const chatCompanyName = conv?.importerName || imp?.name || "Empresa importadora";
   // Con quién se habla de verdad. Antes la cabecera usaba `chatAdvisorName`,
   // que para casi todas las empresas es el literal «Asesor asignado».
   const contraparte = resolverContraparteChat(conv, imp);
   const mostrarTierContraparte = conv ? puedeVerTierDeContraparte(currentUserRole, conv.counterpartRole, conv.cotizanteTier) : false;
-  const chatAdvisorName = conv?.advisorName || imp?.advisor.name || "Asesor";
-  const chatAdvisorRole = conv?.advisorRole || imp?.advisor.role || "Asesor";
+  const chatAdvisorName = conv?.advisorName || imp?.advisor.name || "Equipo de la importadora";
+  const chatAdvisorRole = conv?.advisorRole || imp?.advisor.role || "Equipo de la importadora";
   const chatAdvisorEmail = conv?.advisorEmail || imp?.advisor.email || "";
   const chatAdvisorInitials = conv?.advisorInitials || imp?.advisor.initials || "AS";
   const chatAdvisorColor = conv?.advisorColor || imp?.advisor.color || "bg-slate-500";
 
-  const filteredConvs=conversations.filter(c=>{
+  const filteredConvs=conversationsForModule.filter(c=>{
     if ((c.status==="archivada")!==mostrarArchivados) return false;
     // Los chats de los asesores no se mezclan con los propios: van en su
     // pestaña, agrupados por asesor. La pestaña sigue siendo un filtro
@@ -283,7 +294,6 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
   const convsEnLista=filter==="asesores"
     ?[...filteredConvs].sort((a,b)=>(a.atiendeNombre||"").localeCompare(b.atiendeNombre||""))
     :filteredConvs;
-
   /**
    * Canal del equipo: la sala común y, debajo, cada persona del equipo. Elegir
    * a alguien abre su hilo privado (o lo crea). Antes había un desplegable que
@@ -541,7 +551,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
     && (!estadoPropuestaEmpresa || estadoPropuestaEmpresa==="borrador" || estadoPropuestaEmpresa==="pendiente");
   const textoBotonPropuesta = estadoPropuestaEmpresa==="pendiente" ? "Editar propuesta"
     : estadoPropuestaEmpresa==="borrador" ? "Revisar borrador" : "Nueva propuesta";
-  // ?ltima versión de cada propuesta en el hilo: las anteriores salen como reemplazadas.
+  // Última versión de cada propuesta en el hilo: las anteriores salen como reemplazadas.
   const versionVigente = new Map<string,number>();
   for(const m of (selectedId?msgs[selectedId]||[]:[])){
     if(m.proposal){
@@ -905,7 +915,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
         {k:"all",label:"Todas"},
         {k:"no-leidas",label:"No leídas"},
         {k:"ordenes",label:"Operaciones"},
-        {k:"cotizaciones",label:"Cotizaciones"},
+        {k:"cotizaciones",label:"Solicitudes"},
         ...(conversations.some(c=>c.type==="reserva")?[{k:"reservas",label:"Reservas"}]:[]),
         // La pestaña de equipo solo aparece si hay algún hilo interno: al
         // solicitante no le sirve de nada y nunca va a tener ninguno.
@@ -1078,14 +1088,14 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
   }, []);
 
   return (
-    <div className="flex h-screen bg-background overflow-hidden">
+    <div className="flex h-[calc(100dvh-4rem)] md:h-screen bg-background overflow-hidden">
       <Sidebar {...sb} active={modoEquipo?"team-channel":"chats"}/>
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <AppHeader user={USER} sb={sb}/>
         <div className="flex-1 flex overflow-hidden">
 
           {/* â”€â”€ Left: conversation list â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-          <div className="w-72 flex-shrink-0 border-r border-border bg-white flex flex-col">
+          <div className={clsx("w-full md:w-72 flex-shrink-0 border-r border-border bg-white flex flex-col",conv?"hidden md:flex":"flex")}>
             {modoEquipo&&(
               <div className="px-3 pt-3 pb-2 border-b border-border space-y-2">
                 <div>
@@ -1119,12 +1129,17 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
               ))}
             </div>}
             <div className="flex-1 overflow-y-auto">
-              {modoEquipo&&!mostrarArchivados?renderListaEquipo():filteredConvs.length===0?(
+              {modoEquipo&&!mostrarArchivados?renderListaEquipo():(
+                <>
+              {filteredConvs.length===0&&(
                 <div className="flex flex-col items-center justify-center py-12 gap-2 px-4 text-center">
                   <MessageSquare className="w-8 h-8 text-muted-foreground/30"/>
-                  <p className="text-sm text-muted-foreground">{mostrarArchivados?"No hay chats archivados":"No hay conversaciones"}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {mostrarArchivados?"No hay chats archivados":"No hay conversaciones"}
+                  </p>
                 </div>
-              ):convsEnLista.map((c,i)=>{
+              )}
+              {convsEnLista.map((c,i)=>{
                 const cImp=importers.find(i=>i.id===c.importerId);
                 // En el hilo interno la contraparte es una persona del equipo,
                 // no una empresa cliente; en soporte, quien pidió ayuda.
@@ -1170,7 +1185,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                                 {urgencia.label}
                               </span>
                             )}
-                            {c.type==="soporte"&&c.modulo&&c.modulo!=="importaciones"&&(
+                            {c.type==="soporte"&&c.modulo&&c.modulo!=="importaciones"&&(c.modulo!=="maquilas"||maquilasEnabled)&&(
                               <span className="inline-flex flex-shrink-0 items-center px-1.5 py-0.5 rounded border border-accent/50 bg-accent/15 text-[10px] font-semibold text-foreground">
                                 {moduloDe(c.modulo as Producto).nombre}
                               </span>
@@ -1200,12 +1215,14 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                   </React.Fragment>
                 );
               })}
+                </>
+              )}
             </div>
           </div>
 
           {/* â”€â”€ Center: chat area â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {!conv?(
-            <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center p-8">
+            <div className="hidden flex-1 flex-col items-center justify-center gap-3 text-center p-8 md:flex">
               <div className="w-14 h-14 rounded-2xl bg-muted flex items-center justify-center">
                 <MessageSquare className="w-7 h-7 text-muted-foreground/40"/>
               </div>
@@ -1215,9 +1232,13 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
               </div>
             </div>
           ):(
-            <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+            <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
               {/* Chat header */}
               <div className="flex-shrink-0 border-b border-border bg-white px-4 py-3 flex items-center gap-3">
+                <button type="button" className="md:hidden flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg hover:bg-muted"
+                  aria-label="Volver a la lista de conversaciones" onClick={()=>setSelectedId(null)}>
+                  <ChevronLeft className="h-4 w-4"/>
+                </button>
                 <Avatar initials={contraparte.iniciales} size="md" color={contraparte.color} src={contraparte.fotoUrl||undefined}/>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -1254,7 +1275,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                     {conv.type!=="soporte"&&(
                       <span className={clsx("inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium",
                         conv.type==="orden"?"bg-purple-50 text-purple-700":conv.type==="interno"?"bg-amber-50 text-amber-700":"bg-blue-50 text-blue-700")}>
-                        {conv.type==="orden"?`Operación · ${conv.refCode}`:conv.type==="reserva"?`Reserva · ${conv.refCode}`:conv.type==="interno"?"Canal interno · el cliente no lo ve":`Cotización · ${conv.refCode}`}
+                        {conv.type==="orden"?`Operación · ${conv.refCode}`:conv.type==="reserva"?`Reserva · ${conv.refCode}`:conv.type==="interno"?"Canal interno · el cliente no lo ve":`Solicitud · ${conv.refCode}`}
                       </span>
                     )}
                     {conv.status==="activa"&&<span className="inline-flex items-center gap-1 text-[10px] text-emerald-600 font-medium"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500"/>Activa</span>}
@@ -1268,7 +1289,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                     {conv.status==="archivada"?<ArchiveRestore className="w-4 h-4"/>:<Archive className="w-4 h-4"/>}
                   </button>
                   {conv.type==="cotizacion"&&refQuote&&(
-                    <Button variant="secondary" size="sm" icon={<ExternalLink className="w-3 h-3"/>} onClick={()=>onViewQuote(refQuote.id)}>Ver cotización</Button>
+                    <Button variant="secondary" size="sm" icon={<ExternalLink className="w-3 h-3"/>} onClick={()=>onViewQuote(refQuote.id)}>Ver solicitud</Button>
                   )}
                   {conv.type==="orden"&&refOrderId&&(
                     <Button variant="secondary" size="sm" icon={<ExternalLink className="w-3 h-3"/>} onClick={()=>onViewOrder(refOrderId)}>Ver operación</Button>
@@ -1411,6 +1432,11 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                         </div>
                         {isClient&&<Avatar initials={msg.authorName?initialsFromName(msg.authorName):"AG"} size="sm" src={userPhotoUrl ? resolveApiUrl(userPhotoUrl) : undefined}/>}
                       </div>
+                      {conv.type==="orden" && !msg.system && (msg.advertenciaCuenta || posibleCambioDeCuenta(msg.text)) && (
+                        <div role="alert" className="my-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900">
+                          <strong>Cuidado.</strong> Un cambio de cuenta bancaria no se hace por chat. Verifica la cuenta por un canal oficial antes de pagar.
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -1698,14 +1724,14 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                   <div className="rounded-lg bg-amber-50 border border-amber-200 dark:!bg-accent/15 px-2.5 py-2">
                     <p className="text-[10px] font-semibold text-amber-800 dark:text-accent uppercase tracking-wide mb-1">Canal interno</p>
                     <p className="text-[11px] text-amber-900 dark:text-accent leading-snug">
-                      Coordinación entre la empresa y {conv.counterpartName||"el asesor"}. ?salo para indicar
+                      Coordinación entre la empresa y {conv.counterpartName||"una persona de su equipo"}. Úsalo para indicar
                       cuándo actualizar el estado de una operación. El comprador no ve estos mensajes.
                     </p>
                   </div>
                 ):(
                   <>
                     <div>
-                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5">Hablas con</p>
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5">{currentUserRole==="solicitante"&&(conv.counterpartRole==="importador"||conv.counterpartRole==="asesor")?"Te atiende":"Hablas con"}</p>
                       <div className="flex items-center gap-2">
                         <Avatar initials={contraparte.iniciales} size="sm" color={contraparte.color} src={contraparte.fotoUrl||undefined}/>
                         <div className="min-w-0">
@@ -1801,7 +1827,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                   <div>
                     <input ref={orderDocumentInputRef} type="file" className="hidden" onChange={(event)=>{void handleOrderDocumentPick(event);}}/>
                     <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-2">Operación</p>
-                    <div className="space-y-1.5">{[["Código",`ORD-${refOrderId.slice(0, 8).toUpperCase()}`],["Estado",orderStateLabel(refOrder?.status)],["Canal","Chat API"]].map(([k,v])=>(
+                    <div className="space-y-1.5">{[["Código",conv.refCode||`ORD-${refOrderId.slice(0, 8).toUpperCase()}`],["Estado",orderStateLabel(refOrder?.status)],["Canal","Chat API"]].map(([k,v])=>(
                       <div key={k} className="flex justify-between items-start gap-1"><span className="text-[10px] text-muted-foreground">{k}</span><span className="text-[10px] font-medium text-foreground text-right">{v}</span></div>
                     ))}</div>
 
@@ -1813,7 +1839,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                           </Button>
                         ):(
                           <p className="text-[10px] text-muted-foreground">
-                            {refOrder?.status==="entregado"?"La operación ya está entregada.":"Sin siguiente estado disponible."}
+                            {refOrder?.status==="cerrada"?"La operación ya está cerrada con su factura.":"Sin siguiente estado disponible."}
                           </p>
                         )}
                         <Button variant="secondary" size="sm" fullWidth loading={isAttachingOrderDoc} icon={<Upload className="w-3.5 h-3.5"/>} onClick={()=>orderDocumentInputRef.current?.click()}>

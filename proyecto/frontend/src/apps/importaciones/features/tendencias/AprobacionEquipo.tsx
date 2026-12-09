@@ -10,7 +10,7 @@ import { mensajeError } from "./AprobacionComun";
 const ROLES: Record<string, string> = {
   solicitante: "Comprador",
   importador: "Empresa",
-  asesor: "Asesor",
+  asesor: "Equipo de importadora",
   admin: "Admin",
   soporte: "Soporte",
   designer: "Diseño",

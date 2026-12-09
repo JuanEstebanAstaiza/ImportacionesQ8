@@ -34,7 +34,7 @@ El evento se guarda **en la misma transacción** que el cambio de estado: o qued
 | `solicitud_cancelada` | El admin aprueba una recreación por error | Ídem |
 | `propuesta_enviada` | Envío directo o envío de un borrador | Precio total de la propuesta (USD) |
 | `propuesta_editada` | Edición de una propuesta ya enviada | Nuevo precio |
-| `propuesta_en_negociacion` | El cliente abre la negociación (una vez por propuesta) | Precio |
+| `propuesta_en_negociacion` | Evento histórico; el flujo actual abre el chat al crear la orden tras la confirmación mutua | Precio |
 | `propuesta_preaceptada` | Cada marca o retiro de pre-aceptación (lado en `datos`) | Precio |
 | `propuesta_aceptada` | Doble aceptación: se crea el pedido | Precio |
 | `propuesta_descartada` | El cliente eligió otra propuesta (con motivo) | Precio de la descartada |
@@ -101,7 +101,7 @@ Para la cuenta dueña o un asesor; siempre de su propia empresa. `dias=0` es tod
 | `pedidos_por_etapa` | Pedidos actuales por etapa (compra … entrega) |
 | `pedidos_entregados` | Pedidos entregados |
 | `motivos_perdida` | Descartes por motivo: precio, tiempo, condiciones, otro, sin_motivo |
-| `pendientes_responder` | Hasta 20, el más antiguo primero, con `horas_esperando` y `nivel`: `a_tiempo` (< 24 h), `atencion` (24–48 h), `urgente` (> 48 h) |
+| `pendientes_responder` | Hasta 20, el más antiguo primero, con `horas_esperando` y `nivel`: `a_tiempo` (< 1 día hábil), `atencion` (1–2 días hábiles), `urgente` (> 2 días hábiles). Desde 2026-12-08 son **horas hábiles** (sin sábados, domingos ni festivos de Colombia, `utils/dias_habiles.horas_habiles`) y corren desde la publicación, no desde la creación |
 | `trm`, `trm_fuente`, `moneda` | Siempre `COP` |
 
 Las tasas son de cohorte, es decir, sobre lo que entró en el periodo, aunque se cierre después. Por eso no superan el 100 %.

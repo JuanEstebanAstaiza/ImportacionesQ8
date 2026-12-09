@@ -13,8 +13,13 @@ export interface PlatformConfig {
   modulo_educativo_habilitado: boolean;
   /** Registro público abierto; cerrado, las cuentas las crea el equipo. */
   registro_abierto: boolean;
-  /** Cada cotización consume 1 token. */
+  /** Cobro por cotización según el control de gratuidad del administrador. */
   cobro_cotizaciones: boolean;
+  cotizaciones_gratis_lanzamiento: boolean;
+  cursos_gratis: boolean;
+  planes_gratis: boolean;
+  tendencias_gratis: boolean;
+  comisiones_gratis: boolean;
   /** Solo publican solicitudes los cotizantes con plan vigente (lista cerrada). */
   solo_con_plan: boolean;
   /** Apagadas, el formulario de cotización solo ofrece la dirigida. */
@@ -23,10 +28,37 @@ export interface PlatformConfig {
   modulo_liquidaciones_habilitado: boolean;
   /** Zarpi Maquilas: apagado, desaparece del selector, del registro de maquilas y del panel. */
   modulo_maquilas_habilitado: boolean;
+  /** Plazos y cupos editables en Admin › Parámetros de Importación. */
+  parametros_importacion: ParametrosImportacionPublicos;
   correo_contacto: string;
   notificaciones_email: boolean;
   /** Tamaño máximo por archivo subido, en bytes. Ver `lib/limite-subida.ts`. */
   max_subida_bytes: number;
+}
+
+export interface ParametrosImportacionPublicos {
+  dias_revision_solicitud: number;
+  dias_propuestas: number;
+  dias_confirmar_eleccion: number;
+  abiertas_por_comprador: number;
+  propuestas_por_abierta: number;
+  /** Opciones de «¿Dónde lo recibes?» en la nueva solicitud. */
+  lugares_recepcion: string[];
+}
+
+/** Los mismos valores por defecto del backend, mientras carga o con un backend viejo. */
+export const PARAMETROS_IMPORTACION_DEFECTO: ParametrosImportacionPublicos = {
+  dias_revision_solicitud: 1,
+  dias_propuestas: 3,
+  dias_confirmar_eleccion: 2,
+  abiertas_por_comprador: 2,
+  propuestas_por_abierta: 2,
+  lugares_recepcion: ["Bodega o local comercial", "Oficina", "Domicilio", "Lo recojo en la bodega de la importadora"],
+};
+
+/** «1 día hábil» / «3 días hábiles». */
+export function diasHabiles(n: number): string {
+  return `${n} día${n === 1 ? "" : "s"} hábil${n === 1 ? "" : "es"}`;
 }
 
 const DEFAULT_CONFIG: PlatformConfig = {
@@ -35,10 +67,16 @@ const DEFAULT_CONFIG: PlatformConfig = {
   modulo_educativo_habilitado: true,
   registro_abierto: true,
   cobro_cotizaciones: false,
+  cotizaciones_gratis_lanzamiento: true,
+  cursos_gratis: false,
+  planes_gratis: false,
+  tendencias_gratis: true,
+  comisiones_gratis: false,
   solo_con_plan: false,
   cotizaciones_abiertas: true,
   modulo_liquidaciones_habilitado: true,
   modulo_maquilas_habilitado: true,
+  parametros_importacion: PARAMETROS_IMPORTACION_DEFECTO,
   correo_contacto: "contacto@zarpi.co",
   notificaciones_email: false,
   max_subida_bytes: 300 * 1024 * 1024,
@@ -57,7 +95,11 @@ export function usePlatformConfig(): { config: PlatformConfig; isLoading: boolea
     apiRequest<PlatformConfig>("/configuracion-publica")
       .then((respuesta) => {
         if (!cancelled) {
-          setConfig({ ...DEFAULT_CONFIG, ...respuesta });
+          setConfig({
+            ...DEFAULT_CONFIG,
+            ...respuesta,
+            parametros_importacion: { ...PARAMETROS_IMPORTACION_DEFECTO, ...(respuesta.parametros_importacion ?? {}) },
+          });
         }
       })
       .catch(() => {

@@ -66,6 +66,8 @@ class TestComprarCreditos:
         self, client, db_session, test_solicitante, auth_headers_solicitante, monkeypatch
     ):
         monkeypatch.setattr(config, "COBRO_A_SOLICITANTES", True)
+        monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
+        monkeypatch.setattr(config, "COBRO_COTIZACIONES_TOKENS", True)
         response = client.post(
             "/creditos/comprar",
             json={"monto_usd": 10.0},
@@ -96,12 +98,29 @@ class TestComprarCreditos:
 
     def test_comprar_creditos_monto_invalido_si_flag_activo(self, client, auth_headers_solicitante, monkeypatch):
         monkeypatch.setattr(config, "COBRO_A_SOLICITANTES", True)
+        monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", False)
+        monkeypatch.setattr(config, "COBRO_COTIZACIONES_TOKENS", True)
         response = client.post(
             "/creditos/comprar",
             json={"monto_usd": -5.0},
             headers=auth_headers_solicitante
         )
         assert response.status_code == 422
+
+    def test_compra_bloqueada_mientras_cotizar_es_gratis(
+        self, client, db_session, test_solicitante, auth_headers_solicitante, monkeypatch
+    ):
+        monkeypatch.setattr(config, "COBRO_A_SOLICITANTES", True)
+        monkeypatch.setattr(config, "COTIZACIONES_GRATIS_LANZAMIENTO", True)
+
+        response = client.post(
+            "/creditos/comprar",
+            json={"monto_usd": 10.0},
+            headers=auth_headers_solicitante,
+        )
+
+        assert response.status_code == 410
+        assert db_session.query(Pago).filter(Pago.usuario_id == test_solicitante.id).count() == 0
 
 
 class TestSaldoYMovimientos:

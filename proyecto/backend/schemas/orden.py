@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Optional, List, Literal
 from datetime import datetime
 
 class EstadoOrdenItem(BaseModel):
@@ -34,6 +34,10 @@ class OrdenResponse(BaseModel):
     asesor_asignado_id: Optional[str]
     asesor_nombre: Optional[str] = None
     estado: str  # "cotizacion_aceptada", "en_produccion", etc.
+    # «ORD-XXXXXXXX» hasta el anticipo, «OP-XXXXXXXX» después (ver pagos_orden.codigo).
+    codigo: Optional[str] = None
+    # Nombre de la etapa tal como la ve la gente («Anticipo pagado», «Entregado · por facturar»).
+    etapa: Optional[str] = None
     precio_acordado_usd: float
     tiempo_estimado_entrega: Optional[str]
     condiciones_adicionales: Optional[str]
@@ -57,8 +61,17 @@ class ResolverDisputaRequest(BaseModel):
 
 class ComprobantePagoOrdenCreate(BaseModel):
     archivo_id: str
+    hito_pago_id: Optional[str] = None
     monto_cop: Optional[int] = Field(None, ge=0, le=100_000_000_000)
     nota: Optional[str] = Field(None, max_length=500)
+
+
+class SoporteEtapaOrdenCreate(BaseModel):
+    archivo_id: str
+    estado: Literal[
+        "en_produccion", "transito_internacional", "aduana_nacionalizacion",
+        "bodega_local", "entregado", "cerrada",
+    ]
 
 class RechazoComprobanteOrden(BaseModel):
     motivo: str = Field(..., min_length=5, max_length=300)

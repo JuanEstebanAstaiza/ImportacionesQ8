@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, Float, DateTime, Text, JSON, ForeignKey, Boolean
+from sqlalchemy import Column, String, Integer, Float, Date, DateTime, Text, JSON, ForeignKey, Boolean
 from sqlalchemy.orm import relationship, object_session
 from uuid import uuid4
 from datetime import datetime
@@ -26,6 +26,9 @@ class ModalidadImportacion(str, enum.Enum):
 
 class EstadoCotizacion(str, enum.Enum):
     creada = "creada"
+    en_revision = "en_revision"
+    devuelta = "devuelta"
+    rechazada_revision = "rechazada_revision"
     dirigida = "dirigida"
     abierta = "abierta"
     propuestas_recibidas = "propuestas_recibidas"
@@ -33,6 +36,9 @@ class EstadoCotizacion(str, enum.Enum):
     orden_activa = "orden_activa"
     cancelada = "cancelada"  # Semana 4: anulada por error tras una SolicitudRecreacion aprobada
     rechazada = "rechazada"  # La empresa a la que iba dirigida la rechazó (ver motivo_rechazo)
+    vencida = "vencida"
+    # Decisión E: tenía propuestas y el comprador no eligió (ver services/cierre_sin_eleccion.py).
+    cerrada_sin_eleccion = "cerrada_sin_eleccion"
 
 class Cotizacion(Base):
     __tablename__ = "cotizaciones"
@@ -70,6 +76,15 @@ class Cotizacion(Base):
     moneda_precio_objetivo = Column(String(10), nullable=False, default="USD", server_default="USD")
     incoterm = Column(String(50), nullable=False, default="DDP", server_default="DDP")
     notas_adicionales = Column(Text, nullable=True)
+    tiene_proveedor = Column(Boolean, nullable=True)
+    cotizacion_proveedor_archivo_id = Column(String(36), nullable=True)
+    # Campos de la nueva solicitud (documento, C1). «¿Dónde lo recibes?» es una de
+    # las opciones del parámetro `lugares_recepcion` y se exige al publicar; los
+    # demás son «Más detalles (opcional)».
+    lugar_recepcion = Column(String(80), nullable=True)
+    medidas = Column(String(300), nullable=True)
+    color = Column(String(120), nullable=True)
+    fecha_requerida = Column(Date, nullable=True)
     # Parte del shipping mark que aporta el cliente (ej. "prendas control"). Se
     # combina con el prefijo de la empresa importadora para rotular las cajas.
     # Ver `utils/shipping_mark.py`.
@@ -114,8 +129,21 @@ class Cotizacion(Base):
     motivo_eleccion = Column(String(20), nullable=True)
     motivo_eleccion_detalle = Column(Text, nullable=True)
 
+    # --- Cerrada sin elección (decisión E) ---
+    # Motivo del comprador (services/cierre_sin_eleccion.MOTIVOS_CIERRE) o
+    # "sin_respuesta" si se cerró sola. Lo ve Zarpi, no las importadoras.
+    motivo_cierre = Column(String(20), nullable=True)
+    motivo_cierre_detalle = Column(Text, nullable=True)
+    cerrada_en = Column(DateTime, nullable=True)
+    # Cuándo se le avisó al comprador que la solicitud se iba a cerrar.
+    aviso_cierre_en = Column(DateTime, nullable=True)
+
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
     fecha_actualizacion = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    fecha_publicacion = Column(DateTime, nullable=True)
+    fecha_limite_propuestas = Column(DateTime, nullable=True)
+    plazo_suspendido_en = Column(DateTime, nullable=True)
+    plazo_restante_segundos = Column(Float, nullable=True)
 
     # Relaciones
     propuestas = relationship("Propuesta", back_populates="cotizacion")
@@ -166,14 +194,100 @@ class Cotizacion(Base):
 
     @property
     def bloqueada(self):
+        import config
+        session = object_session(self)
+        if self.unidad_cobrada == "gratis":
+            return False
+        if session is not None:
+            from services import configuracion
+
+            gratuidad_configurada = configuracion.obtener(
+                session,
+                "modulos.gratuidad_cotizaciones",
+            )
+            if gratuidad_configurada is not None:
+                if gratuidad_configurada == "1":
+                    return False
+            elif config.COTIZACIONES_GRATIS_LANZAMIENTO:
+                return False
+        elif config.COTIZACIONES_GRATIS_LANZAMIENTO:
+            return False
         if self.desbloqueada_por_puntos:
             return False
         tier = self.tier_solicitante_creacion or self.solicitante_tier
         return ORDEN_TIERS_COTIZANTE.get(tier, 0) < ORDEN_TIERS_COTIZANTE.get(self.tier_minimo_requerido, 0)
 
     @property
+    def propuestas_enviadas(self):
+        """Cupos que ocupa una abierta: sus propuestas ya enviadas (un borrador no cuenta).
+
+        `None` en las dirigidas, que no tienen cupo. El tope es el parámetro
+        `propuestas_por_abierta` (services/parametros_importacion.py).
+        """
+        session = object_session(self)
+        if self.modalidad != "abierta" or session is None or self.id is None:
+            return None
+        from sqlalchemy import func
+        from models.propuesta import EstadoPropuesta, Propuesta
+
+        return session.query(func.count(Propuesta.id)).filter(
+            Propuesta.cotizacion_id == self.id, Propuesta.estado != EstadoPropuesta.borrador.value,
+        ).scalar() or 0
+
+    @property
+    def cupo_propuestas(self):
+        """Tope de propuestas de una abierta (parámetro vigente); `None` en las dirigidas."""
+        session = object_session(self)
+        if self.modalidad != "abierta" or session is None:
+            return None
+        from services import parametros_importacion
+
+        return parametros_importacion.numero(session, "propuestas_por_abierta")
+
+    @property
+    def estado_publico(self) -> str:
+        """El único juego de estados que ve el comprador (C0/C2 del documento).
+
+        En revisión · Devuelta para completar · Publicada · Con propuestas ·
+        Elegida, por confirmar · Conectada · Cerrada sin elección · Vencida sin
+        propuestas; más los finales que el documento no nombra (rechazada en la
+        revisión, rechazada por la importadora de una dirigida, cancelada).
+        """
+        estado = getattr(self.estado, "value", self.estado)
+        if estado in (EstadoCotizacion.creada.value, EstadoCotizacion.en_revision.value):
+            return "en_revision"
+        if estado in (EstadoCotizacion.abierta.value, EstadoCotizacion.dirigida.value):
+            return "publicada"
+        if estado == EstadoCotizacion.propuestas_recibidas.value:
+            from services.cierre_sin_eleccion import eleccion_en_curso
+
+            return "elegida_por_confirmar" if eleccion_en_curso(self) else "con_propuestas"
+        if estado in (EstadoCotizacion.cotizacion_aceptada.value, EstadoCotizacion.orden_activa.value):
+            return "conectada"
+        if estado == EstadoCotizacion.vencida.value:
+            return "vencida_sin_propuestas"
+        if estado == EstadoCotizacion.rechazada_revision.value:
+            return "rechazada"
+        if estado == EstadoCotizacion.rechazada.value:
+            return "rechazada_por_importadora"
+        return estado  # devuelta, cerrada_sin_eleccion, cancelada
+
+    @property
+    def cierre_sin_eleccion_en(self):
+        """Cuándo se cierra sola si el comprador no elige (decisión E); `None` si no corre."""
+        session = object_session(self)
+        if session is None:
+            return None
+        from services.cierre_sin_eleccion import fechas_cierre
+
+        fechas = fechas_cierre(session, self)
+        return fechas[1] if fechas else None
+
+    @property
     def conversacion_id(self):
         if object_session(self) is None:
+            return None
+        if self.conversacion and not self.conversacion.orden_id:
             return None
         return str(self.conversacion.id) if self.conversacion else None
 
@@ -214,15 +328,16 @@ class Cotizacion(Base):
 
         propuesta = next((p for p in self.propuestas if p.estado == "aceptada"), None)
         if propuesta is None:
-            propuesta = next((p for p in self.propuestas if p.estado == "pendiente"), None)
-        if propuesta is None:
             return None
 
         from models.usuario import Usuario
 
         usuario = None
         if self.asesor_asignado_id:
-            usuario = session.query(Usuario).filter(Usuario.id == self.asesor_asignado_id).first()
+            usuario = session.query(Usuario).filter(
+                Usuario.id == self.asesor_asignado_id,
+                Usuario.importador_id == propuesta.importador_id,
+            ).first()
         if usuario is None:
             usuario = session.query(Usuario).filter(
                 Usuario.importador_id == propuesta.importador_id,

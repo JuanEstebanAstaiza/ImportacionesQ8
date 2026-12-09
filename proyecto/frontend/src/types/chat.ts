@@ -21,6 +21,8 @@ export interface ChatMsg {
   authorName?: string;
   /** Aviso automático (reservó, venció, canceló…): se pinta como aviso, no como burbuja. */
   system?: boolean;
+  /** El backend detectó un pedido de pagar a otra cuenta: se muestra la advertencia. */
+  advertenciaCuenta?: boolean;
 }
 
 export interface ChatConv {

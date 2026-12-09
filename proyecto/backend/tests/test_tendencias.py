@@ -27,6 +27,12 @@ def _admin(db_session):
     return crear_usuario_con_token(db_session, rol="admin")
 
 
+def _cobrar_tendencias(db_session):
+    """Apaga «Tendencias gratis» (Admin › Módulos): solo así se vende la suscripción."""
+    configuracion.guardar(db_session, svc.CLAVE_GRATIS, "0")
+    db_session.commit()
+
+
 CIERRE_2027 = Cierre(inicio=date(2027, 1, 20), fin=date(2027, 2, 28), fin_produccion_previa=date(2027, 1, 15))
 
 
@@ -127,6 +133,7 @@ def test_sin_precio_la_suscripcion_no_se_vende(client, db_session):
 
 def test_pago_confirmado_por_webhook_activa_la_suscripcion(client, db_session):
     _, admin = _admin(db_session)
+    _cobrar_tendencias(db_session)
     r = client.put("/tendencias/admin/suscripcion", json={"precio_cop": 49000, "dias_suscripcion": 30},
                    headers=admin)
     assert r.status_code == 200, r.text
@@ -162,6 +169,7 @@ def test_pago_confirmado_por_webhook_activa_la_suscripcion(client, db_session):
 
 
 def test_simular_pago_en_desarrollo(client, db_session):
+    _cobrar_tendencias(db_session)
     configuracion.guardar(db_session, svc.CLAVE_PRECIO_COP, "29000")
     db_session.commit()
     _, comprador = crear_usuario_con_token(db_session)

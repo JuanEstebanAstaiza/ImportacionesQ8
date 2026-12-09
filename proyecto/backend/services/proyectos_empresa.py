@@ -32,7 +32,7 @@ def proyectos_completados_por_importador(
         db.query(Orden.importador_id, func.count(Orden.id))
         .filter(
             Orden.importador_id.in_(ids),
-            Orden.estado == EstadoOrden.entregado.value,
+            Orden.estado.in_((EstadoOrden.entregado.value, EstadoOrden.cerrada.value)),
         )
         .group_by(Orden.importador_id)
         .all()

@@ -3083,7 +3083,7 @@
                 "iniciar"
               ]
             },
-            "description": "Inicia (o reutiliza) la conversación de negociación desde el lado de la empresa.\n\nPensado para que el asesor abra el chat al enviar su propuesta, sin esperar\na que el solicitante invoque `PUT /cotizaciones/{id}/propuestas/aceptar`.\n\nAlias conceptual del gap frontend: `POST /chats/iniciar` → implementado como\n`POST /chat/iniciar` (prefijo REST existente del módulo).",
+            "description": "Inicia (o reutiliza) la conversación de negociación desde el lado de la empresa únicamente después de la confirmación mutua y la creación de la orden. Antes de la Conexión responde 409; no sirve para negociar una propuesta.",
             "body": {
               "mode": "raw",
               "raw": "{}",
@@ -3744,7 +3744,7 @@
                 }
               ]
             },
-            "description": "Abre la negociación con la empresa de una propuesta: crea (o reutiliza) el\nchat con el asesor asignado (o el dueño, si nadie la reclamó) para que\nambas partes negocien antes de la aceptación definitiva.\n\n**Este endpoint NO acepta la propuesta de forma definitiva.** Desde la\nSemana 4, una propuesta solo queda aceptada mediante doble aceptación\nmutua: ver `POST /propuestas/{propuesta_id}/pre-aceptar`. Este paso previo\nsolo habilita el canal de chat para negociar condiciones antes de que\nambas part",
+            "description": "Ruta heredada deshabilitada: devuelve 409 y no acepta propuestas ni abre el chat. El comprador elige con `POST /propuestas/{propuesta_id}/pre-aceptar`; la empresa confirma allí mismo. La orden y el chat de Conexión se crean únicamente después de la confirmación mutua.",
             "body": {
               "mode": "raw",
               "raw": "{}",
@@ -7188,7 +7188,7 @@
                 }
               ]
             },
-            "description": "Edita una propuesta propia (de tu empresa) mientras siga en borrador, o ya\nenviada (`pendiente`) para reflejar ajustes negociados por chat con el\nsolicitante. No se puede editar una propuesta ya aceptada o rechazada.",
+            "description": "Edita una propuesta propia (de tu empresa) mientras siga en borrador o enviada (`pendiente`). La edición no publica mensajes en el chat; la propuesta elegida no se puede editar mientras espera la confirmación. No se puede editar una propuesta ya aceptada o rechazada.",
             "body": {
               "mode": "raw",
               "raw": "{}",
@@ -7269,7 +7269,7 @@
                 }
               ]
             },
-            "description": "Marca (o revierte) la pre-aceptación de tu lado sobre una propuesta enviada\n(doble aceptación mutua, Semana 4).\n\n- El **solicitante** dueño de la cotización marca/revierte el lado \"solicitante\".\n- Solo la cuenta **dueña** (rol `importador`) marca/revierte el lado\n  \"empresa\": el asesor negocia, pero quien compromete a la empresa es su\n  representante, que revisa el chat de la negociación antes de confirmar.\n\nCuando ambos lados quedan en `True` (sin importar el orden), la propuesta\nse finaliza au",
+            "description": "Marca o retira la elección/confirmación de una propuesta enviada. Antes de la confirmación mutua no se abre el chat ni se comparten datos de contacto. Cuando ambas partes confirman, se crea la orden y el chat de Conexión.",
             "body": {
               "mode": "raw",
               "raw": "{}",

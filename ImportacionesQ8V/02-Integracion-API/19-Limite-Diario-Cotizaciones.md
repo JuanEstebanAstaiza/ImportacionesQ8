@@ -32,6 +32,11 @@ Rango válido: 1–10000; fuera de él da `422`. Omitir el campo deja el límite
 
 Cada entrega queda en `recepciones_cotizacion` (`entregada = true`); las abiertas que se saltaron por cupo, con `entregada = false`, y esas no cuentan para el cupo.
 
+**La dirigida ocupa el cupo del día en que se crea (desde 2026-12-08).** El cupo se mira al crearla, también cuando pasa por la revisión de Zarpi, y publicarla en Z1 ya no lo vuelve a mirar: «Publicar» no se traba días después porque la empresa llenó el cupo de ese otro día. `recibidas_hoy` cuenta:
+
+- las recepciones de hoy, salvo las de dirigidas creadas otro día;
+- las dirigidas creadas hoy que siguen `en_revision` o `devuelta`. Todavía no se le entregan a la empresa (no tienen recepción); si se rechazan en revisión, liberan su lugar.
+
 ---
 
 ## `GET /importadores/cupo-diario`
@@ -50,3 +55,9 @@ Cuenta dueña o asesor. Uso del día de su empresa:
 ```
 
 `disponibles_hoy` es `null` cuando la empresa no tiene límite. `reinicia_en` está en UTC.
+# Gratuidad de lanzamiento
+
+Mientras `COTIZACIONES_GRATIS_LANZAMIENTO=true`, crear solicitudes no consume
+créditos, tokens ni puntos de desbloqueo, y no exige un plan. La configuración
+pública informa `cotizaciones_gratis_lanzamiento`; el cobro histórico solo
+vuelve a aplicar al desactivar ese flag y habilitar sus controles respectivos.

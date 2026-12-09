@@ -13,7 +13,7 @@ from models.propuesta import Propuesta, EstadoPropuesta
 from models.evidencia import EvidenciaImportador, EstadoEvidenciaImportador
 from models.chat import ConversacionChat, MensajeChat
 from utils.security import hash_password, create_access_token
-from conftest import crear_empresa_importadora, auth_headers_for, registro_payload, registrar_verificado, crear_usuario_con_token
+from conftest import crear_empresa_importadora, auth_headers_for, registro_payload, registrar_verificado, crear_usuario_con_token, conectar_conversacion
 
 
 @pytest.fixture()
@@ -53,7 +53,8 @@ class TestEvidenciasImportador:
 
         pub = client.get(f"/importadores/{importador.id}/evidencias")
         assert pub.status_code == 200
-        assert any(e["id"] == eid for e in pub.json())
+        publicada = next(e for e in pub.json() if e["id"] == eid)
+        assert set(publicada) == {"id", "tipo", "titulo", "descripcion", "url"}
 
     def test_cola_de_revision_del_admin_con_avisos(self, client, db_session):
         from models.notificacion import Notificacion
@@ -117,6 +118,7 @@ class TestOrganizacionCreditos:
             "razon_social": "Compras SAS",
             "indicativo_pais_telefono": "+57",
             "telefono": "3001234567",
+            "acepto_terminos": True,
             "acepto_politica_datos": True,
         })
         assert r.status_code == 201
@@ -147,6 +149,7 @@ class TestOrganizacionCreditos:
             "razon_social": "Team Buy SAS",
             "indicativo_pais_telefono": "+57",
             "telefono": "3009998887",
+            "acepto_terminos": True,
             "acepto_politica_datos": True,
         })
         assert r.status_code == 201
@@ -160,8 +163,13 @@ class TestOrganizacionCreditos:
         )
         assert inv.status_code == 201
 
+        # Primer inicio desde un dispositivo nuevo: se confirma con el código del correo.
         login = client.post("/auth/login", json={"email": "member_org@example.com", "password": "ClaveSegura1"})
-        member_h = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        assert login.status_code == 200 and login.json()["requiere_otp"] is True, login.text
+        ok = client.post("/auth/login/verificar-otp", json={
+            "challenge_token": login.json()["challenge_token"], "otp": capturado["otp"]})
+        assert ok.status_code == 200, ok.text
+        member_h = {"Authorization": f"Bearer {ok.json()['access_token']}"}
 
         empresa, _ = crear_empresa_importadora(db_session, email_dueño="imp_org_cred@example.com")
         cot = client.post("/cotizaciones", json={
@@ -282,6 +290,8 @@ class TestTraduccion:
         )
         db_session.add(conv)
         db_session.flush()
+        # El chat existe desde la Conexión: cuelga de la Operación.
+        conectar_conversacion(db_session, conv)
         msg = MensajeChat(
             id=str(uuid4()), conversacion_id=conv.id,
             remitente_id=solicitante.id, contenido="Precio demasiado alto",

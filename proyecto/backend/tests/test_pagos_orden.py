@@ -73,7 +73,7 @@ def test_sin_pago_confirmado_la_orden_no_pasa_a_produccion(client, db_session, e
     assert carpeta.parent.nombre == "Operaciones" and carpeta.parent.parent.nombre == "Pagos"
 
     r = client.put(f"/ordenes/{orden.id}/estado", json={"estado": "en_produccion"}, headers=h_dueño)
-    assert r.status_code == 409 and "confirma el pago" in r.text
+    assert r.status_code == 409 and "confirma los pagos acordados" in r.text
 
     # Envía el comprobante: queda en la carpeta y la empresa recibe el aviso.
     archivo = _archivo(db_session, cliente.id)
@@ -135,6 +135,27 @@ def test_la_empresa_rechaza_el_comprobante_y_el_cliente_envia_otro(client, db_se
     assert [x["estado"] for x in pagos["comprobantes"]] == ["pendiente", "rechazado"]
 
 
+def test_resumen_devuelve_total_cop_de_la_propuesta_aceptada(client, db_session, escenario):
+    import json
+
+    orden, cliente = escenario["orden"], escenario["cliente"]
+    orden.condiciones_adicionales = json.dumps({
+        "schema": "propuesta-v2", "totales": {
+            "subtotal_cop": 24405000, "iva_cop": 4636950, "total_cop": 29041950,
+            "unitario_sin_iva_cop": 48810, "unitario_cop": 58084,
+        },
+    })
+    db_session.commit()
+    respuesta = client.get(f"/ordenes/{orden.id}/pagos", headers=auth_headers_for(cliente))
+    assert respuesta.status_code == 200
+    assert respuesta.json()["total_acordado_cop"] == 29041950
+    # O1: subtotal, IVA y total; por unidad «+ IVA» y «con IVA».
+    assert respuesta.json()["valor"] == {
+        "subtotal_cop": 24405000, "iva_cop": 4636950, "total_cop": 29041950,
+        "unitario_sin_iva_cop": 48810, "unitario_con_iva_cop": 58084,
+    }
+
+
 def test_solo_el_cliente_envia_y_solo_la_empresa_confirma(client, db_session, escenario):
     orden, cliente, dueño, asesor = escenario["orden"], escenario["cliente"], escenario["dueño"], escenario["asesor"]
 
@@ -169,3 +190,404 @@ def test_solo_el_cliente_envia_y_solo_la_empresa_confirma(client, db_session, es
     db_session.add(intruso)
     db_session.commit()
     assert client.get(f"/ordenes/{orden.id}/pagos", headers=auth_headers_for(intruso)).status_code == 403
+
+
+def test_pagos_por_hitos_validan_montos_y_soporte_antes_de_avanzar(client, db_session, escenario):
+    import json
+
+    orden, cliente, dueño = escenario["orden"], escenario["cliente"], escenario["dueño"]
+    orden.flujo_operativo_v2 = True
+    orden.condiciones_adicionales = json.dumps({
+        "schema": "propuesta-v2",
+        "totales": {"total_cop": 1_000_000},
+        "formulario": {"hitos_pago": [
+            {
+                "nombre": "Inicio",
+                "porcentaje": 40,
+                "estado_condicion": "cotizacion_aceptada",
+                "condicion": "Al confirmar la operación",
+            },
+            {
+                "nombre": "Embarque",
+                "porcentaje": 60,
+                "estado_condicion": "transito_internacional",
+                "condicion": "Al compartir el soporte de embarque",
+            },
+        ]},
+    })
+    from services.pagos_orden import crear_hitos_pago_orden
+
+    crear_hitos_pago_orden(db_session, orden)
+    db_session.commit()
+    h_cliente, h_dueño = auth_headers_for(cliente), auth_headers_for(dueño)
+
+    resumen = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()
+    assert [h["monto_cop"] for h in resumen["hitos_pago"]] == [400_000, 600_000]
+    assert resumen["puede_subir"] is True
+    archivo_pago = _archivo(db_session, cliente.id, "anticipo.pdf")
+    hito_inicial = resumen["hitos_pago"][0]["id"]
+    assert client.post(
+        f"/ordenes/{orden.id}/pagos",
+        json={"archivo_id": archivo_pago.id, "hito_pago_id": hito_inicial, "monto_cop": 399_999},
+        headers=h_cliente,
+    ).status_code == 422
+    comprobante = client.post(
+        f"/ordenes/{orden.id}/pagos",
+        json={"archivo_id": archivo_pago.id, "hito_pago_id": hito_inicial, "monto_cop": 400_000},
+        headers=h_cliente,
+    )
+    assert comprobante.status_code == 201, comprobante.text
+    assert client.post(
+        f"/ordenes/{orden.id}/pagos/{comprobante.json()['id']}/confirmar",
+        headers=h_dueño,
+    ).status_code == 200
+    resumen = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()
+    assert resumen["total_pagado_cop"] == 400_000
+    assert resumen["saldo_pendiente_cop"] == 600_000
+    assert resumen["pago_confirmado"] is False
+    assert client.put(
+        f"/ordenes/{orden.id}/estado",
+        json={"estado": "en_produccion"},
+        headers=h_dueño,
+    ).status_code == 409
+
+    soporte_produccion = _archivo(db_session, dueño.id, "produccion.pdf")
+    respuesta = client.post(
+        f"/ordenes/{orden.id}/soportes",
+        json={"archivo_id": soporte_produccion.id, "estado": "en_produccion"},
+        headers=h_dueño,
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    from services.pagos_orden import puede_ver_archivo
+
+    assert puede_ver_archivo(
+        db_session, soporte_produccion.id, cliente.id, "solicitante", None,
+    )
+    assert client.put(
+        f"/ordenes/{orden.id}/estado",
+        json={"estado": "en_produccion"},
+        headers=h_dueño,
+    ).status_code == 200
+
+    soporte_transito = _archivo(db_session, dueño.id, "embarque.pdf")
+    assert client.post(
+        f"/ordenes/{orden.id}/soportes",
+        json={"archivo_id": soporte_transito.id, "estado": "transito_internacional"},
+        headers=h_dueño,
+    ).status_code == 201
+    assert client.put(
+        f"/ordenes/{orden.id}/estado",
+        json={"estado": "transito_internacional"},
+        headers=h_dueño,
+    ).status_code == 200
+
+    resumen = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()
+    hito_embarque = resumen["hitos_pago"][1]
+    assert resumen["puede_subir"] is True and hito_embarque["disponible"] is True
+    archivo_final = _archivo(db_session, cliente.id, "saldo.pdf")
+    comprobante_final = client.post(
+        f"/ordenes/{orden.id}/pagos",
+        json={
+            "archivo_id": archivo_final.id,
+            "hito_pago_id": hito_embarque["id"],
+            "monto_cop": 600_000,
+        },
+        headers=h_cliente,
+    )
+    assert comprobante_final.status_code == 201, comprobante_final.text
+    assert client.post(
+        f"/ordenes/{orden.id}/pagos/{comprobante_final.json()['id']}/confirmar",
+        headers=h_dueño,
+    ).status_code == 200
+    resumen = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()
+    assert resumen["total_pagado_cop"] == 1_000_000
+    assert resumen["saldo_pendiente_cop"] == 0
+    assert resumen["pago_confirmado"] is True
+
+
+def test_confirmar_el_anticipo_causa_su_fraccion_de_comision(client, db_session, escenario):
+    """La fracción se causa con el pago que se acaba de confirmar, no con el siguiente:
+    la sesión no hace autoflush y el comprobante recién confirmado debe contar."""
+    import json
+
+    from models.comision import FraccionComision
+    from services.comisiones import registrar_comision_orden
+    from services.pagos_orden import crear_hitos_pago_orden
+
+    orden, cliente, dueño = escenario["orden"], escenario["cliente"], escenario["dueño"]
+    orden.flujo_operativo_v2 = True
+    orden.condiciones_adicionales = json.dumps({
+        "schema": "propuesta-v2",
+        "totales": {"subtotal_cop": 24_405_000, "total_cop": 29_041_950},
+        "formulario": {"hitos_pago": [
+            {"nombre": "Anticipo", "porcentaje": 30, "estado_condicion": "cotizacion_aceptada",
+             "condicion": "Al confirmar la Conexión"},
+            {"nombre": "Al embarcar", "porcentaje": 40, "estado_condicion": "transito_internacional",
+             "condicion": "Con la guía de embarque"},
+            {"nombre": "Contra entrega", "porcentaje": 30, "estado_condicion": "entregado",
+             "condicion": "Al recibir la mercancía"},
+        ]},
+    })
+    crear_hitos_pago_orden(db_session, orden)
+    assert registrar_comision_orden(db_session, orden, dueño.id) is not None
+    db_session.commit()
+
+    h_cliente = auth_headers_for(cliente)
+    anticipo = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()["hitos_pago"][0]
+    archivo = _archivo(db_session, cliente.id, "anticipo.pdf")
+    comprobante = client.post(
+        f"/ordenes/{orden.id}/pagos",
+        json={"archivo_id": archivo.id, "hito_pago_id": anticipo["id"], "monto_cop": anticipo["monto_cop"]},
+        headers=h_cliente,
+    )
+    assert comprobante.status_code == 201, comprobante.text
+    r = client.post(f"/ordenes/{orden.id}/pagos/{comprobante.json()['id']}/confirmar",
+                    headers=auth_headers_for(dueño))
+    assert r.status_code == 200, r.text
+
+    db_session.expire_all()
+    fracciones = db_session.query(FraccionComision).all()
+    assert [f.comprobante_id for f in fracciones] == [comprobante.json()["id"]]
+    # 30 % de la comisión del ejemplo del documento ($1.132.150 + IVA).
+    assert fracciones[0].base_comision_cop == 339_645
+
+
+
+# ── Módulo «Pagos en Importaciones» apagado: pago opcional ──────────────────
+
+HITOS_DOCUMENTO = [
+    {"nombre": "Anticipo", "porcentaje": 30, "estado_condicion": "cotizacion_aceptada",
+     "condicion": "Al confirmar la Conexión"},
+    {"nombre": "Al embarcar", "porcentaje": 40, "estado_condicion": "transito_internacional",
+     "condicion": "Con la guía de embarque"},
+    {"nombre": "Contra entrega", "porcentaje": 30, "estado_condicion": "entregado",
+     "condicion": "Al recibir la mercancía"},
+]
+
+
+@pytest.fixture()
+def pagos_apagados(db_session, escenario):
+    from models.configuracion import CambioConfiguracionPlataforma, ConfiguracionPlataforma
+    from services import modulos
+
+    modulos.fijar(db_session, "pagos_importaciones", False, escenario["dueño"].id)
+    db_session.commit()
+    yield
+    db_session.query(ConfiguracionPlataforma).filter(
+        ConfiguracionPlataforma.clave == "modulos.pagos_importaciones",
+    ).delete(synchronize_session=False)
+    db_session.query(CambioConfiguracionPlataforma).delete()
+    db_session.commit()
+
+
+def _orden_v2(db_session, escenario, hitos):
+    import json
+
+    from services.comisiones import registrar_comision_orden
+    from services.pagos_orden import crear_hitos_pago_orden
+
+    orden = escenario["orden"]
+    orden.flujo_operativo_v2 = True
+    orden.condiciones_adicionales = json.dumps({
+        "schema": "propuesta-v2",
+        "totales": {"subtotal_cop": 24_405_000, "total_cop": 29_041_950},
+        "formulario": {"hitos_pago": hitos},
+    })
+    crear_hitos_pago_orden(db_session, orden)
+    comision = registrar_comision_orden(db_session, orden, escenario["dueño"].id)
+    assert comision is not None
+    db_session.commit()
+    return orden, comision
+
+
+def _avanzar(client, db_session, orden, dueño, estado):
+    h_dueño = auth_headers_for(dueño)
+    soporte = _archivo(db_session, dueño.id, f"{estado}.pdf")
+    assert client.post(f"/ordenes/{orden.id}/soportes", json={"archivo_id": soporte.id, "estado": estado},
+                       headers=h_dueño).status_code == 201
+    return client.put(f"/ordenes/{orden.id}/estado", json={"estado": estado}, headers=h_dueño)
+
+
+def test_pagos_apagados_la_operacion_avanza_sin_comprobante_y_causa_cada_fraccion(
+    client, db_session, escenario, pagos_apagados,
+):
+    from models.comision import FraccionComision
+    from models.orden import HitoPagoOrden
+
+    orden, comision = _orden_v2(db_session, escenario, HITOS_DOCUMENTO)
+    cliente, dueño = escenario["cliente"], escenario["dueño"]
+    resumen = client.get(f"/ordenes/{orden.id}/pagos", headers=auth_headers_for(cliente)).json()
+    assert resumen["pagos_obligatorios"] is False
+
+    # Sin soporte de etapa sigue sin avanzar: lo opcional es el pago, no el soporte.
+    assert client.put(f"/ordenes/{orden.id}/estado", json={"estado": "en_produccion"},
+                      headers=auth_headers_for(dueño)).status_code == 409
+    r = _avanzar(client, db_session, orden, dueño, "en_produccion")
+    assert r.status_code == 200, r.text
+
+    hitos = db_session.query(HitoPagoOrden).filter_by(orden_id=orden.id).order_by(HitoPagoOrden.numero).all()
+    db_session.expire_all()
+    fracciones = db_session.query(FraccionComision).filter_by(comision_id=comision.id).all()
+    assert len(fracciones) == 1
+    anticipo = fracciones[0]
+    assert (anticipo.hito_pago_id, anticipo.comprobante_id, anticipo.etapa) == (hitos[0].id, None, "cotizacion_aceptada")
+    assert anticipo.monto_recaudado_cop == hitos[0].monto_cop
+    assert anticipo.base_comision_cop == 339_645
+
+    # El hito del embarque se causa al dejar el tránsito internacional, no antes.
+    assert _avanzar(client, db_session, orden, dueño, "transito_internacional").status_code == 200
+    db_session.expire_all()
+    assert db_session.query(FraccionComision).filter_by(comision_id=comision.id).count() == 1
+    assert _avanzar(client, db_session, orden, dueño, "aduana_nacionalizacion").status_code == 200
+    db_session.expire_all()
+    fracciones = db_session.query(FraccionComision).filter_by(comision_id=comision.id).order_by(
+        FraccionComision.fecha_creacion).all()
+    assert [f.hito_pago_id for f in fracciones] == [hitos[0].id, hitos[1].id]
+    # Lo causado sigue al recaudo acumulado (70 %): redondeo una sola vez sobre el total.
+    assert sum(f.base_comision_cop for f in fracciones) == round(comision.base_comision_cop * 0.7)
+
+
+def test_pagos_apagados_confirmar_despues_no_cobra_dos_veces(client, db_session, escenario, pagos_apagados):
+    from models.comision import FraccionComision
+
+    orden, comision = _orden_v2(db_session, escenario, HITOS_DOCUMENTO)
+    cliente, dueño = escenario["cliente"], escenario["dueño"]
+    assert _avanzar(client, db_session, orden, dueño, "en_produccion").status_code == 200
+
+    # El pago sigue disponible aunque sea opcional: el cliente sube el anticipo y la empresa lo confirma.
+    h_cliente = auth_headers_for(cliente)
+    anticipo = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()["hitos_pago"][0]
+    archivo = _archivo(db_session, cliente.id, "anticipo.pdf")
+    comprobante = client.post(
+        f"/ordenes/{orden.id}/pagos",
+        json={"archivo_id": archivo.id, "hito_pago_id": anticipo["id"], "monto_cop": anticipo["monto_cop"]},
+        headers=h_cliente,
+    )
+    assert comprobante.status_code == 201, comprobante.text
+    assert client.post(f"/ordenes/{orden.id}/pagos/{comprobante.json()['id']}/confirmar",
+                       headers=auth_headers_for(dueño)).status_code == 200
+    db_session.expire_all()
+    fracciones = db_session.query(FraccionComision).filter_by(comision_id=comision.id).all()
+    assert len(fracciones) == 1 and fracciones[0].comprobante_id is None
+
+
+def test_pagos_encendidos_el_comprobante_confirmado_evita_la_fraccion_por_etapa(client, db_session, escenario):
+    """Con pagos encendidos no se causa nada por etapa: la fracción viene del comprobante."""
+    from models.comision import FraccionComision
+
+    orden, comision = _orden_v2(db_session, escenario, HITOS_DOCUMENTO)
+    cliente, dueño = escenario["cliente"], escenario["dueño"]
+    h_cliente = auth_headers_for(cliente)
+    resumen = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()
+    assert resumen["pagos_obligatorios"] is True
+    assert _avanzar(client, db_session, orden, dueño, "en_produccion").status_code == 409
+
+    anticipo = resumen["hitos_pago"][0]
+    archivo = _archivo(db_session, cliente.id, "anticipo.pdf")
+    comprobante = client.post(
+        f"/ordenes/{orden.id}/pagos",
+        json={"archivo_id": archivo.id, "hito_pago_id": anticipo["id"], "monto_cop": anticipo["monto_cop"]},
+        headers=h_cliente,
+    ).json()
+    client.post(f"/ordenes/{orden.id}/pagos/{comprobante['id']}/confirmar", headers=auth_headers_for(dueño))
+    assert client.put(f"/ordenes/{orden.id}/estado", json={"estado": "en_produccion"},
+                      headers=auth_headers_for(dueño)).status_code == 200
+    db_session.expire_all()
+    fracciones = db_session.query(FraccionComision).filter_by(comision_id=comision.id).all()
+    assert [(f.comprobante_id, f.hito_pago_id, f.etapa) for f in fracciones] == [
+        (comprobante["id"], anticipo["id"], None)]
+
+
+def test_pagos_apagados_sin_calendario_la_comision_se_causa_al_dejar_la_orden(
+    client, db_session, escenario, pagos_apagados,
+):
+    from models.comision import FraccionComision
+
+    orden, comision = _orden_v2(db_session, escenario, [])
+    assert _avanzar(client, db_session, orden, escenario["dueño"], "en_produccion").status_code == 200
+    db_session.expire_all()
+    fracciones = db_session.query(FraccionComision).filter_by(comision_id=comision.id).all()
+    assert len(fracciones) == 1
+    assert fracciones[0].base_comision_cop == comision.base_comision_cop
+    assert fracciones[0].iva_cop == comision.iva_total_cop
+    assert fracciones[0].etapa == "cotizacion_aceptada"
+
+
+
+# ── ORD → OP y cierre con factura ───────────────────────────────────────────
+
+def test_confirmar_el_anticipo_pasa_de_ord_a_op_con_el_mismo_numero(client, db_session, escenario):
+    orden, cliente, dueño = escenario["orden"], escenario["cliente"], escenario["dueño"]
+    numero = orden.id[:8].upper()
+    h_cliente = auth_headers_for(cliente)
+    pagos = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()
+    assert pagos["codigo"] == f"ORD-{numero}" and pagos["etapa"] == "Anticipo pendiente"
+    carpeta_id = pagos["carpeta_id"]
+
+    archivo = _archivo(db_session, cliente.id)
+    comprobante = client.post(f"/ordenes/{orden.id}/pagos", json={"archivo_id": archivo.id, "monto_cop": 6_000_000},
+                              headers=h_cliente).json()
+    assert client.post(f"/ordenes/{orden.id}/pagos/{comprobante['id']}/confirmar",
+                       headers=auth_headers_for(dueño)).status_code == 200
+
+    pagos = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()
+    assert pagos["codigo"] == f"OP-{numero}" and pagos["etapa"] == "Anticipo pagado"
+    # La misma carpeta, renombrada: no se crea otra con el código nuevo.
+    assert pagos["carpeta_id"] == carpeta_id
+    db_session.expire_all()
+    assert db_session.get(Carpeta, carpeta_id).nombre == f"OP-{numero} · Termos de acero"
+    detalle = client.get(f"/ordenes/{orden.id}", headers=h_cliente).json()
+    assert detalle["codigo"] == f"OP-{numero}" and detalle["etapa"] == "Anticipo pagado"
+
+
+def test_pagos_apagados_marcar_la_primera_etapa_la_vuelve_operacion(client, db_session, escenario, pagos_apagados):
+    orden, _ = _orden_v2(db_session, escenario, HITOS_DOCUMENTO)
+    assert _avanzar(client, db_session, orden, escenario["dueño"], "en_produccion").status_code == 200
+    detalle = client.get(f"/ordenes/{orden.id}", headers=auth_headers_for(escenario["cliente"])).json()
+    assert detalle["codigo"] == f"OP-{orden.id[:8].upper()}" and detalle["etapa"] == "En producción"
+
+
+def test_sin_factura_no_se_cierra_y_al_cerrar_se_causa_el_ultimo_hito(client, db_session, escenario, pagos_apagados):
+    from models.comision import FraccionComision
+
+    orden, comision = _orden_v2(db_session, escenario, HITOS_DOCUMENTO)
+    cliente, dueño = escenario["cliente"], escenario["dueño"]
+    for etapa in ("en_produccion", "transito_internacional", "aduana_nacionalizacion", "bodega_local", "entregado"):
+        assert _avanzar(client, db_session, orden, dueño, etapa).status_code == 200, etapa
+    pagos = client.get(f"/ordenes/{orden.id}/pagos", headers=auth_headers_for(dueño)).json()
+    assert pagos["etapa"] == "Entregado · por facturar" and pagos["requiere_factura"] is True
+    assert pagos["estado_siguiente"] == "cerrada" and pagos["puede_subir_soporte"] is True
+
+    r = client.put(f"/ordenes/{orden.id}/estado", json={"estado": "cerrada"}, headers=auth_headers_for(dueño))
+    assert r.status_code == 409 and "factura" in r.json()["detail"]
+
+    notificaciones_antes = db_session.query(Notificacion).filter_by(usuario_id=cliente.id).count()
+    assert _avanzar(client, db_session, orden, dueño, "cerrada").status_code == 200
+    factura = db_session.query(Notificacion).filter_by(usuario_id=cliente.id).order_by(
+        Notificacion.fecha_creacion.desc()).all()
+    assert len(factura) > notificaciones_antes
+    assert any(n.titulo.startswith("Factura de tu operación") for n in factura)
+
+    detalle = client.get(f"/ordenes/{orden.id}", headers=auth_headers_for(cliente)).json()
+    assert detalle["estado"] == "cerrada" and detalle["etapa"] == "Cerrada"
+    # Con los tres hitos causados, la comisión queda completa y exacta.
+    db_session.expire_all()
+    fracciones = db_session.query(FraccionComision).filter_by(comision_id=comision.id).all()
+    assert len(fracciones) == 3
+    assert sum(f.base_comision_cop for f in fracciones) == comision.base_comision_cop
+    assert sum(f.iva_cop for f in fracciones) == comision.iva_total_cop
+
+
+def test_orden_del_flujo_anterior_tampoco_se_cierra_sin_factura(client, db_session, escenario):
+    orden, dueño = escenario["orden"], escenario["dueño"]
+    orden.estado = EstadoOrden.entregado.value
+    db_session.commit()
+    h_dueño = auth_headers_for(dueño)
+    r = client.put(f"/ordenes/{orden.id}/estado", json={"estado": "cerrada"}, headers=h_dueño)
+    assert r.status_code == 409 and "factura" in r.json()["detail"]
+    pagos = client.get(f"/ordenes/{orden.id}/pagos", headers=h_dueño).json()
+    assert pagos["puede_subir_soporte"] is True
+    factura = _archivo(db_session, dueño.id, "factura.pdf")
+    assert client.post(f"/ordenes/{orden.id}/soportes", json={"archivo_id": factura.id, "estado": "cerrada"},
+                       headers=h_dueño).status_code == 201
+    assert client.put(f"/ordenes/{orden.id}/estado", json={"estado": "cerrada"}, headers=h_dueño).status_code == 200

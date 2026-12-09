@@ -19,7 +19,7 @@ alguien lo mira, sin depender de que un proceso aparte esté vivo.
 from __future__ import annotations
 
 import re
-import logging
+import hashlib
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
@@ -38,7 +38,13 @@ from liquidaciones.identidad import ROLES_CLIENTE, cuenta_de, es_empresa, es_equ
 ESTADOS_LOTE = ("en_revision", "publicado", "rechazado", "reservado", "vendido", "cerrado_sin_venta")
 ESTADOS_EN_CATALOGO = ("publicado", "reservado")
 MAX_MENSAJES = 500
-logger = logging.getLogger("importacionesq8")
+ESTADOS_ENTREGA = {
+    "pendiente",
+    "listo_para_recoger",
+    "recogido",
+    "despachado",
+    "recibido",
+}
 
 
 def _ahora() -> datetime:
@@ -53,6 +59,89 @@ def _iso(fecha: Optional[datetime]) -> Optional[str]:
 
 def _error(codigo: int, detalle: str) -> HTTPException:
     return HTTPException(status_code=codigo, detail=detalle)
+
+
+# LQ1: la venta se cierra cuando el lote llegó (recogido o recibido) y el vendedor
+# adjuntó la factura. «Vendida» sin factura con la entrega hecha es «por facturar».
+ENTREGAS_FINALES = ("recogido", "recibido")
+ESTADOS_VENTA = ("vendida", "cerrada")
+
+
+def _por_facturar(op: Dict) -> bool:
+    return op.get("estado") == "vendida" and op.get("estado_entrega") in ENTREGAS_FINALES and not op.get("facturas")
+
+
+def _cerrar_si_completa(db: Database, sql: Optional[Session], operacion_id: str) -> bool:
+    op = db.operaciones.find_one({"_id": operacion_id})
+    if not op or op.get("estado") != "vendida" or op.get("estado_entrega") not in ENTREGAS_FINALES or not op.get("facturas"):
+        return False
+    cambio = db.operaciones.update_one({"_id": operacion_id, "estado": "vendida"},
+                                       {"$set": {"estado": "cerrada", "finalizada_en": _ahora()}})
+    if not cambio.modified_count:
+        return False
+    texto = "Entrega confirmada y factura adjunta: la operación quedó cerrada."
+    chat_reserva.avisar_en_chat(db, sql, op, texto)
+    for lado, cuenta in (("vendedor", op["cuenta_vendedor"]), ("comprador", op["cuenta_comprador"])):
+        avisos.avisar(sql, cuenta=cuenta, tipo="liquidacion_cerrada", titulo="Operación cerrada",
+                      mensaje=f"«{op['lote']['nombre']}»: {texto}", data={"operacion_id": operacion_id, "lado": lado},
+                      enlace=f"/liquidaciones/operaciones/{operacion_id}")
+    return True
+
+
+def pagos_obligatorios(sql: Optional[Session]) -> bool:
+    """Módulo «Pagos en Liquidaciones»: encendido, el vendedor confirma el comprobante
+    y no entrega (listo para recoger o despachado) sin un pago confirmado."""
+    if sql is None:
+        return True
+    from services import modulos
+
+    return modulos.activo(sql, "pagos_liquidaciones")
+
+
+def _estado_comprobante(referencia: Dict) -> str:
+    # Los comprobantes anteriores a la revisión no tienen estado: quedan por revisar.
+    return referencia.get("estado") or "enviado"
+
+
+def _pago_confirmado(op: Dict) -> bool:
+    return any(_estado_comprobante(r) == "confirmado" for r in op.get("comprobantes_pago", []) if isinstance(r, dict))
+
+
+def transicion_entrega_valida(entrega: str, actual: str, siguiente: str, lado: str) -> bool:
+    transiciones = {
+        ("comprador_recoge", "pendiente", "listo_para_recoger", "vendedor"),
+        ("comprador_recoge", "listo_para_recoger", "recogido", "comprador"),
+        ("vendedor_despacha", "pendiente", "despachado", "vendedor"),
+        ("vendedor_despacha", "despachado", "recibido", "comprador"),
+    }
+    return (entrega, actual, siguiente, lado) in transiciones
+
+
+def _clave_lectura(cuenta: str) -> str:
+    return hashlib.sha256(cuenta.encode("utf-8")).hexdigest()
+
+
+def _notificar_disponibilidad(db: Database, sql: Optional[Session], lote: Dict) -> None:
+    if lote.get("estado") != "publicado":
+        return
+    ahora = _ahora()
+    suscripciones = db.avisos_disponibilidad.find({"lote_id": lote["_id"], "estado": "pendiente"})
+    for suscripcion in suscripciones:
+        reclamada = db.avisos_disponibilidad.update_one(
+            {"_id": suscripcion["_id"], "estado": "pendiente"},
+            {"$set": {"estado": "avisado", "avisado_en": ahora}},
+        )
+        if not reclamada.modified_count:
+            continue
+        avisos.avisar(
+            sql,
+            cuenta=suscripcion["cuenta"],
+            tipo="liquidacion_disponible",
+            titulo="El lote volvió a estar disponible",
+            mensaje=f"«{lote['nombre']}» está disponible para reservar. No se reservó automáticamente.",
+            data={"lote_id": lote["_id"]},
+            enlace=f"/liquidaciones/lotes/{lote['_id']}",
+        )
 
 
 # ==================== Activación ====================
@@ -154,6 +243,51 @@ def requerir_activa(db: Database, usuario: dict) -> Dict:
     return activacion
 
 
+def estado_aviso_disponibilidad(db: Database, usuario: dict, lote_id: str) -> Dict:
+    lote = db.lotes.find_one({"_id": lote_id}, {"estado": 1, "cuenta_vendedor": 1})
+    if not lote:
+        raise _error(status.HTTP_404_NOT_FOUND, "Liquidación no encontrada")
+    cuenta = cuenta_de(usuario)
+    if lote.get("cuenta_vendedor") == cuenta:
+        return {"suscrito": False}
+    fila = db.avisos_disponibilidad.find_one(
+        {"lote_id": lote_id, "cuenta": cuenta, "estado": "pendiente"},
+        {"_id": 1},
+    )
+    return {"suscrito": bool(fila)}
+
+
+def suscribir_disponibilidad(db: Database, usuario: dict, lote_id: str) -> Dict:
+    if usuario["rol"] not in ROLES_CLIENTE:
+        raise _error(status.HTTP_403_FORBIDDEN, "Solo una cuenta cliente puede recibir este aviso")
+    lote = db.lotes.find_one({"_id": lote_id}, {"estado": 1, "cuenta_vendedor": 1, "nombre": 1})
+    if not lote:
+        raise _error(status.HTTP_404_NOT_FOUND, "Liquidación no encontrada")
+    cuenta = cuenta_de(usuario)
+    if lote.get("cuenta_vendedor") == cuenta:
+        raise _error(status.HTTP_400_BAD_REQUEST, "No puedes suscribirte a tu propio lote")
+    if lote.get("estado") != "reservado":
+        raise _error(status.HTTP_409_CONFLICT, "El lote no está reservado por otro comprador")
+    if db.operaciones.find_one({"lote_id": lote_id, "cuenta_comprador": cuenta,
+                                "estado": {"$in": ["activa", *ESTADOS_VENTA]}}, {"_id": 1}):
+        raise _error(status.HTTP_409_CONFLICT, "Ya tienes una operación con este lote")
+    db.avisos_disponibilidad.update_one(
+        {"lote_id": lote_id, "cuenta": cuenta},
+        {"$set": {"estado": "pendiente", "suscrito_en": _ahora()},
+         "$setOnInsert": {"_id": str(uuid4())}},
+        upsert=True,
+    )
+    return {"suscrito": True, "mensaje": "Te avisaremos si el lote vuelve a estar disponible."}
+
+
+def cancelar_suscripcion_disponibilidad(db: Database, usuario: dict, lote_id: str) -> Dict:
+    db.avisos_disponibilidad.update_one(
+        {"lote_id": lote_id, "cuenta": cuenta_de(usuario), "estado": "pendiente"},
+        {"$set": {"estado": "cancelado", "cancelado_en": _ahora()}},
+    )
+    return {"suscrito": False}
+
+
 def _contacto_publico(activacion: Optional[Dict]) -> Optional[Dict]:
     if not activacion:
         return None
@@ -181,8 +315,12 @@ def vencer_pendientes(db: Database, sql: Optional[Session] = None) -> None:
             continue
         lote = db.lotes.find_one({"_id": op["lote_id"]}) or {}
         nuevo = "cerrado_sin_venta" if lote.get("cierra_en") and lote["cierra_en"] <= ahora else "publicado"
-        db.lotes.update_one({"_id": op["lote_id"], "estado": "reservado"},
-                            {"$set": {"estado": nuevo, "actualizado_en": ahora}})
+        liberado = db.lotes.update_one({"_id": op["lote_id"], "estado": "reservado"},
+                                       {"$set": {"estado": nuevo, "actualizado_en": ahora}})
+        if liberado.modified_count and nuevo == "publicado":
+            lote_liberado = db.lotes.find_one({"_id": op["lote_id"]})
+            if lote_liberado:
+                _notificar_disponibilidad(db, sql, lote_liberado)
         chat_reserva.avisar_en_chat(db, sql, op, "La reserva venció sin marcarse como vendida. "
                                     "El lote volvió a estar disponible.")
         avisos.avisar(sql, cuenta=op["cuenta_comprador"], tipo="liquidacion_reserva_vencida",
@@ -447,7 +585,7 @@ def catalogo(
     if condicion:
         filtro["condicion"] = condicion
     if entrega:
-        filtro["entrega"] = entrega
+        filtro["entrega"] = {"$in": [entrega, "ambas"]} if entrega != "ambas" else "ambas"
     texto = _filtro_texto(q)
     if texto:
         filtro.update(texto)
@@ -487,8 +625,12 @@ def detalle_lote(db: Database, sql: Optional[Session], usuario: Optional[dict], 
     salida["mi_operacion_id"] = None
     if usuario:
         op = db.operaciones.find_one({"lote_id": lote_id, "cuenta_comprador": cuenta_de(usuario),
-                                      "estado": {"$in": ["activa", "vendida"]}})
+                                      "estado": {"$in": ["activa", *ESTADOS_VENTA]}})
         salida["mi_operacion_id"] = op["_id"] if op else None
+        if lote.get("estado") == "reservado" and not propio and not salida["mi_operacion_id"]:
+            salida["aviso_disponibilidad_suscrito"] = bool(db.avisos_disponibilidad.find_one(
+                {"lote_id": lote_id, "cuenta": cuenta_de(usuario), "estado": "pendiente"}, {"_id": 1}
+            ))
     return salida
 
 
@@ -582,18 +724,32 @@ def lotes_admin(db: Database, sql: Session, usuario: dict, *, estado: Optional[s
 
 # ==================== Operaciones ====================
 
-def reservar(db: Database, sql: Session, usuario: dict, lote_id: str) -> Dict:
+def reservar(db: Database, sql: Session, usuario: dict, lote_id: str,
+             metodo_entrega: Optional[str] = None) -> Dict:
     if usuario["rol"] not in ROLES_CLIENTE:
         raise _error(status.HTTP_403_FORBIDDEN, "El equipo de Zarpi no compra lotes")
     activacion = requerir_activa(db, usuario)
     vencer_pendientes(db, sql)
     cuenta = cuenta_de(usuario)
     ahora = _ahora()
+    actual = db.lotes.find_one({"_id": lote_id}, {"entrega": 1, "estado": 1})
+    if actual and actual.get("estado") == "publicado":
+        entrega_publicada = actual.get("entrega")
+        if entrega_publicada == "ambas" and metodo_entrega is None:
+            raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "Elige la forma de entrega antes de confirmar la reserva")
+        if entrega_publicada != "ambas" and metodo_entrega not in (None, entrega_publicada):
+            raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "La forma de entrega elegida no está disponible")
+        if metodo_entrega not in (None, "vendedor_despacha", "comprador_recoge"):
+            raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "La forma de entrega elegida no está disponible")
+        entrega_elegida = metodo_entrega or entrega_publicada
+    else:
+        entrega_elegida = None
 
     # El primero en dar clic se lo lleva: la actualización es condicional y
     # atómica, así que de dos clics simultáneos solo uno encuentra el lote publicado.
     lote = db.lotes.find_one_and_update(
-        {"_id": lote_id, "estado": "publicado", "cierra_en": {"$gt": ahora}, "cuenta_vendedor": {"$ne": cuenta}},
+        {"_id": lote_id, "estado": "publicado", "entrega": actual.get("entrega") if actual else None,
+         "cierra_en": {"$gt": ahora}, "cuenta_vendedor": {"$ne": cuenta}},
         {"$set": {"estado": "reservado", "actualizado_en": ahora}},
         return_document=ReturnDocument.AFTER,
     )
@@ -612,7 +768,8 @@ def reservar(db: Database, sql: Session, usuario: dict, lote_id: str) -> Dict:
         "lote_id": lote_id,
         "lote": {
             "nombre": lote["nombre"], "unidades": lote["unidades"], "unidad_venta": lote.get("unidad_venta"),
-            "precio_cop": lote["precio_cop"], "entrega": lote["entrega"], "ciudad": lote.get("ciudad"),
+            "precio_cop": lote["precio_cop"], "entrega": entrega_elegida,
+            "entrega_publicada": lote["entrega"], "ciudad": lote.get("ciudad"),
             "foto": (lote.get("fotos") or [None])[0],
         },
         "cuenta_vendedor": lote["cuenta_vendedor"],
@@ -621,6 +778,11 @@ def reservar(db: Database, sql: Session, usuario: dict, lote_id: str) -> Dict:
         "vendedor": {"razon_social": vendedor.get("razon_social"), "nit": vendedor.get("nit")},
         "comprador": {"razon_social": activacion.get("razon_social"), "nit": activacion.get("nit")},
         "estado": "activa",
+        "estado_entrega": "pendiente",
+        "historial_entrega": [],
+        "novedades": [],
+        "soportes_entrega": [],
+        "lecturas_por_cuenta": {},
         "reservada_en": ahora,
         "vence_en": ahora + timedelta(hours=horas),
         "comprobantes_pago": [],
@@ -628,7 +790,7 @@ def reservar(db: Database, sql: Session, usuario: dict, lote_id: str) -> Dict:
         "total_mensajes": 0,
         "ultimo_mensaje_en": ahora,
         "cerrada_en": None,
-        chat_reserva.CAMPO_EN_SUITE: True,
+        chat_reserva.CAMPO_EN_SUITE: False,
     }
     try:
         db.operaciones.insert_one(operacion)
@@ -640,9 +802,6 @@ def reservar(db: Database, sql: Session, usuario: dict, lote_id: str) -> Dict:
         db.lotes.update_one({"_id": lote_id, "estado": "reservado"}, {"$set": {"estado": "publicado"}})
         raise
 
-    # La reserva ya es del comprador: si el chat falla aquí no se le devuelve un
-    # error (vería «falló» con el lote ya apartado). El chat se abre solo la
-    # próxima vez que alguno entre a la reserva o a «Chats».
     chat_reserva.avisar_en_chat(db, sql, operacion,
                                 f"{activacion.get('razon_social')} reservó el lote. Los datos de contacto ya "
                                 "están visibles para las dos partes.")
@@ -696,6 +855,17 @@ def a_operacion_resumen(op: Dict, usuario: Optional[dict] = None) -> Dict:
         "cerrada_en": _iso(op.get("cerrada_en")),
         "total_mensajes": op.get("total_mensajes", 0),
         "ultimo_mensaje_en": _iso(op.get("ultimo_mensaje_en")),
+        "estado_entrega": op.get("estado_entrega", "pendiente"),
+        "por_facturar": _por_facturar(op),
+        "finalizada_en": _iso(op.get("finalizada_en")),
+        "historial_entrega": [
+            {**evento, "fecha": _iso(evento.get("fecha"))}
+            for evento in op.get("historial_entrega", [])
+        ],
+        "novedades": [
+            {**novedad, "fecha": _iso(novedad.get("fecha"))}
+            for novedad in op.get("novedades", [])
+        ],
     }
 
 
@@ -709,46 +879,86 @@ def detalle_operacion(db: Database, sql: Optional[Session], usuario: dict, opera
         "vendedor": _contacto_publico(obtener_activacion(db, op["cuenta_vendedor"])),
         "comprador": _contacto_publico(obtener_activacion(db, op["cuenta_comprador"])),
     }
-    salida["comprobantes_pago"] = [archivos.ref_documento(r) for r in op.get("comprobantes_pago", [])]
+    salida["comprobantes_pago"] = [
+        {**archivos.ref_documento(r), "estado": _estado_comprobante(r if isinstance(r, dict) else {})}
+        for r in op.get("comprobantes_pago", [])
+    ]
+    salida["pagos_obligatorios"] = pagos_obligatorios(sql)
+    salida["pago_confirmado"] = _pago_confirmado(op)
     salida["facturas"] = [archivos.ref_documento(r) for r in op.get("facturas", [])]
+    salida["soportes_entrega"] = [archivos.ref_documento(r) for r in op.get("soportes_entrega", [])]
     salida["mensajes"] = _mensajes_de(db, sql, op, usuario)
     return salida
 
 
 def _mensajes_de(db: Database, sql: Optional[Session], op: Dict, usuario: dict) -> List[Dict]:
-    """Los últimos mensajes del chat de la reserva, vistos por `usuario`."""
-    if sql is None:
-        return []
-    from models.chat import MensajeChat
+    """Combina el historial embebido con los mensajes históricos de la suite."""
+    from models.chat import ConversacionChat, MensajeChat, TipoConversacion
     from models.usuario import Usuario
+    from models.documental import Archivo, MensajeAdjunto
 
-    try:
-        chat_reserva.asegurar_conversacion(db, sql, op)
-    except chat_reserva.ERRORES_CHAT:
-        # La ficha sigue sirviendo (estado, contactos, documentos) aunque el chat no.
-        sql.rollback()
-        logger.exception("No se pudo abrir el chat de la reserva %s", op["_id"])
-    mensajes = (sql.query(MensajeChat).filter(MensajeChat.conversacion_id == op["_id"])
-                .order_by(MensajeChat.fecha_envio.desc(), MensajeChat.id.desc()).limit(MAX_MENSAJES).all())
-    mensajes.reverse()
+    mensajes = []
+    if op.get(chat_reserva.CAMPO_EN_SUITE) is not False:
+        if sql is None:
+            raise RuntimeError("Se necesita SQL para consultar el historial anterior de la reserva")
+        mensajes = (sql.query(MensajeChat)
+                    .join(ConversacionChat, ConversacionChat.id == MensajeChat.conversacion_id)
+                    .filter(MensajeChat.conversacion_id == op["_id"],
+                            ConversacionChat.tipo == TipoConversacion.reserva.value)
+                    .order_by(MensajeChat.fecha_envio.desc(), MensajeChat.id.desc()).limit(MAX_MENSAJES).all())
+    propios = list(db.mensajes.find({"operacion_id": op["_id"]})
+                   .sort([("fecha", -1), ("_id", -1)]).limit(MAX_MENSAJES))
     remitentes = {str(m.remitente_id) for m in mensajes}
+    remitentes.update(str(m["remitente_id"]) for m in propios
+                      if m["tipo"] != "sistema" and not m.get("remitente_cuenta") and m.get("remitente_id"))
+    if remitentes and sql is None:
+        raise RuntimeError("Se necesita SQL para identificar a los autores del historial")
     nombres = {str(u.id): u.nombre for u in sql.query(Usuario.id, Usuario.nombre)
                .filter(Usuario.id.in_(remitentes)).all()} if remitentes else {}
-    lados = chat_reserva.lados_de_usuarios(sql, op, remitentes)
+    lados = chat_reserva.lados_de_usuarios(sql, op, remitentes) if remitentes else {}
     mi_lado = _lado(op, usuario)
-    salida = []
+    historicos = {}
+    if mensajes:
+        filas = (sql.query(MensajeAdjunto, Archivo)
+                 .join(Archivo, Archivo.id == MensajeAdjunto.archivo_id)
+                 .filter(MensajeAdjunto.mensaje_id.in_([m.id for m in mensajes]),
+                         MensajeAdjunto.deleted_at.is_(None), Archivo.deleted_at.is_(None)).all())
+        for enlace, archivo in filas:
+            adjuntos = historicos.setdefault(str(enlace.mensaje_id), {})
+            clave = (archivo.nombre, archivo.size_bytes)
+            if clave not in adjuntos or archivo.owner_user_id == usuario["user_id"]:
+                adjuntos[clave] = {"id": archivo.id, "nombre": archivo.nombre,
+                                   "url": f"/documentos/archivos/{archivo.id}/descargar"}
+    salida = {}
+    fechas = {}
     for m in mensajes:
         meta = (m.metadata_json or {}).get(chat_reserva.CLAVE_METADATA) or {}
         if m.tipo == "sistema":
             autor = "equipo" if meta.get("autor") == chat_reserva.AUTOR_EQUIPO else "sistema"
         else:
             autor = "yo" if lados.get(str(m.remitente_id)) == mi_lado else "contraparte"
-        salida.append({
+        salida[str(m.id)] = {
             "id": str(m.id), "tipo": str(m.tipo), "autor": autor,
             "remitente_nombre": meta.get("autor") or nombres.get(str(m.remitente_id)),
             "contenido": m.contenido, "archivo": meta.get("archivo"), "fecha": _iso(m.fecha_envio),
-        })
-    return salida
+            "adjuntos": list(historicos.get(str(m.id), {}).values()),
+        }
+        fechas[str(m.id)] = m.fecha_envio
+    for m in propios:
+        if m["_id"] in salida:
+            continue
+        es_mio = (m.get("remitente_cuenta") == cuenta_de(usuario) if m.get("remitente_cuenta")
+                  else mi_lado in ("comprador", "vendedor") and lados.get(str(m.get("remitente_id"))) == mi_lado)
+        autor = ("equipo" if m.get("remitente_id") else "sistema") if m["tipo"] == "sistema" else (
+            "yo" if es_mio else "contraparte")
+        salida[m["_id"]] = {
+            "id": m["_id"], "tipo": m["tipo"], "autor": autor,
+            "remitente_nombre": m.get("remitente_nombre"), "contenido": m["contenido"],
+            "archivo": m.get("archivo"), "fecha": _iso(m["fecha"]), "adjuntos": [],
+        }
+        fechas[m["_id"]] = m["fecha"]
+    ids = sorted(salida, key=lambda ident: (fechas[ident], ident))[-MAX_MENSAJES:]
+    return [salida[ident] for ident in ids]
 
 
 def operaciones(db: Database, sql: Session, usuario: dict, lado: str) -> List[Dict]:
@@ -758,6 +968,93 @@ def operaciones(db: Database, sql: Session, usuario: dict, lado: str) -> List[Di
     return [a_operacion_resumen(op, usuario) for op in filas]
 
 
+def bandeja_conversaciones(db: Database, sql: Session, usuario: dict) -> List[Dict]:
+    vencer_pendientes(db, sql)
+    cuenta = cuenta_de(usuario)
+    filas = db.operaciones.find({"$or": [{"cuenta_comprador": cuenta}, {"cuenta_vendedor": cuenta}]}).sort(
+        "ultimo_mensaje_en", -1
+    ).limit(300)
+    salida = []
+    for op in filas:
+        lado = _lado(op, usuario)
+        clave_lectura = _clave_lectura(cuenta)
+        ultimo = db.mensajes.find_one({"operacion_id": op["_id"]}, sort=[("fecha", -1), ("_id", -1)])
+        if ultimo:
+            ultimo_texto = ultimo.get("contenido") or "Documento adjunto"
+            ultima_fecha = ultimo.get("fecha")
+        else:
+            ultimo_texto = ""
+            ultima_fecha = None
+
+        no_leidos = 0
+        if op.get(chat_reserva.CAMPO_EN_SUITE) is False:
+            lectura = op.get("lecturas_por_cuenta", {}).get(clave_lectura)
+            filtro: Dict[str, Any] = {"operacion_id": op["_id"], "remitente_cuenta": {"$ne": cuenta}}
+            if lectura:
+                filtro["fecha"] = {"$gt": lectura}
+            no_leidos = db.mensajes.count_documents(filtro)
+        else:
+            from models.chat import LecturaConversacion, MensajeChat
+
+            lectura = sql.query(LecturaConversacion).filter(
+                LecturaConversacion.conversacion_id == op["_id"],
+                LecturaConversacion.usuario_id == str(usuario["user_id"]),
+            ).first()
+            consulta = sql.query(MensajeChat).filter(
+                MensajeChat.conversacion_id == op["_id"],
+                MensajeChat.remitente_id != str(usuario["user_id"]),
+            )
+            if lectura:
+                consulta = consulta.filter(MensajeChat.fecha_envio > lectura.fecha_ultima_lectura)
+            no_leidos = int(consulta.count())
+            ultimo_sql = sql.query(MensajeChat).filter(
+                MensajeChat.conversacion_id == op["_id"],
+            ).order_by(MensajeChat.fecha_envio.desc()).first()
+            if ultimo_sql and (ultima_fecha is None or ultimo_sql.fecha_envio > ultima_fecha):
+                ultimo_texto = ultimo_sql.contenido
+                ultima_fecha = ultimo_sql.fecha_envio
+
+        resumen = a_operacion_resumen(op, usuario)
+        salida.append({
+            "id": resumen["id"],
+            "modulo": "liquidaciones",
+            "lado": lado,
+            "operacion": resumen["id"][:8].upper(),
+            "lote_nombre": (op.get("lote") or {}).get("nombre", "Lote"),
+            "contraparte": ((op.get("vendedor") if lado == "comprador" else op.get("comprador")) or {}).get("razon_social"),
+            "estado": op.get("estado"),
+            "no_leidos": no_leidos,
+            "ultimo_mensaje": ultimo_texto,
+            "ultima_fecha": _iso(ultima_fecha),
+        })
+    return salida
+
+
+def marcar_conversacion_leida(db: Database, sql: Session, usuario: dict, operacion_id: str) -> None:
+    op = _operacion_visible(db, usuario, operacion_id)
+    ahora = _ahora()
+    if op.get(chat_reserva.CAMPO_EN_SUITE) is False:
+        db.operaciones.update_one(
+            {"_id": operacion_id},
+            {"$set": {f"lecturas_por_cuenta.{_clave_lectura(cuenta_de(usuario))}": ahora}},
+        )
+        return
+
+    from models.chat import LecturaConversacion
+
+    lectura = sql.query(LecturaConversacion).filter(
+        LecturaConversacion.conversacion_id == operacion_id,
+        LecturaConversacion.usuario_id == str(usuario["user_id"]),
+    ).first()
+    if lectura:
+        lectura.fecha_ultima_lectura = ahora
+    else:
+        sql.add(LecturaConversacion(
+            conversacion_id=operacion_id, usuario_id=str(usuario["user_id"]), fecha_ultima_lectura=ahora,
+        ))
+    sql.commit()
+
+
 def enviar_mensaje(db: Database, sql: Session, usuario: dict, operacion_id: str, contenido: str) -> Dict:
     op = _operacion_visible(db, usuario, operacion_id)
     lado = _lado(op, usuario)
@@ -765,18 +1062,20 @@ def enviar_mensaje(db: Database, sql: Session, usuario: dict, operacion_id: str,
         raise _error(status.HTTP_403_FORBIDDEN, "El equipo interviene desde el panel de monitoreo")
     if op["estado"] in ("cancelada", "vencida"):
         raise _error(status.HTTP_409_CONFLICT, "Esta operación está cerrada")
-    mensaje = chat_reserva.registrar_mensaje(db, sql, op, contenido=contenido, remitente_id=usuario["user_id"])
+    activacion = obtener_activacion(db, cuenta_de(usuario)) or {}
+    mensaje = chat_reserva.registrar_mensaje(
+        db, sql, op, contenido=contenido, remitente_id=usuario["user_id"],
+        remitente_cuenta=cuenta_de(usuario), autor=activacion.get("contacto") or activacion.get("razon_social"))
     otra = op["cuenta_vendedor"] if lado == "comprador" else op["cuenta_comprador"]
     avisos.avisar(sql, cuenta=otra, tipo="liquidacion_mensaje", titulo="Nuevo mensaje en una operación",
                   mensaje=f"«{op['lote']['nombre']}»: {contenido[:120]}",
                   data={"operacion_id": operacion_id, "lado": _otro_lado(lado)})
-    activacion = obtener_activacion(db, cuenta_de(usuario)) or {}
-    return {"id": str(mensaje.id), "tipo": "texto", "autor": "yo",
+    return {"id": str(mensaje["_id"]), "tipo": "texto", "autor": "yo",
             "remitente_nombre": activacion.get("contacto") or activacion.get("razon_social"),
-            "contenido": contenido, "archivo": None, "fecha": _iso(mensaje.fecha_envio)}
+            "contenido": contenido, "archivo": None, "fecha": _iso(mensaje["fecha"])}
 
 
-def _cerrar_operacion(db: Database, op: Dict, nuevo_estado: str, extra: Dict) -> None:
+def _cerrar_operacion(db: Database, op: Dict, nuevo_estado: str, extra: Dict) -> str:
     ahora = _ahora()
     cambio = db.operaciones.update_one(
         {"_id": op["_id"], "estado": "activa"},
@@ -791,6 +1090,7 @@ def _cerrar_operacion(db: Database, op: Dict, nuevo_estado: str, extra: Dict) ->
         estado_lote = "cerrado_sin_venta" if lote.get("cierra_en") and lote["cierra_en"] <= ahora else "publicado"
     db.lotes.update_one({"_id": op["lote_id"], "estado": "reservado"},
                         {"$set": {"estado": estado_lote, "actualizado_en": ahora}})
+    return estado_lote
 
 
 def marcar_vendido(db: Database, sql: Session, usuario: dict, operacion_id: str) -> Dict:
@@ -811,8 +1111,14 @@ def cancelar(db: Database, sql: Session, usuario: dict, operacion_id: str, motiv
     op = _operacion_visible(db, usuario, operacion_id)
     lado = _lado(op, usuario)
     motivo = (motivo or "").strip() or None
-    _cerrar_operacion(db, op, "cancelada", {"cancelada_por": usuario["user_id"], "cancelada_por_lado": lado,
-                                             "motivo_cancelacion": motivo})
+    estado_lote = _cerrar_operacion(
+        db, op, "cancelada",
+        {"cancelada_por": usuario["user_id"], "cancelada_por_lado": lado, "motivo_cancelacion": motivo},
+    )
+    if estado_lote == "publicado":
+        lote_liberado = db.lotes.find_one({"_id": op["lote_id"]})
+        if lote_liberado:
+            _notificar_disponibilidad(db, sql, lote_liberado)
     quien = {"comprador": "El comprador", "vendedor": "El vendedor", "equipo": "El equipo de Zarpi"}[lado]
     texto = f"{quien} canceló la reserva." + (f" Motivo: {motivo}" if motivo else "") + \
         " El lote volvió a estar disponible."
@@ -841,6 +1147,8 @@ def adjuntar(db: Database, sql: Session, usuario: dict, operacion_id: str, archi
     except archivos.ArchivoInvalido as exc:
         raise _error(status.HTTP_400_BAD_REQUEST, str(exc))
     referencia["subido_en"] = _iso(_ahora())
+    if tipo == "comprobante_pago":
+        referencia["estado"] = "enviado"
     campo = "comprobantes_pago" if tipo == "comprobante_pago" else "facturas"
     agregado = db.operaciones.update_one({"_id": operacion_id, f"{campo}.id": {"$ne": archivo_id}},
                                          {"$push": {campo: referencia}})
@@ -849,13 +1157,171 @@ def adjuntar(db: Database, sql: Session, usuario: dict, operacion_id: str, archi
 
     info = archivos.ref_documento(referencia)
     nombre = "el comprobante de pago" if tipo == "comprobante_pago" else "la factura"
+    activacion = obtener_activacion(db, cuenta_de(usuario)) or {}
     chat_reserva.avisar_en_chat(db, sql, op, f"Adjuntó {nombre}.", tipo="archivo",
-                                remitente_id=usuario["user_id"], archivo=info)
+                               remitente_id=usuario["user_id"], remitente_cuenta=cuenta_de(usuario),
+                               autor=activacion.get("contacto") or activacion.get("razon_social"), archivo=info)
     otra = op["cuenta_vendedor"] if lado == "comprador" else op["cuenta_comprador"]
     avisos.avisar(sql, cuenta=otra, tipo=f"liquidacion_{tipo}",
                   titulo="Nuevo documento en una operación",
                   mensaje=f"«{op['lote']['nombre']}»: la otra parte adjuntó {nombre}.",
                   data={"operacion_id": operacion_id, "lado": _otro_lado(lado)})
+    if tipo == "factura":
+        _cerrar_si_completa(db, sql, operacion_id)
+    return detalle_operacion(db, sql, usuario, operacion_id)
+
+
+def revisar_comprobante(db: Database, sql: Session, usuario: dict, operacion_id: str, archivo_id: str,
+                        confirmado: bool, motivo: Optional[str]) -> Dict:
+    """El vendedor confirma que el dinero llegó, o rechaza el comprobante con un motivo."""
+    op = _operacion_visible(db, usuario, operacion_id)
+    if _lado(op, usuario) != "vendedor":
+        raise _error(status.HTTP_403_FORBIDDEN, "Solo el vendedor revisa el comprobante de pago")
+    if op["estado"] not in ("activa", "vendida"):
+        raise _error(status.HTTP_409_CONFLICT, "Esta operación está cerrada")
+    referencia = next((r for r in op.get("comprobantes_pago", []) if isinstance(r, dict) and r.get("id") == archivo_id), None)
+    if referencia is None:
+        raise _error(status.HTTP_404_NOT_FOUND, "Comprobante no encontrado")
+    if _estado_comprobante(referencia) != "enviado":
+        raise _error(status.HTTP_409_CONFLICT, "Ese comprobante ya fue revisado")
+    motivo = (motivo or "").strip()
+    if not confirmado and len(motivo) < 3:
+        raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "Cuéntale al comprador por qué no puedes confirmar el pago")
+    cambios = {
+        "comprobantes_pago.$.estado": "confirmado" if confirmado else "rechazado",
+        "comprobantes_pago.$.revisado_en": _iso(_ahora()),
+        "comprobantes_pago.$.motivo_rechazo": None if confirmado else motivo[:300],
+    }
+    cambio = db.operaciones.update_one(
+        {"_id": operacion_id, "comprobantes_pago": {"$elemMatch": {"id": archivo_id, "estado": {"$in": [None, "enviado"]}}}},
+        {"$set": cambios},
+    )
+    if not cambio.modified_count:
+        raise _error(status.HTTP_409_CONFLICT, "Ese comprobante ya fue revisado")
+    texto = ("El vendedor confirmó el pago." if confirmado
+             else f"El vendedor no pudo confirmar el comprobante de pago: {motivo[:300]}")
+    chat_reserva.avisar_en_chat(db, sql, op, texto)
+    avisos.avisar(
+        sql, cuenta=op["cuenta_comprador"], tipo="liquidacion_pago_revisado",
+        titulo="Pago confirmado" if confirmado else "Revisa tu comprobante de pago",
+        mensaje=f"«{op['lote']['nombre']}»: {texto}",
+        data={"operacion_id": operacion_id, "lado": "comprador"},
+        enlace=f"/liquidaciones/operaciones/{operacion_id}",
+    )
+    return detalle_operacion(db, sql, usuario, operacion_id)
+
+
+def actualizar_estado_entrega(db: Database, sql: Session, usuario: dict, operacion_id: str,
+                              siguiente: str) -> Dict:
+    op = _operacion_visible(db, usuario, operacion_id)
+    lado = _lado(op, usuario)
+    if lado not in ("comprador", "vendedor"):
+        raise _error(status.HTTP_403_FORBIDDEN, "Solo las partes de la operación actualizan la entrega")
+    if op.get("estado") != "vendida":
+        raise _error(status.HTTP_409_CONFLICT, "La entrega se registra después de confirmar la venta")
+    if siguiente not in ESTADOS_ENTREGA:
+        raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "Estado de entrega no reconocido")
+    actual = op.get("estado_entrega", "pendiente")
+    metodo = (op.get("lote") or {}).get("entrega")
+    if not transicion_entrega_valida(metodo, actual, siguiente, lado):
+        raise _error(status.HTTP_409_CONFLICT, "Ese cambio de estado no corresponde a esta entrega")
+    if siguiente in ("listo_para_recoger", "despachado") and pagos_obligatorios(sql) and not _pago_confirmado(op):
+        raise _error(status.HTTP_409_CONFLICT,
+                     "Antes de entregar el lote, confirma el comprobante de pago del comprador en la operación.")
+    ahora = _ahora()
+    selector: Dict[str, Any] = {"_id": operacion_id, "estado": "vendida"}
+    selector["estado_entrega"] = actual if "estado_entrega" in op else {"$in": [None, "pendiente"]}
+    cambio = db.operaciones.update_one(
+        selector,
+        {"$set": {"estado_entrega": siguiente},
+         "$push": {"historial_entrega": {"estado": siguiente, "lado": lado, "fecha": ahora}}},
+    )
+    if not cambio.modified_count:
+        raise _error(status.HTTP_409_CONFLICT, "El estado de entrega cambió; actualiza la operación")
+    texto = {
+        "listo_para_recoger": "El vendedor informó que el lote está listo para recoger.",
+        "recogido": "El comprador confirmó que recogió el lote.",
+        "despachado": "El vendedor informó que despachó el lote.",
+        "recibido": "El comprador confirmó que recibió el lote.",
+    }[siguiente]
+    chat_reserva.avisar_en_chat(db, sql, op, texto)
+    otra = op["cuenta_vendedor"] if lado == "comprador" else op["cuenta_comprador"]
+    avisos.avisar(
+        sql, cuenta=otra, tipo="liquidacion_estado_entrega", titulo="Actualización de entrega",
+        mensaje=f"«{op['lote']['nombre']}»: {texto}",
+        data={"operacion_id": operacion_id, "lado": _otro_lado(lado)},
+        enlace=f"/liquidaciones/operaciones/{operacion_id}",
+    )
+    if siguiente in ENTREGAS_FINALES:
+        _cerrar_si_completa(db, sql, operacion_id)
+    return detalle_operacion(db, sql, usuario, operacion_id)
+
+
+def adjuntar_soporte_entrega(db: Database, sql: Session, usuario: dict, operacion_id: str,
+                             archivo_id: str) -> Dict:
+    op = _operacion_visible(db, usuario, operacion_id)
+    lado = _lado(op, usuario)
+    if lado not in ("comprador", "vendedor"):
+        raise _error(status.HTTP_403_FORBIDDEN, "Solo las partes pueden adjuntar soportes")
+    if op.get("estado") not in ("activa", "vendida"):
+        raise _error(status.HTTP_409_CONFLICT, "Esta operación está cerrada")
+    try:
+        referencia = archivos.reclamar(
+            db, ids=[archivo_id], tipo="soporte_entrega", cuenta=cuenta_de(usuario),
+            operacion_id=operacion_id,
+        )[0]
+    except archivos.ArchivoInvalido as exc:
+        raise _error(status.HTTP_400_BAD_REQUEST, str(exc))
+    referencia["subido_en"] = _iso(_ahora())
+    agregado = db.operaciones.update_one(
+        {"_id": operacion_id, "soportes_entrega.id": {"$ne": archivo_id}},
+        {"$push": {"soportes_entrega": referencia}},
+    )
+    if not agregado.modified_count:
+        raise _error(status.HTTP_409_CONFLICT, "Ese soporte ya está adjunto")
+    info = archivos.ref_documento(referencia)
+    activacion = obtener_activacion(db, cuenta_de(usuario)) or {}
+    chat_reserva.avisar_en_chat(
+        db, sql, op, f"Adjuntó el soporte de entrega «{info.get('nombre') or 'Documento'}».",
+        tipo="archivo", remitente_id=usuario["user_id"], remitente_cuenta=cuenta_de(usuario),
+        autor=activacion.get("contacto") or activacion.get("razon_social"), archivo=info,
+    )
+    otra = op["cuenta_vendedor"] if lado == "comprador" else op["cuenta_comprador"]
+    avisos.avisar(
+        sql, cuenta=otra, tipo="liquidacion_soporte_entrega", titulo="Nuevo soporte de entrega",
+        mensaje=f"«{op['lote']['nombre']}»: la otra parte adjuntó un documento.",
+        data={"operacion_id": operacion_id, "lado": _otro_lado(lado)},
+        enlace=f"/liquidaciones/operaciones/{operacion_id}",
+    )
+    return detalle_operacion(db, sql, usuario, operacion_id)
+
+
+def reportar_novedad(db: Database, sql: Session, usuario: dict, operacion_id: str,
+                     contenido: str) -> Dict:
+    op = _operacion_visible(db, usuario, operacion_id)
+    lado = _lado(op, usuario)
+    if lado not in ("comprador", "vendedor"):
+        raise _error(status.HTTP_403_FORBIDDEN, "Solo las partes pueden reportar novedades")
+    if op.get("estado") not in ("activa", "vendida"):
+        raise _error(status.HTTP_409_CONFLICT, "Esta operación está cerrada")
+    texto = contenido.strip()
+    if not texto:
+        raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "Describe la novedad")
+    ahora = _ahora()
+    novedad = {"id": str(uuid4()), "contenido": texto, "lado": lado, "fecha": ahora}
+    db.operaciones.update_one({"_id": operacion_id}, {"$push": {"novedades": novedad}})
+    activacion = obtener_activacion(db, cuenta_de(usuario)) or {}
+    chat_reserva.registrar_mensaje(
+        db, sql, op, contenido=f"Novedad reportada: {texto}", remitente_id=usuario["user_id"],
+        remitente_cuenta=cuenta_de(usuario), autor=activacion.get("contacto") or activacion.get("razon_social"),
+    )
+    otra = op["cuenta_vendedor"] if lado == "comprador" else op["cuenta_comprador"]
+    avisos.avisar(
+        sql, cuenta=otra, tipo="liquidacion_novedad", titulo="Novedad en una operación",
+        mensaje=f"«{op['lote']['nombre']}»: {texto[:120]}",
+        data={"operacion_id": operacion_id, "lado": _otro_lado(lado)},
+        enlace=f"/liquidaciones/operaciones/{operacion_id}",
+    )
     return detalle_operacion(db, sql, usuario, operacion_id)
 
 
@@ -865,7 +1331,7 @@ def operaciones_admin(db: Database, sql: Session, *, q: Optional[str], estado: O
                       limite: int, desde: int) -> Dict:
     vencer_pendientes(db, sql)
     filtro: Dict[str, Any] = {}
-    if estado in ("activa", "vendida", "cancelada", "vencida"):
+    if estado in ("activa", "vendida", "cerrada", "cancelada", "vencida"):
         filtro["estado"] = estado
     q = (q or "").strip()[:80]
     if q:
@@ -903,7 +1369,7 @@ def cuentas_admin(db: Database, *, q: Optional[str], limite: int, desde: int) ->
     publicados = {r["_id"]: r["n"] for r in db.lotes.aggregate([
         {"$match": {"cuenta_vendedor": {"$in": cuentas}}}, {"$group": {"_id": "$cuenta_vendedor", "n": {"$sum": 1}}}])}
     compras = {r["_id"]: r["n"] for r in db.operaciones.aggregate([
-        {"$match": {"cuenta_comprador": {"$in": cuentas}, "estado": "vendida"}},
+        {"$match": {"cuenta_comprador": {"$in": cuentas}, "estado": {"$in": list(ESTADOS_VENTA)}}},
         {"$group": {"_id": "$cuenta_comprador", "n": {"$sum": 1}}}])}
     salida = []
     for fila in filas:
@@ -934,7 +1400,8 @@ def metricas(db: Database, sql: Optional[Session]) -> Dict:
     vencer_pendientes(db, sql)
     ahora = _ahora()
     desde = ahora - timedelta(days=30)
-    vendidas = list(db.operaciones.find({"estado": "vendida", "cerrada_en": {"$gte": desde}}, {"lote.precio_cop": 1}))
+    vendidas = list(db.operaciones.find({"estado": {"$in": list(ESTADOS_VENTA)}, "cerrada_en": {"$gte": desde}},
+                                        {"lote.precio_cop": 1}))
     vencidas = db.operaciones.count_documents({"estado": "vencida", "cerrada_en": {"$gte": desde}})
     canceladas = db.operaciones.count_documents({"estado": "cancelada", "cerrada_en": {"$gte": desde}})
     cerradas = len(vendidas) + vencidas + canceladas

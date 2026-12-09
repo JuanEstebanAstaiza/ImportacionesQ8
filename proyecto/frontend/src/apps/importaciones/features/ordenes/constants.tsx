@@ -1,16 +1,18 @@
-import { Anchor, CheckCircle, ClipboardList, Factory, Navigation2, Scale, Send, Ship, Warehouse } from "lucide-react";
+import { Anchor, CheckCircle, ClipboardList, Factory, FileCheck2, Handshake, Scale, Send, Ship, Warehouse } from "lucide-react";
 import type { TimelineStage } from "@/types/design-system";
 
+// Las etapas del documento «Flujos en pantallas», de la solicitud al cierre con factura.
 export const ORDER_LIFECYCLE_STEPS=[
-  {key:"solicitud_enviada",label:"Solicitud enviada",icon:<Send className="w-3.5 h-3.5"/>},
-  {key:"proveedor_respondio",label:"Proveedor respondió",icon:<ClipboardList className="w-3.5 h-3.5"/>},
-  {key:"negociacion_en_curso",label:"Negociación en curso",icon:<Scale className="w-3.5 h-3.5"/>},
-  {key:"orden_confirmada_produccion",label:"Operación confirmada / Producción",icon:<Factory className="w-3.5 h-3.5"/>},
+  {key:"solicitud_publicada",label:"Solicitud publicada",icon:<Send className="w-3.5 h-3.5"/>},
+  {key:"propuestas_recibidas",label:"Propuestas recibidas",icon:<ClipboardList className="w-3.5 h-3.5"/>},
+  {key:"elegida_por_confirmar",label:"Elegida, por confirmar",icon:<Scale className="w-3.5 h-3.5"/>},
+  {key:"conectada",label:"Conectada · anticipo",icon:<Handshake className="w-3.5 h-3.5"/>},
+  {key:"en_produccion",label:"En producción",icon:<Factory className="w-3.5 h-3.5"/>},
   {key:"en_transito",label:"En tránsito",icon:<Ship className="w-3.5 h-3.5"/>},
   {key:"en_aduana",label:"En aduana",icon:<Anchor className="w-3.5 h-3.5"/>},
-  {key:"en_bodega",label:"En bodega",icon:<Warehouse className="w-3.5 h-3.5"/>},
-  {key:"en_ruta",label:"En ruta",icon:<Navigation2 className="w-3.5 h-3.5"/>},
-  {key:"entregado",label:"Entregado",icon:<CheckCircle className="w-3.5 h-3.5"/>},
+  {key:"en_bodega",label:"En bodega / En ruta",icon:<Warehouse className="w-3.5 h-3.5"/>},
+  {key:"entregado",label:"Entregado · por facturar",icon:<CheckCircle className="w-3.5 h-3.5"/>},
+  {key:"cerrada",label:"Cerrada",icon:<FileCheck2 className="w-3.5 h-3.5"/>},
 ];
 
 // Los estados REALES de una orden en el backend (`EstadoOrden`), en el orden en
@@ -18,16 +20,19 @@ export const ORDER_LIFECYCLE_STEPS=[
 // del ciclo completo (incluye pasos previos a la orden y un "en ruta" que el
 // backend no distingue); usar sus claves para escribir era el motivo de que
 // actualizar el estado no hiciera nada: el backend las rechazaba por inválidas.
-// La orden nace esperando el pago del cliente; pasa a producción cuando la
-// empresa confirma el comprobante (ver features/ordenes/PagoOrden.tsx).
-export const ORDER_STATES=[
-  {key:"cotizacion_aceptada",     label:"Orden generada · pago pendiente"},
-  {key:"en_produccion",           label:"Orden en producción"},
-  {key:"transito_internacional",  label:"Tránsito internacional"},
-  {key:"aduana_nacionalizacion",  label:"Aduana / nacionalización"},
-  {key:"bodega_local",            label:"Bodega local"},
-  {key:"entregado",               label:"Entregado"},
-] as const;
+// La orden nace esperando el anticipo; pasa a producción cuando la empresa
+// confirma el comprobante (o, con los pagos apagados, cuando marca la etapa).
+// «Entregado» queda por facturar: la operación se cierra con la factura.
+// `accion` es el texto del botón que lleva a ese estado.
+export const ORDER_STATES:ReadonlyArray<{key:string;label:string;accion?:string}>=[
+  {key:"cotizacion_aceptada",     label:"Anticipo pendiente"},
+  {key:"en_produccion",           label:"En producción"},
+  {key:"transito_internacional",  label:"En tránsito"},
+  {key:"aduana_nacionalizacion",  label:"En aduana"},
+  {key:"bodega_local",            label:"En bodega / En ruta"},
+  {key:"entregado",               label:"Entregado · por facturar", accion:"Entregado"},
+  {key:"cerrada",                 label:"Cerrada", accion:"Cerrada (con factura)"},
+];
 
 export const ORDER_DOCUMENT_LABELS:Record<string,string>={
   factura_proforma:"Factura proforma",
@@ -41,27 +46,36 @@ export function orderDocumentTypeLabel(tipo:string|undefined|null):string{
 }
 
 export function orderStateLabel(key:string|undefined|null):string{
+  // Fuera de la secuencia: el admin la anula al aprobar una recreación.
+  if(String(key||"")==="cancelada")return "Cancelada";
   const found=ORDER_STATES.find((s)=>s.key===String(key||""));
   return found?found.label:(key?String(key):"Sin estado");
+}
+
+/** En el historial cada estado es un hecho: el primero es la Conexión, no «Anticipo pendiente». */
+export function orderEventLabel(key:string|undefined|null):string{
+  if(String(key||"")==="cotizacion_aceptada")return "Conexión · orden generada";
+  return orderStateLabel(key);
 }
 
 export function nextOrderState(current:string|undefined|null):{key:string;label:string}|null{
   const index=ORDER_STATES.findIndex((s)=>s.key===String(current||""));
   if(index<0||index>=ORDER_STATES.length-1)return null;
   const next=ORDER_STATES[index+1];
-  return {key:next.key,label:next.label};
+  return {key:next.key,label:next.accion??next.label};
 }
 
 export function inferLifecycleStageIndex(rawState:string|undefined|null):number{
   const normalized=String(rawState||"").trim().toLowerCase();
   if(!normalized)return 0;
+  if(normalized.includes("cerrad"))return 9;
   if(normalized.includes("entreg"))return 8;
-  if(normalized.includes("ruta"))return 7;
-  if(normalized.includes("bodega"))return 6;
-  if(normalized.includes("aduan"))return 5;
-  if(normalized.includes("transit")||normalized.includes("enviad"))return 4;
-  if(normalized.includes("produ")||normalized.includes("orden")||normalized.includes("proceso")||normalized.includes("cotizacion_aceptada")||normalized.includes("cotización aceptada"))return 3;
-  if(normalized.includes("negoci"))return 2;
+  if(normalized.includes("ruta")||normalized.includes("bodega"))return 7;
+  if(normalized.includes("aduan"))return 6;
+  if(normalized.includes("transit")||normalized.includes("enviad"))return 5;
+  if(normalized.includes("produ")||normalized.includes("proceso"))return 4;
+  if(normalized.includes("orden")||normalized.includes("cotizacion_aceptada")||normalized.includes("cotización aceptada")||normalized.includes("conectad"))return 3;
+  if(normalized.includes("negoci")||normalized.includes("elegid"))return 2;
   if(normalized.includes("respond")||normalized.includes("propuesta")||normalized.includes("respuesta"))return 1;
   return 0;
 }

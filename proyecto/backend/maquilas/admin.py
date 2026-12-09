@@ -26,7 +26,7 @@ def resumen(db: Database) -> Dict[str, Any]:
     activos = list(db.pedidos.find({"estado": {"$in": list(pedidos.ESTADOS_ACTIVOS)}},
                                    {"total": 1, "fecha_compromiso": 1, "hitos": 1}))
     valor_entregado = next(db.pedidos.aggregate([
-        {"$match": {"estado": "entregado", "entregado_en": {"$gte": hace_30}}},
+        {"$match": {"estado": {"$in": ["entregado", "cerrado"]}, "entregado_en": {"$gte": hace_30}}},
         {"$group": {"_id": None, "total": {"$sum": "$total"}, "n": {"$sum": 1}}}]), {"total": 0, "n": 0})
     calif = next(db.resenas.aggregate([{"$match": {"oculta": None}},
                                        {"$group": {"_id": None, "prom": {"$avg": "$calificacion"}, "n": {"$sum": 1}}}]), None)
@@ -79,7 +79,7 @@ def listar_solicitudes(db: Database, usuario: dict, *, estado: Optional[str] = N
 
 
 def listar_pedidos(db: Database, usuario: dict, *, estado: Optional[str] = None, q: Optional[str] = None,
-                   retrasados: bool = False) -> List[Dict]:
+                   retrasados: bool = False, obligatorio: bool = True) -> List[Dict]:
     filtro: Dict[str, Any] = {}
     if estado:
         filtro["estado"] = estado
@@ -104,8 +104,8 @@ def listar_pedidos(db: Database, usuario: dict, *, estado: Optional[str] = None,
             "retrasado": bool(activo and doc.get("fecha_compromiso") and doc["fecha_compromiso"] < ahora()),
             "etapas_hechas": hechas, "etapas_total": len(doc["etapas"]),
             # Qué le toca a cada lado (el equipo ve las dos caras).
-            "aviso_cliente": pedidos.aviso_para(doc, "cliente") if activo else None,
-            "aviso_maquila": pedidos.aviso_para(doc, "maquiladora") if activo else None,
+            "aviso_cliente": pedidos.aviso_para(doc, "cliente", obligatorio) if activo else None,
+            "aviso_maquila": pedidos.aviso_para(doc, "maquiladora", obligatorio) if activo else None,
             "creado_en": iso(doc.get("creado_en")),
         })
     return salida

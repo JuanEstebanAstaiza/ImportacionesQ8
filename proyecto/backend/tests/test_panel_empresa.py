@@ -10,6 +10,11 @@ from models.recepcion_cotizacion import RecepcionCotizacion
 from services import configuracion, trm
 from services.panel_empresa import nivel_espera
 
+# Estas pruebas cubren lo que pasa después de publicar: la solicitud se publica
+# al crearla (Módulos › Publicar sin revisión).
+pytestmark = pytest.mark.usefixtures("sin_revision")
+
+
 TRM = 4000.0
 
 
@@ -74,6 +79,18 @@ def test_nivel_de_espera():
     assert nivel_espera(72) == "urgente"
 
 
+def test_la_espera_cuenta_solo_horas_habiles():
+    from datetime import datetime
+
+    from utils.dias_habiles import horas_habiles
+
+    # Viernes 4 dic 2026, 3 p. m. en Colombia, al lunes 7, 9 a. m.: el fin de semana no suma.
+    assert horas_habiles(datetime(2026, 12, 4, 20), datetime(2026, 12, 7, 14)) == 18
+    # Del lunes 7 al miércoles 9 a la misma hora: el martes 8 es festivo.
+    assert horas_habiles(datetime(2026, 12, 7, 14), datetime(2026, 12, 9, 14)) == 24
+    assert nivel_espera(horas_habiles(datetime(2026, 12, 4, 20), datetime(2026, 12, 7, 14))) == "a_tiempo"
+
+
 def test_panel_completo(client, db_session):
     pais = f"P-{uuid4().hex[:6]}"
     yo, dueño = _empresa(db_session, pais)
@@ -102,16 +119,26 @@ def test_panel_completo(client, db_session):
     # El pedido ganado avanza a "en producción" (etapa embarque).
     from models.orden import Orden
     orden = db_session.query(Orden).filter(Orden.cotizacion_id == ganada).one()
-    from conftest import confirmar_pago_orden
+    from conftest import confirmar_pago_orden, subir_soporte_etapa
 
     confirmar_pago_orden(db_session, orden)
+    subir_soporte_etapa(client, db_session, orden.id, dueño, "en_produccion")
     assert client.put(f"/ordenes/{orden.id}/estado", json={"estado": "en_produccion"}, headers=h_yo).status_code == 200
 
-    # La solicitud sin responder lleva 30 h esperando.
+    # La solicitud sin responder lleva 30 h hábiles esperando desde que se publicó
+    # (fines de semana y festivos no cuentan, así que se retrocede hasta juntarlas).
+    from models.cotizacion import Cotizacion
+    from utils.dias_habiles import horas_habiles
+
+    ahora = datetime.utcnow()
+    desde = ahora
+    while horas_habiles(desde, ahora) < 30:
+        desde -= timedelta(minutes=30)
     recepcion = db_session.query(RecepcionCotizacion).filter(
         RecepcionCotizacion.cotizacion_id == sin_responder, RecepcionCotizacion.importador_id == str(yo.id)
     ).one()
-    recepcion.fecha_recepcion = datetime.utcnow() - timedelta(hours=30)
+    recepcion.fecha_recepcion = desde
+    db_session.get(Cotizacion, sin_responder).fecha_publicacion = desde
     db_session.commit()
 
     r = client.get("/importadores/panel", headers=h_yo)

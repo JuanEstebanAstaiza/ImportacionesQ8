@@ -1,8 +1,9 @@
 import { apiRequest, getStoredToken, resolveApiUrl } from "@/services/api-client";
 import type {
   Activacion, ArchivoSubido, BucketLiquidaciones, CatalogoLotes, CuentaAdmin, DocumentoRef, EstadoActivacion,
-  FiltrosCatalogo, Lote, LoteEntrada, MensajeOperacion, MetricasLiquidaciones, MisLotes, Operacion,
-  OperacionResumen, ParametrosLiquidaciones, ParametrosPublicos, TipoArchivo,
+  ConversacionLiquidacion, EstadoEntrega, FiltrosCatalogo, Lote, LoteEntrada, MensajeOperacion,
+  MetricasLiquidaciones, MetodoEntrega, MisLotes, Operacion, OperacionResumen, ParametrosLiquidaciones,
+  ParametrosPublicos, TipoArchivo,
 } from "@apps/liquidaciones/features/tipos";
 
 /**
@@ -22,6 +23,7 @@ function query(params: Record<string, string | number | undefined | null>): stri
 const BUCKET_POR_TIPO: Record<TipoArchivo, BucketLiquidaciones> = {
   foto: "medios", video: "medios", ficha_tecnica: "documentos",
   comprobante_pago: "documentos", factura: "documentos", rut: "documentos",
+  soporte_entrega: "documentos",
 };
 
 /**
@@ -67,10 +69,22 @@ export const liquidacionesService = {
   // Catálogo y compra
   catalogo: (filtros: FiltrosCatalogo) => apiRequest<CatalogoLotes>(`/liquidaciones/lotes${query({ ...filtros })}`),
   lote: (id: string) => apiRequest<Lote>(`/liquidaciones/lotes/${encodeURIComponent(id)}`),
-  reservar: (id: string) => apiRequest<Operacion>(`/liquidaciones/lotes/${encodeURIComponent(id)}/reservar`, { method: "POST" }),
+  reservar: (id: string, metodo_entrega?: MetodoEntrega) =>
+    apiRequest<Operacion>(`/liquidaciones/lotes/${encodeURIComponent(id)}/reservar`, {
+      method: "POST", body: metodo_entrega ? { metodo_entrega } : {},
+    }),
+  estadoAvisoDisponibilidad: (id: string) =>
+    apiRequest<{ suscrito: boolean }>(`/liquidaciones/lotes/${encodeURIComponent(id)}/aviso-disponibilidad`),
+  suscribirDisponibilidad: (id: string) =>
+    apiRequest<{ suscrito: boolean; mensaje: string }>(`/liquidaciones/lotes/${encodeURIComponent(id)}/aviso-disponibilidad`, { method: "POST" }),
+  cancelarSuscripcionDisponibilidad: (id: string) =>
+    apiRequest<{ suscrito: boolean }>(`/liquidaciones/lotes/${encodeURIComponent(id)}/aviso-disponibilidad`, { method: "DELETE" }),
 
   // Operaciones
   operaciones: (lado: "comprador" | "vendedor") => apiRequest<OperacionResumen[]>(`/liquidaciones/operaciones${query({ lado })}`),
+  conversaciones: () => apiRequest<ConversacionLiquidacion[]>("/liquidaciones/conversaciones"),
+  marcarLeida: (id: string) =>
+    apiRequest<void>(`/liquidaciones/operaciones/${encodeURIComponent(id)}/leida`, { method: "POST" }),
   operacion: (id: string) => apiRequest<Operacion>(`/liquidaciones/operaciones/${encodeURIComponent(id)}`),
   enviarMensaje: (id: string, contenido: string) =>
     apiRequest<MensajeOperacion>(`/liquidaciones/operaciones/${encodeURIComponent(id)}/mensajes`, { method: "POST", body: { contenido } }),
@@ -79,6 +93,17 @@ export const liquidacionesService = {
     apiRequest<Operacion>(`/liquidaciones/operaciones/${encodeURIComponent(id)}/cancelar`, { method: "POST", body: { motivo: motivo || null } }),
   adjuntar: (id: string, tipo: "comprobante" | "factura", archivoId: string) =>
     apiRequest<Operacion>(`/liquidaciones/operaciones/${encodeURIComponent(id)}/${tipo}`, { method: "POST", body: { archivo_id: archivoId } }),
+  actualizarEstadoEntrega: (id: string, estado: EstadoEntrega) =>
+    apiRequest<Operacion>(`/liquidaciones/operaciones/${encodeURIComponent(id)}/estado-entrega`, { method: "POST", body: { estado } }),
+  revisarComprobante: (id: string, archivoId: string, confirmado: boolean, motivo?: string) =>
+    apiRequest<Operacion>(
+      `/liquidaciones/operaciones/${encodeURIComponent(id)}/comprobantes/${encodeURIComponent(archivoId)}/revisar`,
+      { method: "POST", body: { confirmado, motivo: motivo || null } },
+    ),
+  adjuntarSoporteEntrega: (id: string, archivoId: string) =>
+    apiRequest<Operacion>(`/liquidaciones/operaciones/${encodeURIComponent(id)}/soportes`, { method: "POST", body: { archivo_id: archivoId } }),
+  reportarNovedad: (id: string, contenido: string) =>
+    apiRequest<Operacion>(`/liquidaciones/operaciones/${encodeURIComponent(id)}/novedades`, { method: "POST", body: { contenido } }),
 
   // Vendedor
   misLotes: () => apiRequest<MisLotes>("/liquidaciones/mis-lotes"),
