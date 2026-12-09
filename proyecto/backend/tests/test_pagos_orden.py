@@ -503,3 +503,83 @@ def test_pagos_apagados_sin_calendario_la_comision_se_causa_al_dejar_la_orden(
     assert fracciones[0].base_comision_cop == comision.base_comision_cop
     assert fracciones[0].iva_cop == comision.iva_total_cop
     assert fracciones[0].etapa == "cotizacion_aceptada"
+
+
+
+# ── ORD → OP y cierre con factura ───────────────────────────────────────────
+
+def test_confirmar_el_anticipo_pasa_de_ord_a_op_con_el_mismo_numero(client, db_session, escenario):
+    orden, cliente, dueño = escenario["orden"], escenario["cliente"], escenario["dueño"]
+    numero = orden.id[:8].upper()
+    h_cliente = auth_headers_for(cliente)
+    pagos = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()
+    assert pagos["codigo"] == f"ORD-{numero}" and pagos["etapa"] == "Anticipo pendiente"
+    carpeta_id = pagos["carpeta_id"]
+
+    archivo = _archivo(db_session, cliente.id)
+    comprobante = client.post(f"/ordenes/{orden.id}/pagos", json={"archivo_id": archivo.id, "monto_cop": 6_000_000},
+                              headers=h_cliente).json()
+    assert client.post(f"/ordenes/{orden.id}/pagos/{comprobante['id']}/confirmar",
+                       headers=auth_headers_for(dueño)).status_code == 200
+
+    pagos = client.get(f"/ordenes/{orden.id}/pagos", headers=h_cliente).json()
+    assert pagos["codigo"] == f"OP-{numero}" and pagos["etapa"] == "Anticipo pagado"
+    # La misma carpeta, renombrada: no se crea otra con el código nuevo.
+    assert pagos["carpeta_id"] == carpeta_id
+    db_session.expire_all()
+    assert db_session.get(Carpeta, carpeta_id).nombre == f"OP-{numero} · Termos de acero"
+    detalle = client.get(f"/ordenes/{orden.id}", headers=h_cliente).json()
+    assert detalle["codigo"] == f"OP-{numero}" and detalle["etapa"] == "Anticipo pagado"
+
+
+def test_pagos_apagados_marcar_la_primera_etapa_la_vuelve_operacion(client, db_session, escenario, pagos_apagados):
+    orden, _ = _orden_v2(db_session, escenario, HITOS_DOCUMENTO)
+    assert _avanzar(client, db_session, orden, escenario["dueño"], "en_produccion").status_code == 200
+    detalle = client.get(f"/ordenes/{orden.id}", headers=auth_headers_for(escenario["cliente"])).json()
+    assert detalle["codigo"] == f"OP-{orden.id[:8].upper()}" and detalle["etapa"] == "En producción"
+
+
+def test_sin_factura_no_se_cierra_y_al_cerrar_se_causa_el_ultimo_hito(client, db_session, escenario, pagos_apagados):
+    from models.comision import FraccionComision
+
+    orden, comision = _orden_v2(db_session, escenario, HITOS_DOCUMENTO)
+    cliente, dueño = escenario["cliente"], escenario["dueño"]
+    for etapa in ("en_produccion", "transito_internacional", "aduana_nacionalizacion", "bodega_local", "entregado"):
+        assert _avanzar(client, db_session, orden, dueño, etapa).status_code == 200, etapa
+    pagos = client.get(f"/ordenes/{orden.id}/pagos", headers=auth_headers_for(dueño)).json()
+    assert pagos["etapa"] == "Entregado · por facturar" and pagos["requiere_factura"] is True
+    assert pagos["estado_siguiente"] == "cerrada" and pagos["puede_subir_soporte"] is True
+
+    r = client.put(f"/ordenes/{orden.id}/estado", json={"estado": "cerrada"}, headers=auth_headers_for(dueño))
+    assert r.status_code == 409 and "factura" in r.json()["detail"]
+
+    notificaciones_antes = db_session.query(Notificacion).filter_by(usuario_id=cliente.id).count()
+    assert _avanzar(client, db_session, orden, dueño, "cerrada").status_code == 200
+    factura = db_session.query(Notificacion).filter_by(usuario_id=cliente.id).order_by(
+        Notificacion.fecha_creacion.desc()).all()
+    assert len(factura) > notificaciones_antes
+    assert any(n.titulo.startswith("Factura de tu operación") for n in factura)
+
+    detalle = client.get(f"/ordenes/{orden.id}", headers=auth_headers_for(cliente)).json()
+    assert detalle["estado"] == "cerrada" and detalle["etapa"] == "Cerrada"
+    # Con los tres hitos causados, la comisión queda completa y exacta.
+    db_session.expire_all()
+    fracciones = db_session.query(FraccionComision).filter_by(comision_id=comision.id).all()
+    assert len(fracciones) == 3
+    assert sum(f.base_comision_cop for f in fracciones) == comision.base_comision_cop
+    assert sum(f.iva_cop for f in fracciones) == comision.iva_total_cop
+
+
+def test_orden_del_flujo_anterior_tampoco_se_cierra_sin_factura(client, db_session, escenario):
+    orden, dueño = escenario["orden"], escenario["dueño"]
+    orden.estado = EstadoOrden.entregado.value
+    db_session.commit()
+    h_dueño = auth_headers_for(dueño)
+    r = client.put(f"/ordenes/{orden.id}/estado", json={"estado": "cerrada"}, headers=h_dueño)
+    assert r.status_code == 409 and "factura" in r.json()["detail"]
+    pagos = client.get(f"/ordenes/{orden.id}/pagos", headers=h_dueño).json()
+    assert pagos["puede_subir_soporte"] is True
+    factura = _archivo(db_session, dueño.id, "factura.pdf")
+    assert client.post(f"/ordenes/{orden.id}/soportes", json={"archivo_id": factura.id, "estado": "cerrada"},
+                       headers=h_dueño).status_code == 201
+    assert client.put(f"/ordenes/{orden.id}/estado", json={"estado": "cerrada"}, headers=h_dueño).status_code == 200

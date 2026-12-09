@@ -34,6 +34,10 @@ class OrdenResponse(BaseModel):
     asesor_asignado_id: Optional[str]
     asesor_nombre: Optional[str] = None
     estado: str  # "cotizacion_aceptada", "en_produccion", etc.
+    # «ORD-XXXXXXXX» hasta el anticipo, «OP-XXXXXXXX» después (ver pagos_orden.codigo).
+    codigo: Optional[str] = None
+    # Nombre de la etapa tal como la ve la gente («Anticipo pagado», «Entregado · por facturar»).
+    etapa: Optional[str] = None
     precio_acordado_usd: float
     tiempo_estimado_entrega: Optional[str]
     condiciones_adicionales: Optional[str]
@@ -66,7 +70,7 @@ class SoporteEtapaOrdenCreate(BaseModel):
     archivo_id: str
     estado: Literal[
         "en_produccion", "transito_internacional", "aduana_nacionalizacion",
-        "bodega_local", "entregado",
+        "bodega_local", "entregado", "cerrada",
     ]
 
 class RechazoComprobanteOrden(BaseModel):

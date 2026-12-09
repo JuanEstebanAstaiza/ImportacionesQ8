@@ -1827,7 +1827,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                   <div>
                     <input ref={orderDocumentInputRef} type="file" className="hidden" onChange={(event)=>{void handleOrderDocumentPick(event);}}/>
                     <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-2">Operación</p>
-                    <div className="space-y-1.5">{[["Código",`ORD-${refOrderId.slice(0, 8).toUpperCase()}`],["Estado",orderStateLabel(refOrder?.status)],["Canal","Chat API"]].map(([k,v])=>(
+                    <div className="space-y-1.5">{[["Código",conv.refCode||`ORD-${refOrderId.slice(0, 8).toUpperCase()}`],["Estado",orderStateLabel(refOrder?.status)],["Canal","Chat API"]].map(([k,v])=>(
                       <div key={k} className="flex justify-between items-start gap-1"><span className="text-[10px] text-muted-foreground">{k}</span><span className="text-[10px] font-medium text-foreground text-right">{v}</span></div>
                     ))}</div>
 
@@ -1839,7 +1839,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                           </Button>
                         ):(
                           <p className="text-[10px] text-muted-foreground">
-                            {refOrder?.status==="entregado"?"La operación ya está entregada.":"Sin siguiente estado disponible."}
+                            {refOrder?.status==="cerrada"?"La operación ya está cerrada con su factura.":"Sin siguiente estado disponible."}
                           </p>
                         )}
                         <Button variant="secondary" size="sm" fullWidth loading={isAttachingOrderDoc} icon={<Upload className="w-3.5 h-3.5"/>} onClick={()=>orderDocumentInputRef.current?.click()}>

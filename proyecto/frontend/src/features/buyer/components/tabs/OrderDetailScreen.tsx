@@ -167,7 +167,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                         </div>
                       ):(
                         <p className="text-xs text-muted-foreground">
-                          {order.status==="entregado"?"La operación está entregada: no hay más pasos.":"Sin siguiente estado disponible."}
+                          {order.status==="cerrada"?"La operación está cerrada: la factura quedó adjunta.":"Sin siguiente estado disponible."}
                         </p>
                       )}
                       {advanceMessage&&<p className="text-xs text-emerald-600 mt-2">{advanceMessage}</p>}

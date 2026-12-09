@@ -4,9 +4,10 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
 
 ## Flujo
 
-1. **La orden nace como «Orden generada · pago pendiente».**
+1. **La orden nace como «Anticipo pendiente» (ORD-XXXXXXXX).**
    - El valor guardado es `cotizacion_aceptada`. No se renombró para no romper los eventos, las métricas ni las órdenes que ya existen.
    - Se crea la **carpeta de pagos de la operación** en la gestión documental del cliente: `Pagos / Operaciones / ORD-XXXXXXXX · <producto>`. Si la orden es anterior a este módulo, la carpeta se crea la primera vez que el cliente abre el pago.
+   - **ORD → OP (desde 2026-12-08).** ORD es la orden aceptada por las dos partes. Pasa a operación, **OP-XXXXXXXX con el mismo número**, cuando la empresa confirma el anticipo o, con los pagos apagados, cuando marca la primera etapa. Se guarda en `ordenes.operacion_desde` (`20261208_0060`, que pasa a OP las órdenes que ya salieron de «Orden generada» o tenían un pago confirmado) y la carpeta de pagos se renombra a `OP-…`, sin crear otra. `OrdenResponse`, `GET /ordenes/{id}/pagos` y los hilos del chat (`orden_codigo`) traen el código; el front ya no lo arma.
    - El mensaje del chat y el aviso al cliente le piden pagar y subir el comprobante en la sección «Pago» de la operación.
 2. **El cliente envía el comprobante del hito habilitado.**
    - Sube el archivo (imagen o PDF) a esa carpeta con la subida normal.
@@ -18,6 +19,10 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
    - **Rechazar con motivo:** el cliente recibe el motivo y puede enviar otro comprobante.
 4. **Etapas y soportes.** La empresa adjunta un archivo de respaldo para la siguiente etapa en la sección «Pago». En órdenes del nuevo flujo, cada transición exige el soporte de destino y que estén confirmados los hitos que vencen en la etapa actual. Sin alguna condición, `PUT /ordenes/{id}/estado` responde **409**.
 
+5. **Entregado · por facturar → Cerrada (desde 2026-12-08).** «Entregado» ya no es el final: la operación sigue activa hasta que la empresa adjunta la **factura electrónica** como soporte de la etapa `cerrada` (`POST /ordenes/{id}/soportes` con `estado: "cerrada"`) y marca «Cerrada». Sin factura, `PUT /ordenes/{id}/estado` responde **409** («Adjunta la factura electrónica…»), también en órdenes del flujo anterior. El comprador recibe el aviso «Factura de tu operación» y la ve en la sección «Pago». Todo lo que contaba entregadas (comparador, tiers, panel, reseñas, perfil del cotizante) cuenta también `cerrada` (`ESTADOS_ENTREGADOS`); las listas de activas excluyen solo `cerrada`.
+
+**Etapas del documento.** `GET /ordenes/{id}/pagos` y `OrdenResponse` traen `etapa`: Anticipo pendiente, Anticipo pagado, En producción, En tránsito, En aduana, En bodega / En ruta, Entregado · por facturar y Cerrada. El resumen trae además `requiere_factura`.
+
 **Pagos opcionales (módulo `pagos_importaciones`, desde 2026-12-08).** Encendido es lo de arriba. Apagado, el pago es opcional: el cliente puede seguir subiendo comprobantes y la empresa confirmándolos, pero ningún hito sin confirmar frena la etapa (el soporte de etapa sí sigue siendo obligatorio). `GET /ordenes/{id}/pagos` trae `pagos_obligatorios`, y la sección «Pago» lo muestra como «Pago opcional».
 
 ## Calendario por propuesta
@@ -27,7 +32,7 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
 - Si la propuesta no declara etapas, se conserva el pago total antes de producción. Órdenes anteriores mantienen su comportamiento y sus comprobantes no se reescriben.
 - Las etapas se liberan al alcanzar el estado indicado. Para órdenes nuevas, soportes requeridos: producción, tránsito, aduana/nacionalización, bodega local y entrega.
 - La migración `20261204_0053` agrega las tablas de hitos y soportes, deja opcional el vínculo de los comprobantes históricos y marca el flujo nuevo solo en las órdenes creadas desde su activación.
-- **Alcance legal pendiente:** la plataforma adjunta soportes operativos; no emite ni exige factura electrónica fiscal ni documentos de declaración/certificación mientras F y la revisión legal sigan pendientes. El tipo y la responsabilidad de esos documentos deben aprobarse antes de hacerlos obligatorios.
+- **Factura para cerrar (decisión del dueño, 2026-12-08):** la operación no se cierra sin la factura electrónica de la empresa. Zarpi no la emite: solo exige el archivo y lo comparte con el comprador. Los demás documentos de declaración o certificación siguen pendientes de F y de la revisión legal.
 
 ## Endpoints
 
@@ -37,7 +42,7 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
 | POST | `/ordenes/{id}/pagos` | Cliente | Body: `{archivo_id, hito_pago_id?, monto_cop?, nota?}`. El archivo debe ser suyo y una imagen o PDF. Para un hito, el monto debe coincidir exactamente con el acordado |
 | POST | `/ordenes/{id}/pagos/{comprobante_id}/confirmar` | Cuenta dueña o asesor asignado | Confirma el pago |
 | POST | `/ordenes/{id}/pagos/{comprobante_id}/rechazar` | Cuenta dueña o asesor asignado | Body: `{motivo}` (5 a 300 caracteres) |
-| POST | `/ordenes/{id}/soportes` | Cuenta dueña o asesor asignado | Body: `{archivo_id, estado}`; adjunta un archivo propio para la siguiente etapa |
+| POST | `/ordenes/{id}/soportes` | Cuenta dueña o asesor asignado | Body: `{archivo_id, estado}`; adjunta un archivo propio para la siguiente etapa. Con `estado: "cerrada"` es la factura electrónica |
 
 - **Descarga del comprobante:** el archivo se descarga por `/documentos/archivos/{id}/descargar`. Pueden bajarlo el cliente, la empresa de la orden y el admin.
 - **Tablas:** `comprobantes_pago_orden` (`20261018_0044`), `hitos_pago_orden` y `soportes_etapa_orden` (`20261204_0053`).
@@ -46,7 +51,7 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
 
 La comisión se calcula sobre el subtotal acordado antes de IVA con tasas marginales por tramos. Por defecto rigen los del Anexo 1.3: 5 % sobre los primeros COP 20 millones, 3 % sobre la parte entre COP 20 y 100 millones y 2 % sobre el excedente. La comisión se registra con la Conexión aceptada, pero cada fracción se vuelve cobrable al confirmarse el recaudo asociado y vence a los dos días hábiles siguientes.
 
-**Fracción por etapa con los pagos apagados (decisión del 8 dic 2026).** Para que la comisión no dependa de un comprobante opcional, al dejar una etapa (`PUT /ordenes/{id}/estado`) se causa la fracción de cada hito cuya condición ya se cumplió y que no tiene comprobante confirmado, por el valor acordado del hito y con vencimiento a 2 días hábiles (`comisiones.causar_fracciones_por_etapa`). Si después confirman su comprobante, no se causa otra vez. Sin calendario de hitos, la comisión completa se causa al dejar «Orden generada». La fracción gana `hito_pago_id` (único: un hito causa una sola fracción) y `etapa`, y `comprobante_id` pasa a ser opcional (`20261208_0059`). Cada fracción es la parte que corresponde al recaudo acumulado menos lo ya causado, así la suma cierra con la comisión total. En Comisiones aparece como «Pago acordado (sin comprobante)». El último hito (contra entrega) se causa al dejar «Entregado», que llega con la etapa de facturación.
+**Fracción por etapa con los pagos apagados (decisión del 8 dic 2026).** Para que la comisión no dependa de un comprobante opcional, al dejar una etapa (`PUT /ordenes/{id}/estado`) se causa la fracción de cada hito cuya condición ya se cumplió y que no tiene comprobante confirmado, por el valor acordado del hito y con vencimiento a 2 días hábiles (`comisiones.causar_fracciones_por_etapa`). Si después confirman su comprobante, no se causa otra vez. Sin calendario de hitos, la comisión completa se causa al dejar «Orden generada». La fracción gana `hito_pago_id` (único: un hito causa una sola fracción) y `etapa`, y `comprobante_id` pasa a ser opcional (`20261208_0059`). Cada fracción es la parte que corresponde al recaudo acumulado menos lo ya causado, así la suma cierra con la comisión total. En Comisiones aparece como «Pago acordado (sin comprobante)». El último hito (contra entrega) se causa al dejar «Entregado», es decir, al cerrar con la factura.
 
 **Configuración editable (desde 2026-12-08).** El admin cambia a mano los tramos (tope en COP y porcentaje de cada uno; el último no lleva tope) y el IVA de referencia desde Admin › Comisiones › «Porcentaje de comisión». Los accesos rápidos solo llenan el formulario: Anexo 1.3, 3 % plano y 5 % plano. Nada se aplica hasta «Guardar». El simulador calcula una comisión de ejemplo con lo que hay en pantalla, sin guardar. Cada comisión guarda en `calculo_detalle` e `iva_porcentaje` los tramos e IVA con que se causó, así que un cambio solo afecta las operaciones que se confirmen después. Cada cambio queda en `cambios_config_comision` con autor, fecha, valor anterior y nota (`20261208_0058`). Los valores viven en `configuracion_plataforma` (`comisiones.tramos`, `comisiones.iva_pct`). El interruptor «Comisiones Zarpi gratis» de Módulos sigue mandando: encendido, no se causan comisiones nuevas.
 
@@ -77,5 +82,7 @@ La comisión se calcula sobre el subtotal acordado antes de IVA con tasas margin
   - la lista de comprobantes, con «Confirmar pago recibido» y «No llegó / rechazar» para la empresa.
 - los soportes asociados a las etapas y una única entrada al chat desde la cabecera de la operación.
 - En las órdenes nuevas, el botón de avance queda deshabilitado hasta que se confirme el pago correspondiente y se adjunte el soporte requerido.
+- Muestra la referencia (ORD u OP) y la etapa. En «Entregado · por facturar» la empresa ve «Adjuntar factura electrónica» y después «Marcar «Cerrada (con factura)»»; el comprador ve que la factura está pendiente y luego la descarga.
+- La línea de tiempo (`ordenes/constants.tsx`) sigue las etapas del documento: Solicitud publicada, Propuestas recibidas, Elegida por confirmar, Conectada · anticipo, En producción, En tránsito, En aduana, En bodega / En ruta, Entregado · por facturar y Cerrada.
 - **Servicio:** `services/pagosOrden.service.ts`.
 - La cuenta de comisiones de la importadora está en `pages/importer/ComisionesImportadora.tsx`; la revisión administrativa, en `pages/admin/ComisionesAdminTab.tsx`.

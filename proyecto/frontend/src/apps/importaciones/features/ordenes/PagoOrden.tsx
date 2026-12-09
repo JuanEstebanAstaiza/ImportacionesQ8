@@ -23,10 +23,11 @@ import {
 import { orderStateLabel } from "./constants";
 
 /**
- * «Pago» de una orden. La orden nace como «Orden generada · pago pendiente»:
- * el cliente sube el comprobante (queda en su carpeta «Pagos/Operaciones/ORD-…»
- * de Documentos) y la empresa lo confirma o lo rechaza con un motivo. Con el
- * pago confirmado la empresa puede pasar la orden a producción.
+ * «Pago» de una orden. La orden nace como «Anticipo pendiente» (ORD-…): el
+ * cliente sube el comprobante (queda en su carpeta «Pagos/Operaciones» de
+ * Documentos) y la empresa lo confirma o lo rechaza con un motivo. Con el
+ * anticipo confirmado pasa a operación (OP-…, mismo número) y la empresa puede
+ * pasarla a producción. Entregada, la empresa adjunta la factura para cerrarla.
  */
 
 const FORMATO_COP = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
@@ -205,6 +206,7 @@ function etiquetaHito(estado: HitoPagoOrden["estado"]): { texto: string; clase: 
 }
 
 function SoporteEtapa({ pagos, onSubido }: { pagos: PagosOrden; onSubido: () => Promise<void> }) {
+  const esFactura = pagos.estado_siguiente === "cerrada";
   const subir = async (archivo: BackendArchivoItem) => {
     if (!pagos.estado_siguiente) return;
     try {
@@ -212,7 +214,7 @@ function SoporteEtapa({ pagos, onSubido }: { pagos: PagosOrden; onSubido: () => 
         archivo_id: archivo.id,
         estado: pagos.estado_siguiente,
       });
-      toast.success("Soporte adjuntado a la siguiente etapa.");
+      toast.success(esFactura ? "Factura adjunta. Ya puedes cerrar la operación." : "Soporte adjuntado a la siguiente etapa.");
       await onSubido();
     } catch (err) {
       toast.error(mensajeError(err, "No se pudo adjuntar el soporte."));
@@ -230,16 +232,20 @@ function SoporteEtapa({ pagos, onSubido }: { pagos: PagosOrden; onSubido: () => 
   return (
     <div className="space-y-2 rounded-lg border border-border p-3">
       <div>
-        <p className="text-sm font-medium">Soportes de la operación</p>
+        <p className="text-sm font-medium">{esFactura ? "Factura de la operación" : "Soportes de la operación"}</p>
         <p className="text-xs text-muted-foreground">
-          {pagos.estado_siguiente
+          {esFactura
+            ? (pagos.puede_subir_soporte
+              ? "Entregado · por facturar: adjunta la factura electrónica por el total. Sin factura la operación no se cierra."
+              : "La empresa adjuntará la factura electrónica para cerrar la operación. La verás aquí.")
+            : pagos.estado_siguiente
             ? <>Adjunta el soporte de «{orderStateLabel(pagos.estado_siguiente)}» antes de actualizar la etapa.</>
-            : "Etapa final alcanzada. Los requisitos fiscales y documentos legales dependen de la revisión aplicable."}
+            : "Operación cerrada: la factura quedó adjunta."}
         </p>
       </div>
       {pagos.puede_subir_soporte && pagos.estado_siguiente && (
         <DocumentUploadButton
-          label="Adjuntar soporte de etapa"
+          label={esFactura ? "Adjuntar factura electrónica" : "Adjuntar soporte de etapa"}
           carpetaId={null}
           origen="soporte-orden"
           accept={ACEPTA_COMPROBANTE}
@@ -432,6 +438,12 @@ export function PagoOrden({ ordenId, estadoOrden, esCliente, onPagoConfirmado }:
               <p className="text-xs text-muted-foreground">Referencia</p>
               <p className="font-mono text-sm font-medium">{pagos.codigo}</p>
             </div>
+            {pagos.etapa && (
+              <div>
+                <p className="text-xs text-muted-foreground">Etapa</p>
+                <p className="text-sm font-medium">{pagos.etapa}</p>
+              </div>
+            )}
             <div>
               <p className="text-xs text-muted-foreground">Pagado</p>
               <p className="text-sm font-semibold">
@@ -479,7 +491,9 @@ export function PagoOrden({ ordenId, estadoOrden, esCliente, onPagoConfirmado }:
               onEnviado={cargar}
             />
           )}
-          {pagos.flujo_operativo_v2 && <SoporteEtapa pagos={pagos} onSubido={cargar} />}
+          {(pagos.flujo_operativo_v2 || pagos.requiere_factura || pagos.estado_orden === "cerrada") && (
+            <SoporteEtapa pagos={pagos} onSubido={cargar} />
+          )}
           {pagos.comprobantes.length > 0 ? (
             <ul className="divide-y divide-border/60 border-t border-border">
               {pagos.comprobantes.map((c) => (

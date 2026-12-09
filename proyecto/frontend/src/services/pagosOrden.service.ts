@@ -2,7 +2,7 @@ import { apiRequest } from "@/services/api-client";
 
 /**
  * Pago del cliente a la empresa importadora por cada orden. La orden nace como
- * «Orden generada · pago pendiente»: el cliente sube el comprobante a la carpeta
+ * «Anticipo pendiente»: el cliente sube el comprobante a la carpeta
  * de pagos de la operación y la empresa lo confirma; hasta entonces no pasa a
  * producción. Ver backend/services/pagos_orden.py.
  */
@@ -43,8 +43,13 @@ export interface SoporteEtapaOrden {
 
 export interface PagosOrden {
   orden_id: string;
+  /** «ORD-…» hasta el anticipo; «OP-…» (mismo número) después. */
   codigo: string;
   estado_orden: string;
+  /** Etapa del documento: «Anticipo pendiente», «Anticipo pagado», «Entregado · por facturar»… */
+  etapa?: string;
+  /** Entregado: la empresa debe adjuntar la factura electrónica para cerrar. */
+  requiere_factura?: boolean;
   pago_confirmado: boolean;
   comprobante_por_revisar: boolean;
   /** Total del formulario de la propuesta aceptada: «$… (COP, IVA incluido)». */
@@ -63,7 +68,7 @@ export interface PagosOrden {
   flujo_operativo_v2: boolean;
   puede_subir_soporte: boolean;
   precio_acordado_usd: number | null;
-  /** Solo para el cliente: su carpeta «Pagos/Operaciones/ORD-…» en gestión documental. */
+  /** Solo para el cliente: su carpeta «Pagos/Operaciones/ORD-…» (luego «OP-…») en gestión documental. */
   carpeta_id: string | null;
   puede_subir: boolean;
   puede_revisar: boolean;

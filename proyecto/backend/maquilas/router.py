@@ -21,6 +21,7 @@ from maquilas.db import BUCKETS, get_mongo
 from utils import gridfs_archivos
 from maquilas.esquemas import (
     AceptarPropuestaEntrada, AdminCrearMaquilaEntrada, ColaboradorEntrada, ComprobanteEntrada, ConfiguracionEntrada,
+    FacturaEntrada,
     DocumentosEntrada, EncargoEntrada, EtapaEntrada, MarcaEntrada, PasoRutaEntrada, RespuestaEncargoEntrada, VersionEntrada,
     FichaVistaPreviaEntrada, MensajeEntrada, MotivoEntrada, MuestraEntrada, PerfilEntrada, ProductoEntrada,
     PropuestaEntrada, RegistroMaquilaEntrada, RepetirEntrada, ReporteCalidadEntrada, ResenaEntrada,
@@ -488,6 +489,13 @@ def rechazar_pago(pedido_id: str, clave: str, datos: MotivoEntrada, mongo: Datab
 def marcar_recibido(pedido_id: str, mongo: Database = Depends(get_mongo), db: Session = Depends(get_db),
                     usuario: dict = Depends(require_cliente)):
     return pedidos.marcar_recibido(mongo, db, usuario, pedido_id)
+
+
+@router.post("/pedidos/{pedido_id}/factura")
+def subir_factura(pedido_id: str, datos: FacturaEntrada, mongo: Database = Depends(get_mongo),
+                  db: Session = Depends(get_db), usuario: dict = Depends(require_maquiladora)):
+    """La maquila sube la factura electrónica del pedido entregado y lo cierra."""
+    return pedidos.subir_factura(mongo, db, usuario, pedido_id, datos.archivo_id)
 
 
 @router.post("/pedidos/{pedido_id}/cancelar")

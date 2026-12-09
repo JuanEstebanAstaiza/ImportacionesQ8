@@ -101,7 +101,7 @@ function ListaPedidos({ onAbrir }: { onAbrir: (id: string) => void }) {
         <Select label="Estado" value={estado} onChange={(e) => setEstado(e.target.value)}>
           <option value="">Todos</option>
           <option value="muestra">Muestra</option><option value="produccion">En producción</option><option value="despachado">Despachado</option>
-          <option value="entregado">Entregado</option><option value="cancelado">Cancelado</option>
+          <option value="entregado">Por facturar</option><option value="cerrado">Cerrado</option><option value="cancelado">Cancelado</option>
         </Select>
         <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" checked={retrasados} onChange={(e) => setRetrasados(e.target.checked)} />Solo retrasados</label>
         <Button type="submit" icon={<Search className="h-4 w-4" />}>Filtrar</Button>

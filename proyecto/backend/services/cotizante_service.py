@@ -103,7 +103,9 @@ def obtener_perfil_publico_cotizante(db: Session, solicitante_id: str) -> Cotiza
         or_(Cotizacion.estado.is_(None), Cotizacion.estado != EstadoCotizacion.cancelada.value),
     ).all()
     ordenes = db.query(Orden).filter(Orden.solicitante_id == solicitante_id).all()
-    finalizadas = [o for o in ordenes if _estado(o.estado) == EstadoOrden.entregado.value]
+    from models.orden import ESTADOS_ENTREGADOS
+
+    finalizadas = [o for o in ordenes if _estado(o.estado) in ESTADOS_ENTREGADOS]
 
     promedio_ordenes = _promedio(o.precio_acordado_usd for o in ordenes)
     promedio_cotizaciones = _promedio(

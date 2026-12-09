@@ -55,6 +55,7 @@ ETAPA_POR_ESTADO_ORDEN = {
     "aduana_nacionalizacion": "nacionalizacion",
     "bodega_local": "entrega",
     "entregado": "entregado",
+    "cerrada": "entregado",
 }
 
 

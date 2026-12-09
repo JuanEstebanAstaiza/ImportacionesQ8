@@ -304,7 +304,7 @@ ARTICULOS_POR_CATEGORIA = {
         "• **Qué intentabas hacer**: «confirmar la propuesta de la cotización COT-1A2B».\n"
         "• **Qué viste**: el mensaje de error **completo**, copiado tal cual. Muchos mensajes ya dicen la causa.\n"
         "• **Dónde**: la pantalla o la dirección del navegador.\n"
-        "• **Códigos**: de cotización (COT-…) o de orden (ORD-…).\n"
+        "• **Códigos**: de cotización (COT-…), de orden (ORD-…, desde que las dos partes aceptan) o de operación (OP-…, desde que se confirma el anticipo; el número no cambia).\n"
         "• **Desde cuándo** y si te pasa siempre o una vez.\n\n"
         "Con eso, soporte reproduce el caso sin tener que preguntarte tres veces.",
         TODOS,

@@ -664,13 +664,11 @@ async def metricas_importador(
     ordenes_totales = db.query(func.count(Orden.id)).filter(
         Orden.importador_id == importador_id
     ).scalar() or 0
-    # `EstadoOrden.entregado` es el único estado final del modelo. La lista que
-    # había aquí ("entregada", "cancelada", "completada") no existe en el enum,
-    # así que ninguna orden casaba y las ya entregadas seguían contando como
-    # activas en el panel de la empresa.
+    # `EstadoOrden.cerrada` es el único estado final del modelo: «Entregado» sigue
+    # activa hasta que la empresa envía la factura.
     ordenes_activas = db.query(func.count(Orden.id)).filter(
         Orden.importador_id == importador_id,
-        Orden.estado != EstadoOrden.entregado.value,
+        Orden.estado != EstadoOrden.cerrada.value,
     ).scalar() or 0
 
     asesores_activos = db.query(func.count(Usuario.id)).filter(
@@ -1180,8 +1178,8 @@ async def listar_ordenes_activas_importador(
         )
     
     
-    # Listar órdenes activas (estado diferente a "entregado")
-    estados_activos = [e.value for e in EstadoOrden if e != EstadoOrden.entregado]
+    # Activas: todo menos «cerrada». «Entregado» sigue activa: falta la factura.
+    estados_activos = [e.value for e in EstadoOrden if e != EstadoOrden.cerrada]
     ordenes = db.query(Orden).filter(
         Orden.importador_id == importador_id_str,
         Orden.estado.in_(estados_activos)

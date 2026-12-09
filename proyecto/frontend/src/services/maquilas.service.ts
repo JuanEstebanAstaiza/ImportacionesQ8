@@ -25,7 +25,7 @@ function query(params: Record<string, string | number | boolean | undefined | nu
 const BUCKET_POR_TIPO: Record<TipoArchivoMaquila, BucketMaquilas> = {
   foto: "medios", rut: "documentos", camara_comercio: "documentos", certificado: "documentos",
   referencia: "medios", ficha_tecnica: "documentos", muestra: "medios", evidencia: "medios",
-  comprobante: "documentos", adjunto: "documentos", producto: "medios",
+  comprobante: "documentos", factura: "documentos", adjunto: "documentos", producto: "medios",
   marca: "medios", marca_archivo: "documentos", diseno: "documentos",
 };
 
@@ -111,6 +111,9 @@ export const maquilasService = {
     apiRequest<Pedido>(`/maquilas/pedidos/${id(pedidoId)}/muestras/responder`, { method: "POST", body: { aprobada, comentario } }),
   completarEtapa: (pedidoId: string, clave: string, nota: string, fotos: string[]) =>
     apiRequest<Pedido>(`/maquilas/pedidos/${id(pedidoId)}/etapas/${id(clave)}`, { method: "POST", body: { nota, fotos } }),
+  /** Entregado → cerrado: la maquila sube la factura electrónica del pedido. */
+  subirFactura: (pedidoId: string, archivoId: string) =>
+    apiRequest<Pedido>(`/maquilas/pedidos/${id(pedidoId)}/factura`, { method: "POST", body: { archivo_id: archivoId } }),
   subirComprobante: (pedidoId: string, clave: string, archivoId: string, nota: string) =>
     apiRequest<Pedido>(`/maquilas/pedidos/${id(pedidoId)}/hitos/${id(clave)}/comprobante`, { method: "POST", body: { archivo_id: archivoId, nota } }),
   confirmarPago: (pedidoId: string, clave: string) =>

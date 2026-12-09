@@ -14,7 +14,10 @@ from schemas.orden import (
     ReportarProblemaRequest, ResolverDisputaRequest, ComprobantePagoOrdenCreate, RechazoComprobanteOrden,
     SoporteEtapaOrdenCreate,
 )
-from models.orden import Orden, HistorialEstadosOrden, DocumentoOrden, EstadoOrden, TipoDocumentoOrden
+from models.orden import (
+    ESTADOS_ENTREGADOS, Orden, HistorialEstadosOrden, DocumentoOrden, EstadoOrden, TipoDocumentoOrden,
+)
+from services import pagos_orden
 from models.usuario import Usuario
 from models.usuario import ROLES_PLATAFORMA
 from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in
@@ -34,24 +37,32 @@ def _nombre_asesor(db: Session, asesor_id: str | None) -> str | None:
     return " ".join(parte for parte in (asesor.nombre, asesor.apellido) if parte).strip() or asesor.email
 
 # Transiciones de estado válidas para órdenes
+MENSAJE_FALTA_FACTURA = (
+    "Adjunta la factura electrónica por el total antes de cerrar la operación: sin factura no se cierra."
+)
+
 ESTADOS_VALIDOS = {
     "cotizacion_aceptada": ["en_produccion"],
     "en_produccion": ["transito_internacional"],
     "transito_internacional": ["aduana_nacionalizacion"],
     "aduana_nacionalizacion": ["bodega_local"],
-    "bodega_local": ["entregado"]
+    "bodega_local": ["entregado"],
+    # Cerrar exige la factura electrónica (soporte de la etapa «cerrada»).
+    "entregado": ["cerrada"],
 }
 
 # Cómo se lee cada estado fuera del código: los mensajes que ve el cliente no
 # pueden decir "aduana_nacionalizacion".
+# Son los nombres de etapa del documento (services/pagos_orden.ETAPAS), en minúscula.
 ETIQUETAS_ESTADO = {
-    # La orden nace esperando el pago del cliente (ver services/pagos_orden.py).
-    "cotizacion_aceptada": "orden generada · pago pendiente",
-    "en_produccion": "orden en producción",
-    "transito_internacional": "en tránsito internacional",
-    "aduana_nacionalizacion": "en aduana / nacionalización",
-    "bodega_local": "en bodega local",
-    "entregado": "entregado",
+    # La orden nace esperando el anticipo del cliente (ver services/pagos_orden.py).
+    "cotizacion_aceptada": "anticipo pendiente",
+    "en_produccion": "en producción",
+    "transito_internacional": "en tránsito",
+    "aduana_nacionalizacion": "en aduana",
+    "bodega_local": "en bodega / en ruta",
+    "entregado": "entregado · por facturar",
+    "cerrada": "cerrada",
 }
 
 
@@ -157,6 +168,8 @@ async def listar_ordenes(
             tiempo_estimado_entrega=o.tiempo_estimado_entrega,
             condiciones_adicionales=proyectar_condiciones_adicionales(o.condiciones_adicionales, rol),
             shipping_mark=o.shipping_mark,
+            codigo=pagos_orden.codigo(o),
+            etapa=pagos_orden.etiqueta_etapa(o),
             en_disputa=o.en_disputa,
             motivo_disputa=o.motivo_disputa,
             conversacion_id=o.conversacion_id,
@@ -210,8 +223,8 @@ async def listar_ordenes_activas_importador(
             detail="No autorizado - Solo puede ver sus propias operaciones"
         )
     
-    # Listar órdenes activas (estado diferente a "entregado")
-    estados_activos = [e.value for e in EstadoOrden if e != EstadoOrden.entregado]
+    # Activas: todo menos «cerrada». «Entregado» sigue activa: falta la factura.
+    estados_activos = [e.value for e in EstadoOrden if e != EstadoOrden.cerrada]
     ordenes = db.query(Orden).filter(
         Orden.importador_id == importador_id_str,
         Orden.estado.in_(estados_activos)
@@ -232,6 +245,8 @@ async def listar_ordenes_activas_importador(
                 o.condiciones_adicionales, current_user.get("rol")
             ),
             shipping_mark=o.shipping_mark,
+            codigo=pagos_orden.codigo(o),
+            etapa=pagos_orden.etiqueta_etapa(o),
             en_disputa=o.en_disputa,
             motivo_disputa=o.motivo_disputa,
             conversacion_id=o.conversacion_id,
@@ -318,6 +333,8 @@ async def obtener_orden(
         tiempo_estimado_entrega=orden.tiempo_estimado_entrega,
         condiciones_adicionales=proyectar_condiciones_adicionales(orden.condiciones_adicionales, rol),
         shipping_mark=orden.shipping_mark,
+        codigo=pagos_orden.codigo(orden),
+        etapa=pagos_orden.etiqueta_etapa(orden),
         en_disputa=orden.en_disputa,
         motivo_disputa=orden.motivo_disputa,
         conversacion_id=orden.conversacion_id,
@@ -414,8 +431,15 @@ async def actualizar_estado_orden(
         if not pagos_orden.soporte_de_etapa_presente(db, orden_id_str, nuevo_estado_valor):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Adjunta el soporte de la etapa antes de actualizar el estado de la operación.",
+                detail=(MENSAJE_FALTA_FACTURA if nuevo_estado_valor == EstadoOrden.cerrada.value
+                        else "Adjunta el soporte de la etapa antes de actualizar el estado de la operación."),
             )
+    elif (
+        nuevo_estado_valor == EstadoOrden.cerrada.value
+        and not pagos_orden.soporte_de_etapa_presente(db, orden_id_str, nuevo_estado_valor)
+    ):
+        # Las órdenes del flujo anterior tampoco se cierran sin factura.
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=MENSAJE_FALTA_FACTURA)
     elif (
         pagos_obligatorios
         and nuevo_estado_valor == EstadoOrden.en_produccion.value
@@ -426,6 +450,9 @@ async def actualizar_estado_orden(
         from services.comisiones import causar_fracciones_por_etapa
 
         causar_fracciones_por_etapa(db, orden, estado_actual, str(current_user["user_id"]))
+    if estado_actual == EstadoOrden.cotizacion_aceptada.value:
+        # Con pagos apagados nadie confirma el anticipo: marcar la primera etapa la vuelve operación.
+        pagos_orden.pasar_a_operacion(db, orden)
     
     # Actualizar el estado de la orden
     orden.estado = nuevo_estado_valor
@@ -491,8 +518,8 @@ async def actualizar_estado_orden(
         except Exception:
             logger.warning("No se pudo publicar notificación Redis para orden %s", orden_id_str)
 
-    if nuevo_estado_valor == EstadoOrden.entregado.value:
-        # Cierre del pedido: momento natural para reevaluar el tier.
+    if nuevo_estado_valor in ESTADOS_ENTREGADOS:
+        # Llegada y cierre del pedido: momentos naturales para reevaluar el tier.
         from services.tier_service import recalcular_tier_best_effort
 
         recalcular_tier_best_effort(db, orden.solicitante_id)
@@ -720,6 +747,8 @@ async def obtener_orden_por_cotizacion(
         tiempo_estimado_entrega=orden.tiempo_estimado_entrega,
         condiciones_adicionales=proyectar_condiciones_adicionales(orden.condiciones_adicionales, rol),
         shipping_mark=orden.shipping_mark,
+        codigo=pagos_orden.codigo(orden),
+        etapa=pagos_orden.etiqueta_etapa(orden),
         en_disputa=orden.en_disputa,
         motivo_disputa=orden.motivo_disputa,
         conversacion_id=orden.conversacion_id,

@@ -585,6 +585,10 @@ export interface BackendOrder {
   condiciones_adicionales: string | null;
   /** Marca de embarque congelada al crear la orden ("ctl-prendascontrol"). */
   shipping_mark: string | null;
+  /** «ORD-…» desde la aceptación mutua; «OP-…» (mismo número) desde el anticipo. */
+  codigo?: string | null;
+  /** Etapa del documento: «Anticipo pendiente», «Entregado · por facturar», «Cerrada»… */
+  etapa?: string | null;
   en_disputa: boolean;
   motivo_disputa: string | null;
   conversacion_id: string | null;
@@ -641,6 +645,8 @@ export interface BackendChatConversation {
   tipo: "negociacion" | "interna" | "soporte" | "equipo" | "reserva";
   cotizacion_id: string | null;
   orden_id: string | null;
+  /** «ORD-…» u «OP-…» de la orden del hilo. */
+  orden_codigo?: string | null;
   solicitante_id: string | null;
   importador_usuario_id: string | null;
   importador_id: string | null;

@@ -1821,11 +1821,13 @@ def _resumen_empresas(db: Session, importador_ids: List[str]) -> dict:
     resenas = dict(db.query(ResenaImportador.importador_id, func.count(ResenaImportador.id)).filter(
         ResenaImportador.importador_id.in_(ids)
     ).group_by(ResenaImportador.importador_id).all())
+    from models.orden import ESTADOS_ENTREGADOS
+
     entregados = dict(db.query(Orden.importador_id, func.count(Orden.id)).filter(
-        Orden.importador_id.in_(ids), Orden.estado == "entregado"
+        Orden.importador_id.in_(ids), Orden.estado.in_(ESTADOS_ENTREGADOS)
     ).group_by(Orden.importador_id).all())
     en_curso = dict(db.query(Orden.importador_id, func.count(Orden.id)).filter(
-        Orden.importador_id.in_(ids), Orden.estado != "entregado"
+        Orden.importador_id.in_(ids), Orden.estado.notin_(ESTADOS_ENTREGADOS)
     ).group_by(Orden.importador_id).all())
     return {
         str(e.id): {
@@ -2470,6 +2472,7 @@ async def pre_aceptar_propuesta(
         if conversacion:
             conversacion.orden_id = nueva_orden.id
             from services.formulario_propuesta import monto_a_pagar
+            from services.pagos_orden import codigo as codigo_orden
 
             # Las propuestas del formato nuevo son un precio cerrado en pesos.
             precio_pago = monto_a_pagar(propuesta.condiciones_adicionales) or f"US${propuesta.precio_ofrecido_usd:,.2f}"
@@ -2478,12 +2481,12 @@ async def pre_aceptar_propuesta(
                 conversacion_id=conversacion.id,
                 remitente_id=responsable_id or user_id_str,
                 contenido=(
-                    "La empresa confirmó la propuesta y se generó la orden (pago pendiente). "
+                    f"La empresa confirmó la propuesta y se generó la orden {codigo_orden(nueva_orden)} (anticipo pendiente). "
                     "Esta conversación pasa a ser el seguimiento del embarque: "
                     "aquí se irán informando los cambios de estado.\n\n"
                     f"Solicitud de pago: realiza el pago acordado de {precio_pago} y sube el "
                     "comprobante en la sección «Pago» de la operación. Cuando la empresa "
-                    "confirme el pago, la orden pasa a producción."
+                    "confirme el anticipo, la orden pasa a ser la operación OP con el mismo número."
                 ),
                 tipo=TipoMensajeChat.sistema,
                 metadata_json={
@@ -2517,12 +2520,12 @@ async def pre_aceptar_propuesta(
             db,
             usuario_id=cotizacion.solicitante_id,
             tipo="orden",
-            titulo="Orden generada: pago pendiente",
+            titulo="Orden generada: anticipo pendiente",
             mensaje=(
                 f"{_nombre_empresa(db, propuesta.importador_id)} confirmó la propuesta para "
                 f"{cotizacion.nombre_producto} y se generó la orden.{precio} "
                 "Realiza el pago acordado y sube el comprobante en la sección «Pago» de la operación: "
-                "cuando la empresa lo confirme, la orden pasa a producción. "
+                "cuando la empresa lo confirme, la orden pasa a ser la operación OP con el mismo número. "
                 "Te avisaremos de cada cambio de estado del embarque."
             ),
             data={"cotizacion_id": str(cotizacion.id), "orden_id": str(nueva_orden.id)},

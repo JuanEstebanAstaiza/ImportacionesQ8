@@ -99,6 +99,16 @@ _es_soporte = acceso_chat.es_soporte
 _verificar_acceso_conversacion = acceso_chat.puede_acceder
 
 
+def _codigo_orden(db: Session, orden_id: Optional[str]) -> Optional[str]:
+    if not orden_id:
+        return None
+    from models.orden import Orden
+    from services.pagos_orden import codigo
+
+    orden = db.query(Orden).filter(Orden.id == str(orden_id)).first()
+    return codigo(orden) if orden else None
+
+
 def _nombre_de_usuario(db: Session, usuario_id: Optional[str]) -> Optional[str]:
     if not usuario_id:
         return None
@@ -308,6 +318,7 @@ def _respuesta_conversacion(
         asesor_nombre=_nombre_de_usuario(db, asesor_id),
         cotizacion_id=conversacion.cotizacion_id,
         orden_id=conversacion.orden_id,
+        orden_codigo=_codigo_orden(db, conversacion.orden_id),
         solicitante_id=conversacion.solicitante_id,
         importador_usuario_id=conversacion.importador_usuario_id,
         importador_id=conversacion.importador_id,

@@ -61,6 +61,33 @@ def _error(codigo: int, detalle: str) -> HTTPException:
     return HTTPException(status_code=codigo, detail=detalle)
 
 
+# LQ1: la venta se cierra cuando el lote llegó (recogido o recibido) y el vendedor
+# adjuntó la factura. «Vendida» sin factura con la entrega hecha es «por facturar».
+ENTREGAS_FINALES = ("recogido", "recibido")
+ESTADOS_VENTA = ("vendida", "cerrada")
+
+
+def _por_facturar(op: Dict) -> bool:
+    return op.get("estado") == "vendida" and op.get("estado_entrega") in ENTREGAS_FINALES and not op.get("facturas")
+
+
+def _cerrar_si_completa(db: Database, sql: Optional[Session], operacion_id: str) -> bool:
+    op = db.operaciones.find_one({"_id": operacion_id})
+    if not op or op.get("estado") != "vendida" or op.get("estado_entrega") not in ENTREGAS_FINALES or not op.get("facturas"):
+        return False
+    cambio = db.operaciones.update_one({"_id": operacion_id, "estado": "vendida"},
+                                       {"$set": {"estado": "cerrada", "finalizada_en": _ahora()}})
+    if not cambio.modified_count:
+        return False
+    texto = "Entrega confirmada y factura adjunta: la operación quedó cerrada."
+    chat_reserva.avisar_en_chat(db, sql, op, texto)
+    for lado, cuenta in (("vendedor", op["cuenta_vendedor"]), ("comprador", op["cuenta_comprador"])):
+        avisos.avisar(sql, cuenta=cuenta, tipo="liquidacion_cerrada", titulo="Operación cerrada",
+                      mensaje=f"«{op['lote']['nombre']}»: {texto}", data={"operacion_id": operacion_id, "lado": lado},
+                      enlace=f"/liquidaciones/operaciones/{operacion_id}")
+    return True
+
+
 def pagos_obligatorios(sql: Optional[Session]) -> bool:
     """Módulo «Pagos en Liquidaciones»: encendido, el vendedor confirma el comprobante
     y no entrega (listo para recoger o despachado) sin un pago confirmado."""
@@ -242,7 +269,7 @@ def suscribir_disponibilidad(db: Database, usuario: dict, lote_id: str) -> Dict:
     if lote.get("estado") != "reservado":
         raise _error(status.HTTP_409_CONFLICT, "El lote no está reservado por otro comprador")
     if db.operaciones.find_one({"lote_id": lote_id, "cuenta_comprador": cuenta,
-                                "estado": {"$in": ["activa", "vendida"]}}, {"_id": 1}):
+                                "estado": {"$in": ["activa", *ESTADOS_VENTA]}}, {"_id": 1}):
         raise _error(status.HTTP_409_CONFLICT, "Ya tienes una operación con este lote")
     db.avisos_disponibilidad.update_one(
         {"lote_id": lote_id, "cuenta": cuenta},
@@ -598,7 +625,7 @@ def detalle_lote(db: Database, sql: Optional[Session], usuario: Optional[dict], 
     salida["mi_operacion_id"] = None
     if usuario:
         op = db.operaciones.find_one({"lote_id": lote_id, "cuenta_comprador": cuenta_de(usuario),
-                                      "estado": {"$in": ["activa", "vendida"]}})
+                                      "estado": {"$in": ["activa", *ESTADOS_VENTA]}})
         salida["mi_operacion_id"] = op["_id"] if op else None
         if lote.get("estado") == "reservado" and not propio and not salida["mi_operacion_id"]:
             salida["aviso_disponibilidad_suscrito"] = bool(db.avisos_disponibilidad.find_one(
@@ -829,6 +856,8 @@ def a_operacion_resumen(op: Dict, usuario: Optional[dict] = None) -> Dict:
         "total_mensajes": op.get("total_mensajes", 0),
         "ultimo_mensaje_en": _iso(op.get("ultimo_mensaje_en")),
         "estado_entrega": op.get("estado_entrega", "pendiente"),
+        "por_facturar": _por_facturar(op),
+        "finalizada_en": _iso(op.get("finalizada_en")),
         "historial_entrega": [
             {**evento, "fecha": _iso(evento.get("fecha"))}
             for evento in op.get("historial_entrega", [])
@@ -1137,6 +1166,8 @@ def adjuntar(db: Database, sql: Session, usuario: dict, operacion_id: str, archi
                   titulo="Nuevo documento en una operación",
                   mensaje=f"«{op['lote']['nombre']}»: la otra parte adjuntó {nombre}.",
                   data={"operacion_id": operacion_id, "lado": _otro_lado(lado)})
+    if tipo == "factura":
+        _cerrar_si_completa(db, sql, operacion_id)
     return detalle_operacion(db, sql, usuario, operacion_id)
 
 
@@ -1221,6 +1252,8 @@ def actualizar_estado_entrega(db: Database, sql: Session, usuario: dict, operaci
         data={"operacion_id": operacion_id, "lado": _otro_lado(lado)},
         enlace=f"/liquidaciones/operaciones/{operacion_id}",
     )
+    if siguiente in ENTREGAS_FINALES:
+        _cerrar_si_completa(db, sql, operacion_id)
     return detalle_operacion(db, sql, usuario, operacion_id)
 
 
@@ -1298,7 +1331,7 @@ def operaciones_admin(db: Database, sql: Session, *, q: Optional[str], estado: O
                       limite: int, desde: int) -> Dict:
     vencer_pendientes(db, sql)
     filtro: Dict[str, Any] = {}
-    if estado in ("activa", "vendida", "cancelada", "vencida"):
+    if estado in ("activa", "vendida", "cerrada", "cancelada", "vencida"):
         filtro["estado"] = estado
     q = (q or "").strip()[:80]
     if q:
@@ -1336,7 +1369,7 @@ def cuentas_admin(db: Database, *, q: Optional[str], limite: int, desde: int) ->
     publicados = {r["_id"]: r["n"] for r in db.lotes.aggregate([
         {"$match": {"cuenta_vendedor": {"$in": cuentas}}}, {"$group": {"_id": "$cuenta_vendedor", "n": {"$sum": 1}}}])}
     compras = {r["_id"]: r["n"] for r in db.operaciones.aggregate([
-        {"$match": {"cuenta_comprador": {"$in": cuentas}, "estado": "vendida"}},
+        {"$match": {"cuenta_comprador": {"$in": cuentas}, "estado": {"$in": list(ESTADOS_VENTA)}}},
         {"$group": {"_id": "$cuenta_comprador", "n": {"$sum": 1}}}])}
     salida = []
     for fila in filas:
@@ -1367,7 +1400,8 @@ def metricas(db: Database, sql: Optional[Session]) -> Dict:
     vencer_pendientes(db, sql)
     ahora = _ahora()
     desde = ahora - timedelta(days=30)
-    vendidas = list(db.operaciones.find({"estado": "vendida", "cerrada_en": {"$gte": desde}}, {"lote.precio_cop": 1}))
+    vendidas = list(db.operaciones.find({"estado": {"$in": list(ESTADOS_VENTA)}, "cerrada_en": {"$gte": desde}},
+                                        {"lote.precio_cop": 1}))
     vencidas = db.operaciones.count_documents({"estado": "vencida", "cerrada_en": {"$gte": desde}})
     canceladas = db.operaciones.count_documents({"estado": "cancelada", "cerrada_en": {"$gte": desde}})
     cerradas = len(vendidas) + vencidas + canceladas

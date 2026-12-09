@@ -391,6 +391,14 @@ export function PanelOperacion({
           </div>
           <div className="space-y-2">
             <ListaDocumentos titulo="Facturas" documentos={op.facturas} vacio="El vendedor aún no adjunta la factura." />
+            {op.por_facturar && (
+              <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                {modo === "vendedor"
+                  ? "Entrega confirmada: adjunta la factura para cerrar la operación."
+                  : "Entrega confirmada: la operación se cierra cuando el vendedor adjunte la factura."}
+              </p>
+            )}
+            {op.estado === "cerrada" && <p className="text-[11px] text-muted-foreground">Operación cerrada: entrega confirmada y factura adjunta.</p>}
             {modo === "vendedor" && abierta && (
               <SubirArchivo tipo="factura" etiqueta="Adjuntar factura" ayuda="PDF o imagen" maxMb={15}
                 onSubido={(a) => void adjuntar("factura", a.id)} />
@@ -415,7 +423,7 @@ export function PanelOperacion({
         {entregaEsperaPago && (
           <p className="mt-2 text-xs text-muted-foreground">Antes de entregar, confirma el comprobante de pago del comprador.</p>
         )}
-        {op.estado !== "vendida" && op.estado !== "cancelada" && op.estado !== "vencida" && (
+        {op.estado === "activa" && (
           <p className="mt-2 text-xs text-muted-foreground">El seguimiento de entrega comienza cuando el vendedor confirma la venta.</p>
         )}
         {op.historial_entrega.length > 0 && (

@@ -6,7 +6,7 @@ import enum
 from database import Base
 
 class EstadoOrden(str, enum.Enum):
-    # «Orden generada · pago pendiente»: el valor se conserva por compatibilidad
+    # «Anticipo pendiente» (antes «Orden generada · pago pendiente»): el valor se conserva por compatibilidad
     # (eventos, métricas, órdenes ya creadas). No pasa a producción hasta que la
     # empresa confirma un comprobante de pago del cliente (ComprobantePagoOrden).
     cotizacion_aceptada = "cotizacion_aceptada"
@@ -14,7 +14,14 @@ class EstadoOrden(str, enum.Enum):
     transito_internacional = "transito_internacional"
     aduana_nacionalizacion = "aduana_nacionalizacion"
     bodega_local = "bodega_local"
+    # «Entregado · por facturar»: la mercancía llegó, falta la factura electrónica.
     entregado = "entregado"
+    # Estado final: la importadora envió la factura (soporte de etapa «cerrada»).
+    cerrada = "cerrada"
+
+
+# Estados en los que la mercancía ya llegó al comprador (métricas, reseñas, tiers).
+ESTADOS_ENTREGADOS = (EstadoOrden.entregado.value, EstadoOrden.cerrada.value)
 
 class TipoDocumentoOrden(str, enum.Enum):
     factura_proforma = "factura_proforma"
@@ -44,6 +51,9 @@ class Orden(Base):
     # server_default igual al de la migración 0053: las filas creadas por SQL
     # directo (migraciones de datos, restauraciones) quedan en el flujo anterior.
     flujo_operativo_v2 = Column(Boolean, default=False, server_default=false(), nullable=False)
+    # ORD-… desde la aceptación mutua; OP-… (mismo número) desde que se confirma el
+    # anticipo o, con los pagos apagados, desde que se marca la primera etapa.
+    operacion_desde = Column(DateTime, nullable=True)
     # Copia congelada de la marca de embarque en el momento de crear la orden
     # ("ctl-prendascontrol"). Se guarda y no se recalcula: si la empresa cambia
     # su prefijo más adelante, las cajas ya rotuladas y los documentos emitidos

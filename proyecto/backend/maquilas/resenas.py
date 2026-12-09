@@ -52,8 +52,8 @@ def de_pedido(db: Database, pedido_id: str) -> Optional[Dict]:
 
 
 def recalcular_metricas(db: Database, maquiladora_id: str) -> Dict:
-    entregados = db.pedidos.count_documents({"maquiladora_id": maquiladora_id, "estado": "entregado"})
-    a_tiempo = db.pedidos.count_documents({"maquiladora_id": maquiladora_id, "estado": "entregado",
+    entregados = db.pedidos.count_documents({"maquiladora_id": maquiladora_id, "estado": {"$in": ["entregado", "cerrado"]}})
+    a_tiempo = db.pedidos.count_documents({"maquiladora_id": maquiladora_id, "estado": {"$in": ["entregado", "cerrado"]},
                                            "$expr": {"$lte": ["$entregado_en", "$fecha_compromiso"]}})
     grupo = list(db.resenas.aggregate([
         {"$match": {"maquiladora_id": maquiladora_id, "oculta": None}},
@@ -78,7 +78,7 @@ def crear(db: Database, sql: Session, usuario: dict, pedido_id: str, datos: Rese
     pedido = db.pedidos.find_one({"_id": pedido_id})
     if not pedido or not acceso.cuenta_cliente(usuario) or acceso.cuenta_cliente(usuario) != pedido["cuenta_cliente"]:
         raise error(status.HTTP_404_NOT_FOUND, "Pedido no encontrado")
-    if pedido["estado"] != "entregado":
+    if pedido["estado"] not in ("entregado", "cerrado"):
         raise error(status.HTTP_409_CONFLICT, "Puedes calificar el pedido cuando lo recibas")
     cliente = pedido.get("cliente") or {}
     doc = {

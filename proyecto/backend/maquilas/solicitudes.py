@@ -288,7 +288,7 @@ def repetir_pedido(db: Database, sql: Session, usuario: dict, pedido_id: str, da
     pedido = db.pedidos.find_one({"_id": pedido_id})
     if not pedido or acceso.cuenta_cliente(usuario) != pedido["cuenta_cliente"]:
         raise error(status.HTTP_404_NOT_FOUND, "Pedido no encontrado")
-    if pedido["estado"] != "entregado":
+    if pedido["estado"] not in ("entregado", "cerrado"):
         raise error(status.HTTP_409_CONFLICT, "Puedes repetir un pedido cuando ya lo recibiste")
     original = _solicitud(db, pedido["solicitud_id"])
     maquiladora = db.maquiladoras.find_one({"_id": pedido["maquiladora_id"], "estado": "verificada"})

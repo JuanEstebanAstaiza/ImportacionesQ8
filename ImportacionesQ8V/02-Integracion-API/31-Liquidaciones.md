@@ -49,6 +49,7 @@ en_revision → publicado → reservado → vendido
    - El comprador sube el comprobante de pago y el vendedor la factura.
    - **Pagos (módulo `pagos_liquidaciones`, desde 2026-12-08).** Encendido, el vendedor confirma o rechaza (con motivo) cada comprobante, y no puede marcar el lote «listo para recoger» ni «despachado» sin uno confirmado (409). Apagado, el comprobante queda como registro y no frena la entrega. Los comprobantes anteriores, sin `estado`, quedan por revisar.
    - El vendedor marca el lote como vendido.
+   - **Cerrada (LQ1, desde 2026-12-08).** La operación vendida pasa a `cerrada` cuando la entrega está confirmada (`recogido` o `recibido`) **y** el vendedor adjuntó la factura, en el orden que ocurra. Mientras tanto el detalle trae `por_facturar: true` y las dos partes ven el aviso. Al cerrar, las dos reciben «Operación cerrada» (`finalizada_en`). Métricas, compras y «ya tienes una operación» cuentan `vendida` y `cerrada`.
    - Cualquiera de las partes (o el equipo) puede cancelar, y el lote vuelve a estar disponible.
    - Los vencimientos (48 h y fecha de cierre) se aplican **al leer**, sin tarea programada.
 

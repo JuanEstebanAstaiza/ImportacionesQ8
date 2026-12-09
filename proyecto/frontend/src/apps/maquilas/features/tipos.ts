@@ -4,7 +4,7 @@ export type EstadoMaquiladora = "registrada" | "en_revision" | "verificada" | "r
 export type BucketMaquilas = "medios" | "documentos";
 export type TipoArchivoMaquila =
   | "foto" | "rut" | "camara_comercio" | "certificado"
-  | "referencia" | "ficha_tecnica" | "muestra" | "evidencia" | "comprobante" | "adjunto" | "producto"
+  | "referencia" | "ficha_tecnica" | "muestra" | "evidencia" | "comprobante" | "factura" | "adjunto" | "producto"
   | "marca" | "marca_archivo" | "diseno";
 export type TipoDocumento = "CC" | "CE" | "PPT" | "Pasaporte" | "NIT" | "DNI";
 
@@ -273,7 +273,8 @@ export interface PropuestaEntrada {
   criterios_calidad: CriterioCalidad[];
 }
 
-export type EstadoPedido = "muestra" | "produccion" | "despachado" | "entregado" | "cancelado";
+/** `entregado` queda «por facturar»; con la factura de la maquila pasa a `cerrado`. */
+export type EstadoPedido = "muestra" | "produccion" | "despachado" | "entregado" | "cerrado" | "cancelado";
 
 export interface Pedido {
   id: string;
@@ -320,10 +321,13 @@ export interface Pedido {
     resenar?: boolean;
     repetir?: boolean;
     cancelar?: boolean;
+    subir_factura?: boolean;
   };
   bloqueo: string | null;
   creado_en: string | null;
   entregado_en: string | null;
+  /** Factura electrónica de la maquila: con ella el pedido entregado se cierra. */
+  factura?: { archivo: ArchivoMaquila; subida_en: string | null } | null;
   cancelacion: { por: "cliente" | "maquiladora"; motivo: string; en: string | null } | null;
 }
 

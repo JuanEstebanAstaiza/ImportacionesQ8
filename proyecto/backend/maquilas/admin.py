@@ -26,7 +26,7 @@ def resumen(db: Database) -> Dict[str, Any]:
     activos = list(db.pedidos.find({"estado": {"$in": list(pedidos.ESTADOS_ACTIVOS)}},
                                    {"total": 1, "fecha_compromiso": 1, "hitos": 1}))
     valor_entregado = next(db.pedidos.aggregate([
-        {"$match": {"estado": "entregado", "entregado_en": {"$gte": hace_30}}},
+        {"$match": {"estado": {"$in": ["entregado", "cerrado"]}, "entregado_en": {"$gte": hace_30}}},
         {"$group": {"_id": None, "total": {"$sum": "$total"}, "n": {"$sum": 1}}}]), {"total": 0, "n": 0})
     calif = next(db.resenas.aggregate([{"$match": {"oculta": None}},
                                        {"$group": {"_id": None, "prom": {"$avg": "$calificacion"}, "n": {"$sum": 1}}}]), None)

@@ -6,7 +6,8 @@ export type MetodoEntrega = Exclude<Entrega, "ambas">;
 export type EstadoEntrega = "pendiente" | "listo_para_recoger" | "recogido" | "despachado" | "recibido";
 export type UnidadVenta = "unidades" | "juegos" | "cajas" | "paquetes" | "pares" | "kilos";
 export type EstadoLote = "en_revision" | "publicado" | "rechazado" | "reservado" | "vendido" | "cerrado_sin_venta";
-export type EstadoOperacion = "activa" | "vendida" | "cancelada" | "vencida";
+/** `vendida` → `cerrada` cuando la entrega está confirmada y el vendedor adjuntó la factura (LQ1). */
+export type EstadoOperacion = "activa" | "vendida" | "cerrada" | "cancelada" | "vencida";
 export type LadoOperacion = "comprador" | "vendedor" | "equipo";
 export type TipoArchivo = "foto" | "video" | "ficha_tecnica" | "comprobante_pago" | "factura" | "soporte_entrega" | "rut";
 export type BucketLiquidaciones = "medios" | "documentos";
@@ -139,6 +140,9 @@ export interface OperacionResumen {
   total_mensajes: number;
   ultimo_mensaje_en: string | null;
   estado_entrega?: EstadoEntrega;
+  /** Vendida y entregada, sin factura del vendedor: no se cierra hasta que la adjunte. */
+  por_facturar?: boolean;
+  finalizada_en?: string | null;
   historial_entrega?: Array<{ estado: EstadoEntrega; lado: LadoOperacion; fecha: string }>;
   novedades?: Array<{ id: string; contenido: string; lado: LadoOperacion; fecha: string }>;
 }

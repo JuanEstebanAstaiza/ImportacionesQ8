@@ -473,13 +473,13 @@ class TestListarOrdenesActivasImportador:
         db_session.add(cotizacion2)
         db_session.commit()
         
-        # Crear una orden entregada (no debería aparecer)
+        # Una operación cerrada (con factura) no aparece; «Entregado» sí, porque falta la factura.
         orden_entregada = Orden(
             id=str(uuid4()),
             cotizacion_id=cotizacion2.id,
             importador_id=test_importador_user.importador_id,
             solicitante_id=test_cotizacion_aceptada.solicitante_id,
-            estado=EstadoOrden.entregado,  # Estado entregado
+            estado=EstadoOrden.cerrada,  # Estado final
             precio_acordado_usd=3.20,
             tiempo_estimado_entrega="45 días"
         )
@@ -494,5 +494,6 @@ class TestListarOrdenesActivasImportador:
         
         assert response.status_code == 200
         data = response.json()
-        # Solo debe aparecer la orden activa, no la entregada
-        assert len(data) >= 1
+        # Solo debe aparecer la orden activa, no la cerrada
+        ids = {o["id"] for o in data}
+        assert orden.id in ids and orden_entregada.id not in ids

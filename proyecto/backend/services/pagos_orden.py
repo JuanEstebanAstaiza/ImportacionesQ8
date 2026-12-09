@@ -1,6 +1,6 @@
 """Pago del cliente a la empresa importadora por cada orden.
 
-La orden nace como «orden generada · pago pendiente» (`cotizacion_aceptada`) y
+La orden nace como «anticipo pendiente» (`cotizacion_aceptada`, código ORD) y
 cada una tiene su carpeta de pagos en la gestión documental del cliente:
 «Pagos/Operaciones/ORD-XXXXXXXX · <producto>». Ahí el cliente sube el
 comprobante de la transferencia y lo envía a la empresa. La empresa (la cuenta
@@ -47,6 +47,19 @@ SIGUIENTE_ESTADO = {
     "transito_internacional": "aduana_nacionalizacion",
     "aduana_nacionalizacion": "bodega_local",
     "bodega_local": "entregado",
+    # Cerrar exige la factura electrónica como soporte de la etapa «cerrada».
+    "entregado": "cerrada",
+}
+# Los nombres de las etapas del documento «Flujos en pantallas» (O1): los mismos en la
+# línea de tiempo, el historial, los correos y el panel de la importadora.
+ETAPAS = {
+    "cotizacion_aceptada": "Anticipo pendiente",
+    "en_produccion": "En producción",
+    "transito_internacional": "En tránsito",
+    "aduana_nacionalizacion": "En aduana",
+    "bodega_local": "En bodega / En ruta",
+    "entregado": "Entregado · por facturar",
+    "cerrada": "Cerrada",
 }
 
 
@@ -66,7 +79,39 @@ def _estado(orden: Orden) -> str:
 
 
 def codigo(orden: Orden) -> str:
-    return f"ORD-{str(orden.id)[:8].upper()}"
+    prefijo = "OP" if getattr(orden, "operacion_desde", None) else "ORD"
+    return f"{prefijo}-{str(orden.id)[:8].upper()}"
+
+
+def etiqueta_etapa(orden: Orden) -> str:
+    estado = _estado(orden)
+    if estado == EstadoOrden.cotizacion_aceptada.value and getattr(orden, "operacion_desde", None):
+        return "Anticipo pagado"
+    return ETAPAS.get(estado, estado)
+
+
+def pasar_a_operacion(db: Session, orden: Orden) -> None:
+    """ORD → OP: se confirma el anticipo (o, con pagos apagados, se marca la primera etapa).
+
+    El número no cambia; la carpeta de pagos del cliente se renombra para que el
+    código que ve en la gestión documental sea el mismo que en la operación.
+    """
+    if orden.operacion_desde:
+        return
+    anterior = codigo(orden)
+    orden.operacion_desde = datetime.utcnow()
+    nuevo = codigo(orden)
+    from models.documental import Carpeta
+
+    padre = ensure_folder_path(db, owner_user_id=orden.solicitante_id, segments=["Pagos", "Operaciones"])
+    carpetas = db.query(Carpeta).filter(
+        Carpeta.owner_user_id == orden.solicitante_id,
+        Carpeta.parent_id == padre,
+        Carpeta.deleted_at.is_(None),
+        Carpeta.nombre.like(f"{anterior}%"),
+    ).all()
+    for carpeta in carpetas:
+        carpeta.nombre = nuevo + carpeta.nombre[len(anterior):]
 
 
 def _producto(db: Session, orden: Orden) -> Optional[str]:
@@ -339,6 +384,9 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
         "orden_id": orden.id,
         "codigo": codigo(orden),
         "estado_orden": _estado(orden),
+        "etapa": etiqueta_etapa(orden),
+        # «Entregado · por facturar»: falta la factura electrónica para cerrar.
+        "requiere_factura": estado_actual == EstadoOrden.entregado.value,
         "pago_confirmado": confirmado,
         "comprobante_por_revisar": pendiente,
         "monto_acordado": _monto_acordado(db, orden),
@@ -354,7 +402,7 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
         "puede_avanzar_estado": puede_avanzar_estado,
         "flujo_operativo_v2": orden.flujo_operativo_v2,
         "puede_subir_soporte": (
-            orden.flujo_operativo_v2
+            (orden.flujo_operativo_v2 or siguiente == EstadoOrden.cerrada.value)
             and puede_revisar(orden, current_user)
             and siguiente is not None
         ),
@@ -607,24 +655,27 @@ def agregar_soporte(
     from services.notificacion_service import notificar
 
     producto = _producto(db, orden)
-    for destinatario in [orden.solicitante_id]:
-        notificar(
-            db,
-            usuario_id=destinatario,
-            tipo="orden",
-            titulo=f"Nuevo soporte de operación · {codigo(orden)}",
-            mensaje=(
-                f"La empresa adjuntó un soporte para «{estado}»"
-                f"{f' de {producto}' if producto else ''}."
-            ),
-            data={"orden_id": orden.id, "soporte_id": soporte.id, "evento": "soporte_etapa_orden"},
-            enlace_relativo="/ordenes",
-        )
-    _nota_en_chat(
-        db, orden, usuario.id,
-        f"La empresa adjuntó un soporte de la etapa «{estado}».",
-        "soporte_etapa_orden", {"soporte_id": soporte.id, "estado": estado},
+    de_producto = f" de {producto}" if producto else ""
+    if estado == EstadoOrden.cerrada.value:
+        titulo = f"Factura de tu operación · {codigo(orden)}"
+        mensaje = (f"La importadora te envió la factura electrónica de tu operación{de_producto}. "
+                   "La encuentras en los soportes de la operación.")
+        nota = "La empresa adjuntó la factura electrónica de la operación."
+    else:
+        etapa = ETAPAS.get(estado, estado)
+        titulo = f"Nuevo soporte de operación · {codigo(orden)}"
+        mensaje = f"La empresa adjuntó el soporte de «{etapa}» de tu operación{de_producto}."
+        nota = f"La empresa adjuntó el soporte de la etapa «{etapa}»."
+    notificar(
+        db,
+        usuario_id=orden.solicitante_id,
+        tipo="orden",
+        titulo=titulo,
+        mensaje=mensaje,
+        data={"orden_id": orden.id, "soporte_id": soporte.id, "evento": "soporte_etapa_orden"},
+        enlace_relativo="/ordenes",
     )
+    _nota_en_chat(db, orden, usuario.id, nota, "soporte_etapa_orden", {"soporte_id": soporte.id, "estado": estado})
     return soporte
 
 
@@ -681,9 +732,13 @@ def confirmar(db: Session, orden: Orden, comprobante_id: str, current_user: dict
     from services.comisiones import causar_fracciones_pago_confirmado
 
     causar_fracciones_pago_confirmado(db, orden, c, str(current_user["user_id"]))
+    # Con el anticipo confirmado la orden pasa a ser operación (ORD → OP).
+    pasar_a_operacion(db, orden)
 
     from services.notificacion_service import notificar
 
+    hito = db.query(HitoPagoOrden).filter(HitoPagoOrden.id == c.hito_pago_id).first() if c.hito_pago_id else None
+    que = f"el pago «{hito.nombre}»" if hito else "el pago"
     producto = _producto(db, orden)
     notificar(
         db,
@@ -691,15 +746,15 @@ def confirmar(db: Session, orden: Orden, comprobante_id: str, current_user: dict
         tipo="orden",
         titulo="La empresa confirmó tu pago",
         mensaje=(
-            f"La empresa confirmó el pago de tu operación{f' de {producto}' if producto else ''} "
-            f"({codigo(orden)}). El siguiente paso es la producción; te avisaremos de cada cambio."
+            f"La empresa confirmó {que} de tu operación{f' de {producto}' if producto else ''} "
+            f"({codigo(orden)}). Te avisaremos de cada cambio de etapa."
         ),
         data={"orden_id": orden.id, "comprobante_id": c.id, "evento": "pago_orden_confirmado"},
         enlace_relativo="/ordenes",
     )
     _nota_en_chat(
         db, orden, current_user["user_id"],
-        "La empresa confirmó el pago. La operación ya puede pasar a producción.",
+        f"La empresa confirmó {que}.",
         "pago_orden_confirmado", {"comprobante_id": c.id},
     )
     return c

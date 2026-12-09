@@ -12,7 +12,7 @@ function formatShortDate(value: string): string {
 }
 
 export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Order {
-  const code = `ORD-${order.id.slice(0, 8).toUpperCase()}`;
+  const code = order.codigo || `ORD-${order.id.slice(0, 8).toUpperCase()}`;
   const propuesta = leerPropuesta(order.condiciones_adicionales);
   // El backend no ordena el historial (la relación sale en orden de clave, que
   // es un UUID aleatorio), así que llegaba mezclado: se ordena por fecha para

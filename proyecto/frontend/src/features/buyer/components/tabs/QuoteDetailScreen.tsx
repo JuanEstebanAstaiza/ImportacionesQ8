@@ -152,9 +152,11 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
     && Boolean(companyConfirmationProposal);
   const quoteLifecycleIndex = relatedOrder
     ? inferLifecycleStageIndex(relatedOrder.status || relatedOrder.history[relatedOrder.history.length - 1]?.estado)
-    : visibleProposals.length > 0
+    : hayPropuestaAceptada
       ? 2
-      : 0;
+      : visibleProposals.length > 0
+        ? 1
+        : 0;
   const quoteTimelineStages = buildLifecycleTimeline(quoteLifecycleIndex);
 
   const orderDocByType = (matchers: string[]) => {

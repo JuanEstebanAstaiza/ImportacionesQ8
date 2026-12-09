@@ -1171,6 +1171,7 @@ async def resolver_disputa(
 
     db.commit()
     db.refresh(orden)
+    from services import pagos_orden
 
     return OrdenResponse(
         id=str(orden.id),
@@ -1185,6 +1186,8 @@ async def resolver_disputa(
             orden.condiciones_adicionales, current_user.get("rol")
         ),
         shipping_mark=orden.shipping_mark,
+        codigo=pagos_orden.codigo(orden),
+        etapa=pagos_orden.etiqueta_etapa(orden),
         en_disputa=orden.en_disputa,
         motivo_disputa=orden.motivo_disputa,
         historial_estados=[],

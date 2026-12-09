@@ -707,7 +707,7 @@ export default function App() {
           : esInterno
           ? "Equipo"
           : row.orden_id
-          ? `ORD-${row.orden_id.slice(0, 8).toUpperCase()}`
+          ? row.orden_codigo || `ORD-${row.orden_id.slice(0, 8).toUpperCase()}`
           : `COT-${(row.cotizacion_id || "").slice(0, 8).toUpperCase()}`,
         refId: esReserva ? row.id : row.orden_id ?? row.cotizacion_id ?? "",
         quoteId: row.cotizacion_id ?? "",
