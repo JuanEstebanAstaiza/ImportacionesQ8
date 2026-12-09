@@ -14,8 +14,13 @@ class UsuarioAdminResponse(BaseModel):
     activo: bool
     perfil_completo: bool
     fecha_creacion: datetime
+    en_lista_espera: bool = False
 
     model_config = {"from_attributes": True}
+
+class UsuarioListaEsperaUpdate(BaseModel):
+    """Solo se usa para dejar entrar a una cuenta antes de abrir el registro."""
+    en_lista_espera: bool
 
 class UsuarioEstadoUpdate(BaseModel):
     activo: bool

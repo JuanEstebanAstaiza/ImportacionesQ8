@@ -30,7 +30,9 @@ MODULOS = {
     "registro": (
         "modulos.registro",
         "Registro público",
-        "Que los cotizantes se creen la cuenta solos. Apagado, solo el equipo crea cuentas desde Usuarios.",
+        "Que los cotizantes se creen la cuenta y publiquen solos. Apagado, quien se registra entra pero queda "
+        "en la lista de espera: no publica solicitudes hasta que lo enciendas (se habilitan todas) o el "
+        "equipo lo deje entrar desde Usuarios.",
     ),
     "solo_con_plan": (
         "modulos.solo_con_plan",
@@ -199,3 +201,9 @@ def fijar(db: Session, nombre: str, valor: bool, usuario_id: str) -> None:
         valor_nuevo="1" if valor else "0",
         usuario_id=str(usuario_id),
     ))
+
+    if nombre == "registro" and valor:
+        # Abrir el registro habilita a quienes esperaban en la lista de apertura.
+        from services import lista_espera
+
+        lista_espera.liberar_todas(db)

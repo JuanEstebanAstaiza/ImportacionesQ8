@@ -198,7 +198,7 @@ export function RegisterScreen({onBack,onSuccess,onPolicy}:{onBack:()=>void;onSu
           <>
             <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-4"/>
             <h2 className="text-lg font-semibold mb-2">¡Registro exitoso!</h2>
-            {enListaEspera&&<p className="text-sm font-medium text-amber-700 dark:text-amber-300 mb-3">Tu cuenta quedará en lista de espera mientras se prepara la apertura.</p>}
+            {enListaEspera&&<p className="text-sm font-medium text-amber-700 dark:text-amber-300 mb-3">Tu cuenta quedó en la lista de espera de apertura: ya puedes entrar y conocer Zarpi, y te avisaremos por correo cuando puedas publicar solicitudes.</p>}
             {correoEnviado?(
               <p className="text-sm text-muted-foreground mb-4">Te enviamos un código de 6 dígitos a <span className="font-medium text-foreground">{registeredEmail||"tu correo"}</span>. Si no llega en un par de minutos, revisa la carpeta de spam.</p>
             ):(

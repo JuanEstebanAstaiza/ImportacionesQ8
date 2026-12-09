@@ -21,11 +21,12 @@ import { leerPropuesta, pesos as pesosCop } from "@apps/importaciones/features/p
 import { TierBadge } from "@apps/importaciones/features/cotizante/TierBadge";
 
 import { Sidebar } from "@shared/layout/Sidebar";
+import { AvisoListaEspera } from "@/features/buyer/components/AvisoListaEspera";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
 import type { QuoteResponse } from "@/types/response";
 import { cantidadConUnidad } from "@/utils/formatos";
 
-export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, creditos, sb, quotes, responses }: { onNewQuote: () => void; onViewDetail: (id: string) => void; onRefreshQuotes?: () => Promise<void>; creditos: number; sb: SidebarCtrl; quotes: Quote[]; responses: QuoteResponse[] }) {
+export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, creditos, sb, quotes, responses, enListaEspera = false }: { onNewQuote: () => void; onViewDetail: (id: string) => void; onRefreshQuotes?: () => Promise<void>; creditos: number; sb: SidebarCtrl; quotes: Quote[]; responses: QuoteResponse[]; enListaEspera?: boolean }) {
   const [search, setSearch] = useState("");
   const [statusF, setStatusF] = useState("");
   const [modeF, setModeF] = useState("");
@@ -139,9 +140,10 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
                 </div>}
               </div>
 
-              <Button variant="primary" className="dark:bg-accent dark:text-black dark:hover:bg-accent/80" icon={<Plus className="w-4 h-4" />} onClick={onNewQuote}>Nueva solicitud</Button>
+              <Button variant="primary" className="dark:bg-accent dark:text-black dark:hover:bg-accent/80" icon={<Plus className="w-4 h-4" />} onClick={onNewQuote} disabled={enListaEspera}>Nueva solicitud</Button>
             </div>
           </div>
+          {enListaEspera && <AvisoListaEspera />}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Card padding="md">

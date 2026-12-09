@@ -9,6 +9,7 @@ import { DocumentUploadButton } from "@shared/ui/files/DocumentUploadButton";
 import { ImagenArchivo } from "@shared/ui/files/ImagenArchivo";
 
 import { LISTA_CERRADA } from "@shared/planes/SeccionPlanes";
+import { AvisoListaEspera, MENSAJE_LISTA_ESPERA } from "@/features/buyer/components/AvisoListaEspera";
 
 import { Avatar, Button, Card, ContactBtn, Input, Select, Textarea } from "@shared/ui/design-system";
 
@@ -973,7 +974,7 @@ export interface OrigenSolicitud {
   catalogoProductoId?:string;
 }
 
-export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubmitQuote,creditos,cotizanteTier="Bronze",prefill,origen=null,cobroTokens=false,cotizacionesGratis=0,solicitudesPlan=0,sinPlan=false,permiteAbierta=true,abiertasEnCurso=0,onIrAPagos,onVerPlanes}:{onBack:()=>void;sb:SidebarCtrl;preselectedImporterId?:string;importers:Importer[];onSubmitQuote:(payload:CreateCotizacionPayload,desbloquear?:boolean)=>Promise<string|void>;creditos:number;cotizanteTier?:string;prefill?:Partial<QuoteFormState>;origen?:OrigenSolicitud|null;cobroTokens?:boolean;cotizacionesGratis?:number;solicitudesPlan?:number;sinPlan?:boolean;permiteAbierta?:boolean;abiertasEnCurso?:number;onIrAPagos?:()=>void;onVerPlanes?:()=>void}) {
+export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubmitQuote,creditos,cotizanteTier="Bronze",prefill,origen=null,cobroTokens=false,cotizacionesGratis=0,solicitudesPlan=0,sinPlan=false,enListaEspera=false,permiteAbierta=true,abiertasEnCurso=0,onIrAPagos,onVerPlanes}:{onBack:()=>void;sb:SidebarCtrl;preselectedImporterId?:string;importers:Importer[];onSubmitQuote:(payload:CreateCotizacionPayload,desbloquear?:boolean)=>Promise<string|void>;creditos:number;cotizanteTier?:string;prefill?:Partial<QuoteFormState>;origen?:OrigenSolicitud|null;cobroTokens?:boolean;cotizacionesGratis?:number;solicitudesPlan?:number;sinPlan?:boolean;enListaEspera?:boolean;permiteAbierta?:boolean;abiertasEnCurso?:number;onIrAPagos?:()=>void;onVerPlanes?:()=>void}) {
   const [step,setStep]=useState(1);
   // Sin cotizaciones abiertas (Admin › Módulos) la única modalidad es la dirigida.
   const [modalidad,setModalidad]=useState<"dirigida"|"abierta"|null>(preselectedImporterId||!permiteAbierta?"dirigida":null);
@@ -1040,6 +1041,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
     navigate(step+1,"fwd");
   }
   async function handleSubmit(forceUnlock = desbloquearPorCredito){
+    if(enListaEspera){setStepError(MENSAJE_LISTA_ESPERA);return;}
     if(sinPlan){setStepError(`${LISTA_CERRADA.titulo} Por ahora solo publican solicitudes quienes tienen un plan activo.`);return;}
     if(modalidad==="dirigida"&&!confirmed){setStepError("Debes confirmar la información.");return;}
     if(!modalidad){setStepError("Selecciona una modalidad.");return;}
@@ -1209,7 +1211,8 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
             {sb.cotizacionesGratisLanzamiento !== false && (
               <p className="mt-3 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-xs">Cotizar es gratis</p>
             )}
-            {sinPlan && (
+            {enListaEspera && <AvisoListaEspera className="mt-3" />}
+            {sinPlan && !enListaEspera && (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-accent/30 dark:bg-accent/10">
                 <p className="text-xs text-amber-900 dark:text-accent">
                   <span className="font-semibold">{LISTA_CERRADA.titulo}</span> Por ahora solo publican solicitudes quienes tienen un plan activo. Apertura al público: próximamente.
@@ -1278,7 +1281,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
                       size="md"
                       icon={<Send className="w-4 h-4" />}
                       loading={submitting}
-                      disabled={tierBloqueado || sinTokens || sinPlan}
+                      disabled={tierBloqueado || sinTokens || sinPlan || enListaEspera}
                       onClick={() => {
                         void handleSubmit(false);
                       }}

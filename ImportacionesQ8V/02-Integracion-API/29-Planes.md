@@ -17,7 +17,7 @@ Textos de la sección: `zarpi-home-copy-v1.md` (raíz del repositorio). Código:
 - **Acceso por lista cerrada:** hasta que los VIP prueben la plataforma no se abre al público.
   - Debajo de las tarjetas de la sección Planes va el aviso «Acceso por lista cerrada…» y el botón **«Avísame cuando abra»**, que lleva a `/lista-espera`, una pantalla pública.
   - Para ocultar un plan (por ejemplo, el Paquete) se despublica en Admin › Planes.
-  - **Registro público apagado** (módulo `registro`): nadie crea cuenta por su lado. Quien llega a `/registro` ve la misma línea y el botón a la lista de espera.
+  - **Registro público apagado** (módulo `registro`): quien se registra entra y navega, pero queda en la lista de espera de apertura y no publica hasta que se encienda el módulo o el equipo lo deje entrar desde *Usuarios* (ver `28-Pagos-Manuales-y-Modulos.md`). Es distinta de la lista de interesados sin cuenta de esta pantalla.
   - **Solo publican con plan** (módulo `solo_con_plan`): solo los compradores con plan vigente crean solicitudes. Las importadoras siguen igual.
   - Ambos módulos se manejan en *Admin › Módulos*; ver `28-Pagos-Manuales-y-Modulos.md`.
 - **Cupos disponibles** en la tarjeta del plan, si tiene límite: solo «Quedan N cupos disponibles», sin cuántos están activos ni por activar.

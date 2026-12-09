@@ -405,6 +405,8 @@ export interface BackendUserProfile {
   /** Plan de acceso vigente y las solicitudes que le quedan (se gastan antes que los tokens). */
   plan_vigente?: boolean;
   solicitudes_plan_vigentes?: number;
+  /** Registro público apagado: entra y navega, pero no publica hasta la apertura. */
+  en_lista_espera?: boolean;
 }
 
 export interface BackendCotizantePerfilPublico {

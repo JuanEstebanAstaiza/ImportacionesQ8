@@ -28,6 +28,8 @@ export interface AdminUser {
   tier?: string;
   tier_manual?: boolean;
   puntos_cotizacion?: number;
+  /** Registro público apagado: la cuenta espera la apertura para publicar. */
+  en_lista_espera?: boolean;
 }
 
 export interface AdminCotizante {
@@ -573,13 +575,16 @@ export const adminService = {
     return apiRequest<UsuarioEncontrado[]>(`/admin/usuarios/buscar?${query.toString()}`, { method: "GET" });
   },
 
-  listUsers(filters?: { rol?: string; activo?: boolean }): Promise<AdminUser[]> {
+  listUsers(filters?: { rol?: string; activo?: boolean; en_lista_espera?: boolean }): Promise<AdminUser[]> {
     const query = new URLSearchParams();
     if (filters?.rol) {
       query.set("rol", filters.rol);
     }
     if (typeof filters?.activo === "boolean") {
       query.set("activo", String(filters.activo));
+    }
+    if (typeof filters?.en_lista_espera === "boolean") {
+      query.set("en_lista_espera", String(filters.en_lista_espera));
     }
     const suffix = query.toString();
     return apiRequest<AdminUser[]>(`/admin/usuarios${suffix ? `?${suffix}` : ""}`, {
@@ -595,6 +600,14 @@ export const adminService = {
     return apiRequest<EnvioCorreoMasivoResponse>("/admin/correos/masivo", {
       method: "POST",
       body: payload,
+    });
+  },
+
+  /** Deja entrar a una cuenta de la lista de espera antes de abrir el registro. */
+  dejarEntrar(usuarioId: string): Promise<AdminUser> {
+    return apiRequest<AdminUser>(`/admin/usuarios/${usuarioId}/lista-espera`, {
+      method: "PUT",
+      body: { en_lista_espera: false },
     });
   },
 

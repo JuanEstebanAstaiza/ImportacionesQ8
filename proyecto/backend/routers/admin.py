@@ -26,6 +26,7 @@ from schemas.altas import AceptarAltaImportadorRequest, AltaImportadorAdminItem
 from schemas.admin import (
     UsuarioAdminResponse,
     UsuarioEstadoUpdate,
+    UsuarioListaEsperaUpdate,
     DisputaOrdenResponse,
     MetricasResponse,
     ConversacionAdminItem,
@@ -921,17 +922,48 @@ async def buscar_usuarios(
 async def listar_usuarios(
     rol: Optional[str] = Query(None, description="Filtrar por rol"),
     activo: Optional[bool] = Query(None, description="Filtrar por estado activo/inactivo"),
+    en_lista_espera: Optional[bool] = Query(None, description="Cuentas en la lista de espera de apertura"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_rol("admin"))
 ):
-    """Monitoreo de cuentas de la plataforma, filtrable por rol y estado."""
+    """Monitoreo de cuentas de la plataforma, filtrable por rol, estado y lista de espera."""
     query = db.query(Usuario)
     if rol:
         query = query.filter(Usuario.rol == rol)
     if activo is not None:
         query = query.filter(Usuario.activo == activo)
+    if en_lista_espera is not None:
+        query = query.filter(Usuario.en_lista_espera.is_(en_lista_espera))
 
     return query.order_by(Usuario.fecha_creacion.desc()).limit(200).all()
+
+
+@router.put("/usuarios/{usuario_id}/lista-espera", response_model=UsuarioAdminResponse)
+async def actualizar_lista_espera_usuario(
+    usuario_id: str,
+    datos: UsuarioListaEsperaUpdate,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin"))
+):
+    """Deja entrar a una cuenta de la lista de espera antes de abrir el registro."""
+    from services import lista_espera
+
+    try:
+        usuario_id_str = str(PyUUID(usuario_id))
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ID de usuario inválido")
+
+    usuario = db.query(Usuario).filter(Usuario.id == usuario_id_str).first()
+    if not usuario:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
+
+    if datos.en_lista_espera:
+        usuario.en_lista_espera = True
+    else:
+        lista_espera.dejar_entrar(db, usuario)
+    db.commit()
+    db.refresh(usuario)
+    return usuario
 
 
 @router.put("/usuarios/{usuario_id}/estado", response_model=UsuarioAdminResponse)

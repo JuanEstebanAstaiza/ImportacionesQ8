@@ -139,7 +139,7 @@ const ADMIN_SECTION_HINTS: Record<AdminTab, { label: string; hint: string }> = {
 const ROLE_OPTIONS = ["todos", "solicitante", "importador", "asesor", "soporte", "designer", "maquiladora", "admin"] as const;
 
 type RoleFilter = (typeof ROLE_OPTIONS)[number];
-type ActiveFilter = "todos" | "activos" | "inactivos";
+type ActiveFilter = "todos" | "activos" | "inactivos" | "en_espera";
 
 const ADMIN_COMPANY_DETAILS_STORAGE_KEY = "admin-company-ui-details";
 
@@ -370,7 +370,8 @@ export function AdminDashboard({ onRefreshGlobal, section }: AdminDashboardProps
     return {
       rol: userRoleFilter === "todos" ? undefined : userRoleFilter,
       activo:
-        userActiveFilter === "todos" ? undefined : userActiveFilter === "activos",
+        userActiveFilter === "todos" || userActiveFilter === "en_espera" ? undefined : userActiveFilter === "activos",
+      en_lista_espera: userActiveFilter === "en_espera" ? true : undefined,
     };
   }, [userRoleFilter, userActiveFilter]);
 
@@ -761,6 +762,16 @@ export function AdminDashboard({ onRefreshGlobal, section }: AdminDashboardProps
     }
   }
 
+  async function handleDejarEntrar(user: AdminUser) {
+    setError("");
+    try {
+      await adminService.dejarEntrar(user.id);
+      await reloadAdminData();
+    } catch (esperaError) {
+      setError(esperaError instanceof Error ? esperaError.message : "No se pudo sacar la cuenta de la lista de espera.");
+    }
+  }
+
   async function handleToggleCompanyStatus(company: BackendImporter) {
     setError("");
     try {
@@ -1045,6 +1056,7 @@ export function AdminDashboard({ onRefreshGlobal, section }: AdminDashboardProps
           onActiveFilterChange={setUserActiveFilter}
           onCreateUser={() => setShowUserModal(true)}
           onToggleUserStatus={(user) => void handleToggleUserStatus(user)}
+          onDejarEntrar={(user) => void handleDejarEntrar(user)}
         />
       ) : null}
 

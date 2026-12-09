@@ -3,7 +3,7 @@ import type { RefObject } from "react";
 import type { AdminUser } from "@/services/admin.service";
 
 type RoleFilter = "todos" | "solicitante" | "importador" | "asesor" | "soporte" | "designer" | "maquiladora" | "admin";
-type ActiveFilter = "todos" | "activos" | "inactivos";
+type ActiveFilter = "todos" | "activos" | "inactivos" | "en_espera";
 const ROLE_OPTIONS: RoleFilter[] = ["todos", "solicitante", "importador", "asesor", "soporte", "designer", "maquiladora", "admin"];
 
 function formatDate(value: string): string {
@@ -23,9 +23,10 @@ export interface AdminUsuariosTabProps {
   onActiveFilterChange: (filter: ActiveFilter) => void;
   onCreateUser: () => void;
   onToggleUserStatus: (user: AdminUser) => void;
+  onDejarEntrar?: (user: AdminUser) => void;
 }
 
-export function AdminUsuariosTab({ sectionRef, users, companyNameById, usersByRole, isLoading, userRoleFilter, userActiveFilter, onRoleFilterChange, onActiveFilterChange, onCreateUser, onToggleUserStatus }: AdminUsuariosTabProps) {
+export function AdminUsuariosTab({ sectionRef, users, companyNameById, usersByRole, isLoading, userRoleFilter, userActiveFilter, onRoleFilterChange, onActiveFilterChange, onCreateUser, onToggleUserStatus, onDejarEntrar }: AdminUsuariosTabProps) {
   return (
     <section ref={sectionRef} className="space-y-4 scroll-mt-6">        <div className="flex items-center justify-between rounded-xl border border-border bg-white p-4 shadow-sm">
           <div>
@@ -68,6 +69,7 @@ export function AdminUsuariosTab({ sectionRef, users, companyNameById, usersByRo
                   <option value="todos">todos</option>
                   <option value="activos">activos</option>
                   <option value="inactivos">inactivos</option>
+                  <option value="en_espera">en lista de espera</option>
                 </select>
               </div>
             </div>
@@ -119,13 +121,27 @@ export function AdminUsuariosTab({ sectionRef, users, companyNameById, usersByRo
                       >
                         {user.activo ? "Activo" : "Inactivo"}
                       </span>
+                      {user.en_lista_espera ? (
+                        <span className="ml-1 rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800 dark:!bg-accent/15 dark:text-accent">
+                          En lista de espera
+                        </span>
+                      ) : null}
                     </td>
 
                     <td className="px-3 py-2 text-muted-foreground">
                       {formatDate(user.fecha_creacion)}
                     </td>
 
-                    <td className="px-3 py-2 text-right">
+                    <td className="px-3 py-2 text-right space-x-1.5 whitespace-nowrap">
+                      {user.en_lista_espera && onDejarEntrar ? (
+                        <button
+                          type="button"
+                          onClick={() => onDejarEntrar(user)}
+                          className="rounded-md border border-primary/40 dark:border-accent/40 hover:!bg-primary dark:hover:!bg-accent hover:!text-white dark:hover:!text-black px-2.5 py-1.5 text-xs font-medium"
+                        >
+                          Dejar entrar
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => {
