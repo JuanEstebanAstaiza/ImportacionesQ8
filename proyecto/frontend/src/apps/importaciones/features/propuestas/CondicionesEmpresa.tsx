@@ -4,10 +4,11 @@ import { Check, Loader2, Lock, Plus, Save, X } from "lucide-react";
 import { clsx } from "clsx";
 
 import { businessService } from "@/services/business.service";
+import { usePlatformConfig } from "@/hooks/usePlatformConfig";
 
 import {
   CONDICIONES_POR_DEFECTO,
-  IGUAL_PARA_TODAS,
+  igualParaTodas,
   type CondicionesPropuesta,
   type IvaPct,
   type ModoEntrega,
@@ -74,6 +75,7 @@ function Rango({ etiqueta, valor, onChange }: { etiqueta: string; valor: RangoDi
 
 export function CondicionesEmpresa({ puedeEditar }: { puedeEditar: boolean }) {
   const [c, setC] = useState<CondicionesPropuesta | null>(null);
+  const diasPropuestas = usePlatformConfig().config.parametros_importacion.dias_propuestas;
   const [guardadas, setGuardadas] = useState<CondicionesPropuesta | null>(null);
   const [nuevaCiudad, setNuevaCiudad] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -218,7 +220,7 @@ export function CondicionesEmpresa({ puedeEditar }: { puedeEditar: boolean }) {
         <h3 className="flex items-center gap-2 text-sm font-semibold"><Lock className="h-4 w-4 text-muted-foreground" /> Igual para todas las importadoras</h3>
         <p className="mb-3 text-xs text-muted-foreground">No se configura: es lo que le permite al cliente comparar y confiar.</p>
         <ul className="space-y-1.5 text-sm">
-          {IGUAL_PARA_TODAS.map((linea) => (
+          {igualParaTodas(diasPropuestas).map((linea) => (
             <li key={linea} className="flex items-start gap-2"><Check className="mt-0.5 h-4 w-4 flex-shrink-0 text-primary dark:text-accent" />{linea}</li>
           ))}
         </ul>

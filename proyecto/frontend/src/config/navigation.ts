@@ -2,7 +2,7 @@ import {
   Award, BookOpen, Building2, ClipboardList, CreditCard, DatabaseBackup, Film,
   FileText, FolderOpen, Flame, GitCompare, GraduationCap, Layers, LayoutGrid,
   LibraryBig, LifeBuoy, Mail, MessageSquare, Palette, ShoppingCart, Sparkles,
-  PenTool, ToggleRight, Trophy, Type, Users, WalletCards, Zap,
+  PenTool, SlidersHorizontal, ToggleRight, Trophy, Type, Users, WalletCards, Zap,
 } from "lucide-react";
 import type { Screen } from "@/app/rutas";
 import type { NavItem } from "@/types/navigation";
@@ -42,7 +42,9 @@ export const NAV_ADMIN: NavItem[] = [
   { icon: Trophy, label: "Reto", key: "admin-reto" }, { icon: CreditCard, label: "Pagos", key: "admin-pagos" },
   { icon: WalletCards, label: "Planes", key: "admin-planes" }, { icon: BookOpen, label: "Cursos de Zarpi", key: "admin-cursos" },
   { icon: GraduationCap, label: "Accesos a cursos", key: "admin-cursos-accesos" }, { icon: Type, label: "Tipografía", key: "admin-tipografia" },
-  { icon: ToggleRight, label: "Módulos", key: "admin-modulos" }, { icon: MessageSquare, label: "Chats", key: "chats" },
+  { icon: ToggleRight, label: "Módulos", key: "admin-modulos" },
+  { icon: SlidersHorizontal, label: "Parámetros", key: "admin-parametros-importacion" },
+  { icon: MessageSquare, label: "Chats", key: "chats" },
   { icon: FolderOpen, label: "Documentos", key: "documentos" },
 ];
 export const NAV_SOPORTE: NavItem[] = [

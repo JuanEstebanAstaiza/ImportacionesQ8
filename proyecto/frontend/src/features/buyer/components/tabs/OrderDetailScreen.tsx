@@ -30,7 +30,7 @@ import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
 import { formatShortDate } from "@/utils/format";
 import { initialsFromName } from "@/utils/profile";
-import { orderDocumentTypeLabel, orderStateLabel, nextOrderState, inferLifecycleStageIndex, buildLifecycleTimeline } from "@apps/importaciones/features/ordenes/constants";
+import { orderDocumentTypeLabel, orderEventLabel, orderStateLabel, nextOrderState, inferLifecycleStageIndex, buildLifecycleTimeline } from "@apps/importaciones/features/ordenes/constants";
 
 export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importers,advisorName,onViewImporterProfile,canManageOrder,esCliente=false,onUpdateOrderStatus}:{order:Order|null;onBack:()=>void;onOpenChat:(id:string)=>void;sb:SidebarCtrl;isLoading:boolean;importers:Importer[];advisorName?:string;onViewImporterProfile:(id:string)=>void;canManageOrder:boolean;esCliente?:boolean;onUpdateOrderStatus:(orderId:string,estado:string)=>Promise<void>}) {
   const [isAdvancing,setIsAdvancing]=useState(false);
@@ -146,7 +146,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                 <Card padding="md">
                   <div className="flex items-center justify-between gap-3 flex-wrap mb-5">
                     <h3 className="text-sm font-semibold flex items-center gap-2"><Truck className="w-4 h-4 text-primary dark:text-accent"/>Estado logístico</h3>
-                    <span className="text-xs font-medium px-2 py-0.5 rounded bg-primary/10 dark:bg-accent/10 text-primary dark:text-accent">{orderStateLabel(order.status)}</span>
+                    <span className="text-xs font-medium px-2 py-0.5 rounded bg-primary/10 dark:bg-accent/10 text-primary dark:text-accent">{order.stage || orderStateLabel(order.status)}</span>
                   </div>
                   <Timeline stages={timelineStages}/>
                   {/* La empresa y el asesor asignado mueven el embarque desde
@@ -194,7 +194,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                   <div className="space-y-1">{historyEvents.map((ev,i)=>{
                     // Los eventos guardan el estado real de la orden
                     // (`en_produccion`), no las claves de la línea comercial.
-                    const label=orderStateLabel(ev.estado);
+                    const label=orderEventLabel(ev.estado);
                     return (
                     <div key={`${ev.estado}-${ev.fecha}-${i}`} className="flex items-start gap-3"><div className="w-6 h-6 rounded-full bg-primary/10 border-2 border-primary/20 flex items-center justify-center flex-shrink-0 z-10 text-primary">{mapOrderStateIcon(ev.estado)}</div><div className="pb-4 flex-1"><div className="flex items-center justify-between"><p className="text-sm">{label}</p><p className="text-xs text-muted-foreground">{formatShortDate(ev.fecha)}</p></div>{ev.nota&&<p className="text-xs text-muted-foreground mt-1">{ev.nota}</p>}</div></div>
                     );
@@ -215,7 +215,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                   <ContactBtn type="email" label="Email" size="sm" className="flex-1 justify-center" onClick={()=>openSmartContact({type:"email",email:advisor?.email,onOpenChat:()=>{if(relChatId)onOpenChat(relChatId);}})}/>
                 </div>
               </Card>
-              <Card padding="md" className="border-purple-100 bg-purple-50/40"><h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Estado actual</h3><div className="flex items-center gap-2 mb-1"><div className="w-2 h-2 rounded-full bg-purple-500 animate-pulse"/><span className="text-sm font-semibold text-purple-700">{order.status ? orderStateLabel(order.status) : "En seguimiento"}</span></div><p className="text-xs text-muted-foreground">Última actualización: {history.length>0?formatShortDate(history[history.length-1].fecha):"Reciente"}</p></Card>
+              <Card padding="md" className="border-purple-100 bg-purple-50/40"><h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Estado actual</h3><div className="flex items-center gap-2 mb-1"><div className="w-2 h-2 rounded-full bg-purple-500 animate-pulse"/><span className="text-sm font-semibold text-purple-700">{order.status ? (order.stage || orderStateLabel(order.status)) : "En seguimiento"}</span></div><p className="text-xs text-muted-foreground">Última actualización: {history.length>0?formatShortDate(history[history.length-1].fecha):"Reciente"}</p></Card>
             </div>
           </div>
         </main>

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from models.comision import CambioConfigComision, ComisionOrden, EventoComision, FraccionComision, ObjecionComision
 from models.documental import Archivo
+from services import parametros_importacion
 from models.orden import ComprobantePagoOrden, EstadoComprobanteOrden, Orden
 from utils.dias_habiles import fin_dias_habiles
 
@@ -384,7 +385,7 @@ def _crear_fraccion(
         base_comision_cop=base,
         iva_cop=iva,
         total_cop=base + iva,
-        vence_en=fin_dias_habiles(desde, 2),
+        vence_en=fin_dias_habiles(desde, parametros_importacion.numero(db, "dias_pagar_fraccion")),
         estado=ESTADO_FRACCION_PENDIENTE,
         factura_estado=ESTADO_FACTURA_PENDIENTE,
         fecha_creacion=_ahora_utc(),
@@ -485,7 +486,7 @@ def causar_fracciones_por_etapa(db: Session, orden: Orden, estado_saliente: str,
     Con el pago opcional nadie tiene que confirmar comprobantes, así que la
     comisión no puede depender de ellos. Cada hito cuya condición ya se cumplió
     (`estado_condicion` hasta la etapa que se deja) causa su fracción por el valor
-    acordado, con el mismo vencimiento de 2 días hábiles. Si después confirman su
+    acordado, con el mismo vencimiento (parámetro `dias_pagar_fraccion`). Si después confirman su
     comprobante, no se causa otra vez.
     """
     from models.orden import HitoPagoOrden

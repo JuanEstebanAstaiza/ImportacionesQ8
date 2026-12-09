@@ -126,7 +126,7 @@ las formas de ocultar datos de contacto.
 Una solicitud nace `en_revision`. El admin la resuelve con
 `POST /cotizaciones/{id}/revision` y `{accion: "publicar" | "devolver" | "rechazar"}`:
 
-- **Publicar** fija la categoría, el plazo de 3 días hábiles y la entrega: la
+- **Publicar** fija la categoría, el plazo de propuestas (3 días hábiles por defecto, [[33-Parametros-de-Importacion]]) y la entrega: la
   dirigida a su empresa (respeta el cupo diario) y la abierta al reparto.
 - **Devolver** la deja `devuelta` para que el comprador la complete y la reenvíe.
   No devuelve lo cobrado.

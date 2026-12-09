@@ -74,8 +74,10 @@ def crear_pregunta_propuesta(propuesta_id: str, datos: TextoPreguntaPropuesta, d
         raise HTTPException(status_code=409, detail="Solo se puede preguntar sobre propuestas pendientes.")
     from utils.dias_habiles import fin_dias_habiles
 
+    from services import parametros_importacion as parametros
+
     pregunta = PreguntaPropuesta(propuesta_id=propuesta.id, pregunta=datos.texto, fecha_pregunta=datetime.utcnow())
-    plazo = fin_dias_habiles(pregunta.fecha_pregunta, 1)
+    plazo = fin_dias_habiles(pregunta.fecha_pregunta, parametros.numero(db, "dias_responder_pregunta"))
     db.add(pregunta)
     from services.notificacion_service import crear_notificacion
     for cuenta in _cuentas_de_empresa(db, propuesta.importador_id):
@@ -518,8 +520,11 @@ def pendientes_por_vencer(db: Session = Depends(get_db), current_user: dict = De
         PreguntaPropuesta.respuesta.is_(None), Propuesta.estado == EstadoPropuesta.pendiente.value,
         PreguntaPropuesta.fecha_pregunta <= limite,
     ).all()
+    from services import parametros_importacion as parametros
+
+    dias_pregunta = parametros.numero(db, "dias_responder_pregunta")
     for pregunta, cotizacion in preguntas:
-        fecha_limite = fin_dias_habiles(pregunta.fecha_pregunta, 1)
+        fecha_limite = fin_dias_habiles(pregunta.fecha_pregunta, dias_pregunta)
         if fecha_limite <= limite:
             resultado.append(PendienteVencimientoResponse(
                 tipo="pregunta", id=pregunta.id, cotizacion_id=cotizacion.id,
@@ -821,8 +826,15 @@ async def crear_cotizacion(
         ahora = datetime.utcnow()
         for abierta in abiertas:
             vencer_sin_propuestas(db, abierta, ahora)
-        if sum(c.estado != EstadoCotizacion.vencida.value for c in abiertas) >= 2:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ya tienes 2 solicitudes abiertas en curso. Espera a que termine una antes de crear otra.")
+        from services import parametros_importacion as parametros
+
+        maximo_abiertas = parametros.numero(db, "abiertas_por_comprador")
+        if sum(c.estado != EstadoCotizacion.vencida.value for c in abiertas) >= maximo_abiertas:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(f"Ya tienes {maximo_abiertas} solicitud{'es' if maximo_abiertas != 1 else ''} abierta"
+                        f"{'s' if maximo_abiertas != 1 else ''} en curso. Espera a que termine una antes de crear otra."),
+            )
 
     cobra_tokens = (not gratuidad_cotizaciones
                     and not config.COBRO_A_SOLICITANTES
@@ -1094,7 +1106,11 @@ def _publicar_solicitud(db: Session, cotizacion: Cotizacion, categoria: str) -> 
             raise HTTPException(status_code=409, detail=MENSAJE_CUPO_AGOTADO.format(empresa=empresa.nombre_empresa))
     cotizacion.linea_producto = categoria
     cotizacion.fecha_publicacion = datetime.utcnow()
-    cotizacion.fecha_limite_propuestas = fin_dias_habiles(cotizacion.fecha_publicacion, 3)
+    from services import parametros_importacion as parametros
+
+    cotizacion.fecha_limite_propuestas = fin_dias_habiles(
+        cotizacion.fecha_publicacion, parametros.numero(db, "dias_propuestas"),
+    )
     cotizacion.estado = EstadoCotizacion.dirigida.value if cotizacion.modalidad == "dirigida" else EstadoCotizacion.abierta.value
     cotizacion.motivo_rechazo = None
     db.flush()
@@ -2255,7 +2271,9 @@ async def pre_aceptar_propuesta(
             from utils.dias_habiles import fin_dias_habiles
 
             propuesta.elegida_en = datetime.utcnow()
-            propuesta.confirmar_hasta = fin_dias_habiles(propuesta.elegida_en, 2)
+            from services import parametros_importacion as parametros
+
+            propuesta.confirmar_hasta = fin_dias_habiles(propuesta.elegida_en, parametros.numero(db, "dias_confirmar_eleccion"))
         elif not solicitud.aceptar:
             propuesta.elegida_en = None
             propuesta.confirmar_hasta = None

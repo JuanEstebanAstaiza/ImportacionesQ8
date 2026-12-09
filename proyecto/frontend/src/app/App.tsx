@@ -130,6 +130,7 @@ const SolicitudesRevision = lazy(() => import("@/pages/admin/SolicitudesRevision
 const PanelAprobacion = lazy(() => import("@apps/importaciones/features/tendencias/PanelAprobacion").then(m => ({ default: m.PanelAprobacion })));
 const PanelDiseno = lazy(() => import("@apps/importaciones/features/tendencias/PanelDiseno").then(m => ({ default: m.PanelDiseno })));
 const ModulosPlataforma = lazy(() => import("@/features/admin/ModulosPlataforma").then(m => ({ default: m.ModulosPlataforma })));
+const ParametrosImportacion = lazy(() => import("@/features/admin/ParametrosImportacion").then(m => ({ default: m.ParametrosImportacion })));
 const RevisionPagos = lazy(() => import("@/features/admin/RevisionPagos").then(m => ({ default: m.RevisionPagos })));
 const AccesosCursos = lazy(() => import("@/features/admin/AccesosCursos").then(m => ({ default: m.AccesosCursos })));
 const RevisionPresentaciones = lazy(() => import("@/features/admin/RevisionPresentaciones").then(m => ({ default: m.RevisionPresentaciones })));
@@ -1630,6 +1631,7 @@ export default function App() {
     "admin-tendencias": ["admin"],
     "admin-tendencias-aprobacion": ["admin"],
     "admin-modulos": ["admin"],
+    "admin-parametros-importacion": ["admin"],
     "admin-pagos": ["admin"],
     "admin-cursos-accesos": ["admin"],
     "admin-presentaciones": ["admin"],
@@ -1898,6 +1900,7 @@ export default function App() {
     if(screen==="admin-presentaciones")return <PantallaPortal sb={sb} active="admin-presentaciones" titulo="Presentaciones de empresas"><RevisionPresentaciones/></PantallaPortal>;
     if(screen==="admin-cursos-accesos")return <PantallaPortal sb={sb} active="admin-cursos-accesos" titulo="Accesos a cursos"><AccesosCursos/></PantallaPortal>;
     if(screen==="admin-modulos")return <PantallaPortal sb={sb} active="admin-modulos" titulo="Módulos"><ModulosPlataforma onCambio={recargarPlatformConfig}/></PantallaPortal>;
+    if(screen==="admin-parametros-importacion")return <PantallaPortal sb={sb} active="admin-parametros-importacion" titulo="Parámetros de Importación"><ParametrosImportacion onCambio={recargarPlatformConfig}/></PantallaPortal>;
     if(screen==="diseno")return <PantallaPortal sb={sb} active="diseno" titulo="Diseño"><PanelDiseno/></PantallaPortal>;
     if(screen==="tendencias-aprobacion"){
       if(userRole!=="admin"&&!currentUserProfile?.es_curador)return unauthorizedFallback;

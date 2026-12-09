@@ -57,6 +57,7 @@ export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Or
     destPort: "N/D",
     shippingMark: order.shipping_mark ?? null,
     status: order.estado,
+    stage: order.etapa || undefined,
     history,
     documents,
     conversationId: order.conversacion_id || undefined,

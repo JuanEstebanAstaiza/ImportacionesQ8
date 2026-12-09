@@ -63,7 +63,7 @@ function normalizeTargetPriceInput(value: string): string {
 }
 function parseTargetPriceCurrency(value:string|undefined|null):string { const clean=(value||"").trim().toUpperCase(); if(!clean) return "USD"; return PRICE_CURRENCIES.includes(clean)?clean:"USD"; }
 
-function Step1({modalidad,setModalidad,selectedId,setSelectedId,preselectedId,importers,permiteAbierta=true,abiertasEnCurso}:{modalidad:"dirigida"|"abierta"|null;setModalidad:(m:"dirigida"|"abierta")=>void;selectedId:string|null;setSelectedId:(id:string|null)=>void;preselectedId?:string;importers:Importer[];permiteAbierta?:boolean;abiertasEnCurso:number}) {
+function Step1({modalidad,setModalidad,selectedId,setSelectedId,preselectedId,importers,permiteAbierta=true,abiertasEnCurso,maximoAbiertas=2}:{modalidad:"dirigida"|"abierta"|null;setModalidad:(m:"dirigida"|"abierta")=>void;selectedId:string|null;setSelectedId:(id:string|null)=>void;preselectedId?:string;importers:Importer[];permiteAbierta?:boolean;abiertasEnCurso:number;maximoAbiertas?:number}) {
   const [cs,setCs]=useState("");const[cc,setCc]=useState("");const[ccat,setCcat]=useState("");const[cr,setCr]=useState("");
   const fi=importers.filter(imp=>{const ms=!cs||imp.name.toLowerCase().includes(cs.toLowerCase());
     const mc=!cc||imp.country===cc;
@@ -80,7 +80,7 @@ function Step1({modalidad,setModalidad,selectedId,setSelectedId,preselectedId,im
           Por ahora las solicitudes se envían a una empresa importadora que elijas. Las abiertas no están disponibles.
         </p>
       )}
-      {permiteAbierta && <p className="text-xs text-muted-foreground">Tienes {abiertasEnCurso} de 2 solicitudes abiertas en curso.{abiertasEnCurso>=2 && " Espera a que termine una antes de crear otra."}</p>}
+      {permiteAbierta && <p className="text-xs text-muted-foreground">Tienes {abiertasEnCurso} de {maximoAbiertas} solicitudes abiertas en curso.{abiertasEnCurso>=maximoAbiertas && " Espera a que termine una antes de crear otra."}</p>}
       <div className={clsx("grid grid-cols-1 gap-4", permiteAbierta && "sm:grid-cols-2")}>
         {[
           {
@@ -101,7 +101,7 @@ function Step1({modalidad,setModalidad,selectedId,setSelectedId,preselectedId,im
             <button
               key={m}
               type="button"
-              disabled={m==="abierta" && abiertasEnCurso>=2}
+              disabled={m==="abierta" && abiertasEnCurso>=maximoAbiertas}
               onClick={() => {
                 setModalidad(m);
                 if (m === "abierta") setSelectedId(null);
@@ -974,7 +974,7 @@ export interface OrigenSolicitud {
   catalogoProductoId?:string;
 }
 
-export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubmitQuote,creditos,cotizanteTier="Bronze",prefill,origen=null,cobroTokens=false,cotizacionesGratis=0,solicitudesPlan=0,sinPlan=false,enListaEspera=false,permiteAbierta=true,abiertasEnCurso=0,onIrAPagos,onVerPlanes}:{onBack:()=>void;sb:SidebarCtrl;preselectedImporterId?:string;importers:Importer[];onSubmitQuote:(payload:CreateCotizacionPayload,desbloquear?:boolean)=>Promise<string|void>;creditos:number;cotizanteTier?:string;prefill?:Partial<QuoteFormState>;origen?:OrigenSolicitud|null;cobroTokens?:boolean;cotizacionesGratis?:number;solicitudesPlan?:number;sinPlan?:boolean;enListaEspera?:boolean;permiteAbierta?:boolean;abiertasEnCurso?:number;onIrAPagos?:()=>void;onVerPlanes?:()=>void}) {
+export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubmitQuote,creditos,cotizanteTier="Bronze",prefill,origen=null,cobroTokens=false,cotizacionesGratis=0,solicitudesPlan=0,sinPlan=false,enListaEspera=false,permiteAbierta=true,abiertasEnCurso=0,maximoAbiertas=2,onIrAPagos,onVerPlanes}:{onBack:()=>void;sb:SidebarCtrl;preselectedImporterId?:string;importers:Importer[];onSubmitQuote:(payload:CreateCotizacionPayload,desbloquear?:boolean)=>Promise<string|void>;creditos:number;cotizanteTier?:string;prefill?:Partial<QuoteFormState>;origen?:OrigenSolicitud|null;cobroTokens?:boolean;cotizacionesGratis?:number;solicitudesPlan?:number;sinPlan?:boolean;enListaEspera?:boolean;permiteAbierta?:boolean;abiertasEnCurso?:number;maximoAbiertas?:number;onIrAPagos?:()=>void;onVerPlanes?:()=>void}) {
   const [step,setStep]=useState(1);
   // Sin cotizaciones abiertas (Admin › Módulos) la única modalidad es la dirigida.
   const [modalidad,setModalidad]=useState<"dirigida"|"abierta"|null>(preselectedImporterId||!permiteAbierta?"dirigida":null);
@@ -1018,7 +1018,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
   function goNext(){
     if(step===1){
       if(!modalidad){setStepError("Selecciona una modalidad.");return;}
-      if(modalidad==="abierta"&&abiertasEnCurso>=2){setStepError("Ya tienes 2 solicitudes abiertas en curso. Espera a que termine una antes de crear otra.");return;}
+      if(modalidad==="abierta"&&abiertasEnCurso>=maximoAbiertas){setStepError(`Ya tienes ${maximoAbiertas} solicitudes abiertas en curso. Espera a que termine una antes de crear otra.`);return;}
       if(modalidad==="dirigida"&&!selectedId){setStepError("Selecciona una empresa importadora.");return;}
     }
     if(step===2){
@@ -1046,7 +1046,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
     if(modalidad==="dirigida"&&!confirmed){setStepError("Debes confirmar la información.");return;}
     if(!modalidad){setStepError("Selecciona una modalidad.");return;}
     if(modalidad==="abierta"&&!permiteAbierta){setStepError("Por ahora las cotizaciones abiertas están desactivadas: elige una empresa importadora.");return;}
-    if(modalidad==="abierta"&&abiertasEnCurso>=2){setStepError("Ya tienes 2 solicitudes abiertas en curso. Espera a que termine una antes de crear otra.");return;}
+    if(modalidad==="abierta"&&abiertasEnCurso>=maximoAbiertas){setStepError(`Ya tienes ${maximoAbiertas} solicitudes abiertas en curso. Espera a que termine una antes de crear otra.`);return;}
     if(tierBloqueado && !forceUnlock){
       setStepError(`Esta empresa requiere nivel ${tierRequerido} o superior. Tu nivel actual es ${tierCotizante}.`);
       return;
@@ -1184,7 +1184,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
                     {step===1 && dirigidaFija && (
                       <Card padding="md"><div className="flex items-start gap-3"><Lock className="w-4 h-4 text-primary dark:text-accent flex-shrink-0 mt-0.5"/><div><p className="text-sm font-semibold">Solicitud dirigida a {origen?.nombreEmpresa||"la importadora que lo recomienda"}</p><p className="text-xs text-muted-foreground mt-1">Este producto lo recomendó esa importadora, así que la solicitud va solo a ella. Para pedir propuestas a otras empresas, crea una solicitud nueva desde Solicitudes.</p></div></div></Card>
                     )}
-                    {step===1 && !dirigidaFija && <Step1 modalidad={modalidad} setModalidad={m=>{setModalidad(m);setDesbloquearPorCredito(false);setStepError("");}} selectedId={selectedId} setSelectedId={(id)=>{setSelectedId(id);setDesbloquearPorCredito(false);setStepError("");}} preselectedId={preselectedImporterId} importers={importers} permiteAbierta={permiteAbierta} abiertasEnCurso={abiertasEnCurso}/>}
+                    {step===1 && !dirigidaFija && <Step1 modalidad={modalidad} setModalidad={m=>{setModalidad(m);setDesbloquearPorCredito(false);setStepError("");}} selectedId={selectedId} setSelectedId={(id)=>{setSelectedId(id);setDesbloquearPorCredito(false);setStepError("");}} preselectedId={preselectedImporterId} importers={importers} permiteAbierta={permiteAbierta} abiertasEnCurso={abiertasEnCurso} maximoAbiertas={maximoAbiertas}/>}
                     {step===2 && <Step2 form={form} setForm={setForm} importer={si} onProductPhotoUploaded={(fileItem)=>setForm(prev=>{
                       const url=toApiPath(fileItem.storage_url||`/documentos/archivos/${fileItem.id}/descargar`);
                       if(prev.productPhotoUrls.length>=MAX_FOTOS_PRODUCTO||prev.productPhotoUrls.includes(url))return prev;

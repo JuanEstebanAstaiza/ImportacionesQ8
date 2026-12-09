@@ -198,6 +198,13 @@ function FormularioComprobante({ pagos, onEnviado }: { pagos: PagosOrden; onEnvi
   );
 }
 
+/** Cuándo se habilita un hito: la etapa como hecho («Conexión», «En tránsito»), no como pendiente. */
+function etapaDeHito(estado: string): string {
+  if (estado === "cotizacion_aceptada") return "Conexión";
+  if (estado === "entregado") return "Entregado";
+  return orderStateLabel(estado);
+}
+
 function etiquetaHito(estado: HitoPagoOrden["estado"]): { texto: string; clase: string } {
   if (estado === "confirmado") return CHIP_COMPROBANTE.confirmado;
   if (estado === "rechazado") return CHIP_COMPROBANTE.rechazado;
@@ -469,7 +476,7 @@ export function PagoOrden({ ordenId, estadoOrden, esCliente, onPagoConfirmado }:
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {hito.monto_cop == null ? "Monto no registrado" : FORMATO_COP.format(hito.monto_cop)}
-                      {" · "}{orderStateLabel(hito.estado_condicion)} · {hito.condicion}
+                      {" · "}{etapaDeHito(hito.estado_condicion)} · {hito.condicion}
                     </p>
                   </li>
                 );

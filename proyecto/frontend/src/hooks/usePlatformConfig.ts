@@ -28,11 +28,33 @@ export interface PlatformConfig {
   modulo_liquidaciones_habilitado: boolean;
   /** Zarpi Maquilas: apagado, desaparece del selector, del registro de maquilas y del panel. */
   modulo_maquilas_habilitado: boolean;
+  /** Plazos y cupos editables en Admin › Parámetros de Importación. */
+  parametros_importacion: ParametrosImportacionPublicos;
   correo_contacto: string;
   notificaciones_email: boolean;
   /** Tamaño máximo por archivo subido, en bytes. Ver `lib/limite-subida.ts`. */
   max_subida_bytes: number;
 }
+
+export interface ParametrosImportacionPublicos {
+  dias_revision_solicitud: number;
+  dias_propuestas: number;
+  dias_confirmar_eleccion: number;
+  abiertas_por_comprador: number;
+  propuestas_por_abierta: number;
+  /** Opciones de «¿Dónde lo recibes?» en la nueva solicitud. */
+  lugares_recepcion: string[];
+}
+
+/** Los mismos valores por defecto del backend, mientras carga o con un backend viejo. */
+export const PARAMETROS_IMPORTACION_DEFECTO: ParametrosImportacionPublicos = {
+  dias_revision_solicitud: 1,
+  dias_propuestas: 3,
+  dias_confirmar_eleccion: 2,
+  abiertas_por_comprador: 2,
+  propuestas_por_abierta: 2,
+  lugares_recepcion: ["Bodega o local comercial", "Oficina", "Domicilio", "Lo recojo en la bodega de la importadora"],
+};
 
 const DEFAULT_CONFIG: PlatformConfig = {
   // Optimista mientras carga: evita que la navegación parpadee ocultando
@@ -49,6 +71,7 @@ const DEFAULT_CONFIG: PlatformConfig = {
   cotizaciones_abiertas: true,
   modulo_liquidaciones_habilitado: true,
   modulo_maquilas_habilitado: true,
+  parametros_importacion: PARAMETROS_IMPORTACION_DEFECTO,
   correo_contacto: "contacto@zarpi.co",
   notificaciones_email: false,
   max_subida_bytes: 300 * 1024 * 1024,
@@ -67,7 +90,11 @@ export function usePlatformConfig(): { config: PlatformConfig; isLoading: boolea
     apiRequest<PlatformConfig>("/configuracion-publica")
       .then((respuesta) => {
         if (!cancelled) {
-          setConfig({ ...DEFAULT_CONFIG, ...respuesta });
+          setConfig({
+            ...DEFAULT_CONFIG,
+            ...respuesta,
+            parametros_importacion: { ...PARAMETROS_IMPORTACION_DEFECTO, ...(respuesta.parametros_importacion ?? {}) },
+          });
         }
       })
       .catch(() => {

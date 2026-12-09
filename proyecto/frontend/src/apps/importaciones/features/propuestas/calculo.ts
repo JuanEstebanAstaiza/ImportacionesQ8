@@ -141,10 +141,10 @@ export const VIAS: Record<Via, string> = { maritimo: "marítimo", aereo: "aéreo
 
 /** Lo que el diseño fija para todas las importadoras. */
 export const VARIACION_MAXIMA_PCT = 10;
-export const IGUAL_PARA_TODAS = [
+export const igualParaTodas = (diasPropuestas = 3) => [
   `Precio cerrado en pesos, con IVA. Variación máxima de ${VARIACION_MAXIMA_PCT} % por supuestos declarados y con aprobación del cliente.`,
   "Punto de entrega exacto en cada propuesta.",
-  "Propuesta completa en máximo 3 días hábiles.",
+  `Propuesta completa en máximo ${diasPropuestas} día${diasPropuestas === 1 ? "" : "s"} hábil${diasPropuestas === 1 ? "" : "es"}.`,
   "Documentos de la operación y constancia de entrega; los documentos fiscales o de importación dependen de lo aplicable y de la validación legal.",
   "Pagos solo a tu cuenta registrada en Zarpi.",
   "Métricas de cumplimiento calculadas con la misma fórmula para todas.",

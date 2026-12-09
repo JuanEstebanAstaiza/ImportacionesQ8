@@ -117,7 +117,7 @@ El formulario llena desde aquí la bodega, la entrega por defecto, los días de 
 **Lo mismo para todas las importadoras** (no se configura y se muestra en Mi empresa):
 - precio cerrado en pesos con variación máxima de 10 % por supuestos declarados y con aprobación del cliente;
 - punto de entrega exacto;
-- propuesta en máximo 3 días hábiles;
+- propuesta en máximo 3 días hábiles (parámetro `dias_propuestas`);
 - documentos al cliente;
 - pagos solo a la cuenta registrada;
 - métricas con la misma fórmula para todas.

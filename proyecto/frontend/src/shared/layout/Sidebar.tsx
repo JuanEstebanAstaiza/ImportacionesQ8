@@ -22,7 +22,7 @@ export function Sidebar({active,onNav,pinned,onToggle,navItems,onLogout,onLogout
     {key:"comunicacion",label:"Comunicación",icon:MessageSquare,items:["admin-correos","admin-soporte","chats","documentos"]},
     {key:"contenido",label:"Contenido",icon:Layers,items:["admin-landing","admin-tendencias","admin-tendencias-aprobacion","diseno","admin-reto"]},
     {key:"finanzas",label:"Suscripciones",icon:WalletCards,items:["admin-pagos","admin-planes","admin-cursos","admin-cursos-accesos"]},
-    {key:"configuracion",label:"Configuración",icon:ToggleRight,items:["admin-certificaciones","admin-respaldos","admin-tipografia","admin-modulos"]},
+    {key:"configuracion",label:"Configuración",icon:ToggleRight,items:["admin-certificaciones","admin-respaldos","admin-tipografia","admin-modulos","admin-parametros-importacion"]},
     // Un grupo por cada módulo de la suite (shared/suite/suite.ts): el panel admin es
     // uno solo para todos. Un módulo apagado no aporta entradas y su grupo no se pinta.
     ...gruposAdminDeModulos(),

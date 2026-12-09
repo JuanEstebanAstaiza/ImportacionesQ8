@@ -3,10 +3,10 @@ from html import escape
 from datetime import datetime
 from pathlib import Path
 from uuid import UUID as PyUUID, uuid4
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, aliased
 
@@ -640,6 +640,31 @@ async def ver_modulos(db: Session = Depends(get_db), current_user: dict = Depend
     from services import modulos
 
     return modulos.todos(db)
+
+
+@router.get("/parametros-importacion")
+async def ver_parametros_importacion(db: Session = Depends(get_db), current_user: dict = Depends(require_rol("admin"))):
+    """Plazos, cupos y opciones del flujo de Importación, con su descripción y los últimos cambios."""
+    from services import parametros_importacion as parametros
+
+    return {"valores": parametros.todos(db), **parametros.descripcion(), "cambios": parametros.historial(db)}
+
+
+@router.put("/parametros-importacion")
+async def cambiar_parametros_importacion(
+    datos: Dict[str, Any] = Body(...),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin")),
+):
+    """Solo los campos enviados; se validan todos antes de guardar. Aplica a lo que ocurra después."""
+    from services import parametros_importacion as parametros
+
+    try:
+        parametros.guardar(db, datos, current_user["user_id"])
+    except parametros.ParametroInvalido as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    db.commit()
+    return {"valores": parametros.todos(db), **parametros.descripcion(), "cambios": parametros.historial(db)}
 
 
 @router.put("/modulos")

@@ -10,6 +10,7 @@ from models.documental import Archivo
 from models.importador import Importador
 from models.registro import DocumentoExpedienteImportador, RevisionAltaImportador
 from models.usuario import Usuario
+from services import parametros_importacion
 from utils.dias_habiles import fin_dias_habiles
 
 
@@ -133,7 +134,7 @@ def construir_expediente(db: Session, importador: Importador) -> dict:
         for tipo in DOCUMENTOS_DEL_EXPEDIENTE
     ]
     plazo = (
-        fin_dias_habiles(importador.enviado_a_revision_en, 5)
+        fin_dias_habiles(importador.enviado_a_revision_en, parametros_importacion.numero(db, "dias_revision_expediente"))
         if importador.enviado_a_revision_en
         else None
     )

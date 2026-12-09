@@ -50,6 +50,12 @@ export function orderStateLabel(key:string|undefined|null):string{
   return found?found.label:(key?String(key):"Sin estado");
 }
 
+/** En el historial cada estado es un hecho: el primero es la Conexión, no «Anticipo pendiente». */
+export function orderEventLabel(key:string|undefined|null):string{
+  if(String(key||"")==="cotizacion_aceptada")return "Conexión · orden generada";
+  return orderStateLabel(key);
+}
+
 export function nextOrderState(current:string|undefined|null):{key:string;label:string}|null{
   const index=ORDER_STATES.findIndex((s)=>s.key===String(current||""));
   if(index<0||index>=ORDER_STATES.length-1)return null;

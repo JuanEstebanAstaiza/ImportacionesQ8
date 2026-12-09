@@ -79,6 +79,7 @@ export type Screen =
   | "admin-tendencias"
   | "admin-tendencias-aprobacion"
   | "admin-modulos"
+  | "admin-parametros-importacion"
   | "admin-pagos"
   | "admin-cursos-accesos"
   | "admin-presentaciones"
@@ -180,6 +181,8 @@ export const RUTAS: Ruta[] = [
   { screen: "admin-tendencias", path: "/admin/tendencias" },
   { screen: "admin-tendencias-aprobacion", path: "/admin/tendencias/aprobacion" },
   { screen: "admin-modulos", path: "/admin/modulos" },
+  // Plazos, cupos y opciones del flujo de Importación.
+  { screen: "admin-parametros-importacion", path: "/admin/parametros-importacion" },
   // Revisión de comprobantes de pago (tokens y suscripción) mientras llega la pasarela.
   { screen: "admin-pagos", path: "/admin/pagos" },
   // Dar o quitar el acceso a un curso a mano (pago manual de cursos).

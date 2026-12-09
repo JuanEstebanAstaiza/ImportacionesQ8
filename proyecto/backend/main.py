@@ -387,7 +387,7 @@ def configuracion_publica(db=Depends(get_db)):
     import config as app_config
     from utils.security_middleware import MAX_UPLOAD_BYTES
 
-    from services import modulos
+    from services import modulos, parametros_importacion
 
     # Los módulos los enciende el admin en tiempo real (configuracion_plataforma).
     modulo_educativo = modulos.activo(db, "academico")
@@ -421,6 +421,12 @@ def configuracion_publica(db=Depends(get_db)):
         "pagos_importaciones": modulos.activo(db, "pagos_importaciones"),
         "pagos_maquilas": modulos.activo(db, "pagos_maquilas"),
         "pagos_liquidaciones": modulos.activo(db, "pagos_liquidaciones"),
+        # Plazos y cupos que el formulario y las pantallas muestran (Admin › Parámetros de Importación).
+        "parametros_importacion": {
+            clave: valor for clave, valor in parametros_importacion.todos(db).items()
+            if clave in ("dias_revision_solicitud", "dias_propuestas", "dias_confirmar_eleccion",
+                         "abiertas_por_comprador", "propuestas_por_abierta", "lugares_recepcion")
+        },
         "correo_contacto": app_config.CONTACT_EMAIL,
         "notificaciones_whatsapp": app_config.NOTIFICACIONES_WHATSAPP and bool(app_config.OPENWA_API_URL),
         "notificaciones_email": app_config.NOTIFICACIONES_EMAIL,
