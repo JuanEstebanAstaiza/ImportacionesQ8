@@ -45,6 +45,8 @@ import { ComparadorPropuestas } from "@apps/importaciones/features/propuestas/Co
 import { INCOTERM_INCLUYE, MOTIVOS_ELECCION } from "@/config/business";
 import { leerCondicionesPropuesta, PrecioPropuesta } from "@apps/importaciones/features/propuestas/presentacion";
 import { PreguntasPropuesta } from "@apps/importaciones/features/propuestas/PreguntasPropuesta";
+import { VersionesPropuesta } from "@apps/importaciones/features/propuestas/VersionesPropuesta";
+import { cupoDe } from "@apps/importaciones/features/propuestas/cupo";
 import { AclaracionesSolicitud } from "@apps/importaciones/features/propuestas/AclaracionesSolicitud";
 import { ReenviarSolicitud } from "./ReenviarSolicitud";
 
@@ -303,6 +305,7 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-sm font-semibold flex items-center gap-2"><ClipboardList className="w-4 h-4 text-primary dark:text-accent"/>Propuestas recibidas{visibleProposals.length>0&&<span className="w-5 h-5 rounded-full bg-primary dark:bg-accent text-white dark:text-black text-[10px] font-bold flex items-center justify-center">{visibleProposals.length}</span>}</h3>
                   {actionMessage&&<span className="text-xs text-emerald-600 font-medium">{actionMessage}</span>}
+                  {!actionMessage&&cupoDe(quote)&&<span className="text-xs text-muted-foreground">{cupoDe(quote)!.enviadas} de {cupoDe(quote)!.tope} propuestas{cupoDe(quote)!.lleno?" · ya no recibe más":""}</span>}
                 </div>
                 {loadingProposals?<Card padding="md" className="border-dashed"><div className="py-6 text-center"><Loader2 className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2 animate-spin"/><p className="text-sm text-muted-foreground">Cargando propuestas...</p></div></Card>:visibleProposals.length===0?<Card padding="md" className="border-dashed"><div className="py-6 text-center"><ClipboardList className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2"/><p className="text-sm text-muted-foreground">Aún no hay propuestas para esta solicitud.</p></div></Card>:(
                   <>
@@ -357,6 +360,7 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
                                   {(p.revisiones??0)>1?` (${p.revisiones} cambios desde que la envió)`:""}.
                                 </p>
                               )}
+                              <VersionesPropuesta propuestaId={p.id} version={(p.revisiones??0)+1} className="mt-1 -ml-2"/>
                               {p.estado==="rechazada"&&p.motivo_descarte&&<p className="text-[11px] text-muted-foreground mt-2">Elegiste otra propuesta por: {MOTIVOS_ELECCION.find(m=>m.clave===p.motivo_descarte)?.etiqueta??p.motivo_descarte}</p>}
                             </div>
                             <div className="flex flex-wrap items-center gap-2 sm:flex-shrink-0 sm:flex-col sm:items-end">

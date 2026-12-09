@@ -362,6 +362,10 @@ class CotizacionResponse(BaseModel):
     fecha_publicacion: Optional[datetime] = None
     fecha_limite_propuestas: Optional[datetime] = None
     plazo_suspendido_en: Optional[datetime] = None
+    # Abiertas: propuestas ya enviadas (cupos ocupados). El tope está en
+    # `/configuracion-publica` → `parametros_importacion.propuestas_por_abierta`.
+    propuestas_enviadas: Optional[int] = None
+    cupo_propuestas: Optional[int] = None
 
     @computed_field
     @property
@@ -509,6 +513,22 @@ class PropuestaResponse(BaseModel):
     contacto_asesor: Optional[ContactoAsignadoResponse] = None
 
     model_config = {"from_attributes": True}
+
+class PropuestaVersionResponse(BaseModel):
+    """Una versión de la propuesta: la actual o una anterior a una edición."""
+    version: int
+    actual: bool
+    # La que el comprador eligió (la que vale para la orden), si la hay.
+    elegida: bool
+    precio_ofrecido_usd: Optional[float] = None
+    tiempo_estimado_entrega: Optional[str] = None
+    condiciones_adicionales: Optional[str] = None
+    cantidad: Optional[float] = None
+    moq_unit: Optional[str] = None
+    # Desde cuándo estuvo vigente y hasta cuándo (None en la actual).
+    vigente_desde: Optional[datetime] = None
+    vigente_hasta: Optional[datetime] = None
+
 
 class RechazoCotizacionRequest(BaseModel):
     """Por qué la empresa no toma la cotización. Le llega al cotizante."""

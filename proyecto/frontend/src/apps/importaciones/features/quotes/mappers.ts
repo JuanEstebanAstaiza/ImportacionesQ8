@@ -90,6 +90,8 @@ export function mapBackendQuoteToUi(cot: BackendCotizacion, importers: Importer[
     bloqueada: Boolean(cot.bloqueada),
     abiertaEnCurso: cot.modalidad === "abierta" && ["creada", "en_revision", "devuelta", "abierta", "propuestas_recibidas", "cotizacion_aceptada"].includes(cot.estado),
     fechaLimitePropuestas: cot.fecha_limite_propuestas ?? null,
+    propuestasEnviadas: cot.propuestas_enviadas ?? null,
+    cupoPropuestas: cot.cupo_propuestas ?? null,
     plazoSuspendidoEn: cot.plazo_suspendido_en ?? null,
     aclaracionesPreviasHabilitadas: cot.aclaraciones_previas_habilitadas ?? false,
   };

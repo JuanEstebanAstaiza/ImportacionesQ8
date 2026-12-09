@@ -89,6 +89,19 @@ LISTAS: Dict[str, Dict[str, Any]] = {
 }
 
 
+# Interruptores. `cerrar_cupo_al_elegir` es la decisión J del documento, aún abierta:
+# apagado, la solicitud sigue recibiendo propuestas hasta llenar el cupo aunque el
+# comprador ya haya elegido una.
+SINO: Dict[str, Dict[str, Any]] = {
+    "cerrar_cupo_al_elegir": {
+        "defecto": False,
+        "etiqueta": "Cerrar el cupo libre al elegir",
+        "ayuda": "Encendido: cuando el comprador elige una propuesta, la solicitud abierta deja de recibir propuestas aunque quede cupo.",
+        "grupo": "Cupos",
+    },
+}
+
+
 class ParametroInvalido(ValueError):
     pass
 
@@ -101,6 +114,13 @@ def numero(db: Session, clave: str) -> int:
     except (TypeError, ValueError):
         return meta.defecto
     return min(meta.maximo, max(meta.minimo, entero))
+
+
+def sino(db: Session, clave: str) -> bool:
+    valor = configuracion.obtener(db, PREFIJO + clave)
+    if valor is None:
+        return bool(SINO[clave]["defecto"])
+    return str(valor).strip().lower() in ("1", "true", "si", "sí")
 
 
 def lista(db: Session, clave: str) -> List[str]:
@@ -117,7 +137,11 @@ def lista(db: Session, clave: str) -> List[str]:
 
 
 def todos(db: Session) -> Dict[str, Any]:
-    return {**{clave: numero(db, clave) for clave in NUMEROS}, **{clave: lista(db, clave) for clave in LISTAS}}
+    return {
+        **{clave: numero(db, clave) for clave in NUMEROS},
+        **{clave: lista(db, clave) for clave in LISTAS},
+        **{clave: sino(db, clave) for clave in SINO},
+    }
 
 
 def descripcion() -> Dict[str, Any]:
@@ -132,6 +156,10 @@ def descripcion() -> Dict[str, Any]:
             {"clave": c, "etiqueta": m["etiqueta"], "ayuda": m["ayuda"], "max_items": m["max_items"],
              "max_largo": m["max_largo"], "defecto": m["defecto"]}
             for c, m in LISTAS.items()
+        ],
+        "sino": [
+            {"clave": c, "etiqueta": m["etiqueta"], "ayuda": m["ayuda"], "grupo": m["grupo"], "defecto": m["defecto"]}
+            for c, m in SINO.items()
         ],
     }
 
@@ -171,6 +199,10 @@ def guardar(db: Session, cambios: Dict[str, Any], usuario_id: str) -> Dict[str, 
         elif clave in LISTAS:
             anterior = json.dumps(lista(db, clave), ensure_ascii=False)
             nuevo = json.dumps(_limpiar_lista(clave, valor), ensure_ascii=False)
+        elif clave in SINO:
+            if not isinstance(valor, bool):
+                raise ParametroInvalido(f"«{SINO[clave]['etiqueta']}» debe ser sí o no.")
+            anterior, nuevo = ("1" if sino(db, clave) else "0"), ("1" if valor else "0")
         else:
             raise ParametroInvalido(f"No existe el parámetro «{clave}».")
         if anterior != nuevo:

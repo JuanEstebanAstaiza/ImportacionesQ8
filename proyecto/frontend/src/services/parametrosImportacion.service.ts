@@ -26,6 +26,15 @@ export interface ParametroLista {
   defecto: string[];
 }
 
+/** Interruptor sí/no (p. ej. `cerrar_cupo_al_elegir`, la decisión J). */
+export interface ParametroSiNo {
+  clave: string;
+  etiqueta: string;
+  ayuda: string;
+  grupo: string;
+  defecto: boolean;
+}
+
 export interface CambioParametro {
   clave: string;
   anterior: string;
@@ -34,12 +43,13 @@ export interface CambioParametro {
   fecha: string | null;
 }
 
-export type ValoresParametros = Record<string, number | string[]>;
+export type ValoresParametros = Record<string, number | string[] | boolean>;
 
 export interface ParametrosImportacion {
   valores: ValoresParametros;
   numeros: ParametroNumero[];
   listas: ParametroLista[];
+  sino: ParametroSiNo[];
   cambios: CambioParametro[];
 }
 

@@ -207,6 +207,33 @@ class Cotizacion(Base):
         return ORDEN_TIERS_COTIZANTE.get(tier, 0) < ORDEN_TIERS_COTIZANTE.get(self.tier_minimo_requerido, 0)
 
     @property
+    def propuestas_enviadas(self):
+        """Cupos que ocupa una abierta: sus propuestas ya enviadas (un borrador no cuenta).
+
+        `None` en las dirigidas, que no tienen cupo. El tope es el parámetro
+        `propuestas_por_abierta` (services/parametros_importacion.py).
+        """
+        session = object_session(self)
+        if self.modalidad != "abierta" or session is None or self.id is None:
+            return None
+        from sqlalchemy import func
+        from models.propuesta import EstadoPropuesta, Propuesta
+
+        return session.query(func.count(Propuesta.id)).filter(
+            Propuesta.cotizacion_id == self.id, Propuesta.estado != EstadoPropuesta.borrador.value,
+        ).scalar() or 0
+
+    @property
+    def cupo_propuestas(self):
+        """Tope de propuestas de una abierta (parámetro vigente); `None` en las dirigidas."""
+        session = object_session(self)
+        if self.modalidad != "abierta" or session is None:
+            return None
+        from services import parametros_importacion
+
+        return parametros_importacion.numero(session, "propuestas_por_abierta")
+
+    @property
     def conversacion_id(self):
         if object_session(self) is None:
             return None

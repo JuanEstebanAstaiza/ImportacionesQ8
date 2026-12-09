@@ -40,6 +40,7 @@ import { AppHeader, USER_IMPORTADORA } from "@shared/layout/AppHeader";
 import { AdvisorQuoteDetailModal } from "@/features/advisor/components/tabs/AdvisorQuoteDetailModal";
 import type { CompanyAdvisor } from "@/types/portal";
 import type { ChatConv } from "@/types/chat";
+import { cupoDe } from "@apps/importaciones/features/propuestas/cupo";
 
 export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenChat,onAssignAdvisor,proposalsByQuoteId,onConfirmProposal,onRechazada}:{sb:SidebarCtrl;onRespond:(id:string)=>void;quotes:Quote[];advisors:CompanyAdvisor[];chats:ChatConv[];onOpenChat:(conversationId:string)=>void;onAssignAdvisor:(quoteId:string,advisorId:string|null)=>Promise<void>;proposalsByQuoteId:Record<string,BackendPropuesta>;onConfirmProposal:(propuestaId:string)=>Promise<void>;onRechazada:()=>Promise<void>}) {
   const [filter,setFilter]=useState("todas");
@@ -169,7 +170,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                   <tr key={q.id} className="hover:bg-muted/30 dark:hover:!bg-accent/10 transition-colors">
                     <td className="px-5 py-3">
                       <p className="font-medium truncate max-w-[200px]">{q.product}</p>
-                      <p className="text-xs text-muted-foreground">{q.code}</p>
+                      <p className="text-xs text-muted-foreground">{q.code}{cupoDe(q)&&!cupoDe(q)!.lleno?` · quedan ${cupoDe(q)!.quedan} de ${cupoDe(q)!.tope} cupos`:""}</p>
                     </td>
                     <td className="px-3 py-3 hidden md:table-cell"><span className={clsx("px-2 py-0.5 text-xs rounded-md font-medium dark:!bg-accent/10 dark:!text-accent",q.mode==="Dirigida"?"bg-blue-50 text-blue-700":"bg-orange-50 text-orange-700")}>{q.mode}</span></td>
                     <td className="px-3 py-3 text-xs text-muted-foreground hidden sm:table-cell">{q.date}</td>
@@ -180,7 +181,13 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                         <Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<Users className="w-3.5 h-3.5"/>} title="Asignar asesor" onClick={()=>setAsignando(q)}/>
                         <Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<MessageCircle className="w-3.5 h-3.5"/>} title={chatDe(q.id)?"Abrir chat":"El chat se habilita después de la confirmación mutua"} disabled={!chatDe(q.id)} onClick={()=>{const c=chatDe(q.id); if(c) onOpenChat(c.id);}}/>
                         {(q.status === "created" || q.status === "directed" || q.status === "open")&&<Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<X className="w-3.5 h-3.5"/>} title="Rechazar solicitud" onClick={()=>setRechazando(q)}/>}
-                        <Button variant="primary" size="sm" icon={<Send className="w-3.5 h-3.5"/>} onClick={()=>onRespond(q.id)}>Responder</Button>
+                        {(()=>{
+                          // Con el cupo lleno ya no se envía: solo puede seguir quien ya envió la suya.
+                          const cupo=cupoDe(q);
+                          const propia=proposalsByQuoteId[q.id];
+                          const bloqueada=Boolean(cupo?.lleno && !(propia && propia.estado!=="borrador"));
+                          return <Button variant="primary" size="sm" icon={<Send className="w-3.5 h-3.5"/>} disabled={bloqueada} title={bloqueada?"Cupo lleno: ya llegaron las propuestas que pidió el comprador":undefined} onClick={()=>onRespond(q.id)}>{bloqueada?"Cupo lleno":"Responder"}</Button>;
+                        })()}
                       </div>
                     </td>
                   </tr>

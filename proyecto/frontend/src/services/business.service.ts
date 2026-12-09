@@ -111,6 +111,9 @@ export interface BackendCotizacion {
   fecha_actualizacion: string;
   fecha_publicacion?: string | null;
   fecha_limite_propuestas?: string | null;
+  /** Abiertas: propuestas ya enviadas y el tope (parámetro `propuestas_por_abierta`). */
+  propuestas_enviadas?: number | null;
+  cupo_propuestas?: number | null;
   plazo_suspendido_en?: string | null;
   aclaraciones_previas_habilitadas?: boolean;
 }
@@ -121,6 +124,22 @@ export interface PendienteVencimiento {
   cotizacion_id: string;
   producto: string;
   fecha_limite: string;
+}
+
+/** Una versión de una propuesta (`GET /propuestas/{id}/versiones`). */
+export interface PropuestaVersion {
+  version: number;
+  actual: boolean;
+  /** La que eligió el comprador: la que vale para la orden. */
+  elegida: boolean;
+  precio_ofrecido_usd: number | null;
+  tiempo_estimado_entrega: string | null;
+  /** Ya proyectadas por rol: el comprador no recibe el desglose privado. */
+  condiciones_adicionales: string | null;
+  cantidad: number | null;
+  moq_unit: string | null;
+  vigente_desde: string | null;
+  vigente_hasta: string | null;
 }
 
 export interface CreateCotizacionPayload {
@@ -1207,6 +1226,11 @@ export const businessService = {
     return apiRequest<BackendCotizacion>(`/cotizaciones/${cotizacionId}/reclamar`, {
       method: "POST",
     });
+  },
+
+  /** La actual y las anteriores a cada edición, de la más nueva a la más vieja. */
+  listProposalVersions(propuestaId: string): Promise<PropuestaVersion[]> {
+    return apiRequest<PropuestaVersion[]>(`/propuestas/${propuestaId}/versiones`);
   },
 
   listQuoteProposals(cotizacionId: string): Promise<BackendPropuesta[]> {

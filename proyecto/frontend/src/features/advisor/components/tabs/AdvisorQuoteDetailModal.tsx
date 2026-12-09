@@ -38,6 +38,7 @@ import { GaleriaFotosProducto } from "@apps/importaciones/features/quotes/compon
 import { findCustomFieldValue } from "@/utils/profile";
 import { getQuoteAttachmentLinks } from "@/utils/quote-attachments";
 import { PreguntasPropuesta } from "@apps/importaciones/features/propuestas/PreguntasPropuesta";
+import { cupoDe } from "@apps/importaciones/features/propuestas/cupo";
 import { AclaracionesSolicitud } from "@apps/importaciones/features/propuestas/AclaracionesSolicitud";
 
 export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,proposal,onConfirmProposal,onProposalDeclined}:{quote:Quote|null;open:boolean;onClose:()=>void;onAccept?:()=>Promise<void>;accepting?:boolean;proposal?:BackendPropuesta;onConfirmProposal?:(propuestaId:string)=>Promise<void>;onProposalDeclined?:()=>Promise<void>}) {
@@ -138,6 +139,12 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,p
         {quote.plazoSuspendidoEn
           ? <p className="text-sm text-muted-foreground">El plazo para recibir propuestas está suspendido mientras el comprador responde una aclaración.</p>
           : quote.fechaLimitePropuestas && <p className="text-sm text-muted-foreground">Propuestas hasta el {formatFechaColombia(quote.fechaLimitePropuestas)}, al final del día en Colombia.</p>}
+        {/* Selladas: se ve cuántos cupos quedan, nunca de quién son ni a qué precio. */}
+        {cupoDe(quote) && !(proposal && proposal.estado !== "borrador") && (
+          cupoDe(quote)!.lleno
+            ? <p className="text-sm font-medium text-destructive">Cupo lleno: ya llegaron las {cupoDe(quote)!.tope} propuestas que pidió el comprador. Ya no se puede enviar.</p>
+            : <p className="text-sm text-muted-foreground">Queda{cupoDe(quote)!.quedan === 1 ? "" : "n"} {cupoDe(quote)!.quedan} de {cupoDe(quote)!.tope} cupos de propuesta. Ocupa cupo la que se envía primero.</p>
+        )}
         {quote.aclaracionesPreviasHabilitadas && (
           <AclaracionesSolicitud
             cotizacionId={quote.id}

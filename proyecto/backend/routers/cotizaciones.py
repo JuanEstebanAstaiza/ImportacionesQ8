@@ -16,7 +16,7 @@ from schemas.cotizacion import (
     NoConfirmarPropuestaRequest,
     TextoPreguntaPropuesta, PreguntaPropuestaResponse, TextoAclaracionCotizacion,
     AclaracionCotizacionResponse, RevisionCotizacionRequest, ReenvioCotizacionRequest,
-    PendienteVencimientoResponse,
+    PendienteVencimientoResponse, PropuestaVersionResponse,
 )
 from schemas.credito import SolicitarRecreacionRequest, SolicitudRecreacionResponse
 from models.cotizacion import Cotizacion, EstadoCotizacion
@@ -307,6 +307,8 @@ MENSAJE_CUPO_AGOTADO = (
     "publica la cotización en modalidad abierta o inténtalo de nuevo mañana."
 )
 MENSAJE_NO_ASIGNADA = "Esta solicitud abierta no está asignada a tu empresa."
+MENSAJE_CUPO_PROPUESTAS_LLENO = "Ya llegaron las propuestas que pidió el comprador: esta solicitud no recibe más."
+MENSAJE_YA_ELIGIO = "El comprador ya eligió una propuesta: esta solicitud no recibe más."
 MENSAJE_OMITIDA_POR_CUPO = (
     "Esta cotización abierta no se le entregó a tu empresa porque ese día ya había "
     "alcanzado su límite de cotizaciones diarias."
@@ -1290,6 +1292,62 @@ def _validar_asignada(cotizacion: Cotizacion, importador_id_str: str, db: Sessio
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=MENSAJE_NO_ASIGNADA)
 
 
+def _validar_cupo_propuestas(db: Session, cotizacion: Cotizacion) -> None:
+    """Una abierta recibe hasta `propuestas_por_abierta` propuestas enviadas.
+
+    Un borrador no ocupa cupo: lo ocupa la propuesta al enviarse completa. Con
+    `cerrar_cupo_al_elegir` encendido, elegir una propuesta cierra el cupo que quede.
+    Quien llama ya bloqueó la fila de la solicitud, así dos envíos a la vez no
+    pasan los dos.
+    """
+    if cotizacion.modalidad != "abierta":
+        return
+    from services import parametros_importacion as parametros
+
+    if parametros.sino(db, "cerrar_cupo_al_elegir"):
+        elegida = db.query(Propuesta.id).filter(
+            Propuesta.cotizacion_id == cotizacion.id,
+            or_(Propuesta.preaceptada_por_solicitante.is_(True), Propuesta.estado == EstadoPropuesta.aceptada.value),
+        ).first()
+        if elegida:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=MENSAJE_YA_ELIGIO)
+    if (cotizacion.propuestas_enviadas or 0) >= parametros.numero(db, "propuestas_por_abierta"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=MENSAJE_CUPO_PROPUESTAS_LLENO)
+
+
+def _avisar_cupo_lleno(db: Session, cotizacion: Cotizacion) -> None:
+    """Si con este envío se llenó el cupo, avisa a las demás empresas asignadas que no enviaron."""
+    if cotizacion.modalidad != "abierta":
+        return
+    from services import parametros_importacion as parametros
+    from services.asignacion import asignaciones
+
+    db.flush()
+    tope = parametros.numero(db, "propuestas_por_abierta")
+    if (cotizacion.propuestas_enviadas or 0) != tope:
+        return
+    enviaron = {
+        importador_id for (importador_id,) in db.query(Propuesta.importador_id).filter(
+            Propuesta.cotizacion_id == cotizacion.id, Propuesta.estado != EstadoPropuesta.borrador.value,
+        )
+    }
+    for recepcion in asignaciones(db, str(cotizacion.id)):
+        if recepcion.importador_id in enviaron:
+            continue
+        _notificar_empresa(
+            db,
+            importador_id=recepcion.importador_id,
+            tipo="cotizacion",
+            titulo="Esta solicitud ya recibió sus propuestas",
+            mensaje=(
+                f"La solicitud de {cotizacion.nombre_producto} ya recibió las {tope} propuestas que pidió "
+                "el comprador. Ya no se pueden enviar más; si tenías un borrador, queda guardado sin enviar."
+            ),
+            data={"cotizacion_id": str(cotizacion.id), "modalidad": cotizacion.modalidad},
+            enlace_relativo="/cotizaciones",
+        )
+
+
 def _validar_congruencia_categoria(cotizacion: Cotizacion, importador_id_str: str, db: Session):
     """
     Una empresa importadora solo puede responder cotizaciones de su propia
@@ -1519,6 +1577,8 @@ async def enviar_propuesta(
     # 2.5. Congruencia de categoría: la especialidad de la empresa debe incluir la línea de producto solicitada
     _validar_asignada(cotizacion, importador_id_str, db)
     _validar_congruencia_categoria(cotizacion, importador_id_str, db)
+    # 2.6. Cupo de propuestas de la abierta (la fila ya está bloqueada).
+    _validar_cupo_propuestas(db, cotizacion)
 
     # 3. Verificar que el importador no ha enviado ya una propuesta a esta cotización
     propuesta_existente = db.query(Propuesta).filter(
@@ -1591,6 +1651,7 @@ async def enviar_propuesta(
     # hace rollback, y no debe salir un correo por una propuesta que no existe.
     try:
         _notificar_propuesta_enviada(db, cotizacion=cotizacion, importador_id=importador_id_str)
+        _avisar_cupo_lleno(db, cotizacion)
         db.commit()
     except Exception:
         db.rollback()
@@ -1792,6 +1853,78 @@ async def editar_propuesta(
     return propuesta_db
 
 
+@propuestas_router.get("/{propuesta_id}/versiones", response_model=List[PropuestaVersionResponse])
+def versiones_propuesta(
+    propuesta_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """La propuesta actual y las versiones anteriores a cada edición, de la más nueva a la más vieja.
+
+    Las anteriores salen de los eventos `propuesta_editada` (`datos.version_anterior`).
+    Lo ve el comprador dueño (si no es borrador), la empresa que la envió y el admin.
+    Las condiciones pasan por la misma proyección por rol que la propuesta: el
+    comprador nunca recibe el desglose privado de la empresa.
+    """
+    from models.evento import Evento
+    from services.eventos import TiposEvento
+
+    propuesta = db.query(Propuesta).filter(Propuesta.id == propuesta_id).first()
+    if not propuesta:
+        raise HTTPException(status_code=404, detail="Propuesta no encontrada")
+    rol = current_user["rol"]
+    cotizacion = db.query(Cotizacion).filter(Cotizacion.id == propuesta.cotizacion_id).first()
+    comprador = (
+        rol == "solicitante" and cotizacion is not None and cotizacion.solicitante_id == current_user["user_id"]
+        and propuesta.estado != EstadoPropuesta.borrador.value
+    )
+    empresa = rol in ("importador", "asesor") and current_user.get("importador_id") == propuesta.importador_id
+    if not (comprador or empresa or rol == "admin"):
+        raise HTTPException(status_code=404, detail="Propuesta no encontrada")
+
+    ediciones = db.query(Evento).filter(
+        Evento.propuesta_id == propuesta.id, Evento.tipo == TiposEvento.PROPUESTA_EDITADA,
+    ).order_by(Evento.fecha.asc()).all()
+
+    versiones: List[PropuestaVersionResponse] = []
+    vigente_desde = propuesta.fecha_envio
+    for indice, evento in enumerate(ediciones, start=1):
+        anterior = (evento.datos or {}).get("version_anterior") or {}
+        if not anterior:
+            continue
+        numero = int(anterior.get("version") or indice)
+        versiones.append(PropuestaVersionResponse(
+            version=numero,
+            actual=False,
+            elegida=False,
+            precio_ofrecido_usd=anterior.get("precio_ofrecido_usd"),
+            tiempo_estimado_entrega=anterior.get("tiempo_estimado_entrega"),
+            condiciones_adicionales=proyectar_condiciones_adicionales(anterior.get("condiciones_adicionales"), rol),
+            cantidad=anterior.get("cantidad"),
+            moq_unit=anterior.get("moq_unit"),
+            vigente_desde=vigente_desde,
+            vigente_hasta=evento.fecha,
+        ))
+        vigente_desde = evento.fecha
+    actual = (propuesta.revisiones or 0) + 1
+    versiones.append(PropuestaVersionResponse(
+        version=actual,
+        actual=True,
+        elegida=False,
+        precio_ofrecido_usd=propuesta.precio_ofrecido_usd,
+        tiempo_estimado_entrega=propuesta.tiempo_estimado_entrega,
+        condiciones_adicionales=proyectar_condiciones_adicionales(propuesta.condiciones_adicionales, rol),
+        cantidad=propuesta.cantidad,
+        moq_unit=propuesta.moq_unit,
+        # La última edición (o el envío): así cada versión empieza donde terminó la anterior.
+        vigente_desde=vigente_desde,
+    ))
+    if propuesta.version_elegida:
+        for version in versiones:
+            version.elegida = version.version == propuesta.version_elegida
+    return list(reversed(versiones))
+
+
 @propuestas_router.post("/{propuesta_id}/enviar", response_model=PropuestaResponse)
 async def enviar_borrador_propuesta(
     propuesta_id: str,
@@ -1833,6 +1966,7 @@ async def enviar_borrador_propuesta(
 
     _validar_asignada(cotizacion, propuesta_db.importador_id, db)
     _validar_congruencia_categoria(cotizacion, propuesta_db.importador_id, db)
+    _validar_cupo_propuestas(db, cotizacion)
 
     propuesta_db.estado = EstadoPropuesta.pendiente
     # La fecha que cuenta es la del envío al cliente, no la del borrador.
@@ -1849,6 +1983,7 @@ async def enviar_borrador_propuesta(
     )
 
     _notificar_propuesta_enviada(db, cotizacion=cotizacion, importador_id=propuesta_db.importador_id)
+    _avisar_cupo_lleno(db, cotizacion)
 
     db.commit()
     db.refresh(propuesta_db)

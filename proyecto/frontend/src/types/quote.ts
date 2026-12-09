@@ -52,6 +52,9 @@ export interface Quote {
   bloqueada?: boolean;
   abiertaEnCurso?: boolean;
   fechaLimitePropuestas?: string | null;
+  /** Abiertas: propuestas enviadas (cupos ocupados) y el tope. */
+  propuestasEnviadas?: number | null;
+  cupoPropuestas?: number | null;
   plazoSuspendidoEn?: string | null;
   aclaracionesPreviasHabilitadas?: boolean;
 }

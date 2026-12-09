@@ -19,7 +19,8 @@ Un cambio aplica a lo que ocurra después. Los plazos ya fijados en una solicitu
 | `dias_revision_expediente` | 5 días hábiles | 1–20 | Plazo que ve la importadora mientras revisan su alta |
 | `dias_cierre_sin_eleccion` | 5 días hábiles | 1–30 | Decisión E: cierre automático sin elección (fase 7) |
 | `abiertas_por_comprador` | 2 | 1–10 | Límite de solicitudes abiertas en curso (409 al crear la siguiente) |
-| `propuestas_por_abierta` | 2 | 1–10 | Cupos de propuesta por abierta (fase 6) |
+| `propuestas_por_abierta` | 2 | 1–10 | Cupos de propuesta por abierta: la siguiente da 409 ([[05-Cotizaciones-y-Propuestas#Cupos de propuesta y versiones (desde 2026-12-08)]]) |
+| `cerrar_cupo_al_elegir` | apagado | sí / no | Decisión J (abierta): encendido, al elegir el comprador la abierta deja de recibir propuestas aunque quede cupo |
 | `rotacion_fallos` | 3 | 2–10 | Elecciones sin confirmar que sacan de la rotación; un fallo antes llega el aviso |
 | `rotacion_meses` | 12 | 1–24 | Ventana en que se cuentan los fallos |
 | `rotacion_dias_fuera` | 30 días | 1–180 | Días calendario fuera de la rotación (la suspensión guarda su fin) |
@@ -31,13 +32,13 @@ Los días hábiles excluyen fines de semana y festivos de Colombia (`utils/dias_
 
 | Método | Ruta | Quién | Qué hace |
 |---|---|---|---|
-| GET | `/admin/parametros-importacion` | Admin | `{valores, numeros[], listas[], cambios[]}`: valores actuales, etiqueta, ayuda, grupo, rango y valor por defecto de cada uno, y los últimos 30 cambios |
-| PUT | `/admin/parametros-importacion` | Admin | Body con solo los campos que cambian. Valida todo antes de guardar: un valor fuera de rango, un tipo distinto o una clave desconocida responde **422** y no guarda nada |
+| GET | `/admin/parametros-importacion` | Admin | `{valores, numeros[], listas[], sino[], cambios[]}`: valores actuales, etiqueta, ayuda, grupo, rango y valor por defecto de cada uno, y los últimos 30 cambios |
+| PUT | `/admin/parametros-importacion` | Admin | Body con solo los campos que cambian. Valida todo antes de guardar: un valor fuera de rango, un tipo distinto (los interruptores solo aceptan `true`/`false`) o una clave desconocida responde **422** y no guarda nada |
 | GET | `/configuracion-publica` | Todos | `parametros_importacion` trae los que muestran las pantallas: revisión, propuestas, confirmar elección, abiertas por comprador, propuestas por abierta y lugares de recepción |
 
 **Bitácora.** Cada cambio real (no se registra guardar el mismo valor) queda en `cambios_configuracion_plataforma` con la clave `importacion.<nombre>`, el valor anterior, el nuevo, quién y cuándo. La migración `20261208_0061` pasó `valor_anterior` y `valor_nuevo` de VARCHAR(10) a TEXT para guardar las listas en JSON. La pantalla muestra los últimos cambios con el nombre del admin y la hora local.
 
 ## Frontend
 
-- La pantalla arma los campos con la descripción que manda el backend, agrupados en Plazos, Cupos y Rotación, más el editor de la lista de lugares. Solo envía lo que cambió, con «Guardar cambios» y «Descartar».
+- La pantalla arma los campos con la descripción que manda el backend, agrupados en Plazos, Cupos y Rotación, más el editor de la lista de lugares. Los interruptores (`sino`) salen como switch dentro de su grupo y en la bitácora se leen «Sí»/«No». Solo envía lo que cambió, con «Guardar cambios» y «Descartar».
 - `usePlatformConfig` trae `parametros_importacion` con los mismos valores por defecto mientras carga. Lo usan la nueva solicitud («Tienes N de M solicitudes abiertas») y las condiciones de la empresa («Propuesta completa en máximo N días hábiles»).

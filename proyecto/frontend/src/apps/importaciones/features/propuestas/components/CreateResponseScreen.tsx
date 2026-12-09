@@ -12,6 +12,7 @@ import { FormularioPropuesta } from "@apps/importaciones/features/propuestas/For
 import { leerPropuesta, type FormularioPropuesta as FormularioPropuestaDatos } from "@apps/importaciones/features/propuestas/calculo";
 import { cantidadConUnidad } from "@/utils/formatos";
 import type { UserRole } from "@/types/roles";
+import { VersionesPropuesta } from "@apps/importaciones/features/propuestas/VersionesPropuesta";
 
 function extractFirstNumber(value: string | null | undefined): number {
   const text = String(value || "");
@@ -154,6 +155,7 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
                 El comprador la ve como una nueva versión en la comparación y la anterior queda marcada como reemplazada.
                 {revisionesPrevias>0&&<> Ya la has cambiado {revisionesPrevias===1?"una vez":`${revisionesPrevias} veces`}.</>}
                 {" "}Guardar también anula la aceptación que hubiera de cualquiera de las dos partes.
+                {existingProposal && <VersionesPropuesta propuestaId={existingProposal.id} version={revisionesPrevias+1} className="mt-1 -ml-2"/>}
               </span>
             </div>
           )}

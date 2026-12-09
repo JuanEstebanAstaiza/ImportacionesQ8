@@ -11,7 +11,7 @@ import { modulosService, type ModulosPlataforma as Modulos } from "@/services/mo
  * que recargue la configuración pública y el menú se actualice.
  */
 
-function Interruptor({
+export function Interruptor({
   activo,
   disabled,
   etiqueta,

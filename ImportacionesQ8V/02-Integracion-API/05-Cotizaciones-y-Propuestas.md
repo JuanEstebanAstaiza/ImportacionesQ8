@@ -264,6 +264,45 @@ en «Más detalles (opcional)». Migración `20261208_0062` agrega cuatro column
 - **Dónde se ven:** resumen del paso 3, revisión Z1 (`SolicitudesRevision.tsx`,
   con aviso si falta el lugar), detalle de la importadora y reenvío.
 
+## Cupos de propuesta y versiones (desde 2026-12-08)
+
+**Cupos.** Una abierta recibe hasta `propuestas_por_abierta` propuestas (2 por
+defecto, [[33-Parametros-de-Importacion]]). Es distinto de `cupo_por_solicitud`,
+que es a cuántas empresas se reparte.
+
+- Una propuesta ocupa cupo al **enviarse** (`POST /propuestas` o
+  `POST /propuestas/{id}/enviar`); el borrador no. Los dos caminos bloquean la
+  fila de la solicitud, así dos envíos a la vez no pasan los dos.
+- Con el cupo lleno, enviar responde **409** «Ya llegaron las propuestas que
+  pidió el comprador: esta solicitud no recibe más.»
+- Al llenarse, las demás empresas asignadas que no enviaron reciben la
+  notificación «Esta solicitud ya recibió sus propuestas». Su borrador queda
+  guardado sin enviar.
+- `cerrar_cupo_al_elegir` (decisión J, apagado por defecto): encendido, si el
+  comprador ya eligió una propuesta, enviar otra responde 409 «El comprador ya
+  eligió una propuesta…».
+- `CotizacionResponse` trae en las abiertas `propuestas_enviadas` y
+  `cupo_propuestas` (en las dirigidas, `null`). Lo ven el comprador («1 de 2
+  propuestas») y las empresas («Quedan 1 de 2 cupos», «Cupo lleno»). Las
+  propuestas siguen selladas: nadie ve de quién son las otras ni su precio.
+
+**Versiones.** `GET /propuestas/{id}/versiones` devuelve la versión actual y las
+anteriores a cada edición, de la más nueva a la más vieja:
+`{version, actual, elegida, precio_ofrecido_usd, tiempo_estimado_entrega,
+condiciones_adicionales, cantidad, moq_unit, vigente_desde, vigente_hasta}`.
+
+- Las anteriores salen de los eventos `propuesta_editada`
+  (`datos.version_anterior`); la versión N es `revisiones + 1`.
+- `elegida` marca la `version_elegida` de la propuesta.
+- Las condiciones pasan por `proyectar_condiciones_adicionales` según el rol:
+  el comprador nunca recibe el desglose privado de la empresa.
+- Lo ven el comprador dueño (si no es borrador), la empresa que la envió y el
+  admin; cualquier otro recibe 404.
+- Front: «Ver versiones anteriores» en la tarjeta de la propuesta del
+  comprador y en el aviso de «versión nueva» de la importadora
+  (`VersionesPropuesta.tsx`), con lo que cambió frente a la versión previa:
+  total, precio por unidad, tiempo, cantidad, entrega, pagos, vigencia y nota.
+
 ### `POST /cotizaciones`
 
 - **Resumen:** Crear Cotizacion
