@@ -54,7 +54,7 @@ def correos(monkeypatch):
 
     monkeypatch.setattr(email, "enviar_correo", falso)
     monkeypatch.setattr(email, "enviar_correo_notificacion",
-                        lambda d, t, m="", e="", buzon="notificaciones": enviados.append(
+                        lambda d, t, m="", e="", buzon="notificaciones", **kw: enviados.append(
                             {"para": d, "asunto": t, "texto": m, "buzon": buzon}) or True)
     return enviados
 

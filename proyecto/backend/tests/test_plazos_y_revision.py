@@ -84,3 +84,26 @@ def test_la_revision_atrasada_avisa_una_vez_al_equipo_y_al_comprador(db_session)
     assert _titulos(db_session, usuario.id).count("Tu solicitud sigue en revisión") == 1
     assert atrasada.estado == EstadoCotizacion.en_revision.value
 
+
+# ---- Fase 4: correos con marca y uno por etapa (revisión 9 dic, punto 45) ----
+
+def test_el_correo_lleva_logo_png_saludo_y_boton_a_la_operacion(monkeypatch):
+    import utils.email as correo
+
+    capturado = {}
+    monkeypatch.setattr(correo, "enviar_correo", lambda para, asunto, texto, html=None, **kw: capturado.update(
+        para=para, asunto=asunto, texto=texto, html=html) or True)
+    correo.enviar_correo_notificacion("c@example.com", "Nuevo estado", "Pasó a producción.",
+                                      "/ordenes/abc", nombre="Laura Gómez")
+    assert "zarpi-wordmark.png" in capturado["html"] and ".svg" not in capturado["html"]
+    assert "Hola Laura," in capturado["html"] and capturado["texto"].startswith("Hola Laura,")
+    assert "/ordenes/abc" in capturado["html"] and "Abrir en Zarpi" in capturado["html"]
+
+
+def test_el_enlace_del_correo_va_al_registro_concreto():
+    from services.notificacion_service import enlace_concreto
+
+    assert enlace_concreto("/ordenes", {"orden_id": "o1"}, "importador") == "/ordenes/o1"
+    assert enlace_concreto("/cotizaciones", {"cotizacion_id": "c1"}, "solicitante") == "/cotizaciones/c1"
+    assert enlace_concreto("/cotizaciones", {"cotizacion_id": "c1"}, "importador") == "/cotizaciones"
+    assert enlace_concreto("/reto", {"orden_id": "o1"}, "solicitante") == "/reto"

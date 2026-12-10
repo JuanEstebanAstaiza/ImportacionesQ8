@@ -758,6 +758,11 @@ def agregar_soporte(
         mensaje=mensaje,
         data={"orden_id": orden.id, "soporte_id": soporte.id, "evento": "soporte_etapa_orden"},
         enlace_relativo="/ordenes",
+        # Un correo por etapa (revisión 9 dic, 45): el soporte de una etapa solo avisa en la app;
+        # el correo sale cuando la empresa marca la etapa y menciona el soporte. La factura sí
+        # va por correo: puede llegar antes del recibido y no hay otro aviso en ese momento.
+        email=estado == EstadoOrden.cerrada.value,
+        whatsapp=estado == EstadoOrden.cerrada.value,
     )
     _nota_en_chat(db, orden, usuario.id, nota, "soporte_etapa_orden", {"soporte_id": soporte.id, "estado": estado})
     if estado == EstadoOrden.cerrada.value:

@@ -121,6 +121,8 @@ def aplicar_cambio(db: Session, orden: Orden, nuevo_estado: str, usuario: dict,
     )
 
     mensaje = f"Tu operación{de_producto(db, orden)} pasó de «{anterior_txt}» a «{nuevo_txt}»."
+    if pagos_orden.soporte_de_etapa_presente(db, str(orden.id), nuevo_estado):
+        mensaje += " La importadora adjuntó el soporte de esta etapa; lo encuentras en la operación."
     titulo = f"Nuevo estado de tu operación: {nuevo_txt}"
     if nuevo_estado == EstadoOrden.entregado.value:
         from services import recepcion_operacion

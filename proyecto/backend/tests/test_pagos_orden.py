@@ -628,3 +628,21 @@ def test_un_solo_estado_de_pagos():
     assert estado_pago(hitos, completo) == {"clave": "completo", "texto": "Pago completo"}
     assert estado_pago([], [], obligatorios=False)["texto"] == "Pago opcional"
     assert estado_pago([], [])["texto"] == "Pago pendiente"
+
+
+def test_el_soporte_de_una_etapa_avisa_en_la_app_sin_correo(client, db_session, escenario, monkeypatch):
+    """Revisión 9 dic (45): un correo por etapa; el soporte solo avisa en la app."""
+    import utils.email as correo
+    from models.notificacion import Notificacion
+
+    enviados = []
+    monkeypatch.setattr(correo, "enviar_correo_notificacion",
+                        lambda d, t, m="", e="", **kw: enviados.append(t) or True)
+    orden, cliente, dueño = escenario["orden"], escenario["cliente"], escenario["dueño"]
+    soporte = _archivo(db_session, dueño.id, "produccion.pdf")
+    respuesta = client.post(f"/ordenes/{orden.id}/soportes", json={"archivo_id": soporte.id, "estado": "en_produccion"},
+                            headers=auth_headers_for(dueño))
+    assert respuesta.status_code == 201, respuesta.text
+    titulos = [n.titulo for n in db_session.query(Notificacion).filter_by(usuario_id=cliente.id).all()]
+    assert any(t.startswith("Nuevo soporte de operación") for t in titulos)
+    assert not any(t.startswith("Nuevo soporte de operación") for t in enviados)
