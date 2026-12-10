@@ -60,6 +60,34 @@ export interface TarjetaTendencia {
   publicado_en: string;
 }
 
+/** Vista «Demanda» de la importadora: solo conteos, nunca datos del comprador. */
+export interface GrupoDemanda {
+  solicitudes: number;
+  unidades: number;
+  ciudades: { ciudad: string; solicitudes: number }[];
+  /** null para el admin (no tiene líneas propias). */
+  en_mis_lineas: boolean | null;
+}
+
+export interface DemandaTendencias {
+  desde: string;
+  total_solicitudes: number;
+  productos: (GrupoDemanda & { item_id: string; nombre: string; categoria: string; portada_url: string | null; publicado: boolean })[];
+  categorias: (GrupoDemanda & { categoria: string })[];
+}
+
+export interface MercadoTendencia {
+  precio_fob_usd: number | null;
+  precio_venta_cop: number | null;
+  cantidad_minima: number | null;
+  cantidad_unidad: string | null;
+  requisitos: string[];
+  tiempo_embarque: string | null;
+  /** Aproximado: precio de venta contra FOB × TRM, sin flete, aranceles ni IVA. */
+  margen_fob_pct: number | null;
+  trm: number | null;
+}
+
 export interface FichaTendencia extends TarjetaTendencia {
   /** Iframe oficial de la plataforma (se arma en el backend desde el id del video). */
   embed_url: string | null;
@@ -70,6 +98,8 @@ export interface FichaTendencia extends TarjetaTendencia {
   autor_plataforma: string | null;
   por_que_tendencia: string | null;
   ojo_antes: string | null;
+  /** Datos de mercado que cargó el equipo (revisión 9 dic, 52); null si no hay ninguno. */
+  mercado: MercadoTendencia | null;
   /** Descripción larga del producto (puede traer saltos de línea). */
   descripcion: string | null;
   /** Imágenes extra del producto con la identidad de Zarpi (rutas de gestión documental). */
@@ -151,6 +181,12 @@ export interface AccesoCortesia {
 
 /** Producto del catálogo del equipo (admin › Tendencias). */
 export interface ProductoEquipo {
+  precio_fob_usd?: number | null;
+  precio_venta_cop?: number | null;
+  cantidad_minima?: number | null;
+  cantidad_unidad?: string | null;
+  requisitos?: string[] | null;
+  tiempo_embarque?: string | null;
   url: string;
   nombre: string;
   categoria: string;
@@ -247,6 +283,12 @@ export interface ContadoresAprobacion {
 }
 
 export interface CambiosFicha {
+  precio_fob_usd?: number | null;
+  precio_venta_cop?: number | null;
+  cantidad_minima?: number | null;
+  cantidad_unidad?: string | null;
+  requisitos?: string[] | null;
+  tiempo_embarque?: string | null;
   nombre?: string | null;
   categoria?: string | null;
   regulado?: boolean;
@@ -280,6 +322,9 @@ export const tendenciasService = {
   },
   /** Con el muro de pago y sin acceso falla con 402 (cuerpo: `FichaBloqueada` en `detail`). */
   ficha: (id: string) => apiRequest<FichaTendencia>(`/tendencias/items/${id}`),
+  demanda: () => apiRequest<DemandaTendencias>("/tendencias/demanda"),
+  agregarLinea: (linea: string) =>
+    apiRequest<{ especialidad_producto: string[] }>("/tendencias/demanda/lineas", { method: "POST", body: { linea } }),
 
   // Acceso y suscripción (con sesión)
   miAcceso: () => apiRequest<MiAccesoTendencias>("/tendencias/acceso"),

@@ -28,6 +28,7 @@ import {
   type EmpresaTendencia,
   type FichaBloqueada,
   type FichaTendencia,
+  type MercadoTendencia,
 } from "@/services/tendencias.service";
 
 import { MarcoPin } from "./MarcoPin";
@@ -39,6 +40,7 @@ import {
   prefillDesdeFicha,
   puedeCotizar,
   textoBotonCotizar,
+  textoCotizaciones,
   textoOrigen,
   type RolTendencias,
 } from "./piezas";
@@ -143,6 +145,37 @@ function Dato({ icono: Icono, texto, tono = "neutro" }: { icono: typeof Users; t
       <Icono className="h-3.5 w-3.5 shrink-0" />
       {texto}
     </span>
+  );
+}
+
+const PESOS = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
+
+/** Precios, mínimo, requisitos y embarque que cargó el equipo (revisión 9 dic, 52). */
+function BloqueMercado({ mercado }: { mercado: MercadoTendencia }) {
+  const filas: [string, string][] = [];
+  if (mercado.precio_fob_usd) filas.push(["Precio FOB de referencia", `USD ${mercado.precio_fob_usd.toLocaleString("es-CO", { maximumFractionDigits: 2 })} por unidad`]);
+  if (mercado.precio_venta_cop) filas.push(["Se vende en Colombia a", `${PESOS.format(mercado.precio_venta_cop)} por unidad`]);
+  if (mercado.margen_fob_pct !== null && mercado.margen_fob_pct !== undefined) filas.push(["Margen sobre FOB", `${mercado.margen_fob_pct.toLocaleString("es-CO")} %`]);
+  if (mercado.cantidad_minima) filas.push(["Cantidad mínima habitual", `${mercado.cantidad_minima.toLocaleString("es-CO")} ${mercado.cantidad_unidad || "unidades"}`]);
+  if (mercado.tiempo_embarque) filas.push(["Tiempo de embarque", mercado.tiempo_embarque]);
+  return (
+    <div className="rounded-xl border border-border bg-white p-4 shadow-sm">
+      <p className="flex items-center gap-1.5 text-sm font-semibold"><FileText className="h-4 w-4 text-primary dark:text-violet-300" /> Antes de pedir</p>
+      {filas.length > 0 && (
+        <dl className="mt-2 grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr]">
+          {filas.map(([k, v]) => (
+            <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
+          ))}
+        </dl>
+      )}
+      {mercado.requisitos.length > 0 && (
+        <p className="mt-2 text-sm"><span className="text-muted-foreground">Requisitos para importarlo: </span><span className="font-medium">{mercado.requisitos.join(" · ")}</span></p>
+      )}
+      <p className="mt-2 text-xs text-muted-foreground">
+        Cifras de referencia del equipo de Zarpi, no una cotización.
+        {mercado.margen_fob_pct !== null && mercado.margen_fob_pct !== undefined && " El margen no incluye flete, aranceles ni IVA: la propuesta de la importadora trae el costo puesto en Colombia."}
+      </p>
+    </div>
   );
 }
 
@@ -400,7 +433,7 @@ export function TendenciaFicha({ id, rol, onVolver, onPedirPropuestas, onRegistr
 
   const mostrarBoton = puedeCotizar(rol);
   const plataforma = ficha.plataforma_nombre || ETIQUETA_PLATAFORMA[ficha.plataforma];
-  const cotizaron = ficha.cotizaciones_semana > 0 ? `Lo cotizaron ${ficha.cotizaciones_semana} esta semana` : "Sé el primero en cotizarlo";
+  const cotizaron = textoCotizaciones(ficha.cotizaciones_semana, ficha.cotizaciones_total);
   const pedir = () => onPedirPropuestas(prefillDesdeFicha(ficha));
 
   return (
@@ -450,6 +483,8 @@ export function TendenciaFicha({ id, rol, onVolver, onPedirPropuestas, onRegistr
               <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed">{ficha.por_que_tendencia}</p>
             </div>
           ) : null}
+
+          {ficha.mercado ? <BloqueMercado mercado={ficha.mercado} /> : null}
 
           {ficha.ojo_antes ? (
             <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-400/40 dark:bg-amber-500/10">

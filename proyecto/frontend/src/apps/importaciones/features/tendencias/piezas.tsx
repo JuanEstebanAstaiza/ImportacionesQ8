@@ -26,9 +26,11 @@ export function textoOrigen(item: Pick<TarjetaTendencia, "origen" | "empresa">):
   return "Lo subió un comerciante";
 }
 
-export function textoCotizaciones(n: number): string {
-  if (n <= 0) return "Sé el primero en cotizarlo";
-  return n === 1 ? "1 persona lo cotizó esta semana" : `${n} personas lo cotizaron esta semana`;
+/** Cuántos comerciantes lo pidieron: esta semana si hay, si no el total (revisión 9 dic, 52). */
+export function textoCotizaciones(n: number, total = 0): string {
+  if (n > 0) return n === 1 ? "1 comerciante lo pidió esta semana" : `${n} comerciantes lo pidieron esta semana`;
+  if (total > 0) return total === 1 ? "1 comerciante lo ha pedido" : `${total} comerciantes lo han pedido`;
+  return "Sé el primero en cotizarlo";
 }
 
 /** YYYY-MM-DD como fecha local (sin el corrimiento de zona horaria de `new Date(iso)`). */

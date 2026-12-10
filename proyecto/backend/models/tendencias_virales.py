@@ -15,7 +15,7 @@ import enum
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Integer, String, Text
 
 from database import Base
 
@@ -81,6 +81,14 @@ class TendenciaItem(Base):
     regulado = Column(Boolean, nullable=False, default=False, server_default="0")
     por_que_tendencia = Column(String(200), nullable=True)
     ojo_antes = Column(String(200), nullable=True)
+    # Datos de mercado (revisión 9 dic, 52). Opcionales: las cifras las llena el equipo.
+    precio_fob_usd = Column(Float, nullable=True)
+    precio_venta_cop = Column(Integer, nullable=True)
+    cantidad_minima = Column(Integer, nullable=True)
+    cantidad_unidad = Column(String(20), nullable=True)
+    # JSON: ["INVIMA", "RETIE", "texto libre"]
+    requisitos = Column(Text, nullable=True)
+    tiempo_embarque = Column(String(60), nullable=True)
     # Ruta de gestión documental (`/documentos/archivos/{id}/descargar`).
     portada_url = Column(String(500), nullable=True)
     # Descripción larga del producto (qué es, materiales, usos).

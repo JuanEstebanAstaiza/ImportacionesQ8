@@ -94,6 +94,26 @@ Corre en un solo worker gracias a un candado en Redis:
 | GET | `/reto/rondas/{id}/participantes` | Admin; devuelve los datos bancarios descifrados |
 | PATCH | `/reto/participaciones/{id}/pagado` | Admin |
 
+## Datos de mercado y «Demanda» (2026-12-10, revisión del 9 dic, punto 52)
+
+**Datos de mercado.** `tendencias_items` tiene seis columnas opcionales (migración `20261210_0068`): `precio_fob_usd`, `precio_venta_cop`, `cantidad_minima`, `cantidad_unidad`, `requisitos` (JSON, máx. 6: «INVIMA», «RETIE»…) y `tiempo_embarque`.
+- Se llenan en el alta y la edición del equipo (`AdminTendencias.tsx`, recuadro «Datos de mercado (opcionales)»). Las cifras las define Juan Pablo.
+- La ficha trae `mercado` (`services/tendencias_virales.datos_mercado`), o `null` si no hay ningún dato.
+- El **margen** no se guarda. Se calcula al leer contra FOB × TRM del día (`services/trm.obtener_trm`) y la ficha aclara que no incluye flete, aranceles ni IVA.
+- En la ficha sale como «Antes de pedir», entre «Por qué está en tendencia» y «Ojo antes de traerlo».
+
+**Cuántos lo pidieron.** `textoCotizaciones(semana, total)` en `piezas.tsx` dice «N comerciantes lo pidieron esta semana». Si esa semana no hay, dice el total histórico («lo han pedido»). Solo con cero en los dos dice «Sé el primero en cotizarlo»; antes salía aunque ya hubiera pedidos. Lo usan el feed y la ficha.
+
+**Vista «Demanda»** (`Demanda.tsx`): pestaña «Productos | Demanda» en Tendencias para la importadora, el asesor y el admin.
+- `GET /tendencias/demanda` (`services/demanda_tendencias.py`) devuelve lo pedido desde el día 1 del mes en Bogotá:
+  - por producto de Tendencias (`cotizaciones.tendencia_item_id`) y por línea (`clave_categoria`);
+  - con solicitudes, unidades (solo las pedidas en «unidades») y las 5 ciudades de entrega más pedidas.
+- No cuenta creadas sin revisar, devueltas, rechazadas en revisión ni canceladas.
+- **Nunca lleva nombres ni datos del comprador**; hay una prueba que lo exige.
+- `en_mis_lineas` compara contra `especialidad_producto` de la empresa (es `null` para el admin).
+- `POST /tendencias/demanda/lineas {linea}` («Agregar a mis líneas», solo la cuenta dueña) suma la línea canónica a `especialidad_producto`, y desde entonces le llegan esas solicitudes abiertas. No existe un catálogo de productos de la importadora: «agregar a mi catálogo» se resolvió como sumar la línea.
+- Pruebas: `tests/test_demanda_tendencias.py`.
+
 ## Lo que se retiró de Tendencias v1
 
 Se retiraron:

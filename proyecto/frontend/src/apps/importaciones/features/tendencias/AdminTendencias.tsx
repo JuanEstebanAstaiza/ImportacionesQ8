@@ -261,6 +261,13 @@ interface Formulario {
   descripcion: string;
   por_que_tendencia: string;
   ojo_antes: string;
+  // Datos de mercado (revisión 9 dic, 52): texto en el formulario, número al guardar.
+  precio_fob_usd: string;
+  precio_venta_cop: string;
+  cantidad_minima: string;
+  cantidad_unidad: string;
+  requisitos: string;
+  tiempo_embarque: string;
   regulado: boolean;
   autor_plataforma: string;
   portada: string;
@@ -275,10 +282,33 @@ function formularioDesde(item: ItemDiseno | null): Formulario {
     descripcion: item?.descripcion ?? "",
     por_que_tendencia: item?.por_que_tendencia ?? "",
     ojo_antes: item?.ojo_antes ?? "",
+    precio_fob_usd: item?.mercado?.precio_fob_usd ? String(item.mercado.precio_fob_usd) : "",
+    precio_venta_cop: item?.mercado?.precio_venta_cop ? String(item.mercado.precio_venta_cop) : "",
+    cantidad_minima: item?.mercado?.cantidad_minima ? String(item.mercado.cantidad_minima) : "",
+    cantidad_unidad: item?.mercado?.cantidad_unidad ?? "",
+    requisitos: (item?.mercado?.requisitos ?? []).join(", "),
+    tiempo_embarque: item?.mercado?.tiempo_embarque ?? "",
     regulado: Boolean(item?.regulado),
     autor_plataforma: item?.autor_plataforma ?? "",
     portada: item?.portada_url ?? "",
     imagenes: [...(item?.imagenes ?? [])],
+  };
+}
+
+function numeroOpcional(v: string, entero = false): number | null {
+  const limpio = v.replace(/[^\d.,]/g, "").replace(/\./g, entero ? "" : ".").replace(",", ".");
+  const n = entero ? parseInt(limpio, 10) : parseFloat(limpio);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function datosMercado(f: Formulario) {
+  return {
+    precio_fob_usd: numeroOpcional(f.precio_fob_usd),
+    precio_venta_cop: numeroOpcional(f.precio_venta_cop, true),
+    cantidad_minima: numeroOpcional(f.cantidad_minima, true),
+    cantidad_unidad: textoOpcional(f.cantidad_unidad),
+    requisitos: f.requisitos.split(",").map((r) => r.trim()).filter(Boolean).slice(0, 6),
+    tiempo_embarque: textoOpcional(f.tiempo_embarque),
   };
 }
 
@@ -293,6 +323,13 @@ function cambiosTexto(item: ItemDiseno, f: Formulario): CambiosFicha {
   if (f.por_que_tendencia.trim() !== base.por_que_tendencia.trim()) cambios.por_que_tendencia = textoOpcional(f.por_que_tendencia);
   if (f.ojo_antes.trim() !== base.ojo_antes.trim()) cambios.ojo_antes = textoOpcional(f.ojo_antes);
   if (f.autor_plataforma.trim() !== base.autor_plataforma.trim()) cambios.autor_plataforma = textoOpcional(f.autor_plataforma);
+  const mercado = datosMercado(f);
+  const mercadoBase = datosMercado(base);
+  for (const clave of Object.keys(mercado) as (keyof typeof mercado)[]) {
+    if (JSON.stringify(mercado[clave]) !== JSON.stringify(mercadoBase[clave])) {
+      Object.assign(cambios, { [clave]: mercado[clave] });
+    }
+  }
   return cambios;
 }
 
@@ -472,6 +509,7 @@ function PanelProducto({
           descripcion: textoOpcional(f.descripcion),
           por_que_tendencia: textoOpcional(f.por_que_tendencia),
           ojo_antes: textoOpcional(f.ojo_antes),
+          ...datosMercado(f),
           regulado: f.regulado,
           autor_plataforma: textoOpcional(f.autor_plataforma),
           portada_url: f.portada || null,
@@ -695,6 +733,35 @@ function PanelProducto({
                 />
               </Campo>
             </div>
+
+            <fieldset className="space-y-3 rounded-xl border border-border p-4">
+              <legend className="px-1 text-sm font-semibold">Datos de mercado (opcionales)</legend>
+              <p className="text-xs text-muted-foreground">Salen en la ficha como «Antes de pedir». El margen se calcula solo con la TRM del día.</p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {([
+                  ["precio_fob_usd", "Precio FOB (USD por unidad)", "decimal"],
+                  ["precio_venta_cop", "Precio de venta en Colombia (COP)", "numeric"],
+                  ["cantidad_minima", "Cantidad mínima habitual", "numeric"],
+                ] as const).map(([clave, etiqueta, modo]) => (
+                  <Campo key={clave} id={`producto-${clave}`} etiqueta={etiqueta}>
+                    <input id={`producto-${clave}`} inputMode={modo} disabled={bloqueado} value={f[clave]}
+                      onChange={(e) => poner(clave, e.target.value)} className={CLASE_INPUT} />
+                  </Campo>
+                ))}
+                <Campo id="producto-unidad" etiqueta="Unidad">
+                  <input id="producto-unidad" maxLength={20} placeholder="unidades" disabled={bloqueado} value={f.cantidad_unidad}
+                    onChange={(e) => poner("cantidad_unidad", e.target.value)} className={CLASE_INPUT} />
+                </Campo>
+                <Campo id="producto-requisitos" etiqueta="Requisitos (separados por coma)">
+                  <input id="producto-requisitos" placeholder="INVIMA, RETIE" disabled={bloqueado} value={f.requisitos}
+                    onChange={(e) => poner("requisitos", e.target.value)} className={CLASE_INPUT} />
+                </Campo>
+                <Campo id="producto-embarque" etiqueta="Tiempo de embarque">
+                  <input id="producto-embarque" maxLength={60} placeholder="35 a 45 días" disabled={bloqueado} value={f.tiempo_embarque}
+                    onChange={(e) => poner("tiempo_embarque", e.target.value)} className={CLASE_INPUT} />
+                </Campo>
+              </div>
+            </fieldset>
 
             <Campo id="producto-autor" etiqueta="Dueño del video" ayuda="Vacío: el autor que reporta TikTok, YouTube o Pinterest.">
               <input
