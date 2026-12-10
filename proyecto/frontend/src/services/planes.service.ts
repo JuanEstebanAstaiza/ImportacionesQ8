@@ -74,6 +74,8 @@ export interface DatosListaEspera {
   sector: string;
   interes: string;
   acepto_datos: boolean;
+  /** Página de la que llega la lista de la apertura: «marketplace» para Zarpi Marketplace. */
+  producto?: "marketplace";
 }
 
 /** `apertura`: «Avísame cuando abra». `sin_cupos`: el plan se quedó sin cupos. */

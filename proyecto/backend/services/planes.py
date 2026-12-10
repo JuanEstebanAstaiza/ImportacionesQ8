@@ -62,6 +62,7 @@ MAX_COMPROBANTE_BYTES = 10 * 1024 * 1024
 # De dónde llega cada persona a la lista de espera.
 ORIGEN_APERTURA = "apertura"     # «Avísame cuando abra»: apertura al público
 ORIGEN_SIN_CUPOS = "sin_cupos"   # el plan se quedó sin cupos
+ORIGEN_MARKETPLACE = "marketplace"  # «Avísame» desde la página de Zarpi Marketplace (próximamente)
 PREFIJO_EXTRAS_ESPERA = "lista_espera."
 PREFIJO_EXTRAS_INSCRIPCION = "inscripcion_plan."
 DIAS_ENLACE_BIENVENIDA = 7
@@ -372,7 +373,8 @@ def lista_espera(db: Session, plan: Plan, datos: Dict, usuario: Optional[Usuario
     from services.configuracion import guardar
 
     _cuenta_compradora(usuario)
-    apertura = origen == ORIGEN_APERTURA
+    marketplace = origen == ORIGEN_MARKETPLACE
+    apertura = origen == ORIGEN_APERTURA or marketplace
     if _ya_tiene(db, plan.id, datos["email"], (EstadoInscripcionPlan.lista_espera.value,)):
         raise _error(status.HTTP_409_CONFLICT, "Ya estás en la lista de espera: te escribimos apenas abramos"
                      if apertura else "Ya estás en la lista de espera de este plan")
@@ -386,12 +388,19 @@ def lista_espera(db: Session, plan: Plan, datos: Dict, usuario: Optional[Usuario
     guardar(db, PREFIJO_EXTRAS_ESPERA + ins.id,
             json.dumps({"sector": sector, "interes": interes, "origen": origen}, ensure_ascii=False))
 
-    motivo = "quiere que le avisemos cuando Zarpi abra al público" if apertura else \
-        f"quiere entrar a {plan.nombre}, que no tiene cupos"
+    motivo = ("quiere que le avisemos cuando abra Zarpi Marketplace" if marketplace
+              else "quiere que le avisemos cuando Zarpi abra al público" if apertura
+              else f"quiere entrar a {plan.nombre}, que no tiene cupos")
     _avisar_admins(db, "Nueva persona en lista de espera",
                    f"{_nombre(ins)} ({ins.email}) {motivo}. Sector: {sector}. Quiere importar: {interes}",
                    {"evento": "plan_lista_espera", "inscripcion_id": ins.id, "origen": origen})
-    if apertura:
+    if marketplace:
+        _enviar(ins.email, "Quedaste en la lista de espera de Zarpi Marketplace",
+                [f"Hola {_nombre(ins)}.",
+                 "Zarpi Marketplace todavía no está abierto. Quedaste en la lista de espera y te escribimos "
+                 "apenas abra.",
+                 f"Nos contaste que te interesa: {interes} (sector: {sector})."])
+    elif apertura:
         _enviar(ins.email, "Quedaste en la lista de espera de Zarpi",
                 [f"Hola {_nombre(ins)}.",
                  "Por ahora el acceso a Zarpi es por lista cerrada. Quedaste en la lista de espera y te escribimos "

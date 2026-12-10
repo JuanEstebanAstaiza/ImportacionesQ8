@@ -20,8 +20,11 @@ const NODO = 56;
 type Props = {
   /** id (shared/suite/suite.ts) de la app donde está el selector. */
   actual: string;
-  /** Cómo se llega a cada app activa; las activas que no vengan (módulo apagado) no se muestran. */
-  destinos: Record<string, (() => void) | undefined>;
+  /**
+   * Cómo se llega a cada app activa. Las que no vengan (módulo apagado) no se
+   * muestran; las que vengan en `null` (vista pública apagada) salen en gris.
+   */
+  destinos: Record<string, (() => void) | null | undefined>;
   notificationCounts?: Record<string, number>;
   className?: string;
 };
@@ -33,8 +36,10 @@ type Props = {
  * ("Próximamente") aparecen pero no se abren.
  */
 export function SuiteWheelSwitcher({ actual, destinos, notificationCounts = {}, className }: Props) {
-  const apps = APPS_SUITE.filter((a) => !a.active || a.id === actual || destinos[a.id]);
+  const apps = APPS_SUITE.filter((a) => !a.active || a.id === actual || destinos[a.id] !== undefined);
   const appActual = APPS_SUITE.find((a) => a.id === actual);
+  /** Se puede abrir: activa y con destino (o es la actual). */
+  const abre = (app: AppSuite) => app.active && (app.id === actual || Boolean(destinos[app.id]));
 
   const [abierto, setAbierto] = useState(false);
   const [enfocada, setEnfocada] = useState<string | null>(null);
@@ -104,7 +109,7 @@ export function SuiteWheelSwitcher({ actual, destinos, notificationCounts = {}, 
 
   const elegir = (app: AppSuite, indice: number) => {
     if (ocupado.current) return;
-    if (!app.active) {
+    if (!abre(app)) {
       setEnfocada(app.id);
       return;
     }
@@ -213,7 +218,7 @@ export function SuiteWheelSwitcher({ actual, destinos, notificationCounts = {}, 
           <div className="absolute z-10 flex h-24 w-24 flex-col items-center justify-center rounded-full border border-border bg-muted/60 p-2 text-center">
             {enHub === appActual && !enfocada ? <Layers className="mb-0.5 h-4 w-4 text-muted-foreground" /> : null}
             <span className="text-[11px] font-bold leading-tight">{enfocada ? enHub.shortName : "Suite Zarpi"}</span>
-            <span className="mt-0.5 text-[9px] leading-tight text-muted-foreground">{enfocada ? enHub.badge : "Elige una app"}</span>
+            <span className="mt-0.5 text-[9px] leading-tight text-muted-foreground">{enfocada ? (enHub.active && !abre(enHub) ? "Próximamente" : enHub.badge) : "Elige una app"}</span>
           </div>
 
           <div ref={nodosRef} className="absolute inset-0">
@@ -222,14 +227,15 @@ export function SuiteWheelSwitcher({ actual, destinos, notificationCounts = {}, 
               const ang = ((-90 + (360 / apps.length) * i) * Math.PI) / 180;
               const esActual = app.id === actual;
               const notificationCount = Math.max(0, notificationCounts[app.id] ?? 0);
-              const appLabel = app.active ? app.name : `${app.name} (${app.badge})`;
+              const disponible = abre(app);
+              const appLabel = disponible ? app.name : `${app.name} (${app.active ? "Próximamente" : app.badge})`;
               return (
                 <button
                   key={app.id}
                   data-nodo
                   type="button"
                   role="menuitem"
-                  aria-disabled={!app.active}
+                  aria-disabled={!disponible}
                   aria-current={esActual ? "page" : undefined}
                   aria-label={`${appLabel}, ${notificationCount} notificaciones sin leer`}
                   title={`${appLabel} · ${notificationCount} notificaciones sin leer`}
@@ -248,10 +254,10 @@ export function SuiteWheelSwitcher({ actual, destinos, notificationCounts = {}, 
                   }}
                   className={clsx(
                     "absolute flex items-center justify-center rounded-2xl border-2 bg-card transition-[box-shadow,filter] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/50",
-                    app.active ? "cursor-pointer hover:brightness-110" :                     "cursor-not-allowed grayscale",
+                    disponible ? "cursor-pointer hover:brightness-110" : "cursor-not-allowed grayscale",
                   )}
                 >
-                  <Icono className={clsx("h-6 w-6", !app.active && "opacity-50")} />
+                  <Icono className={clsx("h-6 w-6", !disponible && "opacity-50")} />
                   {notificationCount > 0 && <span
                     aria-hidden="true"
                     className="absolute -left-2 -top-2 z-10 inline-flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full border-2 border-card bg-destructive px-1 text-[9px] font-bold leading-none text-white"

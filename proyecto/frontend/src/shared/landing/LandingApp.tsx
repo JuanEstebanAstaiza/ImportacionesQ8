@@ -44,6 +44,8 @@ export type PropsLandingApp = {
   onPolicy: (page: LegalPage) => void;
   /** Botón secundario del hero, si lleva a otro lado (p. ej. «Registra tu maquila»). Sin él, hace lo mismo que el principal. */
   onCtaSecundario?: () => void;
+  /** Los dos botones del hero y el cierre llevan aquí (p. ej. la lista de espera de una app que no ha abierto). */
+  onCta?: () => void;
 };
 
 const SECCIONES = [
@@ -52,10 +54,10 @@ const SECCIONES = [
 ] as const;
 
 /** Landing pública genérica de una app de la suite; el acento llega por `contenido.acento`. */
-export function LandingApp({ contenido: c, autenticado, destinos, notificationCounts, onIniciarSesion, onCrearCuenta, onEntrar, onPolicy, onCtaSecundario }: PropsLandingApp) {
+export function LandingApp({ contenido: c, autenticado, destinos, notificationCounts, onIniciarSesion, onCrearCuenta, onEntrar, onPolicy, onCtaSecundario, onCta }: PropsLandingApp) {
   const acentoTexto: CSSProperties = { color: c.acento };
   const acentoFondo: CSSProperties = { backgroundColor: c.acento };
-  const cta = () => (autenticado ? onEntrar() : onCrearCuenta());
+  const cta = onCta ?? (() => (autenticado ? onEntrar() : onCrearCuenta()));
 
   return (
     <LandingShell

@@ -648,6 +648,9 @@ class CambioModulos(BaseModel):
     pagos_importaciones: Optional[bool] = None
     pagos_maquilas: Optional[bool] = None
     pagos_liquidaciones: Optional[bool] = None
+    vista_maquilas: Optional[bool] = None
+    vista_marketplace: Optional[bool] = None
+    venta_planes: Optional[bool] = None
 
 
 @router.get("/modulos")

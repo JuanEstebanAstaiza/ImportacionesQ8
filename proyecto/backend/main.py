@@ -422,6 +422,11 @@ def configuracion_publica(db=Depends(get_db)):
         "modulo_liquidaciones_habilitado": liquidaciones,
         # Zarpi Maquilas: apagado, desaparece del selector, del registro de maquilas y del panel.
         "modulo_maquilas_habilitado": maquilas,
+        # Vista pública: apagadas, el selector las muestra en gris y sus páginas no abren.
+        "vista_maquilas": maquilas and modulos.activo(db, "vista_maquilas"),
+        "vista_marketplace": modulos.activo(db, "vista_marketplace"),
+        # Planes en pausa: el sitio público no muestra planes ni recibe inscripciones.
+        "venta_planes": modulos.activo(db, "venta_planes"),
         # Pagos por módulo: encendidos, el comprobante confirmado frena el avance; apagados, es opcional.
         "pagos_importaciones": modulos.activo(db, "pagos_importaciones"),
         "pagos_maquilas": modulos.activo(db, "pagos_maquilas"),

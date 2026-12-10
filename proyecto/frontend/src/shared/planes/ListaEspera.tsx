@@ -77,9 +77,11 @@ export function EncabezadoPlanes({ onVolver }: { onVolver: () => void }) {
   );
 }
 
-export function FormularioListaEspera({ plan, prefill, aviso, encabezado, onPoliticaDatos, onVolver }: {
+export function FormularioListaEspera({ plan, producto, prefill, aviso, encabezado, onPoliticaDatos, onVolver }: {
   /** El plan sin cupos; sin plan, es la lista de la apertura al público. */
   plan?: Plan | null;
+  /** Sin plan: de qué página llega («marketplace» para Zarpi Marketplace). */
+  producto?: "marketplace";
   prefill?: PrefillListaEspera;
   /** Mensaje que trae quien llegó aquí al quedarse sin cupo. */
   aviso?: string;
@@ -117,6 +119,7 @@ export function FormularioListaEspera({ plan, prefill, aviso, encabezado, onPoli
       sector: sector.trim(),
       interes: interes.trim(),
       acepto_datos: aceptoDatos,
+      ...(producto && !plan ? { producto } : {}),
     };
     setEnviando(true);
     try {
@@ -196,7 +199,9 @@ export function FormularioListaEspera({ plan, prefill, aviso, encabezado, onPoli
 }
 
 /** `/lista-espera`: «Avísame cuando abra». Pública, como la inscripción. */
-export function ListaEsperaApertura({ prefill, onVolver, onPoliticaDatos }: {
+export function ListaEsperaApertura({ producto, prefill, onVolver, onPoliticaDatos }: {
+  /** «marketplace»: llega desde Zarpi Marketplace, que todavía no abre. */
+  producto?: "marketplace";
   prefill?: PrefillListaEspera;
   onVolver: () => void;
   onPoliticaDatos: () => void;
@@ -206,10 +211,19 @@ export function ListaEsperaApertura({ prefill, onVolver, onPoliticaDatos }: {
       <EncabezadoPlanes onVolver={onVolver} />
       <main className="mx-auto max-w-xl px-4 py-10 sm:px-6 sm:py-14">
         <FormularioListaEspera
+          producto={producto}
           prefill={prefill}
           onPoliticaDatos={onPoliticaDatos}
           onVolver={onVolver}
-          encabezado={
+          encabezado={producto === "marketplace" ? (
+            <>
+              <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Te avisamos cuando abra Zarpi Marketplace</h1>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                Zarpi Marketplace todavía no está abierto. Déjanos tus datos y qué te interesa comprar o vender, y te
+                escribimos apenas abra. No tienes que pagar nada.
+              </p>
+            </>
+          ) : (
             <>
               <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Te avisamos cuando abra</h1>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
@@ -217,7 +231,7 @@ export function ListaEsperaApertura({ prefill, onVolver, onPoliticaDatos }: {
                 lanzamiento. Déjanos tus datos y te escribimos apenas abramos al público. No tienes que pagar nada.
               </p>
             </>
-          }
+          )}
         />
       </main>
       <footer className="flex justify-center border-t border-border bg-background py-4">

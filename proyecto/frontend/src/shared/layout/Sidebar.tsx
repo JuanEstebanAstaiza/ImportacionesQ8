@@ -68,7 +68,7 @@ export function Sidebar({active,onNav,pinned,onToggle,navItems,onLogout,onLogout
             {productos && productos.length>1 && onProducto && (
               <div className="mt-2 border-t border-border pt-2">
                 <p className="px-2 text-xs text-muted-foreground">Módulos</p>
-                {productos.map(item=><button key={item.clave} type="button" onClick={()=>{setMobileMore(false);onProducto(item.clave);}} className="block w-full rounded-lg p-2 text-left text-sm hover:bg-muted" aria-current={producto===item.clave?"page":undefined}><span className="block break-words leading-tight">{item.nombre}</span></button>)}
+                {productos.map(item=><button key={item.clave} type="button" disabled={item.bloqueado} onClick={()=>{setMobileMore(false);onProducto(item.clave);}} className="block w-full rounded-lg p-2 text-left text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent" aria-current={producto===item.clave?"page":undefined}><span className="block break-words leading-tight">{item.nombre}{item.bloqueado?" · Próximamente":""}</span></button>)}
               </div>
             )}
             {showSoporte && onSoporte && <button type="button" onClick={()=>{setMobileMore(false);onSoporte();}} className="block w-full rounded-lg p-2 text-left text-sm hover:bg-muted">Soporte técnico</button>}

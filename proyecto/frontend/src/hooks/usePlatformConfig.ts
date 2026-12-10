@@ -28,6 +28,12 @@ export interface PlatformConfig {
   modulo_liquidaciones_habilitado: boolean;
   /** Zarpi Maquilas: apagado, desaparece del selector, del registro de maquilas y del panel. */
   modulo_maquilas_habilitado: boolean;
+  /** Vista pública de Maquilas: apagada, sale en gris en el selector y su página no abre. */
+  vista_maquilas: boolean;
+  /** Vista pública de Marketplace: apagada, sale en gris en el selector y su página no abre. */
+  vista_marketplace: boolean;
+  /** Planes en pausa: el sitio público no muestra planes ni recibe inscripciones. */
+  venta_planes: boolean;
   /** Plazos y cupos editables en Admin › Parámetros de Importación. */
   parametros_importacion: ParametrosImportacionPublicos;
   correo_contacto: string;
@@ -76,6 +82,10 @@ const DEFAULT_CONFIG: PlatformConfig = {
   cotizaciones_abiertas: true,
   modulo_liquidaciones_habilitado: true,
   modulo_maquilas_habilitado: true,
+  // Las vistas públicas esperan la respuesta: así /maquilas o /marketplace no se ven un instante si están apagadas.
+  vista_maquilas: false,
+  vista_marketplace: false,
+  venta_planes: false,
   parametros_importacion: PARAMETROS_IMPORTACION_DEFECTO,
   correo_contacto: "contacto@zarpi.co",
   notificaciones_email: false,

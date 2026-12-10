@@ -31,7 +31,8 @@ Textos de la sección: `zarpi-home-copy-v1.md` (raíz del repositorio). Código:
 - **Sector** (también en la inscripción con comprobante): qué le interesa traer. El selector usa las categorías de las importadoras (`lib/categorias.ts`: Textil, Tecnología, Televenta…) y «Otro» con texto libre. Sale en el admin, en el CSV, en el aviso al admin y en la copia a pagos@.
 - Hay dos maneras de llegar:
   - `apertura`: desde «Avísame cuando abra»;
-  - `sin_cupos`: desde la inscripción a un plan que se quedó sin cupos.
+  - `sin_cupos`: desde la inscripción a un plan que se quedó sin cupos;
+  - `marketplace` (2026-12-10): desde los botones de `/marketplace` («Avísame cuando abra», «Quiero vender aquí»). Marketplace todavía no abre, así que no hay registro: la lista se titula «Te avisamos cuando abra Zarpi Marketplace» y el correo dice lo mismo. `POST /planes/lista-espera` acepta `producto: "marketplace"`.
 - Se ve en **Admin › Planes › Lista de espera**, con la fecha, lo que la persona quiere importar y el origen. Desde ahí se descarga en CSV para compartirla con las importadoras.
 - **Cómo se guarda (sin migración):**
   - La persona queda como una inscripción en estado `lista_espera`.

@@ -13,6 +13,7 @@ Reglas de navegación por rol del frontend de Zarpi.
 - **Cada pantalla tiene su URL.** `rutas.ts` define la tabla pantalla ↔ ruta.
   - `rutaDe(pantalla, id)` construye la URL.
   - `destinoDe(pathname)` resuelve la pantalla (y el id, si lo hay) a partir de la URL.
+  - Si `destinoDe` no reconoce la dirección (y no es `/`), se muestra «Esta página no existe» (`pages/public/PaginaNoEncontrada.tsx`, desde 2026-12-10) con un botón al inicio o al panel. Antes llevaba al inicio sin decir nada.
   - `esPantalla()` valida nombres.
 - Antes de mostrar una pantalla, `App.tsx` comprueba que el rol activo la tenga permitida (`screenAllowedByRole`); si no, redirige a una permitida.
 - El frontend oculta y bloquea vistas, pero **la seguridad real de los datos la aplica el backend**.

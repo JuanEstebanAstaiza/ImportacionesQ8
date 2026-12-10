@@ -109,7 +109,7 @@ export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { us
         {sb?.onProducto && sb.productos && sb.productos.length > 1 && sb.producto && (
           <SuiteWheelSwitcher
             actual={sb.producto}
-            destinos={Object.fromEntries(sb.productos.map(({ clave }) => [clave, () => sb.onProducto?.(clave)]))}
+            destinos={Object.fromEntries(sb.productos.map(({ clave, bloqueado }) => [clave, bloqueado ? null : () => sb.onProducto?.(clave)]))}
             notificationCounts={sb.suiteNotificationCounts}
           />
         )}
