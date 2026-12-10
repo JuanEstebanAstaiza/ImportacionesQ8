@@ -408,6 +408,13 @@
   pointer-events: none;
 }
 
+/* En celular la mancha difuminada sale del recuadro del recorte y el amarillo
+   queda sobre amarillo (revisión 9 dic, 16). En modo oscuro el héroe es lila
+   claro: todo en morado. En modo claro el fondo es morado y el amarillo sí se lee. */
+@media (max-width: 767px) {
+  .dark .landing-dynamic-accent-text { color: var(--primary); }
+}
+
 .landing-reveal {
   animation: zarpi-reveal 650ms ease-out both;
 }

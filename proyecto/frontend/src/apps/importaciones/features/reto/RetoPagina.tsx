@@ -104,7 +104,7 @@ function AvisameProxima() {
     e.preventDefault();
     const limpio = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(limpio)) {
-      setError("Escribí un correo válido.");
+      setError("Escribe un correo válido.");
       return;
     }
     setEnviando(true);
@@ -113,7 +113,7 @@ function AvisameProxima() {
       await retoService.listaEspera(limpio);
       setEnviado(limpio);
     } catch (err) {
-      setError(mensajeError(err, "No pudimos guardar tu correo. Probá de nuevo."));
+      setError(mensajeError(err, "No pudimos guardar tu correo. Prueba de nuevo."));
     } finally {
       setEnviando(false);
     }
@@ -166,7 +166,8 @@ function AvisameProxima() {
 
 function ElegirRecompensa({ participacion, onCambio }: { participacion: Participacion; onCambio: () => void }) {
   const { ronda } = participacion;
-  const [eleccion, setEleccion] = useState<Eleccion | null>(null);
+  // Con las solicitudes gratis en lanzamiento, el premio es solo en efectivo (revisión 9 dic, 17).
+  const [eleccion, setEleccion] = useState<Eleccion | null>("efectivo");
   const [enviando, setEnviando] = useState(false);
 
   const opciones: { clave: Eleccion; icono: typeof Banknote; titulo: string; detalle: string }[] = [
@@ -176,12 +177,6 @@ function ElegirRecompensa({ participacion, onCambio }: { participacion: Particip
       titulo: pesos(ronda.recompensa_cop),
       detalle: "Por transferencia a tu cuenta. En el siguiente paso te pedimos los datos bancarios.",
     },
-    {
-      clave: "cotizaciones",
-      icono: Ticket,
-      titulo: `${ronda.recompensa_cotizaciones} cotizaciones gratis`,
-      detalle: "Se acreditan al instante en tu cuenta de Zarpi.",
-    },
   ];
 
   const reclamar = async () => {
@@ -190,11 +185,11 @@ function ElegirRecompensa({ participacion, onCambio }: { participacion: Particip
     try {
       await retoService.reclamar(participacion.id, eleccion);
       toast.success(eleccion === "efectivo"
-        ? "Listo. Ahora contanos a qué cuenta te transferimos."
+        ? "Listo. Ahora cuéntanos a qué cuenta te transferimos."
         : "Te acreditamos tus cotizaciones gratis.");
       onCambio();
     } catch (err) {
-      toast.error(mensajeError(err, "No pudimos registrar tu reclamo. Probá de nuevo."));
+      toast.error(mensajeError(err, "No pudimos registrar tu reclamo. Prueba de nuevo."));
       onCambio();
     } finally {
       setEnviando(false);
@@ -204,7 +199,7 @@ function ElegirRecompensa({ participacion, onCambio }: { participacion: Particip
   return (
     <div className="space-y-3">
       <div>
-        <p className="flex items-center gap-2 text-base font-semibold"><Trophy className="h-5 w-5 text-primary dark:text-accent" /> Llegaste a {participacion.umbral}. Elegí tu recompensa</p>
+        <p className="flex items-center gap-2 text-base font-semibold"><Trophy className="h-5 w-5 text-primary dark:text-accent" /> Llegaste a {participacion.umbral}. Reclama tu recompensa</p>
         <p className="mt-0.5 text-sm text-muted-foreground">Es una sola por ronda y la elección es definitiva.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Recompensa">
@@ -240,7 +235,7 @@ function FormCuenta({ participacion, onCambio, onCancelar }: { participacion: Pa
   const corrigiendo = Boolean(participacion.cuenta);
   return (
     <FormCuentaBancaria
-      titulo={<p className="flex items-center gap-2 text-base font-semibold"><Banknote className="h-5 w-5 text-primary dark:text-accent" /> {corrigiendo ? "Corregí tus datos bancarios" : `¿A qué cuenta te transferimos ${pesos(participacion.ronda.recompensa_cop)}?`}</p>}
+      titulo={<p className="flex items-center gap-2 text-base font-semibold"><Banknote className="h-5 w-5 text-primary dark:text-accent" /> {corrigiendo ? "Corrige tus datos bancarios" : `¿A qué cuenta te transferimos ${pesos(participacion.ronda.recompensa_cop)}?`}</p>}
       textoBoton={corrigiendo ? "Guardar corrección" : "Guardar datos de pago"}
       onCancelar={onCancelar}
       onGuardar={async (datos) => {
@@ -301,7 +296,7 @@ function EstadoRecompensa({ participacion, cotizacionesGratis, onCambio }: { par
         return (
           <Aviso tono="exito" icono={Ticket}>
             <p className="font-semibold">Te acreditamos {ronda.recompensa_cotizaciones} cotizaciones gratis.</p>
-            <p>Tenés {cotizacionesGratis} cotizaciones gratis disponibles.</p>
+            <p>Tienes {cotizacionesGratis} cotizaciones gratis disponibles.</p>
           </Aviso>
         );
       }
@@ -318,7 +313,7 @@ function EstadoRecompensa({ participacion, cotizacionesGratis, onCambio }: { par
       const faltan = Math.max(participacion.umbral - participacion.aprobados, 0);
       return (
         <p className="text-sm text-muted-foreground">
-          Te {faltan === 1 ? "falta 1 producto aprobado" : `faltan ${faltan} productos aprobados`} para reclamar {pesos(ronda.recompensa_cop)} o {ronda.recompensa_cotizaciones} cotizaciones gratis.
+          Te {faltan === 1 ? "falta 1 producto aprobado" : `faltan ${faltan} productos aprobados`} para reclamar {pesos(ronda.recompensa_cop)}.
         </p>
       );
     }
@@ -348,7 +343,7 @@ function PanelParticipante({
         <div className="min-w-0">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Estás en {ronda.nombre}</p>
           <h2 id="reto-mi-avance" className="mt-0.5 text-2xl font-bold">
-            Llevás {participacion.aprobados} de {participacion.umbral}
+            Llevas {participacion.aprobados} de {participacion.umbral}
           </h2>
           <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
             <Clock className="h-3.5 w-3.5 shrink-0" />
@@ -391,8 +386,8 @@ function PanelParticipante({
 
 const PASOS = [
   { icono: Users, titulo: "Inscribite", texto: "Los cupos son limitados y hay uno por persona." },
-  { icono: Search, titulo: "Subí enlaces", texto: "Videos o pines de TikTok, Instagram, YouTube o Pinterest con productos que se estén haciendo virales." },
-  { icono: Trophy, titulo: "Reclamá", texto: "Cuando te aprobamos los necesarios, elegís efectivo o cotizaciones gratis." },
+  { icono: Search, titulo: "Sube enlaces", texto: "Videos o pines de TikTok, Instagram, YouTube o Pinterest con productos que se estén haciendo virales." },
+  { icono: Trophy, titulo: "Reclama", texto: "Cuando te aprobamos los necesarios, te transferimos el premio." },
 ];
 
 export function RetoPagina({
@@ -477,11 +472,11 @@ export function RetoPagina({
     try {
       const nueva = await retoService.inscribirme(ronda.id);
       setParticipacion(nueva);
-      toast.success(`¡Listo! Ya estás en ${ronda.nombre}. Subí tu primer enlace.`);
+      toast.success(`¡Listo! Ya estás en ${ronda.nombre}. Sube tu primer enlace.`);
       refrescarTodo();
     } catch (err) {
       // 409: se llenó o cerró mientras tanto; se recarga para mostrar el estado real.
-      toast.error(mensajeError(err, "No pudimos inscribirte. Probá de nuevo."));
+      toast.error(mensajeError(err, "No pudimos inscribirte. Prueba de nuevo."));
       void cargarRonda(true);
     } finally {
       setInscribiendo(false);
@@ -502,17 +497,16 @@ export function RetoPagina({
           <Trophy className="h-3.5 w-3.5" /> Reto Tendencias
         </span>
         <h1 className="mt-3 text-2xl font-bold leading-tight sm:text-4xl">
-          ¿Sabías que te pagamos por subirnos los productos más virales que encontrés?
+          ¿Sabías que te pagamos por subirnos los productos más virales que encuentres?
         </h1>
         <p className="mt-3 text-base text-white/85 sm:text-lg">
           {referencia ? (
             <>
-              Por cada {referencia.umbral_aprobados} productos aprobados, reclamás{" "}
-              <strong className="font-semibold text-accent">{pesos(referencia.recompensa_cop)}</strong> (o{" "}
-              {referencia.recompensa_cotizaciones} cotizaciones gratis).
+              Por cada {referencia.umbral_aprobados} productos aprobados, reclamas{" "}
+              <strong className="font-semibold text-accent">{pesos(referencia.recompensa_cop)}</strong> por transferencia.
             </>
           ) : (
-            "Juntá productos aprobados y reclamá tu recompensa en efectivo o en cotizaciones gratis."
+            "Junta productos aprobados y reclama tu recompensa en efectivo."
           )}
         </p>
 
@@ -536,7 +530,7 @@ export function RetoPagina({
 
       {autenticado && cotizacionesGratis > 0 ? (
         <p className="flex items-center gap-2 rounded-xl border border-accent bg-accent/20 px-4 py-2.5 text-sm font-medium">
-          <Ticket className="h-4 w-4 shrink-0 text-primary dark:text-accent" /> Tenés {cotizacionesGratis} {cotizacionesGratis === 1 ? "cotización gratis disponible" : "cotizaciones gratis disponibles"}.
+          <Ticket className="h-4 w-4 shrink-0 text-primary dark:text-accent" /> Tienes {cotizacionesGratis} {cotizacionesGratis === 1 ? "cotización gratis disponible" : "cotizaciones gratis disponibles"}.
         </p>
       ) : null}
 
@@ -583,7 +577,7 @@ export function RetoPagina({
                 {inscribiendo ? <Loader2 className="h-5 w-5 animate-spin" /> : <Link2 className="h-5 w-5" />} Inscribirme
               </button>
               {!autenticado ? (
-                <p className="text-xs text-muted-foreground">Necesitás una cuenta gratis de Zarpi para inscribirte.</p>
+                <p className="text-xs text-muted-foreground">Necesitas una cuenta gratis de Zarpi para inscribirte.</p>
               ) : null}
             </div>
           )}

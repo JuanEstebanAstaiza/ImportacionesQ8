@@ -65,6 +65,11 @@ Corre en un solo worker gracias a un candado en Redis:
 - Avisa a quien lleva 7 días sin enviar.
 - Cierra las rondas vencidas.
 
+**Premio y tono (2026-12-10, revisión del 9 dic, punto 17).**
+- Las solicitudes son gratis en el lanzamiento, así que la página del Reto ofrece **solo el premio en efectivo**: «Reclama tu recompensa» ya viene con efectivo elegido y los textos dejaron de mencionar «cotizaciones gratis».
+- El backend todavía acepta `eleccion: "cotizaciones"`, y los reclamos ya pagados de ese tipo se siguen mostrando.
+- Los textos del Reto (`RetoPagina`, `RetoAdmin`, `EnviarEnlace`) pasaron del voseo («Probá», «Tenés», «Subí») al tuteo, como el resto de Zarpi.
+
 ## Endpoints
 
 | Método | Ruta | Acceso |

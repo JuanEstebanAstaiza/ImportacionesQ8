@@ -302,7 +302,7 @@ export function EnviarEnlace({ rol }: Props) {
             </p>
             {resultado.datos.reto ? (
               <p className="mt-2 flex items-center gap-1.5 font-medium">
-                <Trophy className="h-4 w-4" /> Llevás {resultado.datos.reto.aprobados} de {resultado.datos.reto.umbral} aprobados en el reto
+                <Trophy className="h-4 w-4" /> Llevas {resultado.datos.reto.aprobados} de {resultado.datos.reto.umbral} aprobados en el reto
               </p>
             ) : null}
           </div>

@@ -32,6 +32,15 @@ Reglas de navegación por rol del frontend de Zarpi.
 
 Además, en el header: notificaciones, chats, ayuda (no-admin) y perfil.
 
+**Menú del admin (2026-12-10, revisión del 9 dic, punto 31).**
+- En escritorio el menú del admin va por grupos (`adminGroups` en `shared/layout/Sidebar.tsx`). Una entrada de `NAV_ADMIN` que no esté en ningún grupo **no se pinta**, y así se perdía «Comisiones». Ahora está en el grupo «Cobros y planes», que antes se llamaba «Suscripciones».
+- Los nombres largos de los grupos se parten en dos líneas en vez de cortarse.
+- En el celular, «Más» del admin muestra los mismos grupos con su título, no una lista plana.
+
+**Encabezado a 390 px (punto 55).** Con la ruleta de la suite y los íconos de la derecha, la píldora «Cotizar es gratis» se partía. Ahora no se parte (`whitespace-nowrap`) y el encabezado usa menos relleno en celular.
+
+**Título del inicio en celular (punto 16).** En modo oscuro el héroe es lila claro y la mancha difuminada sale del recuadro del recorte de `DynamicAccentText`, así que el amarillo quedaba sobre amarillo. En celular y modo oscuro el título va todo en morado (`styles/theme.css`). En modo claro el fondo es morado y queda como estaba.
+
 ## Tabla de rutas
 
 | Pantalla | Ruta | Para |

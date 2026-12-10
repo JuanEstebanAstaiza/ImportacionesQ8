@@ -4,6 +4,14 @@ Primer módulo de la suite Zarpi fuera de Importaciones. Es un marketplace B2B d
 
 Tono del producto: se habla de **oportunidad**, nunca de «baja rotación», «sobrantes» ni «lo que no se vendió».
 
+> **2026-12-10 (revisión del 9 dic, puntos 19 y 22).**
+> - La pantalla del comprador se titula «Mis reservas», igual que su entrada del menú; la del vendedor sigue siendo «Operaciones».
+> - Admin › Liquidaciones › Configuración explica las reglas de «destacado»:
+>   - el vendedor lo pide al publicar y por ahora no se cobra;
+>   - el equipo lo pone o lo quita con la estrella de «Lotes»;
+>   - el lote sale primero en el catálogo y en la vista previa mientras siga publicado;
+>   - no hay límite de lotes destacados.
+
 ## Arquitectura
 
 - **Base aparte.** Los lotes, reservas, mensajes nuevos y documentos viven en MongoDB (`zarpi_liquidaciones`). Código: paquete `proyecto/backend/liquidaciones/`.

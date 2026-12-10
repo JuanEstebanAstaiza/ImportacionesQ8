@@ -42,7 +42,7 @@ export function OperacionesLotes({
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-semibold">Mis operaciones</h1>
+        <h1 className="text-xl font-semibold">{comprador ? "Mis reservas" : "Operaciones"}</h1>
         <p className="text-sm text-muted-foreground">
           {comprador ? "Lotes que reservaste. Coordina el pago y la entrega con el vendedor." : "Lotes reservados por compradores. Coordina el pago y la entrega por el chat."}
         </p>
