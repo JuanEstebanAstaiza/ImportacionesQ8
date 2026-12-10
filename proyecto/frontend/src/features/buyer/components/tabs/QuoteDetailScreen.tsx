@@ -36,6 +36,8 @@ import { AppHeader, USER } from "@shared/layout/AppHeader";
 import { formatFechaColombia } from "@/utils/format";
 import { inferLifecycleStageIndex, buildLifecycleTimeline } from "@apps/importaciones/features/ordenes/constants";
 import { Modal } from "@shared/ui/kit/Modal";
+import { useConfirmacion } from "@shared/ui/ConfirmDialog";
+import { diasHabiles, usePlatformConfig } from "@/hooks/usePlatformConfig";
 import type { ChatConv } from "@/types/chat";
 import type { Order } from "@/types/order";
 import type { UserRole } from "@/types/roles";
@@ -64,6 +66,7 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
   const [motivoDetalle,setMotivoDetalle]=useState("");
   const [decisionError,setDecisionError]=useState("");
   const [confirmingCompanyProposal,setConfirmingCompanyProposal]=useState(false);
+  const [ventanaConfirmacion,pedirConfirmacion]=useConfirmacion();
   const [companyConfirmationError,setCompanyConfirmationError]=useState("");
 
   const loadProposals=useCallback(async()=>{
@@ -121,7 +124,7 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
     ? proposals.filter((proposal) => !quote.importadorId || proposal.importador_id === quote.importadorId)
     : proposals;
   const otrasPendientes=(id:string)=>visibleProposals.filter(p=>p.id!==id&&p.estado==="pendiente").length;
-  const aceptarPropuesta=(p:BackendPropuesta)=>{
+  const aceptarPropuesta=async(p:BackendPropuesta)=>{
     setDecisionError("");
     if(otrasPendientes(p.id)>0){
       setMotivoEleccion(null);
@@ -129,6 +132,13 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
       setEligiendo(p);
       return;
     }
+    const ok=await pedirConfirmacion({
+      titulo:`¿Eliges la propuesta de ${p.empresa?.nombre_empresa||"esta importadora"}?`,
+      descripcion:"La importadora tiene un plazo para confirmarla y crear la operación. Mientras tanto puedes retirar tu elección.",
+      confirmar:"Sí, elegir",
+      irreversible:false,
+    });
+    if(!ok)return;
     void handleDecision(p.id,true).catch((e)=>setDecisionError(e instanceof Error?e.message:"No se pudo aceptar la propuesta."));
   };
   const confirmarEleccion=async()=>{
@@ -231,6 +241,7 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
           )}
           {userRole==="solicitante" && <CerrarSinElegir quote={quote} onCerrada={onRefreshQuotes}/>}
           {userRole === "solicitante" && quote.aclaracionesPreviasHabilitadas && <AclaracionesSolicitud cotizacionId={quote.id} lado="comprador" />}
+          {userRole==="solicitante" && quote.status==="review" && <AvisoRevision/>}
           {userRole==="solicitante" && quote.status==="returned" && <ReenviarSolicitud key={quote.id} quote={quote} onRefresh={onRefreshQuotes} />}
           {quote.status==="rejected-review" && quote.motivoRechazo && <Card padding="md" className="mb-5"><p className="font-semibold">Zarpi rechazó la solicitud</p><p className="text-sm whitespace-pre-wrap">{quote.motivoRechazo}</p></Card>}
           {quote.status==="rejected-importer"&&quote.motivoRechazo&&(
@@ -252,8 +263,14 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
                       size="sm"
                       icon={<CheckCircle2 className="w-3.5 h-3.5"/>}
                       loading={confirmingCompanyProposal}
-                      onClick={()=>{
+                      onClick={async()=>{
                         if(!onConfirmProposal)return;
+                        const ok=await pedirConfirmacion({
+                          titulo:"¿Confirmas y creas la operación?",
+                          descripcion:"Se abre la Conexión con el comprador y él recibe el aviso para pagar el anticipo a tu Cuenta Registrada.",
+                          confirmar:"Sí, crear operación",
+                        });
+                        if(!ok)return;
                         setCompanyConfirmationError("");
                         setConfirmingCompanyProposal(true);
                         void onConfirmProposal(companyConfirmationProposal.id)
@@ -372,10 +389,13 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
                                 <>
                                   <span className="text-xs text-muted-foreground">Elegida, por confirmar</span>
                                   {p.confirmar_hasta && <span className="text-xs text-muted-foreground">Confirma hasta el {formatFechaColombia(p.confirmar_hasta)} (hora de Colombia) · versión {p.version_elegida}</span>}
-                                  <Button variant="secondary" size="sm" onClick={()=>void handleDecision(p.id,false).catch((e)=>setDecisionError(e instanceof Error?e.message:"No se pudo retirar la elección."))}>Retirar elección</Button>
+                                  <Button variant="secondary" size="sm" onClick={()=>{void (async()=>{
+                                    if(!(await pedirConfirmacion({titulo:"¿Retiras tu elección?",descripcion:"La propuesta vuelve a quedar pendiente y la importadora ya no podrá confirmarla.",confirmar:"Sí, retirar",irreversible:false})))return;
+                                    await handleDecision(p.id,false);
+                                  })().catch((e)=>setDecisionError(e instanceof Error?e.message:"No se pudo retirar la elección."));}}>Retirar elección</Button>
                                 </>
                               ) : userRole==="solicitante" && p.estado==="pendiente"&&!hayPropuestaAceptada?(
-                                <Button variant="primary" size="sm" onClick={()=>aceptarPropuesta(p)}>Elegir</Button>
+                                <Button variant="primary" size="sm" onClick={()=>void aceptarPropuesta(p)}>Elegir</Button>
                               ):(
                                 <span className="text-xs text-muted-foreground">Acción registrada</span>
                               )}
@@ -407,6 +427,7 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
           </div>
         </main>
       </div>
+      {ventanaConfirmacion}
       <Modal open={Boolean(eligiendo)} onClose={()=>setEligiendo(null)} title="¿Qué te hizo elegir esta propuesta?">
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
@@ -443,3 +464,17 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
 // ─────────────────────────────────────────────────────────────────────────────
 // RESPONSE DETAIL — contextual back navigation
 // ─────────────────────────────────────────────────────────────────────────────
+
+/** Revisión 9 dic (46): mientras Zarpi la revisa, el comprador sabe cuánto tarda. */
+function AvisoRevision() {
+  const { config } = usePlatformConfig();
+  return (
+    <Card padding="md" className="mb-5">
+      <p className="font-semibold">Zarpi está revisando tu solicitud</p>
+      <p className="text-sm text-muted-foreground">
+        La revisión tarda hasta {diasHabiles(config.parametros_importacion.dias_revision_solicitud)}. Te avisamos en la app
+        y por correo cuando esté publicada, o si le falta algo.
+      </p>
+    </Card>
+  );
+}

@@ -12,9 +12,11 @@ import pytest
 from conftest import auth_headers_for, crear_empresa_importadora
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.documental import Archivo, Carpeta
+from models.importador import CuentaRegistrada
 from models.notificacion import Notificacion
 from models.orden import EstadoOrden, Orden
 from models.usuario import Usuario
+from utils.cifrado import cifrar
 from utils.security import hash_password
 
 
@@ -44,6 +46,11 @@ def escenario(db_session):
         estado=EstadoOrden.cotizacion_aceptada.value, precio_acordado_usd=1750.0,
     )
     db_session.add(orden)
+    # Sin Cuenta Registrada el comprador no puede pagar: la empresa ya la tiene.
+    db_session.add(CuentaRegistrada(
+        importador_id=empresa.id, banco="Bancolombia", tipo_cuenta="ahorros", titular="Pagos SAS",
+        numero_cifrado=cifrar("12345678901"), ultimos_digitos="8901",
+    ))
     db_session.commit()
     return {"cliente": cliente, "dueño": dueño, "asesor": asesor, "orden": orden}
 
@@ -561,8 +568,13 @@ def test_sin_factura_no_se_cierra_y_al_cerrar_se_causa_el_ultimo_hito(client, db
     r = client.put(f"/ordenes/{orden.id}/estado", json={"estado": "cerrada"}, headers=auth_headers_for(dueño))
     assert r.status_code == 409 and "factura" in r.json()["detail"]
 
+    # Se cierra sola con el recibido del comprador y la factura (tests/test_recepcion_operacion.py).
+    assert client.post(f"/ordenes/{orden.id}/recibido", headers=auth_headers_for(cliente)).status_code == 200
     notificaciones_antes = db_session.query(Notificacion).filter_by(usuario_id=cliente.id).count()
-    assert _avanzar(client, db_session, orden, dueño, "cerrada").status_code == 200
+    factura_pdf = _archivo(db_session, dueño.id, "factura.pdf")
+    r = client.post(f"/ordenes/{orden.id}/soportes", json={"archivo_id": factura_pdf.id, "estado": "cerrada"},
+                    headers=auth_headers_for(dueño))
+    assert r.status_code == 201 and r.json()["operacion_cerrada"] is True
     factura = db_session.query(Notificacion).filter_by(usuario_id=cliente.id).order_by(
         Notificacion.fecha_creacion.desc()).all()
     assert len(factura) > notificaciones_antes
@@ -590,4 +602,47 @@ def test_orden_del_flujo_anterior_tampoco_se_cierra_sin_factura(client, db_sessi
     factura = _archivo(db_session, dueño.id, "factura.pdf")
     assert client.post(f"/ordenes/{orden.id}/soportes", json={"archivo_id": factura.id, "estado": "cerrada"},
                        headers=h_dueño).status_code == 201
-    assert client.put(f"/ordenes/{orden.id}/estado", json={"estado": "cerrada"}, headers=h_dueño).status_code == 200
+    # Con la factura, falta el recibido del comprador; confirmado, se cierra sola.
+    r = client.put(f"/ordenes/{orden.id}/estado", json={"estado": "cerrada"}, headers=h_dueño)
+    assert r.status_code == 409 and "comprador" in r.json()["detail"]
+    r = client.post(f"/ordenes/{orden.id}/recibido", headers=auth_headers_for(escenario["cliente"]))
+    assert r.status_code == 200 and r.json()["cerrada"] is True
+
+
+def test_un_solo_estado_de_pagos():
+    from models.orden import ComprobantePagoOrden, HitoPagoOrden
+    from services.pagos_orden import estado_pago
+
+    anticipo = HitoPagoOrden(id="h1", numero=1, nombre="Anticipo")
+    saldo = HitoPagoOrden(id="h2", numero=2, nombre="Saldo")
+    hitos = [anticipo, saldo]
+
+    def recibo(hito, estado):
+        return ComprobantePagoOrden(hito_pago_id=hito.id, estado=estado)
+
+    assert estado_pago(hitos, [])["texto"] == "Anticipo pendiente"
+    assert estado_pago(hitos, [recibo(anticipo, "pendiente")])["texto"] == "Comprobante en revisión"
+    assert estado_pago(hitos, [recibo(anticipo, "rechazado")])["texto"] == "Anticipo pendiente"
+    assert estado_pago(hitos, [recibo(anticipo, "confirmado")])["texto"] == "Anticipo pagado · Saldo pendiente"
+    completo = [recibo(anticipo, "confirmado"), recibo(saldo, "confirmado")]
+    assert estado_pago(hitos, completo) == {"clave": "completo", "texto": "Pago completo"}
+    assert estado_pago([], [], obligatorios=False)["texto"] == "Pago opcional"
+    assert estado_pago([], [])["texto"] == "Pago pendiente"
+
+
+def test_el_soporte_de_una_etapa_avisa_en_la_app_sin_correo(client, db_session, escenario, monkeypatch):
+    """Revisión 9 dic (45): un correo por etapa; el soporte solo avisa en la app."""
+    import utils.email as correo
+    from models.notificacion import Notificacion
+
+    enviados = []
+    monkeypatch.setattr(correo, "enviar_correo_notificacion",
+                        lambda d, t, m="", e="", **kw: enviados.append(t) or True)
+    orden, cliente, dueño = escenario["orden"], escenario["cliente"], escenario["dueño"]
+    soporte = _archivo(db_session, dueño.id, "produccion.pdf")
+    respuesta = client.post(f"/ordenes/{orden.id}/soportes", json={"archivo_id": soporte.id, "estado": "en_produccion"},
+                            headers=auth_headers_for(dueño))
+    assert respuesta.status_code == 201, respuesta.text
+    titulos = [n.titulo for n in db_session.query(Notificacion).filter_by(usuario_id=cliente.id).all()]
+    assert any(t.startswith("Nuevo soporte de operación") for t in titulos)
+    assert not any(t.startswith("Nuevo soporte de operación") for t in enviados)

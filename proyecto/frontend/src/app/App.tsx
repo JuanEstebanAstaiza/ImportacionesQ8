@@ -27,6 +27,7 @@ import { isAdminScreen } from "@/pages/admin/adminSections";
 import type { QuoteFormState, OrigenSolicitud } from "@/features/buyer/components/tabs/NewQuoteScreen";
 import { ResetPasswordScreen } from "@shared/auth/ResetPasswordScreen";
 import { TendenciasFeed } from "@apps/importaciones/features/tendencias/Feed";
+import { TendenciasConDemanda } from "@apps/importaciones/features/tendencias/Demanda";
 import { TendenciaFicha } from "@apps/importaciones/features/tendencias/Ficha";
 import { EnviarEnlace } from "@apps/importaciones/features/tendencias/EnviarEnlace";
 import { ListaEsperaApertura } from "@shared/planes/ListaEspera";
@@ -65,6 +66,8 @@ import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER, USER_IMPORTADORA, USER_ASESOR } from "@shared/layout/AppHeader";
 import { PantallaPortal } from "@shared/layout/PantallaPortal";
 import { Modal } from "@shared/ui/kit/Modal";
+import { PaginaNoEncontrada } from "@/pages/public/PaginaNoEncontrada";
+import { fijarSellosTierVisibles } from "@apps/importaciones/features/cotizante/TierBadge";
 import { ImporterProfileScreen } from "@apps/importaciones/features/importador/components/ImporterProfileScreen";
 import { NotificationsScreen } from "@shared/notifications/components/NotificationsScreen";
 import { RegisterScreen } from "@shared/auth/components/RegisterScreen";
@@ -347,6 +350,8 @@ export default function App() {
   // abra esa cotización, y que recargar no devuelva al inicio. Solo la raíz se
   // resuelve por sesión, porque "/" no identifica ninguna pantalla concreta.
   const destinoInicial = destinoDe(window.location.pathname);
+  // Una dirección que no es de ninguna pantalla muestra «Esta página no existe».
+  const [rutaDesconocida,setRutaDesconocida]=useState(()=>!destinoInicial&&window.location.pathname.replace(/\/+$/,"")!=="");
   const [screen,setScreen]=useState<Screen>(() => {
     if (new URLSearchParams(window.location.search).get("security") === "unknown") {
       return "login";
@@ -391,6 +396,8 @@ export default function App() {
   const [selectedTendenciaId,setSelectedTendenciaId]=useState(()=>idInicialDe("tendencia"));
   // Plan elegido en el inicio («Inscribirme»): viaja en la URL como ?plan=.
   const [planElegido,setPlanElegido]=useState(()=>new URLSearchParams(window.location.search).get("plan") ?? "");
+  /** «marketplace» cuando la lista de espera se abre desde Zarpi Marketplace (todavía no abre). */
+  const [productoListaEspera,setProductoListaEspera]=useState<"marketplace"|undefined>(undefined);
   const [isOrderDetailLoading,setIsOrderDetailLoading]=useState(false);
   // Qué orden está en pantalla: si se vuelve a pedir la misma, se refresca sin
   // pasar por «Cargando...» (eso desmontaba el detalle y se perdía lo que el
@@ -439,6 +446,8 @@ export default function App() {
   // Conversación abierta en pantalla: es la única que necesita canal en vivo.
   const [activeChatId,setActiveChatId]=useState<string|null>(null);
   const { config: platformConfig, isLoading: platformConfigLoading, recargar: recargarPlatformConfig } = usePlatformConfig();
+  // Se fija al pintar (no en un efecto) para que los sellos de esta misma pasada ya lo vean.
+  fijarSellosTierVisibles(platformConfig.sellos_tier);
   // Lo leen los botones de «Crear cuenta» de toda la app (ver app/registro.ts).
   fijarRegistro(platformConfig.registro_abierto, platformConfig.correo_contacto);
   const moduloEducativoHabilitado = platformConfig.modulo_educativo_habilitado;
@@ -1259,7 +1268,13 @@ export default function App() {
     advisorFallbackCompany: "Empresa asignada",
   });
 
-  function goTo(s:Screen){setPrevScreen(screen);setScreen(s);}
+  function goTo(s:Screen){setPrevScreen(screen);setScreen(s);setRutaDesconocida(false);if(s!=="lista-espera")setProductoListaEspera(undefined);}
+  /** Admin › Módulos › «Maquilas visible al público» apagado: en gris para el público; las maquiladoras y el equipo siguen entrando. */
+  function moduloSinVistaPublica(clave:string):boolean{
+    if(clave!=="maquilas")return false;
+    if(userRole==="maquiladora"||userRole==="admin"||userRole==="soporte")return false;
+    return !platformConfig.vista_maquilas;
+  }
   function abrirDetalleDeChat(destino: Screen, abrir: () => void) {
     const producto = productoDe(destino);
     if (producto === productoActivo) {
@@ -1424,7 +1439,7 @@ export default function App() {
     onLogoutAll:()=>{void handleLogoutAll();},
     onProfile:handleProfileClick,
     // Selector de producto de la suite: una sola cuenta entra a todos.
-    productos:modulosActivos(platformConfig).filter(m=>m.roles.includes(userRole as UserRole)).map(({clave,nombre,descripcion})=>({clave,nombre,descripcion})),
+    productos:modulosActivos(platformConfig).filter(m=>m.roles.includes(userRole as UserRole)).map(({clave,nombre,descripcion})=>({clave,nombre,descripcion,bloqueado:moduloSinVistaPublica(clave)})),
     producto:productoActivo,
     onProducto:(clave)=>navegarModulo(moduloDe(clave as Producto).inicio(userRole as UserRole)),
   };
@@ -1723,6 +1738,24 @@ export default function App() {
     }
   }, [platformConfigLoading, platformConfig.modulo_liquidaciones_habilitado, screen, isAuthenticated, userRole]);
 
+  // Vista pública apagada (Admin › Módulos): Maquilas y Marketplace no abren para el
+  // público; las maquiladoras y el equipo siguen entrando a lo suyo.
+  useEffect(() => {
+    if (platformConfigLoading) return;
+    const sinMaquilas = screen.startsWith("maq-") && moduloSinVistaPublica("maquilas");
+    const sinMarketplace = screen === "mkt-landing" && !platformConfig.vista_marketplace && userRole !== "admin";
+    if (sinMaquilas || sinMarketplace) {
+      setScreen(isAuthenticated ? getHomeScreenForRole(userRole) : "landing");
+    }
+  }, [platformConfigLoading, platformConfig.vista_maquilas, platformConfig.vista_marketplace, screen, isAuthenticated, userRole]);
+
+  // Planes en pausa: la inscripción no abre; quien llega por un enlace va a la lista de espera.
+  useEffect(() => {
+    if (!platformConfigLoading && !platformConfig.venta_planes && screen === "planes-inscripcion") {
+      setScreen("lista-espera");
+    }
+  }, [platformConfigLoading, platformConfig.venta_planes, screen]);
+
   // Con Maquilas apagado, igual: sus enlaces llevan al inicio de siempre.
   useEffect(() => {
     if (!platformConfigLoading && !platformConfig.modulo_maquilas_habilitado && screen.startsWith("maq-")) {
@@ -1804,7 +1837,13 @@ export default function App() {
     inicioImportaciones:isAuthenticated?getHomeScreenForRole(userRole):"landing",
     liquidacionesActiva:Boolean(platformConfig.modulo_liquidaciones_habilitado),
     maquilasActiva:Boolean(platformConfig.modulo_maquilas_habilitado),
+    maquilasVisible:!moduloSinVistaPublica("maquilas"),
+    marketplaceVisible:platformConfig.vista_marketplace||userRole==="admin",
   });
+  // Mientras llega la configuración, Maquilas y Marketplace esperan: si su vista
+  // pública está apagada no deben asomarse.
+  if((screen==="mkt-landing"||screen.startsWith("maq-"))&&platformConfigLoading)return <div className="min-h-screen bg-background"/>;
+  if(rutaDesconocida)return <PaginaNoEncontrada autenticado={isAuthenticated} onInicio={()=>goTo(isAuthenticated?getHomeScreenForRole(userRole):"landing")}/>;
   const propsLandingSuite={
     autenticado:isAuthenticated,
     destinos:destinosSuite,
@@ -1814,7 +1853,7 @@ export default function App() {
     onEntrar:()=>goTo(getHomeScreenForRole(userRole)),
     onPolicy:(page:LegalPage)=>goTo(PANTALLA_LEGAL[page]),
   };
-  if(screen==="mkt-landing")return <LandingMarketplace {...propsLandingSuite}/>;
+  if(screen==="mkt-landing")return <LandingMarketplace {...propsLandingSuite} onCta={()=>{setProductoListaEspera("marketplace");goTo("lista-espera");}}/>;
   // Con sesión, «Fabrica tu marca» lleva al inicio de Maquilas según el rol (el equipo, a su panel).
   if(screen==="maq-landing")return <LandingMaquilas {...propsLandingSuite} onRegistrarMaquila={()=>goTo("maq-registro")}
     onEntrar={()=>navegarModulo(userRole==="admin"||userRole==="soporte"?"maq-admin-verificacion":MAQUILAS.inicio(userRole as UserRole))}/>;
@@ -1833,9 +1872,10 @@ export default function App() {
   />;
   // Las landings públicas enlazan las plataformas de la suite que estén encendidas.
   const irALiquidaciones=platformConfig.modulo_liquidaciones_habilitado?()=>goTo("liq-landing"):undefined;
-  if(screen==="landing" || (screen==="planes-inscripcion" && platformConfigLoading))return <LandingScreen destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} cotizacionesGratisLanzamiento={platformConfig.cotizaciones_gratis_lanzamiento} onLiquidaciones={irALiquidaciones} onLogin={()=>goTo("login")} onRegister={()=>goTo("register")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onInscribirse={clave=>{setPlanElegido(clave);goTo("planes-inscripcion");}} onListaEspera={()=>goTo("lista-espera")}/>;
+  if(screen==="landing" || (screen==="planes-inscripcion" && platformConfigLoading))return <LandingScreen ventaPlanes={platformConfig.venta_planes} destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} cotizacionesGratisLanzamiento={platformConfig.cotizaciones_gratis_lanzamiento} onLiquidaciones={irALiquidaciones} onLogin={()=>goTo("login")} onRegister={()=>goTo("register")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onInscribirse={clave=>{setPlanElegido(clave);goTo("planes-inscripcion");}} onListaEspera={()=>goTo("lista-espera")}/>;
   // «Avísame cuando abra» (sección Planes): lista de espera de la apertura al público.
   if(screen==="lista-espera")return <ListaEsperaApertura
+    producto={productoListaEspera}
     onVolver={()=>goTo(isAuthenticated?getHomeScreenForRole(userRole):"landing")}
     onPoliticaDatos={()=>goTo("policy-data")}
     prefill={isAuthenticated&&currentUserProfile?{email:currentUserProfile.email,nombre:currentUserProfile.nombre??undefined,telefono:currentUserProfile.telefono??undefined}:undefined}
@@ -1895,7 +1935,7 @@ export default function App() {
         />
       );
     }
-    if (BUYER_ROUTES.includes(screen)) return <BuyerPortalProvider value={{ importers: marketplaceImporters, quotes: requesterQuotes, responses: requesterResponses, orders: userRole === "importadora" || userRole === "asesor" ? importerOrders : requesterOrders, chats: chatConversations, selectedImporterId, selectedQuoteId, selectedResponseId, selectedOrder: selectedOrderDetail, isOrderDetailLoading, responseFrom, responseFromQuoteId, currentUserProfile, platformConfig, preselectedImporterId, quotePrefill, origenSolicitud, userRole, onGo: goTo, onViewProfile: id => { setSelectedImporterId(id); goTo("importer-profile"); }, onCreateQuote: openNewQuote, openNewQuote, onSubmitQuote: handleCreateQuote, openChat, refreshQuoteLists, refrescarSaldoYTier, duplicateQuote, openResponse, onSelectQuote: id => setSelectedQuoteId(id), onSelectOrder: id => { setSelectedOrderDetail(null); setSelectedOrderId(id); }, advisorName: selectedOrderDetail ? chatConversations.find(conversation => conversation.refId === selectedOrderDetail.id)?.counterpartName : undefined, onUpdateOrderStatus: handleUpdateOrderStatus, pedirPropuestasDesde, abrirTendencia, irAPagos: () => goTo("pagos"), irAPlanesDelInicio }}><BuyerRouter screen={screen} sb={sb} /></BuyerPortalProvider>;    if(screen==="tendencias")return <PantallaPortal sb={sb} active="tendencias" titulo="Tendencias"><TendenciasFeed rol={rolPortal} onAbrir={abrirTendencia} onPedirPropuestas={pedirPropuestasDesde} onEnviarEnlace={()=>goTo("tendencias-enviar")} onIrAPagos={pagarSuscripcionTendencias}/></PantallaPortal>;
+    if (BUYER_ROUTES.includes(screen)) return <BuyerPortalProvider value={{ importers: marketplaceImporters, quotes: requesterQuotes, responses: requesterResponses, orders: userRole === "importadora" || userRole === "asesor" ? importerOrders : requesterOrders, chats: chatConversations, selectedImporterId, selectedQuoteId, selectedResponseId, selectedOrder: selectedOrderDetail, isOrderDetailLoading, responseFrom, responseFromQuoteId, currentUserProfile, platformConfig, preselectedImporterId, quotePrefill, origenSolicitud, userRole, onGo: goTo, onViewProfile: id => { setSelectedImporterId(id); goTo("importer-profile"); }, onCreateQuote: openNewQuote, openNewQuote, onSubmitQuote: handleCreateQuote, openChat, refreshQuoteLists, refrescarSaldoYTier, duplicateQuote, openResponse, onSelectQuote: id => setSelectedQuoteId(id), onSelectOrder: id => { setSelectedOrderDetail(null); setSelectedOrderId(id); }, onRefreshOrder: async () => { if (selectedOrderId) await Promise.all([loadOrderDetail(selectedOrderId), userRole === "solicitante" ? reloadRequesterOrders() : reloadImporterOrders()]); }, advisorName: selectedOrderDetail ? chatConversations.find(conversation => conversation.refId === selectedOrderDetail.id)?.counterpartName : undefined, onUpdateOrderStatus: handleUpdateOrderStatus, pedirPropuestasDesde, abrirTendencia, irAPagos: () => goTo("pagos"), irAPlanesDelInicio }}><BuyerRouter screen={screen} sb={sb} /></BuyerPortalProvider>;    if(screen==="tendencias")return <PantallaPortal sb={sb} active="tendencias" titulo="Tendencias"><TendenciasConDemanda rol={rolPortal}><TendenciasFeed rol={rolPortal} onAbrir={abrirTendencia} onPedirPropuestas={pedirPropuestasDesde} onEnviarEnlace={()=>goTo("tendencias-enviar")} onIrAPagos={pagarSuscripcionTendencias}/></TendenciasConDemanda></PantallaPortal>;
     if(screen==="tendencia-detalle")return <PantallaPortal sb={sb} active="tendencias" titulo="Tendencias"><TendenciaFicha id={selectedTendenciaId} rol={rolPortal} onVolver={()=>goTo("tendencias")} onPedirPropuestas={pedirPropuestasDesde} onIrAPagos={pagarSuscripcionTendencias}/></PantallaPortal>;
     if(screen==="tendencias-enviar")return <PantallaPortal sb={sb} active="tendencias" titulo="Subir un producto viral"><EnviarEnlace rol={rolPortal ?? "solicitante"}/></PantallaPortal>;
     if(screen==="reto")return <PantallaPortal sb={sb} active="reto" titulo="Reto"><RetoPagina autenticado onIrARegistro={()=>goTo("register")} onEnviarEnlace={()=>goTo("tendencias-enviar")}/></PantallaPortal>;
@@ -1933,7 +1973,7 @@ export default function App() {
 
   if(!isAuthenticated&&!isInitializing&&(screen==="tendencias"||screen==="tendencia-detalle"||screen==="reto")){
     return (
-      <PantallaPublica activa={screen==="reto"?"reto":"tendencias"} destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} onLiquidaciones={irALiquidaciones} onLanding={()=>goTo("landing")} onPlanes={irAPlanesDelInicio} onLogin={()=>goTo("login")} onRegister={()=>goTo("register")} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}>
+      <PantallaPublica activa={screen==="reto"?"reto":"tendencias"} ventaPlanes={platformConfig.venta_planes} destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} onLiquidaciones={irALiquidaciones} onLanding={()=>goTo("landing")} onPlanes={irAPlanesDelInicio} onLogin={()=>goTo("login")} onRegister={()=>goTo("register")} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}>
         {screen==="tendencias"&&<TendenciasFeed rol={null} onAbrir={abrirTendencia} onPedirPropuestas={pedirPropuestasDesde} onEnviarEnlace={()=>goTo("register")} onRegistrarse={()=>goTo("register")} onIniciarSesion={()=>goTo("login")}/>}
         {screen==="tendencia-detalle"&&<TendenciaFicha id={selectedTendenciaId} rol={null} onVolver={()=>goTo("tendencias")} onPedirPropuestas={pedirPropuestasDesde} onRegistrarse={()=>goTo("register")} onIniciarSesion={()=>goTo("login")}/>}
         {screen==="reto"&&<RetoPagina autenticado={false} onIrARegistro={()=>goTo("register")} onEnviarEnlace={()=>goTo("register")}/>}

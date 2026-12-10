@@ -5,7 +5,7 @@
 
 ### `GET /importadores`
 
-Sin sesión, el catálogo, sus variantes (`destacados`, `certificados`, `por-categoria`) y el detalle solo devuelven `id`, `nombre_empresa`, `ciudad`, `especialidad_producto` y `verificado`. La ciudad puede ser nula si no está registrada. Para compradores con sesión, la respuesta enriquecida omite los asesores y limita `perfil_publico` a la ciudad; esta protección no depende de `CHAT_SOLO_TRAS_CONEXION`. Los demás roles conservan la respuesta completa.
+Sin sesión, el catálogo, sus variantes (`destacados`, `certificados`, `por-categoria`) y el detalle solo devuelven `id`, `nombre_empresa`, `ciudad`, `especialidad_producto` y `verificado`. La ciudad puede ser nula si no está registrada. Con sesión, la respuesta enriquecida omite asesores, calificación, tiempo de respuesta y `puntaje_publicidad`, y limita `perfil_publico` a la ciudad para todos, incluidas las importadoras de la competencia (desde 2026-12-10; antes una importadora veía el correo, el teléfono y la dirección de las demás). Solo el admin y la propia empresa (cuenta dueña o asesores) reciben la ficha completa. Esta protección no depende de `CHAT_SOLO_TRAS_CONEXION`.
 
 - **Resumen:** Listar Importadores
 - **Auth:** Público
@@ -41,6 +41,12 @@ Array de `ImportadorResponse`:
 | `fecha_registro` | `string` | sí |  |
 
 ---
+
+### Un solo estado de verificación (2026-12-10, revisión del 9 dic, punto 27)
+
+- Manda el sello que decide el admin (`importadores.verificado`). `altas_importadores.estado_visible` es lo que ven el expediente de la empresa y el admin: «verificada» solo con sello; las empresas anteriores al expediente, que nacieron con `estado_expediente = "verificada"` sin revisión, se muestran **«sin_verificar»** y pueden enviar su expediente. El expediente trae además `verificado`.
+- `POST /admin/importadores/{id}/verificar` deja también el expediente verificado (`estado_expediente`, `fecha_verificacion`, `proxima_verificacion_en`).
+- Mi empresa: las certificaciones que marca la empresa son «declaradas» y no las ve el comprador (el recorte de la ficha solo deja la ciudad); lo que ve son los sellos que otorga Zarpi. El tiempo de respuesta declarado es una referencia interna. Una tarjeta «Qué ve el comprador» lo explica antes y después de la Conexión.
 
 ### `GET /importadores/asesores`
 

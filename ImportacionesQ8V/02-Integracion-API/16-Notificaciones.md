@@ -127,6 +127,12 @@ Redis Pub/Sub sigue existiendo para tiempo real; la bandeja REST es la fuente de
 
 En Admin › Correos (`POST /admin/correos/masivo`, campo `buzon`) se elige el remitente; `GET /admin/correos/remitentes` lista los buzones con su dirección y su uso.
 
+### Cómo se ve el correo (desde 2026-12-10, revisión del 9 dic, punto 45)
+
+- **Plantilla** (`utils/email.py::construir_html_zarpi`): franja morada de Zarpi (`#4f06eb`), logo en **PNG** (`/brand/zarpi-wordmark.png`; Gmail y Outlook no muestran SVG), «Hola {primer nombre},» y pie «Recibes este correo porque tienes una cuenta en Zarpi».
+- **Botón con enlace directo** (`boton_html`, «Abrir en Zarpi»), con el enlace también en texto por si el botón no abre. `notificacion_service.enlace_concreto` cambia el enlace genérico por el del registro: `/ordenes` con `orden_id` → `/ordenes/{id}` (comprador e importadora); `/cotizaciones` con `cotizacion_id` → `/cotizaciones/{id}` solo para el comprador (para la importadora y el equipo esa ruta no es su detalle).
+- **Un correo por etapa:** el soporte de una etapa (`pagos_orden.agregar_soporte`) solo avisa en la app; el correo sale cuando la empresa marca la etapa y dice «La importadora adjuntó el soporte de esta etapa». La factura (soporte de «cerrada») sí va por correo, porque puede llegar antes del recibido y no hay otro aviso en ese momento.
+
 ---
 
 ## Migración

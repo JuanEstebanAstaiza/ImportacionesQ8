@@ -19,7 +19,7 @@ def correos(monkeypatch):
 
     enviados = []
 
-    def falso(destinatario, titulo, mensaje="", enlace="", buzon="notificaciones"):
+    def falso(destinatario, titulo, mensaje="", enlace="", buzon="notificaciones", **kw):
         enviados.append({"para": destinatario, "titulo": titulo, "mensaje": mensaje, "buzon": buzon})
         return True
 

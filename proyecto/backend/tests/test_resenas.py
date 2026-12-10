@@ -60,6 +60,9 @@ def _orden(db_session, solicitante_id, importador_id, estado=EstadoOrden.entrega
         estado=estado,
         precio_acordado_usd=1500.0,
         fecha_creacion=datetime.utcnow(),
+        # La valoración se habilita con el recibido confirmado por el comprador.
+        recibido_confirmado_en=datetime.utcnow() if estado in (
+            EstadoOrden.entregado.value, EstadoOrden.cerrada.value) else None,
     )
     db_session.add(orden)
     db_session.commit()
@@ -115,7 +118,17 @@ class TestQuienPuedeResenar:
         respuesta = client.post("/resenas", json=_payload(orden.id), headers=headers)
 
         assert respuesta.status_code == status.HTTP_400_BAD_REQUEST
-        assert "bodega" in respuesta.json()["detail"] or "entrega" in respuesta.json()["detail"]
+        assert "recibiste" in respuesta.json()["detail"]
+
+    def test_entregada_sin_recibido_confirmado_todavia_no_se_resena(self, client, db_session, solicitante, empresa):
+        usuario, headers = solicitante
+        importador, _ = empresa
+        orden = _orden(db_session, usuario.id, str(importador.id))
+        orden.recibido_confirmado_en = None
+        db_session.commit()
+
+        assert client.post("/resenas", json=_payload(orden.id), headers=headers).status_code == 400
+        assert client.get("/resenas/pendientes", headers=headers).json() == []
 
     def test_una_orden_solo_se_resena_una_vez(self, client, db_session, solicitante, empresa):
         usuario, headers = solicitante

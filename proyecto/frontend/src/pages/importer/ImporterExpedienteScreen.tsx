@@ -21,6 +21,8 @@ function etiquetaEstado(estado: string): string {
     en_revision: "En revisión",
     devuelto: "Devuelto para ajustes",
     verificada: "Verificada",
+    // Empresas anteriores al expediente: nadie ha revisado sus documentos (revisión 9 dic, 27).
+    sin_verificar: "Sin verificar",
     rechazada: "No aprobada",
   };
   return etiquetas[estado] ?? estado;
@@ -117,6 +119,7 @@ export function ImporterExpedienteScreen({ sb }: { sb: SidebarCtrl }) {
             {expediente.motivo_devolucion && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{expediente.motivo_devolucion}</p>}
             {expediente.proxima_verificacion_en && <p className="text-xs text-muted-foreground">Próxima revisión anual: {new Date(expediente.proxima_verificacion_en).toLocaleDateString("es-CO")}</p>}
             {expediente.faltantes.length > 0 && <p className="text-sm text-amber-700">Faltan o vencieron: {expediente.faltantes.join(", ")}</p>}
+            {expediente.estado === "sin_verificar" && <p className="text-sm text-amber-700">Tu empresa todavía no tiene el sello de verificación de Zarpi. Completa los documentos y envía el expediente para que el equipo lo revise.</p>}
             {expediente.estado === "en_revision" && <p className="text-sm text-blue-700">El equipo está revisando los documentos. Mientras tanto, la empresa no aparece en el directorio ni recibe solicitudes.</p>}
             {expediente.documentos.some((doc) => doc.por_confirmar) && <p className="text-xs text-muted-foreground">Los documentos señalados «Por confirmar» se pueden adjuntar, pero no bloquean el envío hasta que se definan los criterios pendientes.</p>}
           </Card>

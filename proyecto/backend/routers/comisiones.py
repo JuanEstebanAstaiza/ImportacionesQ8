@@ -2,14 +2,16 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from schemas.comision import (
+    ComprobanteComisionCreate,
     ConfiguracionComisionUpdate,
+    CuentaPagoComision,
     ObjecionComisionCreate,
     PagoComisionRegistro,
     ResolucionObjecionComision,
     SimulacionComision,
 )
 from services import comisiones
-from utils.dependencies import get_db, require_rol
+from utils.dependencies import get_current_user, get_db, require_rol
 
 router = APIRouter(prefix="/comisiones", tags=["Comisiones Zarpi"])
 
@@ -23,6 +25,53 @@ def mi_cuenta_comisiones(
     if not importador_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="La cuenta no pertenece a una importadora.")
     return comisiones.listar_comisiones(db, importador_id=str(importador_id))
+
+
+@router.get("/cuenta-pago")
+def cuenta_pago_comisiones(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Cuenta de Zarpi a la que la importadora paga la comisión (null si falta configurarla)."""
+    if current_user.get("rol") != "admin" and not current_user.get("importador_id"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Solo las importadoras ven la cuenta de pago de Zarpi.")
+    return {"cuenta": comisiones.cuenta_pago(db)}
+
+
+@router.put("/admin/cuenta-pago")
+def guardar_cuenta_pago_comisiones(
+    datos: CuentaPagoComision,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin")),
+):
+    try:
+        cuenta = comisiones.guardar_cuenta_pago(db, datos.model_dump(), current_user["user_id"])
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error))
+    db.commit()
+    return {"cuenta": cuenta}
+
+
+@router.post("/fracciones/{fraccion_id}/comprobante", status_code=status.HTTP_201_CREATED)
+def enviar_comprobante_comision(
+    fraccion_id: str,
+    datos: ComprobanteComisionCreate,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("importador")),
+):
+    """La importadora envía el comprobante de la transferencia a Zarpi por una fracción."""
+    importador_id = current_user.get("importador_id")
+    if not importador_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="La cuenta no pertenece a una importadora.")
+    fraccion = comisiones.fraccion_de_importador(db, fraccion_id, str(importador_id))
+    if not fraccion:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fracción no encontrada.")
+    soporte = comisiones.archivo_de_usuario(db, datos.archivo_id, str(current_user["user_id"]))
+    if not soporte:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="El comprobante no existe o no pertenece a esta cuenta.")
+    comisiones.registrar_comprobante(db, fraccion, actor_user_id=str(current_user["user_id"]), soporte=soporte)
+    db.commit()
+    return {"id": fraccion.id, "referencia": comisiones.referencia_fraccion(fraccion)}
 
 
 @router.get("/admin", dependencies=[Depends(require_rol("admin"))])

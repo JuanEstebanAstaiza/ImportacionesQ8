@@ -99,3 +99,15 @@ def test_aprobar_el_alta_verifica_la_cuenta(client, db_session, monkeypatch):
     cuenta = db_session.query(CuentaRegistrada).filter(CuentaRegistrada.importador_id == empresa.id).one()
     assert cuenta.verificada_en is not None and cuenta.verificada_por == admin.id
     assert cuenta.verificada_en <= datetime.utcnow()
+
+
+def test_sin_cuenta_registrada_el_comprador_no_puede_pagar(client, db_session):
+    empresa, _ = crear_empresa_importadora(db_session)
+    comprador, h_comprador = crear_usuario_con_token(db_session, rol="solicitante")
+    orden = _orden(db_session, empresa, comprador)
+    pagos = client.get(f"/ordenes/{orden.id}/pagos", headers=h_comprador).json()
+    assert pagos["cuenta_registrada"] is None
+    assert pagos["puede_subir"] is False
+    r = client.post(f"/ordenes/{orden.id}/pagos", json={"archivo_id": "x", "monto_cop": 1000}, headers=h_comprador)
+    assert r.status_code == 409
+    assert "Cuenta Registrada" in r.json()["detail"]

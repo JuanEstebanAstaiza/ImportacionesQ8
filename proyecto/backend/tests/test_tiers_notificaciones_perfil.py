@@ -671,3 +671,17 @@ class TestPerfilPublico:
         r = client.put("/usuarios/me", json={"importaciones_fuera_plataforma": None}, headers=headers)
         assert r.status_code == 200, r.text
         assert r.json()["importaciones_fuera_plataforma"] == 6
+
+
+def test_con_los_sellos_apagados_no_se_exige_el_nivel_minimo(client, db_session):
+    """Revisión 9 dic (30): sellos de nivel apagados = no se muestran ni bloquean."""
+    from services import configuracion
+
+    importador, _ = _empresa(db_session, tier="Silver")
+    _, headers = _cotizante(db_session, tier="Bronze", puntos=0)
+    configuracion.guardar(db_session, "modulos.sellos_tier", "0")
+    db_session.commit()
+    assert client.get("/configuracion-publica").json()["sellos_tier"] is False
+    r = client.post("/cotizaciones", json=_payload(importador.id), headers=headers)
+    assert r.status_code == 201, r.text
+    assert r.json()["bloqueada"] is False

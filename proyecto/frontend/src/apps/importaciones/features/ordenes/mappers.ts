@@ -46,8 +46,11 @@ export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Or
     created: history[0]?.fecha ? formatShortDate(history[0].fecha) : "Sin fecha registrada",
     estimated: order.tiempo_estimado_entrega || "N/D",
     quantity: quote?.minQuantity ? cantidadConUnidad(quote.minQuantity, quote.unit, true) : "N/D",
+    // Las operaciones anteriores al desglose no traen el precio sin IVA: no se pinta «— COP sin IVA».
     unitPrice: propuesta
-      ? `${pesos(propuesta.totales.unitario_sin_iva_cop)} COP sin IVA · ${pesos(propuesta.totales.unitario_cop)} COP con IVA`
+      ? (propuesta.totales.unitario_sin_iva_cop == null
+        ? `${pesos(propuesta.totales.unitario_cop)} COP con IVA`
+        : `${pesos(propuesta.totales.unitario_sin_iva_cop)} COP sin IVA · ${pesos(propuesta.totales.unitario_cop)} COP con IVA`)
       : `${order.precio_acordado_usd} USD/u`,
     totalValue: propuesta
       ? `${pesos(propuesta.totales.total_cop)} COP (IVA incluido)`
@@ -61,5 +64,7 @@ export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Or
     history,
     documents,
     conversationId: order.conversacion_id || undefined,
+    recepcion: order.recepcion ?? null,
+    cliente: order.cliente ?? null,
   };
 }

@@ -31,7 +31,8 @@ Textos de la sección: `zarpi-home-copy-v1.md` (raíz del repositorio). Código:
 - **Sector** (también en la inscripción con comprobante): qué le interesa traer. El selector usa las categorías de las importadoras (`lib/categorias.ts`: Textil, Tecnología, Televenta…) y «Otro» con texto libre. Sale en el admin, en el CSV, en el aviso al admin y en la copia a pagos@.
 - Hay dos maneras de llegar:
   - `apertura`: desde «Avísame cuando abra»;
-  - `sin_cupos`: desde la inscripción a un plan que se quedó sin cupos.
+  - `sin_cupos`: desde la inscripción a un plan que se quedó sin cupos;
+  - `marketplace` (2026-12-10): desde los botones de `/marketplace` («Avísame cuando abra», «Quiero vender aquí»). Marketplace todavía no abre, así que no hay registro: la lista se titula «Te avisamos cuando abra Zarpi Marketplace» y el correo dice lo mismo. `POST /planes/lista-espera` acepta `producto: "marketplace"`.
 - Se ve en **Admin › Planes › Lista de espera**, con la fecha, lo que la persona quiere importar y el origen. Desde ahí se descarga en CSV para compartirla con las importadoras.
 - **Cómo se guarda (sin migración):**
   - La persona queda como una inscripción en estado `lista_espera`.
@@ -40,6 +41,18 @@ Textos de la sección: `zarpi-home-copy-v1.md` (raíz del repositorio). Código:
   - El sector de una inscripción con comprobante va en la misma tabla, con la clave `inscripcion_plan.<id de la inscripción>`.
 
 La migración siembra el **Paquete Importador** y el **Plan VIP** del copy v1, sin límite de cupos. Los cupos se fijan en Admin › Planes.
+
+**Plan VIP fuera del sitio (2026-12-10, revisión del 9 dic).** La migración `20261210_0066` desactiva el VIP de COP 2.000.000 (`activo = 0`): deja de salir en «Planes» del inicio y no admite inscripciones nuevas. Las cuentas que ya lo tienen lo conservan; el admin puede volver a publicarlo desde Admin › Planes.
+
+## Pausar la venta de planes
+
+- Interruptor `venta_planes` (ver [[28-Pagos-Manuales-y-Modulos]]): está en Admin › Módulos y, desde el 2026-12-10, también arriba de **Admin › Planes** («Venta de planes abierta / en pausa»). Los dos usan el mismo `PUT /admin/modulos`.
+- Apagado:
+  - el inicio oculta la sección Planes, su pestaña y los enlaces del pie;
+  - `/planes/inscripcion` dice que no hay venta y la inscripción responde 409;
+  - los planes que ya tienen las empresas siguen vigentes.
+- «Planes gratis» (`gratuidad_planes`) es otra cosa: deja los planes sin costo, pero siguen a la venta.
+- El Plan VIP de COP 2.000.000 se desactivó con la migración `20261210_0066` (no se borró); se puede volver a publicar desde Admin › Planes.
 
 ## Saldo y cobro
 

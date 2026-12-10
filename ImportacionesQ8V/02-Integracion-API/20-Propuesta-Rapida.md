@@ -124,6 +124,14 @@ El formulario llena desde aquí la bodega, la entrega por defecto, los días de 
 
 ---
 
+### Formulario de propuesta (2026-12-10, revisión del 9 dic, punto 39)
+
+- «Llenarlas ahora» abre **Condiciones de tus propuestas en una ventana** dentro del formulario (`CondicionesEmpresa` en un `Modal`): no se sale ni se pierde lo escrito. Al cerrarla, el formulario recarga las condiciones y, si no había bodega, toma la nueva.
+- `GET /condiciones-propuesta`: si las condiciones no tienen `bodega_ciudad`, devuelve la **ciudad de la cuenta** (`usuarios.ciudad`) en su lugar.
+- La **cuenta dueña también guarda borrador** («Guardar borrador», `POST /propuestas/borrador` o `PUT /propuestas/{id}` sobre su borrador sin enviar). Antes solo el asesor redactaba borradores.
+- Las preguntas sobre la propuesta se ven **como conversación** (burbujas de comprador e importadora), sin adjuntos y con el mismo filtro de contacto. No hay chat antes de la Conexión (decisión del 10 dic).
+- La TRM sugerida no se redondea y lleva su fuente y hora (ver [[24-Eventos-y-Panel-Empresa]]).
+
 ## Ciudad de entrega de la cotización
 
 La ciudad de entrega es la base de la sección «Entrega» del formulario de la empresa.

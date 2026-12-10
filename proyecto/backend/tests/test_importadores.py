@@ -127,6 +127,32 @@ class TestListarImportadores:
         assert fila["perfil_publico"] == {"ciudad": "Bogotá"}
         assert fila["asesores"] == []
 
+    def test_la_competencia_no_ve_los_contactos_de_otra_importadora(self, client, db_session, test_importador):
+        test_importador.verificado = True
+        test_importador.puntaje_publicidad = 7
+        test_importador.perfil_publico = {"ciudad": "Bogotá", "telefono": "1234567890", "email": "persona@example.com"}
+        db_session.commit()
+        _, dueño_rival = crear_empresa_importadora(db_session, nombre_empresa="Rival")
+        headers = auth_headers_for(dueño_rival)
+        for ruta in ("/importadores", "/importadores/destacados", f"/importadores/{test_importador.id}"):
+            filas = client.get(ruta, headers=headers).json()
+            filas = filas if isinstance(filas, list) else [filas]
+            fila = next(item for item in filas if item["id"] == test_importador.id)
+            assert fila["perfil_publico"] == {"ciudad": "Bogotá"}
+            assert fila["puntaje_publicidad"] is None
+            assert fila["asesores"] == []
+
+    def test_la_propia_empresa_y_el_admin_ven_su_ficha_completa(self, client, db_session):
+        importador, dueño = crear_empresa_importadora(db_session, nombre_empresa="Propia")
+        importador.verificado = True
+        importador.perfil_publico = {"ciudad": "Cali", "telefono": "3001234567"}
+        db_session.commit()
+        fila = client.get(f"/importadores/{importador.id}", headers=auth_headers_for(dueño)).json()
+        assert fila["perfil_publico"]["telefono"] == "3001234567"
+        _, headers_admin = crear_usuario_con_token(db_session, rol="admin")
+        fila = client.get(f"/importadores/{importador.id}", headers=headers_admin).json()
+        assert fila["perfil_publico"]["telefono"] == "3001234567"
+
 class TestObtenerImportador:
     """Tests para el endpoint GET /importadores/{id}"""
     

@@ -139,6 +139,8 @@ async def _vencer_plazos_periodicamente() -> None:
     from services.cierre_sin_eleccion import revisar_pendientes
     from services.plazo_eleccion import vencer_elecciones
     from services.plazo_solicitud import vencer_solicitudes
+    from services.recepcion_operacion import revisar_pendientes as confirmar_recibidos_vencidos
+    from services.revision_solicitud import avisar_revisiones_atrasadas
     def _pasada() -> None:
         db = SessionLocal()
         try:
@@ -146,9 +148,12 @@ async def _vencer_plazos_periodicamente() -> None:
             solicitudes = vencer_solicitudes(db, ahora)
             elecciones = vencer_elecciones(db, ahora)
             avisos, cierres = revisar_pendientes(db, ahora)
-            if solicitudes or elecciones or avisos or cierres:
-                logger.info("Plazos vencidos: %s solicitudes, %s elecciones; sin elección: %s avisos, %s cerradas",
-                            solicitudes, elecciones, avisos, cierres)
+            recibidos = confirmar_recibidos_vencidos(db, ahora)
+            revisiones = avisar_revisiones_atrasadas(db, ahora)
+            if solicitudes or elecciones or avisos or cierres or recibidos or revisiones:
+                logger.info("Plazos vencidos: %s solicitudes, %s elecciones; sin elección: %s avisos, %s cerradas; "
+                            "%s recibidos confirmados solos; %s revisiones atrasadas", solicitudes, elecciones,
+                            avisos, cierres, recibidos, revisiones)
         except Exception:
             db.rollback()
             logger.exception("Falló la revisión de plazos vencidos")
@@ -420,6 +425,13 @@ def configuracion_publica(db=Depends(get_db)):
         "modulo_liquidaciones_habilitado": liquidaciones,
         # Zarpi Maquilas: apagado, desaparece del selector, del registro de maquilas y del panel.
         "modulo_maquilas_habilitado": maquilas,
+        # Vista pública: apagadas, el selector las muestra en gris y sus páginas no abren.
+        "vista_maquilas": maquilas and modulos.activo(db, "vista_maquilas"),
+        "vista_marketplace": modulos.activo(db, "vista_marketplace"),
+        # Planes en pausa: el sitio público no muestra planes ni recibe inscripciones.
+        "venta_planes": modulos.activo(db, "venta_planes"),
+        # Sellos de nivel (Bronze…Élite) y «nivel mínimo»: apagados, no se muestran (revisión 9 dic, 30).
+        "sellos_tier": modulos.activo(db, "sellos_tier"),
         # Pagos por módulo: encendidos, el comprobante confirmado frena el avance; apagados, es opcional.
         "pagos_importaciones": modulos.activo(db, "pagos_importaciones"),
         "pagos_maquilas": modulos.activo(db, "pagos_maquilas"),

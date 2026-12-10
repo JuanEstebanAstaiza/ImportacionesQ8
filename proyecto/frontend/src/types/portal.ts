@@ -78,7 +78,7 @@ export interface SidebarCtrl {
    * Productos de la suite a los que entra esta cuenta (ver shared/suite/suite.ts) y el
    * que se está usando. Con más de uno, el logo del sidebar es el selector.
    */
-  productos?: { clave: string; nombre: string; descripcion: string }[];
+  productos?: { clave: string; nombre: string; descripcion: string; /** Vista pública apagada: en gris, no abre. */ bloqueado?: boolean }[];
   producto?: string;
   onProducto?: (clave: string) => void;
   onLogout?: () => void;

@@ -180,6 +180,16 @@ export function ConfiguracionLiquidaciones() {
         </div>
       ) : (
         <>
+          {/* Reglas de «destacado» junto a los parámetros (revisión 9 dic, 22). */}
+          <div className="rounded-xl border border-border bg-white p-4 text-sm shadow-sm">
+            <p className="mb-1 font-semibold">Lotes destacados</p>
+            <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
+              <li>El vendedor lo pide al publicar («Destacar esta liquidación», hoy sin costo) y el equipo lo pone o lo quita con la estrella de «Lotes».</li>
+              <li>Un lote destacado sale primero en el catálogo y en la vista previa del inicio, ordenado por el cierre más próximo.</li>
+              <li>Solo se muestra como destacado mientras está publicado: al reservarse, venderse o vencer deja de salir arriba.</li>
+              <li>No hay límite de destacados; si son muchos, pierden el efecto.</li>
+            </ul>
+          </div>
           <div className="rounded-xl border border-border bg-white p-4 shadow-sm">
             <p className="mb-3 text-sm font-semibold">Plazos y archivos</p>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

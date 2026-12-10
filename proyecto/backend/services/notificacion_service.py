@@ -79,6 +79,20 @@ def crear_notificacion(
     return notif
 
 
+def enlace_concreto(enlace_relativo: str, data: Optional[Dict[str, Any]], rol: Optional[str]) -> str:
+    """El botón del correo lleva a la operación o a la solicitud, no al listado (revisión 9 dic, 45).
+
+    `/ordenes/{id}` abre el detalle para el comprador y para la importadora. `/cotizaciones/{id}`
+    solo es el detalle para el comprador: a la importadora y al equipo se les deja el listado.
+    """
+    data = data or {}
+    if enlace_relativo == "/ordenes" and data.get("orden_id"):
+        return f"/ordenes/{data['orden_id']}"
+    if enlace_relativo == "/cotizaciones" and data.get("cotizacion_id") and rol == "solicitante":
+        return f"/cotizaciones/{data['cotizacion_id']}"
+    return enlace_relativo
+
+
 def _despachar_canales_externos(
     db: Session,
     *,
@@ -89,6 +103,7 @@ def _despachar_canales_externos(
     whatsapp: bool = True,
     email: bool = True,
     buzon: Optional[str] = None,
+    data: Optional[Dict[str, Any]] = None,
 ) -> None:
     """Réplica la notificación por WhatsApp y correo. Nunca lanza.
 
@@ -115,6 +130,8 @@ def _despachar_canales_externos(
     destino_whatsapp = usuario.whatsapp or usuario.telefono
     indicativo = usuario.indicativo_pais_telefono
     destino_email = usuario.email
+    nombre = usuario.nombre or ""
+    enlace_relativo = enlace_concreto(enlace_relativo, data, getattr(usuario.rol, "value", usuario.rol))
     if buzon is None:
         # Toda notificación sale de notificaciones@, también la del equipo.
         # Antes lo del equipo salía de admin@, y como las respuestas de admin@
@@ -137,7 +154,8 @@ def _despachar_canales_externos(
             try:
                 from utils.email import enviar_correo_notificacion
 
-                enviar_correo_notificacion(destino_email, titulo, mensaje, enlace_relativo, buzon=buzon)
+                enviar_correo_notificacion(destino_email, titulo, mensaje, enlace_relativo, buzon=buzon,
+                                           nombre=nombre)
             except Exception:
                 logger.warning("Fallo enviando correo de notificación a %s", usuario_id, exc_info=True)
 
@@ -191,6 +209,7 @@ def notificar(
         whatsapp=whatsapp,
         email=email,
         buzon=buzon,
+        data=data,
     )
 
     return notificacion

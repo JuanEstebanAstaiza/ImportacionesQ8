@@ -15,25 +15,53 @@ import config
 logger = logging.getLogger("importacionesq8")
 
 
-def construir_html_zarpi(titulo: str, contenido_html: str) -> str:
-    """Envuelve cualquier contenido en la plantilla HTML común de Zarpi."""
-    logo_url = f"{config.FRONTEND_URL.rstrip('/')}/brand/zarpi-wordmark.svg"
+# Colores de la marca (frontend/src/styles/theme.css).
+COLOR_PRIMARIO = "#4f06eb"
+COLOR_ACENTO = "#edf953"
+COLOR_TEXTO = "#0f0f0f"
+
+
+def boton_html(texto: str, url: str) -> str:
+    """Botón con enlace directo; tabla para que Outlook lo pinte igual."""
     return (
-        '<!doctype html><html lang="es"><head><meta charset="utf-8"></head>'
-        '<body style="margin:0;background:#f4f4f5;padding:32px 16px;'
-        'font-family:Arial,sans-serif;color:#18181b;">'
-        '<div style="max-width:640px;margin:0 auto;background:#ffffff;'
-        'border:1px solid #e4e4e7;border-radius:12px;overflow:hidden;">'
-        '<div style="padding:24px 28px;border-bottom:1px solid #e4e4e7;">'
-        f'<img src="{escape(logo_url, quote=True)}" alt="Zarpi" width="132" '
-        'style="display:block;height:auto;max-width:132px;">'
-        '</div><div style="padding:28px;">'
-        f'<h1 style="margin:0 0 18px;font-size:21px;line-height:1.3;'
-        f'color:#18181b;">{escape(titulo)}</h1>'
+        '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 8px;">'
+        f'<tr><td style="background:{COLOR_PRIMARIO};border-radius:10px;">'
+        f'<a href="{escape(url, quote=True)}" style="display:inline-block;padding:13px 22px;'
+        'font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;">'
+        f'{escape(texto)}</a></td></tr></table>'
+        f'<p style="margin:0;font-size:12px;color:#71717a;">Si el botón no abre, copia este enlace: '
+        f'<a href="{escape(url, quote=True)}" style="color:{COLOR_PRIMARIO};">{escape(url)}</a></p>'
+    )
+
+
+def construir_html_zarpi(titulo: str, contenido_html: str, *, saludo: str = "") -> str:
+    """Envuelve cualquier contenido en la plantilla HTML común de Zarpi.
+
+    El logo va en PNG: Gmail y Outlook no muestran SVG (revisión 9 dic, punto 45).
+    `saludo`: nombre de la persona para abrir con «Hola …,».
+    """
+    logo_url = f"{config.FRONTEND_URL.rstrip('/')}/brand/zarpi-wordmark.png"
+    hola = (f'<p style="margin:0 0 14px;font-size:15px;">Hola {escape(saludo)},</p>' if saludo else "")
+    return (
+        '<!doctype html><html lang="es"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1"></head>'
+        '<body style="margin:0;background:#f8f8f3;padding:32px 16px;'
+        f'font-family:Arial,Helvetica,sans-serif;color:{COLOR_TEXTO};">'
+        '<div style="max-width:600px;margin:0 auto;background:#ffffff;'
+        'border:1px solid #e4e4e7;border-radius:14px;overflow:hidden;">'
+        f'<div style="height:6px;background:{COLOR_PRIMARIO};"></div>'
+        '<div style="padding:22px 28px 18px;border-bottom:1px solid #f0f0ec;">'
+        f'<img src="{escape(logo_url, quote=True)}" alt="Zarpi" width="120" height="40" '
+        'style="display:block;width:120px;height:auto;border:0;">'
+        '</div><div style="padding:26px 28px 28px;font-size:15px;line-height:1.55;">'
+        f'{hola}'
+        f'<h1 style="margin:0 0 14px;font-size:21px;line-height:1.3;'
+        f'color:{COLOR_TEXTO};">{escape(titulo)}</h1>'
         f'{contenido_html}'
-        '</div><div style="padding:18px 28px;border-top:1px solid #e4e4e7;'
+        '</div><div style="padding:16px 28px;background:#fafaf7;border-top:1px solid #f0f0ec;'
         'color:#71717a;font-size:12px;line-height:1.5;">'
-        'Este correo fue enviado por Zarpi.</div></div></body></html>'
+        'Recibes este correo porque tienes una cuenta en Zarpi. '
+        'Las mismas novedades están en la campana de la app.</div></div></body></html>'
     )
 
 
@@ -226,23 +254,31 @@ def enviar_correo_notificacion(
     mensaje: str = "",
     enlace_relativo: str = "",
     buzon: str = BUZON_POR_DEFECTO,
+    nombre: str = "",
 ) -> bool:
     """Réplica por correo de una notificación in-app.
 
-    `enlace_relativo` se resuelve contra `FRONTEND_URL` para que el usuario entre
-    directo a la pantalla correspondiente. `buzon`: ver `enviar_correo`.
+    `enlace_relativo` se resuelve contra `FRONTEND_URL` para que el botón lleve
+    directo a la pantalla (la operación, la solicitud…). `nombre`: para el «Hola».
+    `buzon`: ver `enviar_correo`.
     """
-    enlace = f"{config.FRONTEND_URL}{enlace_relativo}" if enlace_relativo else config.FRONTEND_URL
+    base = config.FRONTEND_URL.rstrip("/")
+    enlace = f"{base}{enlace_relativo}" if enlace_relativo else base
+    primer_nombre = (nombre or "").strip().split(" ")[0]
     cuerpo_texto = (
-        f"{titulo}\n\n"
+        (f"Hola {primer_nombre},\n\n" if primer_nombre else "")
+        + f"{titulo}\n\n"
         f"{mensaje}\n\n"
-        f"Entra a la plataforma: {enlace}\n\n"
+        f"Ábrelo en Zarpi: {enlace}\n\n"
         f"— Zarpi"
+    )
+    parrafos = "".join(
+        f'<p style="margin:0 0 12px;">{escape(linea)}</p>' for linea in (mensaje or "").split("\n") if linea.strip()
     )
     cuerpo_html = construir_html_zarpi(
         titulo,
-        f"<p>{escape(mensaje)}</p>"
-        f'<p><a href="{escape(enlace, quote=True)}" style="color:#4f46e5;">Entrar a la plataforma</a></p>',
+        parrafos + boton_html("Abrir en Zarpi" if enlace_relativo else "Entrar a Zarpi", enlace),
+        saludo=primer_nombre,
     )
     return enviar_correo(destinatario, f"{titulo} — Zarpi", cuerpo_texto, cuerpo_html, buzon=buzon)
 

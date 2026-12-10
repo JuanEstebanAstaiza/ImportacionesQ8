@@ -25,11 +25,12 @@ type FooterPublicoProps = {
   onPlanes: () => void;
   onPolicy: (page: LegalPage) => void;
   onTendencias: () => void;
+  ventaPlanes?: boolean;
 };
 
 const enlacePie = "hover:text-accent transition-colors text-left";
 
-function FooterPublico({ onLanding, onPlanes, onPolicy, onTendencias }: FooterPublicoProps) {
+function FooterPublico({ onLanding, onPlanes, onPolicy, onTendencias, ventaPlanes = true }: FooterPublicoProps) {
   return (
     <footer className="bg-[#0F0F0F] text-white py-10 px-6 relative overflow-hidden">
       <div className="zarpi-blob zarpi-blob-neutral absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none opacity-15 scale-125" />
@@ -43,7 +44,7 @@ function FooterPublico({ onLanding, onPlanes, onPolicy, onTendencias }: FooterPu
         <nav aria-label="Enlaces del pie" className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-white/70">
           <button onClick={onLanding} className={enlacePie}>Quiénes somos</button>
           <button onClick={onLanding} className={enlacePie}>Cómo funciona</button>
-          <button onClick={onPlanes} className={enlacePie}>Planes</button>
+          {ventaPlanes && <button onClick={onPlanes} className={enlacePie}>Planes</button>}
           <button onClick={onTendencias} className={enlacePie}>Tendencias</button>
           <button onClick={onLanding} className={enlacePie}>Contacto</button>
           <button onClick={() => onPolicy("planes")} className={enlacePie}>Condiciones de los planes</button>
@@ -63,7 +64,7 @@ function FooterPublico({ onLanding, onPlanes, onPolicy, onTendencias }: FooterPu
   );
 }
 
-export function PantallaPublica({activa,onLanding,onPlanes,onLogin,onRegister,onTendencias,onReto,onPolicy,onLiquidaciones,destinosSuite,notificationCounts,children}:{activa:"tendencias"|"reto";onLanding:()=>void;onPlanes:()=>void;onLogin:()=>void;onRegister:()=>void;onTendencias:()=>void;onReto:()=>void;onPolicy:(page:LegalPage)=>void;onLiquidaciones?:()=>void;destinosSuite?:Record<string,(()=>void)|undefined>;notificationCounts?:Record<string,number>;children:React.ReactNode}) {
+export function PantallaPublica({activa,ventaPlanes=true,onLanding,onPlanes,onLogin,onRegister,onTendencias,onReto,onPolicy,onLiquidaciones,destinosSuite,notificationCounts,children}:{activa:"tendencias"|"reto";ventaPlanes?:boolean;onLanding:()=>void;onPlanes:()=>void;onLogin:()=>void;onRegister:()=>void;onTendencias:()=>void;onReto:()=>void;onPolicy:(page:LegalPage)=>void;onLiquidaciones?:()=>void;destinosSuite?:Record<string,(()=>void)|null|undefined>;notificationCounts?:Record<string,number>;children:React.ReactNode}) {
   const { dark, toggleTheme } = useBrandTheme();
   const [menuAbierto,setMenuAbierto]=useState(false);
   const claseMenuPublico=(activo:boolean)=>clsx(
@@ -83,7 +84,7 @@ export function PantallaPublica({activa,onLanding,onPlanes,onLogin,onRegister,on
             <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} notificationCounts={notificationCounts} className="hidden md:inline-flex"/>
           </div>
           <nav className="hidden min-[1400px]:flex items-center gap-1">
-            {LANDING_TABS.map(section=>{
+            {pestanasLanding(ventaPlanes).map(section=>{
               const action=section.key==="planes"
                 ?onPlanes
                 :section.key==="tendencias"
@@ -121,7 +122,7 @@ export function PantallaPublica({activa,onLanding,onPlanes,onLogin,onRegister,on
           <div className="border-t border-border/50 bg-white/10 px-4 pb-4 pt-2 backdrop-blur-md dark:bg-black/10 min-[1400px]:hidden">
             <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} notificationCounts={notificationCounts} className="mb-2 mt-1 inline-flex md:hidden" />
             <nav aria-label="Secciones" className="flex flex-col">
-              {LANDING_TABS.map((section) => {
+              {pestanasLanding(ventaPlanes).map((section) => {
                 const action=section.key==="planes"
                   ?onPlanes
                   :section.key==="tendencias"
@@ -153,7 +154,7 @@ export function PantallaPublica({activa,onLanding,onPlanes,onLogin,onRegister,on
       </header>
       <main className="relative z-10 mx-auto max-w-6xl px-4 py-6">{children}</main>
       <div className="relative z-10">
-        <FooterPublico onLanding={onLanding} onPlanes={onPlanes} onPolicy={onPolicy} onTendencias={onTendencias} />
+        <FooterPublico onLanding={onLanding} onPlanes={onPlanes} onPolicy={onPolicy} onTendencias={onTendencias} ventaPlanes={ventaPlanes} />
       </div>
     </div>
   );
@@ -164,6 +165,8 @@ export function PantallaPublica({activa,onLanding,onPlanes,onLogin,onRegister,on
 // Textos: zarpi-home-copy-v1.md (raíz del repositorio). Los precios, lo que
 // incluye cada plan y los cupos NO están aquí: salen de Admin â€º Planes.
 type LandingTabKey=Exclude<LandingSection,"stats"|"dare">|"tendencias"|"reto";
+/** Con la venta de planes en pausa (Admin › Módulos) la pestaña Planes no aparece. */
+function pestanasLanding(ventaPlanes:boolean){return LANDING_TABS.filter(t=>t.key!=="planes"||ventaPlanes);}
 const LANDING_TABS:{key:LandingTabKey;label:string}[]=[
   {key:"home",label:"Inicio"},
   {key:"about",label:"Quiénes somos"},
@@ -228,7 +231,7 @@ function PreguntasLanding({items}:{items:PreguntaLanding[]}) {
   );
 }
 
-export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,onInscribirse,onListaEspera,onLiquidaciones,destinosSuite,notificationCounts,cotizacionesGratisLanzamiento}:{onLogin:()=>void;onRegister:()=>void;onPolicy:(page:LegalPage)=>void;onTendencias:()=>void;onReto:()=>void;onInscribirse:(clave:string)=>void;onListaEspera:()=>void;onLiquidaciones?:()=>void;destinosSuite?:Record<string,(()=>void)|undefined>;notificationCounts?:Record<string,number>;cotizacionesGratisLanzamiento:boolean}) {
+export function LandingScreen({ventaPlanes=true,onLogin,onRegister,onPolicy,onTendencias,onReto,onInscribirse,onListaEspera,onLiquidaciones,destinosSuite,notificationCounts,cotizacionesGratisLanzamiento}:{ventaPlanes?:boolean;onLogin:()=>void;onRegister:()=>void;onPolicy:(page:LegalPage)=>void;onTendencias:()=>void;onReto:()=>void;onInscribirse:(clave:string)=>void;onListaEspera:()=>void;onLiquidaciones?:()=>void;destinosSuite?:Record<string,(()=>void)|null|undefined>;notificationCounts?:Record<string,number>;cotizacionesGratisLanzamiento:boolean}) {
   const { dark, toggleTheme } = useBrandTheme();
   const [activeTab,setActiveTab]=useState<LandingTabKey>("home");
   const [menuAbierto,setMenuAbierto]=useState(false);
@@ -309,7 +312,7 @@ export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,o
   );
   const menu=(
     <>
-      {LANDING_TABS.map(section=>(
+      {pestanasLanding(ventaPlanes).map(section=>(
         <button key={section.key} onClick={()=>irA(section.key)} className={claseMenu(activeTab===section.key)}>{section.label}</button>
       ))}
     </>
@@ -355,7 +358,7 @@ export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,o
           <div className="border-t border-border/50 px-4 pb-4 pt-2 backdrop-blur-md min-[1400px]:hidden">
               <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} notificationCounts={notificationCounts} className="mb-2 mt-1 inline-flex md:hidden" />
             <nav aria-label="Secciones" className="flex flex-col">
-              {LANDING_TABS.map((section) => (
+              {pestanasLanding(ventaPlanes).map((section) => (
                 <button
                   key={section.key}
                   type="button"
@@ -457,7 +460,7 @@ export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,o
           </div>
         </section>
       )}
-      <SeccionPlanes onInscribirme={plan=>onInscribirse(plan.clave)} onCondiciones={()=>onPolicy("planes")} onAvisame={onListaEspera}/>
+      {ventaPlanes && <SeccionPlanes onInscribirme={plan=>onInscribirse(plan.clave)} onCondiciones={()=>onPolicy("planes")} onAvisame={onListaEspera}/>}
 
       {/* PARA EMPRESAS IMPORTADORAS */}
       <section className="py-20 px-6 bg-background relative overflow-hidden">
@@ -516,7 +519,7 @@ export function LandingScreen({onLogin,onRegister,onPolicy,onTendencias,onReto,o
           <nav aria-label="Enlaces del pie" className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-white/70">
             <button onClick={()=>irA("about")} className={enlacePie}>Quiénes somos</button>
             <button onClick={()=>irA("how-it-works")} className={enlacePie}>Cómo funciona</button>
-            <button onClick={irAPlanes} className={enlacePie}>Planes</button>
+            {ventaPlanes && <button onClick={irAPlanes} className={enlacePie}>Planes</button>}
             <button onClick={onTendencias} className={enlacePie}>Tendencias</button>
             <button onClick={()=>irA("contact")} className={enlacePie}>Contacto</button>
             <button onClick={()=>onPolicy("planes")} className={enlacePie}>Condiciones de los planes</button>

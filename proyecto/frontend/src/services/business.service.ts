@@ -118,6 +118,8 @@ export interface BackendCotizacion {
   resumen_comprador?: ResumenComprador | null;
   /** Solo en la cola de revisión del equipo (Z1). */
   solicitante_nombre?: string | null;
+  /** Cola de revisión del admin: importadora destino de una dirigida. */
+  importador_destino_nombre?: string | null;
   /** Estado para el comprador (C0/C2); la vista de la importadora no lo trae. */
   estado_publico?: EstadoPublicoSolicitud | null;
   /** Decisión E: cuándo se cierra sola si el comprador no elige. */
@@ -421,6 +423,11 @@ export interface BackendPanelEmpresa {
   resumen_financiero_confirmado: BackendResumenFinancieroConfirmado | null;
   pedidos_por_etapa: Record<EtapaPedido, number>;
   pedidos_entregados: number;
+  /** Las etapas y nombres de la operación (revisión 9 dic, 56). */
+  operaciones_por_etapa?: { estado: string; etiqueta: string; cantidad: number }[];
+  /** El comprador la eligió y falta que la empresa confirme (revisión 9 dic, 44). */
+  propuestas_elegidas_por_confirmar?: number;
+  elegidas_por_confirmar?: { cotizacion_id: string; propuesta_id: string; nombre_producto: string | null; confirmar_hasta: string | null; total_cop: number | null }[];
   motivos_perdida: Record<MotivoPerdida, number>;
   pendientes_responder: BackendPendienteResponder[];
   total_pendientes_responder: number;
@@ -666,8 +673,35 @@ export interface BackendOrder {
   en_disputa: boolean;
   motivo_disputa: string | null;
   conversacion_id: string | null;
+  /** «¿Lo recibiste bien?»: plazo, confirmación y novedad (desde «Entregado»). */
+  recepcion?: BackendRecepcionOrden | null;
+  /** El comprador, solo para la importadora (ya hubo Conexión). */
+  cliente?: BackendClienteOrden | null;
   historial_estados: BackendEstadoOrdenItem[];
   documentos_adjuntos: BackendDocumentoOrdenItem[];
+}
+
+export interface BackendRecepcionOrden {
+  entregado_en: string | null;
+  confirmar_hasta: string | null;
+  recibido_confirmado_en: string | null;
+  recibido_automatico: boolean;
+  novedad: string | null;
+  novedad_reportada_en: string | null;
+  novedad_abierta: boolean;
+  puede_confirmar: boolean;
+  puede_reportar: boolean;
+  /** Qué falta para que se cierre sola (la factura o el recibido), si está entregada. */
+  falta_para_cerrar: string | null;
+}
+
+export interface BackendClienteOrden {
+  nombre: string;
+  negocio: string | null;
+  ciudad: string | null;
+  email: string | null;
+  telefono: string | null;
+  whatsapp: string | null;
 }
 
 export interface UpdateOrderStatusPayload {

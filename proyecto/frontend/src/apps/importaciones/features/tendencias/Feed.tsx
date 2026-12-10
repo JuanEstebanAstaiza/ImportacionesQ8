@@ -99,7 +99,7 @@ function Tarjeta({
         <p className="line-clamp-1 text-xs text-muted-foreground dark:text-white/60">{textoOrigen(item)}</p>
         <p className="mt-auto flex items-center gap-1 pt-1 text-xs text-muted-foreground dark:text-white/75">
           <Users className="h-3.5 w-3.5 shrink-0" />
-          <span className="line-clamp-2">{textoCotizaciones(item.cotizaciones_semana)}</span>
+          <span className="line-clamp-2">{textoCotizaciones(item.cotizaciones_semana, item.cotizaciones_total)}</span>
         </p>
         {mostrarBoton ? (
           <button

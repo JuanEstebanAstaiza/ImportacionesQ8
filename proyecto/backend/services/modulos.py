@@ -95,6 +95,30 @@ MODULOS = {
         "Conecta a clientes con maquiladoras verificadas para fabricar su marca. Apagado, desaparece del "
         "selector y del panel, y su API responde 404; los datos se conservan en su base aparte.",
     ),
+    "vista_maquilas": (
+        "modulos.vista_maquilas",
+        "Maquilas visible al público",
+        "Apagado, Maquilas sale en gris («Próximamente») en el selector de productos y su página pública y el "
+        "registro de maquilas no abren. Las maquiladoras y el equipo siguen entrando a lo suyo.",
+    ),
+    "vista_marketplace": (
+        "modulos.vista_marketplace",
+        "Marketplace visible al público",
+        "Apagado, Marketplace sale en gris («Próximamente») en el selector de productos y su página no abre.",
+    ),
+    "venta_planes": (
+        "modulos.venta_planes",
+        "Venta de planes",
+        "Encendida, el inicio muestra los planes y se aceptan inscripciones. Apagada (planes en pausa), el "
+        "sitio público deja de mostrar planes y precios y no recibe inscripciones; los planes vigentes siguen.",
+    ),
+    "sellos_tier": (
+        "modulos.sellos_tier",
+        "Sellos de nivel del comprador",
+        "Encendido, se ven los sellos Bronze, Silver, Gold y Élite y el «nivel mínimo» que pide cada importadora. "
+        "Apagado (por ejemplo, con los planes en pausa), no se muestran en ninguna pantalla y el nivel mínimo "
+        "no se exige al enviar una solicitud dirigida. El nivel se sigue calculando por detrás.",
+    ),
 }
 
 GRATUIDADES = {

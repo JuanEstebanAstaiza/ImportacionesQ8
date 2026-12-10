@@ -18,6 +18,7 @@ Un cambio aplica a lo que ocurra después. Los plazos ya fijados en una solicitu
 | `dias_pagar_fraccion` | 2 días hábiles | 1–15 | `vence_en` de cada fracción de comisión |
 | `dias_revision_expediente` | 5 días hábiles | 1–20 | Plazo que ve la importadora mientras revisan su alta |
 | `dias_cierre_sin_eleccion` | 5 días hábiles | 1–30 | Decisión E: cierre automático sin elección (fase 7) |
+| `dias_confirmar_recibido` | 5 días hábiles | 1–15 | Desde «Entregado»: el comprador confirma el recibido o reporta una novedad; sin respuesta se confirma solo ([[30-Pago-de-Ordenes]]) |
 | `abiertas_por_comprador` | 2 | 1–10 | Límite de solicitudes abiertas en curso (409 al crear la siguiente) |
 | `propuestas_por_abierta` | 2 | 1–10 | Cupos de propuesta por abierta: la siguiente da 409 ([[05-Cotizaciones-y-Propuestas#Cupos de propuesta y versiones (desde 2026-12-08)]]) |
 | `cerrar_cupo_al_elegir` | apagado | sí / no | Decisión J (abierta): encendido, al elegir el comprador la abierta deja de recibir propuestas aunque quede cupo |

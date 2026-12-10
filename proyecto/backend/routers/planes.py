@@ -77,6 +77,8 @@ class DatosListaEspera(BaseModel):
     sector: str = Field(..., max_length=80)
     interes: str = Field(..., min_length=3, max_length=500)  # «¿Qué te gustaría importar?»
     acepto_datos: bool
+    # De qué página llega: sin valor, la apertura de Zarpi; «marketplace», Zarpi Marketplace.
+    producto: Optional[Literal["marketplace"]] = None
 
     @model_validator(mode="after")
     def validar(self):
@@ -177,6 +179,7 @@ def listar_planes(db: Session = Depends(get_db)):
         "planes": svc.listar(db),
         "datos_pago": comprobantes.datos_pago(db),
         "gratuidad_activa": modulos.activo(db, "gratuidad_planes"),
+        "venta_activa": modulos.activo(db, "venta_planes"),
     }
 
 
@@ -191,6 +194,11 @@ async def inscribirse(
     current_user: Optional[dict] = Depends(get_optional_current_user),
 ):
     """Inscripción pública; el comprobante se exige solo cuando el plan es pago."""
+    from services import modulos
+
+    if not modulos.activo(db, "venta_planes"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="La venta de planes está en pausa. Déjanos tus datos en la lista de espera.")
     limpios = _datos(datos)
     plan = svc.por_clave(db, clave)
     contenido = await comprobante.read(svc.MAX_COMPROBANTE_BYTES + 1) if comprobante else None
@@ -214,8 +222,10 @@ async def entrar_lista_espera_apertura(
 ):
     """«Avísame cuando abra»: lista de espera de la apertura al público."""
     plan = svc.plan_de_la_apertura(db)
-    ins = svc.lista_espera(db, plan, datos.model_dump(), _usuario_opcional(db, current_user),
-                           origen=svc.ORIGEN_APERTURA)
+    limpios = datos.model_dump()
+    producto = limpios.pop("producto", None)
+    ins = svc.lista_espera(db, plan, limpios, _usuario_opcional(db, current_user),
+                           origen=svc.ORIGEN_MARKETPLACE if producto == "marketplace" else svc.ORIGEN_APERTURA)
     db.commit()
     return {"id": ins.id, "estado": ins.estado}
 
@@ -231,7 +241,9 @@ async def entrar_lista_espera(
 ):
     """Lista de espera de un plan sin cupos."""
     plan = svc.por_clave(db, clave)
-    ins = svc.lista_espera(db, plan, datos.model_dump(), _usuario_opcional(db, current_user))
+    limpios = datos.model_dump()
+    limpios.pop("producto", None)
+    ins = svc.lista_espera(db, plan, limpios, _usuario_opcional(db, current_user))
     db.commit()
     return {"id": ins.id, "estado": ins.estado}
 

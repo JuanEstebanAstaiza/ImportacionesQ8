@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   Banknote,
+  CheckCircle2,
   Clock,
   FileText,
   Hourglass,
@@ -19,6 +20,7 @@ import {
   type EtapaPedido,
   type MotivoPerdida,
 } from "@/services/business.service";
+import { formatFechaColombia } from "@/utils/format";
 
 /**
  * Panel comercial de la empresa importadora.
@@ -126,9 +128,14 @@ export function PanelEmpresa({
     );
   }
 
-  const enProceso = ETAPAS.reduce((total, e) => total + (panel.pedidos_por_etapa[e.clave] ?? 0), 0);
+  // Mismas etapas y nombres que la operación; si el backend es anterior, las de antes.
+  const etapasOperacion = panel.operaciones_por_etapa?.length
+    ? panel.operaciones_por_etapa.map((e) => ({ clave: e.estado, etiqueta: e.etiqueta, n: e.cantidad }))
+    : ETAPAS.map((e) => ({ clave: e.clave, etiqueta: e.etiqueta, n: panel.pedidos_por_etapa[e.clave] ?? 0 }));
+  const elegidas = panel.elegidas_por_confirmar ?? [];
+  const enProceso = etapasOperacion.reduce((total, e) => total + e.n, 0);
   const perdidas = MOTIVOS.reduce((total, m) => total + (panel.motivos_perdida[m.clave] ?? 0), 0);
-  const maxEtapa = Math.max(1, ...ETAPAS.map((e) => panel.pedidos_por_etapa[e.clave] ?? 0));
+  const maxEtapa = Math.max(1, ...etapasOperacion.map((e) => e.n));
   const urgentes = panel.pendientes_responder.filter((p) => p.nivel === "urgente").length;
 
   const cierre = panel.cierre_uno_de_cada
@@ -168,7 +175,7 @@ export function PanelEmpresa({
           detalle={panel.tasa_respuesta_pct !== null ? `Respondes el ${Math.round(panel.tasa_respuesta_pct)} %` : undefined} />
         <Metrica icono={<Send className="h-5 w-5" />} color="bg-emerald-50 text-emerald-600" etiqueta="Propuestas enviadas" valor={String(panel.propuestas_enviadas)}
           detalle={`${panel.propuestas_aceptadas} aceptadas · ${panel.propuestas_descartadas} no elegidas`} />
-        <Metrica icono={<Percent className="h-5 w-5" />} color="bg-purple-50 text-purple-600" etiqueta="Propuesta a pedido"
+        <Metrica icono={<Percent className="h-5 w-5" />} color="bg-purple-50 text-purple-600" etiqueta="Propuesta a operación"
           valor={panel.conversion_pct !== null ? `${panel.conversion_pct.toLocaleString("es-CO", { maximumFractionDigits: 1 })} %` : "—"} detalle={cierre} />
         <Metrica icono={<Target className="h-5 w-5" />} color="bg-cyan-50 text-cyan-600" etiqueta="Tasa de respuesta"
           valor={panel.tasa_respuesta_pct !== null ? `${Math.round(panel.tasa_respuesta_pct)} %` : "—"} detalle="Propuestas enviadas ÷ solicitudes recibidas" />
@@ -176,8 +183,28 @@ export function PanelEmpresa({
           valor={pesos(panel.valor_esperando_cop)} detalle={`${panel.propuestas_esperando} ${panel.propuestas_esperando === 1 ? "propuesta" : "propuestas"}`} />
         <Metrica icono={<Clock className="h-5 w-5" />} color="bg-sky-50 text-sky-600" etiqueta="Tiempo promedio de respuesta"
           valor={panel.tiempo_promedio_respuesta_horas === null ? "—" : panel.tiempo_promedio_respuesta_horas < 1 ? "< 1 h" : `${panel.tiempo_promedio_respuesta_horas.toLocaleString("es-CO", { maximumFractionDigits: 1 })} h`} detalle={`${chatsActivos} chats activos`} />
+        <Metrica icono={<CheckCircle2 className="h-5 w-5" />} color="bg-amber-50 text-amber-700" etiqueta="Elegidas, por confirmar"
+          valor={String(panel.propuestas_elegidas_por_confirmar ?? 0)} detalle={elegidas.length ? "El comprador te eligió: confirma antes del plazo" : undefined} />
         <Metrica icono={<Users className="h-5 w-5" />} color="bg-lime-50 text-lime-600" etiqueta="Equipo conectado" valor={String(asesoresConectados)} />
       </div>
+
+      {elegidas.length ? (
+        <section className="rounded-xl border border-amber-200 bg-amber-50/60 p-5 shadow-sm dark:border-accent/40 dark:bg-accent/5" aria-labelledby="elegidas-por-confirmar">
+          <h2 id="elegidas-por-confirmar" className="text-sm font-semibold">Elegidas, por confirmar</h2>
+          <p className="mb-3 text-xs text-muted-foreground">El comprador eligió tu propuesta. Si no confirmas a tiempo, la elección se cancela sola.</p>
+          <div className="divide-y divide-amber-200/70 dark:divide-border">
+            {elegidas.map((e) => (
+              <button key={e.propuesta_id} type="button" onClick={onAbrirSolicitudes} className="flex w-full items-center justify-between gap-3 py-2 text-left text-sm hover:opacity-80">
+                <span className="min-w-0 truncate font-medium">{e.nombre_producto || "Solicitud"}</span>
+                <span className="flex-shrink-0 text-xs text-muted-foreground">
+                  {e.total_cop ? `${pesos(e.total_cop)} · ` : ""}
+                  {e.confirmar_hasta ? `Confirma antes del ${formatFechaColombia(e.confirmar_hasta)}` : "Confirma cuanto antes"}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {panel.resumen_financiero_confirmado ? (
         <section className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-5 shadow-sm" aria-labelledby="resumen-financiero-confirmado">
@@ -239,15 +266,15 @@ export function PanelEmpresa({
         <div className="space-y-6">
           <div className="rounded-xl border border-border bg-white p-5 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-sm font-semibold"><ShoppingCart className="h-4 w-4 text-primary dark:text-accent" />Pedidos en proceso</h2>
+              <h2 className="flex items-center gap-2 text-sm font-semibold"><ShoppingCart className="h-4 w-4 text-primary dark:text-accent" />Operaciones en curso</h2>
               <button type="button" onClick={onAbrirPedidos} className="text-xs font-medium text-primary dark:text-accent">{enProceso} en curso</button>
             </div>
             <div className="space-y-2">
-              {ETAPAS.map((e) => {
-                const n = panel.pedidos_por_etapa[e.clave] ?? 0;
+              {etapasOperacion.map((e) => {
+                const n = e.n;
                 return (
                   <div key={e.clave} className="flex items-center gap-3 text-sm">
-                    <span className="w-28 flex-shrink-0 text-xs text-muted-foreground">{e.etiqueta}</span>
+                    <span className="w-36 flex-shrink-0 text-xs text-muted-foreground">{e.etiqueta}</span>
                     <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
                       <div className="h-full rounded-full bg-primary dark:bg-accent" style={{ width: `${(n / maxEtapa) * 100}%` }} />
                     </div>
@@ -256,7 +283,7 @@ export function PanelEmpresa({
                 );
               })}
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">{panel.pedidos_entregados} {panel.pedidos_entregados === 1 ? "pedido entregado" : "pedidos entregados"}</p>
+            <p className="mt-3 text-xs text-muted-foreground">{panel.pedidos_entregados} {panel.pedidos_entregados === 1 ? "operación entregada" : "operaciones entregadas"}</p>
           </div>
 
           <div className="rounded-xl border border-border bg-white p-5 shadow-sm">

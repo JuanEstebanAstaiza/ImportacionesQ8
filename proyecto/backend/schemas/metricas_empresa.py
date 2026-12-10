@@ -54,6 +54,20 @@ class ResumenFinancieroConfirmado(BaseModel):
     monto_pendiente_confirmado_cop: float
 
 
+class OperacionesEtapa(BaseModel):
+    estado: str
+    etiqueta: str
+    cantidad: int
+
+
+class ElegidaPorConfirmar(BaseModel):
+    cotizacion_id: str
+    propuesta_id: str
+    nombre_producto: Optional[str] = None
+    confirmar_hasta: Optional[datetime] = None
+    total_cop: Optional[float] = None
+
+
 class PanelEmpresaResponse(BaseModel):
     """Panel comercial de la empresa importadora, en pesos colombianos.
 
@@ -89,6 +103,11 @@ class PanelEmpresaResponse(BaseModel):
     # compra, embarque, transito, nacionalizacion, entrega
     pedidos_por_etapa: Dict[str, int]
     pedidos_entregados: int
+    # Las etapas y nombres de la operación (Anticipo pendiente, En producción…).
+    operaciones_por_etapa: List[OperacionesEtapa] = []
+    # El comprador la eligió y falta que la empresa confirme.
+    propuestas_elegidas_por_confirmar: int = 0
+    elegidas_por_confirmar: List[ElegidaPorConfirmar] = []
 
     # precio, tiempo, condiciones, otro, sin_motivo
     motivos_perdida: Dict[str, int]

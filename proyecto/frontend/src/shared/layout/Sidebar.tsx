@@ -21,7 +21,7 @@ export function Sidebar({active,onNav,pinned,onToggle,navItems,onLogout,onLogout
     {key:"gestion",label:"Gestión",icon:Building2,items:["admin-solicitudes","admin-empresas","admin-presentaciones","admin-asignacion","admin-usuarios","admin-cotizantes"]},
     {key:"comunicacion",label:"Comunicación",icon:MessageSquare,items:["admin-correos","admin-soporte","chats","documentos"]},
     {key:"contenido",label:"Contenido",icon:Layers,items:["admin-landing","admin-tendencias","admin-tendencias-aprobacion","diseno","admin-reto"]},
-    {key:"finanzas",label:"Suscripciones",icon:WalletCards,items:["admin-pagos","admin-planes","admin-cursos","admin-cursos-accesos"]},
+    {key:"finanzas",label:"Cobros y planes",icon:WalletCards,items:["admin-comisiones","admin-pagos","admin-planes","admin-cursos","admin-cursos-accesos"]},
     {key:"configuracion",label:"Configuración",icon:ToggleRight,items:["admin-certificaciones","admin-respaldos","admin-tipografia","admin-modulos","admin-parametros-importacion"]},
     // Un grupo por cada módulo de la suite (shared/suite/suite.ts): el panel admin es
     // uno solo para todos. Un módulo apagado no aporta entradas y su grupo no se pinta.
@@ -58,17 +58,26 @@ export function Sidebar({active,onNav,pinned,onToggle,navItems,onLogout,onLogout
         <style>{`@media (max-width: 767px) { body:has(.zarpi-mobile-nav) main { padding-bottom: 5rem; } }`}</style>
         {mobileMore && (
           <div className="max-h-[60vh] overflow-y-auto border-b border-border p-3">
-            <div className="grid grid-cols-2 gap-1">
-              {navItems.map(({key,label,icon:Icon})=>(
-                <button key={key} type="button" onClick={()=>{setMobileMore(false);onNav(key);}} className="flex min-w-0 items-center gap-2 rounded-lg p-2 text-left text-sm hover:bg-muted" aria-current={active===key?"page":undefined}>
-                  <Icon className="h-4 w-4 shrink-0"/><span className="min-w-0 break-words leading-tight">{label}</span>
-                </button>
-              ))}
-            </div>
+            {/* En el admin, «Más» va por los mismos grupos del menú de escritorio (revisión 9 dic, 31). */}
+            {(isAdminNavigation
+              ? [{key:"inicio",label:"",items:["admin-dashboard"]},...adminGroups].map(grupo=>({titulo:grupo.label,items:navItems.filter(item=>grupo.items.includes(item.key))}))
+              : [{titulo:"",items:navItems}]
+            ).filter(grupo=>grupo.items.length>0).map(grupo=>(
+              <div key={grupo.titulo||"todo"} className="mb-1">
+                {grupo.titulo && <p className="px-2 pt-2 text-xs font-semibold text-muted-foreground">{grupo.titulo}</p>}
+                <div className="grid grid-cols-2 gap-1">
+                  {grupo.items.map(({key,label,icon:Icon})=>(
+                    <button key={key} type="button" onClick={()=>{setMobileMore(false);onNav(key);}} className="flex min-w-0 items-center gap-2 rounded-lg p-2 text-left text-sm hover:bg-muted" aria-current={active===key?"page":undefined}>
+                      <Icon className="h-4 w-4 shrink-0"/><span className="min-w-0 break-words leading-tight">{label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
             {productos && productos.length>1 && onProducto && (
               <div className="mt-2 border-t border-border pt-2">
                 <p className="px-2 text-xs text-muted-foreground">Módulos</p>
-                {productos.map(item=><button key={item.clave} type="button" onClick={()=>{setMobileMore(false);onProducto(item.clave);}} className="block w-full rounded-lg p-2 text-left text-sm hover:bg-muted" aria-current={producto===item.clave?"page":undefined}><span className="block break-words leading-tight">{item.nombre}</span></button>)}
+                {productos.map(item=><button key={item.clave} type="button" disabled={item.bloqueado} onClick={()=>{setMobileMore(false);onProducto(item.clave);}} className="block w-full rounded-lg p-2 text-left text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent" aria-current={producto===item.clave?"page":undefined}><span className="block break-words leading-tight">{item.nombre}{item.bloqueado?" · Próximamente":""}</span></button>)}
               </div>
             )}
             {showSoporte && onSoporte && <button type="button" onClick={()=>{setMobileMore(false);onSoporte();}} className="block w-full rounded-lg p-2 text-left text-sm hover:bg-muted">Soporte técnico</button>}
@@ -176,7 +185,7 @@ export function Sidebar({active,onNav,pinned,onToggle,navItems,onLogout,onLogout
                                   )}
                                 >
                                   <Icon className={clsx("w-4 h-4 flex-shrink-0",isActive&&"text-primary dark:text-accent")}/>
-                                  <span className="whitespace-nowrap">{label}</span>
+                                  <span className="min-w-0 text-left leading-tight">{label}</span>
                                   {isActive&&<span className="ml-auto w-1 h-4 rounded-full bg-primary dark:bg-accent flex-shrink-0"/>}
                                 </button>
                               );

@@ -174,6 +174,43 @@ def item_o_404(db: Session, item_id: str) -> TendenciaItem:
     return item
 
 
+def _requisitos_json(valores) -> Optional[str]:
+    limpios = [str(v).strip()[:60] for v in (valores or []) if str(v).strip()]
+    return json.dumps(limpios[:6], ensure_ascii=False) if limpios else None
+
+
+def datos_mercado(db: Session, item: TendenciaItem) -> Optional[Dict]:
+    """Precios, mínimo, requisitos y embarque que el equipo cargó (revisión 9 dic, 52).
+
+    El margen es aproximado y sobre el precio FOB convertido con la TRM del día: no
+    incluye flete, aranceles ni IVA, y así se rotula en la ficha.
+    """
+    try:
+        requisitos = json.loads(item.requisitos) if item.requisitos else []
+    except ValueError:
+        requisitos = []
+    datos = {
+        "precio_fob_usd": item.precio_fob_usd,
+        "precio_venta_cop": item.precio_venta_cop,
+        "cantidad_minima": item.cantidad_minima,
+        "cantidad_unidad": item.cantidad_unidad,
+        "requisitos": requisitos,
+        "tiempo_embarque": item.tiempo_embarque,
+        "margen_fob_pct": None,
+        "trm": None,
+    }
+    if item.precio_fob_usd and item.precio_venta_cop:
+        from services.trm import obtener_trm
+
+        trm = obtener_trm(db)["valor"]
+        costo = float(item.precio_fob_usd) * trm
+        datos["margen_fob_pct"] = round((item.precio_venta_cop - costo) / item.precio_venta_cop * 100, 1)
+        datos["trm"] = trm
+    if not any(v for k, v in datos.items() if k not in ("margen_fob_pct", "trm")):
+        return None
+    return datos
+
+
 def editar(db: Session, item: TendenciaItem, usuario: Usuario, cambios: Dict) -> TendenciaItem:
     if "portada_url" in cambios:
         cambios["portada_url"] = validar_archivo_propio(db, cambios["portada_url"], usuario)
@@ -183,8 +220,10 @@ def editar(db: Session, item: TendenciaItem, usuario: Usuario, cambios: Dict) ->
         codigo = enlaces_video.codigo_desde_embed_instagram(cambios["embed_html"])
         if codigo != item.id_video_plataforma:
             raise _error(status.HTTP_400_BAD_REQUEST, "El código de inserción no corresponde a esta publicación")
+    if "requisitos" in cambios:
+        cambios["requisitos"] = _requisitos_json(cambios["requisitos"])
     for campo, valor in cambios.items():
-        setattr(item, campo, valor.strip() if isinstance(valor, str) else valor)
+        setattr(item, campo, (valor.strip() or None) if isinstance(valor, str) else valor)
     item.fecha_actualizacion = datetime.utcnow()
     return item
 
@@ -521,6 +560,7 @@ def ficha(db: Session, item: TendenciaItem) -> Dict:
         "autor_plataforma": item.autor_plataforma,
         "por_que_tendencia": item.por_que_tendencia,
         "ojo_antes": item.ojo_antes,
+        "mercado": datos_mercado(db, item),
         "descripcion": item.descripcion,
         "imagenes": imagenes_de(item),
         "pie": f"{'El pin' if item.plataforma == 'pinterest' else 'El video'} pertenece a su autor y se "
@@ -666,6 +706,12 @@ def crear_del_equipo(db: Session, usuario: Usuario, datos: Dict) -> TendenciaIte
         descripcion=(datos.get("descripcion") or "").strip()[:4000] or None,
         por_que_tendencia=(datos.get("por_que_tendencia") or "").strip()[:200] or None,
         ojo_antes=(datos.get("ojo_antes") or "").strip()[:200] or None,
+        precio_fob_usd=datos.get("precio_fob_usd"),
+        precio_venta_cop=datos.get("precio_venta_cop"),
+        cantidad_minima=datos.get("cantidad_minima"),
+        cantidad_unidad=(datos.get("cantidad_unidad") or "").strip()[:20] or None,
+        requisitos=_requisitos_json(datos.get("requisitos")),
+        tiempo_embarque=(datos.get("tiempo_embarque") or "").strip()[:60] or None,
         portada_url=portada,
         imagenes=json.dumps(imagenes) if imagenes else None,
         aprobado_por=usuario.id,

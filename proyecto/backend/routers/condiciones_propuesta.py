@@ -20,9 +20,17 @@ def _empresa(current_user: dict) -> str:
     return importador_id
 
 
-def _respuesta(db: Session, importador_id: str) -> dict:
+def _respuesta(db: Session, importador_id: str, usuario_id: str = "") -> dict:
+    datos = fp.condiciones_de(db, importador_id).model_dump()
+    if not datos.get("bodega_ciudad"):
+        # Sin bodega en las condiciones, la ciudad de la cuenta (revisión 9 dic, 39).
+        from models.usuario import Usuario
+
+        usuario = db.query(Usuario).filter(Usuario.id == str(usuario_id)).first() if usuario_id else None
+        if usuario is not None and (usuario.ciudad or "").strip():
+            datos["bodega_ciudad"] = usuario.ciudad.strip()
     return {
-        **fp.condiciones_de(db, importador_id).model_dump(),
+        **datos,
         # Para avisar en el formulario que conviene llenarlas antes de proponer.
         "configuradas": fp.tiene_condiciones(db, importador_id),
     }
@@ -31,7 +39,7 @@ def _respuesta(db: Session, importador_id: str) -> dict:
 @router.get("")
 def ver_condiciones(db: Session = Depends(get_db),
                     current_user: dict = Depends(require_rol_in("importador", "asesor"))):
-    return _respuesta(db, _empresa(current_user))
+    return _respuesta(db, _empresa(current_user), str(current_user.get("user_id") or ""))
 
 
 @router.put("")

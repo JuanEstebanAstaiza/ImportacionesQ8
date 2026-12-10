@@ -11,6 +11,7 @@ import {
 import { abrirArchivoEnPestana } from "@/utils/abrir-archivo";
 
 import { ConfiguracionComision } from "./ConfiguracionComision";
+import { CuentaPagoZarpiForm } from "./CuentaPagoZarpiForm";
 
 const COP = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
 
@@ -98,6 +99,7 @@ export function ComisionesAdminTab() {
       </div>
 
       <ConfiguracionComision />
+      <CuentaPagoZarpiForm />
 
       {error ? <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div> : null}
       {cargando ? <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">Cargando...</p> : null}
@@ -149,7 +151,22 @@ export function ComisionesAdminTab() {
                     <p className="mt-1 text-xs text-muted-foreground">
                       Total {COP.format(fraccion.total_cop)} · vence {fechaCorta(fraccion.vence_en)} · factura pendiente de revisión jurídica
                     </p>
-                    {fraccion.referencia_pago ? <p className="mt-1 text-xs text-muted-foreground">Referencia: {fraccion.referencia_pago}</p> : null}
+                    {fraccion.referencia ? <p className="mt-1 text-xs text-muted-foreground">Referencia esperada: {fraccion.referencia}</p> : null}
+                    {fraccion.referencia_pago ? <p className="mt-1 text-xs text-muted-foreground">Referencia registrada: {fraccion.referencia_pago}</p> : null}
+                    {fraccion.comprobante_enviado ? (
+                      <button
+                        type="button"
+                        className="mt-1 inline-flex items-center gap-1 text-xs text-primary underline"
+                        onClick={async () => {
+                          const archivo = fraccion.comprobante_enviado!.archivo;
+                          const resultado = await abrirArchivoEnPestana(archivo.url, archivo.nombre ?? "Comprobante de comisión");
+                          if (!resultado.ok) toast.error(resultado.motivo ?? "No se pudo abrir el comprobante.");
+                        }}
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        Comprobante enviado el {fechaCorta(fraccion.comprobante_enviado.fecha)}
+                      </button>
+                    ) : null}
                   </div>
                   {fraccion.estado !== "pagada" ? (
                     <div className="flex flex-wrap items-center gap-2">

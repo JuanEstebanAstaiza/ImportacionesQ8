@@ -26,6 +26,10 @@ from utils.dias_habiles import horas_habiles
 # En horas hábiles (sin fines de semana ni festivos): 1 y 2 días hábiles.
 HORAS_ATENCION = 24
 HORAS_URGENTE = 48
+# Etapas de una operación en curso, en el orden de `pagos_orden.ETAPAS`.
+ESTADOS_EN_CURSO = (
+    "cotizacion_aceptada", "en_produccion", "transito_internacional", "aduana_nacionalizacion", "bodega_local",
+)
 ESTADOS_SIN_CERRAR = (
     EstadoCotizacion.dirigida.value,
     EstadoCotizacion.abierta.value,
@@ -47,6 +51,20 @@ def _en_pesos(evento: Evento, trm_actual: float) -> Optional[float]:
     if evento.monto_usd is not None:
         return float(evento.monto_usd) * trm_actual
     return None
+
+
+def total_cop_propuesta(propuesta: Optional[Propuesta]) -> Optional[float]:
+    """El total en COP que vio el comprador (`totales.total_cop` de la propuesta v2).
+
+    Revisión 9 dic (37): el panel sumaba USD × TRM de hoy y no cuadraba con la propuesta.
+    """
+    if propuesta is None:
+        return None
+    from services.formulario_propuesta import leer
+
+    datos = leer(propuesta.condiciones_adicionales)
+    total = ((datos or {}).get("totales") or {}).get("total_cop")
+    return float(total) if isinstance(total, (int, float)) and total > 0 else None
 
 
 def _pct(parte: int, total: int) -> Optional[float]:
@@ -150,7 +168,15 @@ def panel_empresa(db: Session, importador_id: str, dias: int = 90, ahora: Option
         for cid in respondidas if primera_envio[cid].fecha >= recibidas[cid]
     ]
 
-    valores_cerrados = [v for v in (_en_pesos(e, trm_actual) for e in aceptadas) if v is not None]
+    propuestas_aceptadas = {
+        p.id: p for p in db.query(Propuesta).filter(Propuesta.id.in_([e.propuesta_id for e in aceptadas]))
+    } if aceptadas else {}
+    valores_cerrados = [
+        v for v in (
+            total_cop_propuesta(propuestas_aceptadas.get(e.propuesta_id)) or _en_pesos(e, trm_actual)
+            for e in aceptadas
+        ) if v is not None
+    ]
 
     # Propuestas que esperan al comprador: su último monto enviado o editado.
     esperando = db.query(Propuesta).join(Cotizacion, Cotizacion.id == Propuesta.cotizacion_id).filter(
@@ -158,6 +184,9 @@ def panel_empresa(db: Session, importador_id: str, dias: int = 90, ahora: Option
         Propuesta.estado == EstadoPropuesta.pendiente.value,
         Cotizacion.estado.in_(ESTADOS_SIN_CERRAR),
     ).all()
+    # Elegidas por el comprador y sin confirmar: esperan a la empresa, no al comprador (revisión 9 dic, 44).
+    elegidas = [p for p in esperando if p.preaceptada_por_solicitante and not p.preaceptada_por_empresa]
+    esperando = [p for p in esperando if not (p.preaceptada_por_solicitante and not p.preaceptada_por_empresa)]
     ultimo_monto: Dict[str, Evento] = {}
     if esperando:
         for e in db.query(Evento).filter(
@@ -168,17 +197,33 @@ def panel_empresa(db: Session, importador_id: str, dias: int = 90, ahora: Option
     valor_esperando = 0.0
     for p in esperando:
         evento = ultimo_monto.get(p.id)
-        valor = _en_pesos(evento, trm_actual) if evento else None
+        valor = total_cop_propuesta(p) or (_en_pesos(evento, trm_actual) if evento else None)
         valor_esperando += valor if valor is not None else float(p.precio_ofrecido_usd or 0) * trm_actual
+    elegidas_por_confirmar = []
+    for p in sorted(elegidas, key=lambda x: x.confirmar_hasta or ahora):
+        cotizacion = db.query(Cotizacion).filter(Cotizacion.id == p.cotizacion_id).first()
+        elegidas_por_confirmar.append({
+            "cotizacion_id": p.cotizacion_id,
+            "propuesta_id": p.id,
+            "nombre_producto": cotizacion.nombre_producto if cotizacion else None,
+            "confirmar_hasta": p.confirmar_hasta,
+            "total_cop": total_cop_propuesta(p),
+        })
+
+    from services.pagos_orden import ETAPAS as NOMBRES_ETAPA
 
     etapas = Counter()
+    por_estado = Counter()
     entregados = 0
     for (estado,) in db.query(Orden.estado).filter(Orden.importador_id == importador_id):
-        etapa = ETAPA_POR_ESTADO_ORDEN.get(getattr(estado, "value", estado))
+        valor_estado = getattr(estado, "value", estado)
+        etapa = ETAPA_POR_ESTADO_ORDEN.get(valor_estado)
         if etapa == "entregado":
             entregados += 1
         elif etapa:
             etapas[etapa] += 1
+        if valor_estado in ESTADOS_EN_CURSO:
+            por_estado[valor_estado] += 1
 
     motivos = Counter(e.motivo or "sin_motivo" for e in descartadas)
     pendientes = _pendientes(db, importador_id, ahora)
@@ -206,6 +251,12 @@ def panel_empresa(db: Session, importador_id: str, dias: int = 90, ahora: Option
         # primer abono registrado. Nunca se infiere desde una propuesta aceptada.
         "resumen_financiero_confirmado": None,
         "pedidos_por_etapa": {etapa: etapas.get(etapa, 0) for etapa in ETAPAS_PEDIDO},
+        # Las mismas etapas y nombres que ve la operación (revisión 9 dic, 56).
+        "operaciones_por_etapa": [
+            {"estado": e, "etiqueta": NOMBRES_ETAPA[e], "cantidad": por_estado.get(e, 0)} for e in ESTADOS_EN_CURSO
+        ],
+        "propuestas_elegidas_por_confirmar": len(elegidas_por_confirmar),
+        "elegidas_por_confirmar": elegidas_por_confirmar,
         "pedidos_entregados": entregados,
         "motivos_perdida": {m: motivos.get(m, 0) for m in (*MOTIVOS_DESCARTE, "sin_motivo")},
         "pendientes_responder": pendientes[:20],

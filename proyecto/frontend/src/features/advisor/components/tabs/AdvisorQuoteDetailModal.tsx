@@ -41,9 +41,12 @@ import { PreguntasPropuesta } from "@apps/importaciones/features/propuestas/Preg
 import { cupoDe } from "@apps/importaciones/features/propuestas/cupo";
 import { textoResumenComprador } from "@apps/importaciones/features/importador/resumenComprador";
 import { AclaracionesSolicitud } from "@apps/importaciones/features/propuestas/AclaracionesSolicitud";
+import { useConfirmacion } from "@shared/ui/ConfirmDialog";
+import { CONFIRMAR_CREAR_OPERACION } from "@apps/importaciones/features/ordenes/confirmaciones";
 
 export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,proposal,onConfirmProposal,onProposalDeclined}:{quote:Quote|null;open:boolean;onClose:()=>void;onAccept?:()=>Promise<void>;accepting?:boolean;proposal?:BackendPropuesta;onConfirmProposal?:(propuestaId:string)=>Promise<void>;onProposalDeclined?:()=>Promise<void>}) {
   const [confirmingProposal, setConfirmingProposal] = useState(false);
+  const [ventanaConfirmacion, pedirConfirmacion] = useConfirmacion();
   const [confirmationError, setConfirmationError] = useState("");
   const [decliningProposal, setDecliningProposal] = useState(false);
   const [showDecline, setShowDecline] = useState(false);
@@ -180,7 +183,8 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,p
                     size="sm"
                     icon={<CheckCircle2 className="w-3.5 h-3.5" />}
                     loading={confirmingProposal}
-                    onClick={() => {
+                    onClick={async () => {
+                      if (!(await pedirConfirmacion(CONFIRMAR_CREAR_OPERACION))) return;
                       setConfirmationError("");
                       setConfirmingProposal(true);
                       void onConfirmProposal(proposal.id)
@@ -244,6 +248,7 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,p
           </Card>
         )}
       </div>
+      {ventanaConfirmacion}
     </Modal>
   );
 }

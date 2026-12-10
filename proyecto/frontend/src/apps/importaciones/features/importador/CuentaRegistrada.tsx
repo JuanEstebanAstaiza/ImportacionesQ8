@@ -24,11 +24,25 @@ function Datos({ cuenta }: { cuenta: CuentaRegistrada }) {
 }
 
 /** «Paga solo a esta cuenta»: en la operación, para el comprador y la empresa. */
-export function CuentaRegistradaPago({ cuenta }: { cuenta: CuentaRegistrada | null | undefined }) {
+export function CuentaRegistradaPago({ cuenta, esCliente = true }: { cuenta: CuentaRegistrada | null | undefined; esCliente?: boolean }) {
   if (!cuenta) {
     return (
       <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
-        La importadora todavía no registra su cuenta en Zarpi. No pagues hasta ver aquí la Cuenta Registrada.
+        {esCliente
+          ? "La importadora todavía no registra su cuenta en Zarpi. No pagues hasta ver aquí la Cuenta Registrada."
+          : "Todavía no registras la cuenta donde el cliente te paga. Regístrala en Mi empresa: mientras no esté, el cliente ve el aviso de no pagar."}
+      </div>
+    );
+  }
+  if (!esCliente) {
+    return (
+      <div className="space-y-2 rounded-lg border border-border p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="flex items-center gap-2 text-sm font-semibold"><Landmark className="h-4 w-4 text-primary dark:text-accent" />Tu Cuenta Registrada</p>
+          <Estado cuenta={cuenta} />
+        </div>
+        <Datos cuenta={cuenta} />
+        <p className="text-xs text-muted-foreground">Es la única cuenta que el cliente ve para pagarte. Para cambiarla, ve a Mi empresa.</p>
       </div>
     );
   }

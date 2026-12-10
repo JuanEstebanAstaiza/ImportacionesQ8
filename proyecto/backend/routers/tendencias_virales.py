@@ -36,6 +36,13 @@ class ProductoEquipo(BaseModel):
     por_que_tendencia: Optional[str] = Field(None, max_length=200)
     ojo_antes: Optional[str] = Field(None, max_length=200)
     regulado: bool = False
+    # Datos de mercado (revisión 9 dic, 52), todos opcionales.
+    precio_fob_usd: Optional[float] = Field(None, gt=0, le=1_000_000)
+    precio_venta_cop: Optional[int] = Field(None, gt=0, le=10_000_000_000)
+    cantidad_minima: Optional[int] = Field(None, gt=0, le=100_000_000)
+    cantidad_unidad: Optional[str] = Field(None, max_length=20)
+    requisitos: Optional[List[str]] = Field(None, max_length=6)
+    tiempo_embarque: Optional[str] = Field(None, max_length=60)
     # Dueño del video (cuenta de TikTok/YouTube/Instagram). Vacío: el del oEmbed.
     autor_plataforma: Optional[str] = Field(None, max_length=200)
     portada_url: Optional[str] = Field(None, max_length=500)
@@ -55,6 +62,13 @@ class EdicionFicha(BaseModel):
     portada_url: Optional[str] = Field(None, max_length=500)
     # Solo Instagram (V1): el código de inserción oficial que pega el aprobador.
     embed_html: Optional[str] = Field(None, max_length=20000)
+    # Datos de mercado (revisión 9 dic, 52), todos opcionales.
+    precio_fob_usd: Optional[float] = Field(None, gt=0, le=1_000_000)
+    precio_venta_cop: Optional[int] = Field(None, gt=0, le=10_000_000_000)
+    cantidad_minima: Optional[int] = Field(None, gt=0, le=100_000_000)
+    cantidad_unidad: Optional[str] = Field(None, max_length=20)
+    requisitos: Optional[List[str]] = Field(None, max_length=6)
+    tiempo_embarque: Optional[str] = Field(None, max_length=60)
 
 
 class Aprobacion(BaseModel):
@@ -321,3 +335,29 @@ def ficha(item_id: str, db: Session = Depends(get_db),
     if item.estado != EstadoTendencia.publicado.value:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Producto no encontrado")
     return svc.ficha_con_acceso(db, item, _usuario_opcional(db, current_user))
+
+
+# ── Demanda (importadoras): lo pedido este mes, sin nombres (revisión 9 dic, 52) ──
+
+class LineaNueva(BaseModel):
+    linea: str = Field(..., min_length=2, max_length=100)
+
+
+@router.get("/demanda")
+def demanda(db: Session = Depends(get_db), usuario: Usuario = Depends(usuario_actual)):
+    from services import demanda_tendencias
+
+    if usuario.rol not in ("importador", "asesor", "admin"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="La demanda es para las importadoras")
+    return demanda_tendencias.demanda_del_mes(db, usuario.importador_id if usuario.rol != "admin" else None)
+
+
+@router.post("/demanda/lineas")
+def agregar_a_mis_lineas(datos: LineaNueva, db: Session = Depends(get_db), usuario: Usuario = Depends(usuario_actual)):
+    from services import demanda_tendencias
+
+    if usuario.rol != "importador" or not usuario.importador_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Solo la cuenta de la empresa cambia sus líneas")
+    lineas = demanda_tendencias.agregar_linea(db, usuario.importador_id, datos.linea)
+    db.commit()
+    return {"especialidad_producto": lineas}

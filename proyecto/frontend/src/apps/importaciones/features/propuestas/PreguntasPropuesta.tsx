@@ -54,10 +54,21 @@ export function PreguntasPropuesta({ propuestaId, lado, editable }: {
       {cargando && <p className="text-xs text-muted-foreground">Cargando preguntas…</p>}
       {!cargando && !error && preguntas.length === 0 && <p className="text-xs text-muted-foreground">Todavía no hay preguntas.</p>}
       {preguntas.map((item) => (
-        <div key={item.id} className="rounded-lg border border-border p-3 text-sm space-y-2">
-          <p className="whitespace-pre-wrap break-words"><strong>Comprador:</strong> {item.pregunta}</p>
+        // Se lee como conversación (revisión 9 dic): sin adjuntos ni datos de contacto, como antes.
+        <div key={item.id} className="space-y-2 text-sm">
+          <div className={`flex ${lado === "empresa" ? "justify-start" : "justify-end"}`}>
+            <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-muted px-3 py-2">
+              <span className="block text-[11px] font-semibold text-muted-foreground">{lado === "empresa" ? "Comprador" : "Tú"}</span>
+              {item.pregunta}
+            </p>
+          </div>
           {item.respuesta
-            ? <p className="whitespace-pre-wrap break-words"><strong>Importadora:</strong> {item.respuesta}</p>
+            ? <div className={`flex ${lado === "empresa" ? "justify-end" : "justify-start"}`}>
+                <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-primary/10 px-3 py-2 dark:bg-accent/15">
+                  <span className="block text-[11px] font-semibold text-muted-foreground">{lado === "empresa" ? "Tu empresa" : "Importadora"}</span>
+                  {item.respuesta}
+                </p>
+              </div>
             : <p className="text-xs text-muted-foreground">{item.estado === "vencida" ? "Plazo vencido; sigue pendiente de respuesta." : "Pendiente de respuesta"} · hasta el {formatFechaColombia(item.responder_hasta)}, al final del día en Colombia.</p>}
           {lado === "empresa" && editable && !item.respuesta && (
             <Button variant="secondary" size="sm" onClick={() => { setRespondiendo(item.id); setTexto(""); setError(""); }}>Responder</Button>

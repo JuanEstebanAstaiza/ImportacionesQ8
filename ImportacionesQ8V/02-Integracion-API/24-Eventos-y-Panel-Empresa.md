@@ -81,6 +81,7 @@ Endpoints:
 
 - `GET /trm`: cualquier usuario con sesión. Devuelve `{valor, fuente, vigencia, fecha_consulta}`; el comparador lo usa para el equivalente en pesos.
 - Admin: `GET /admin/configuracion-operacion` y `PUT /admin/configuracion-operacion/trm`. Ver [[23-Asignacion-de-Solicitudes]].
+- Formulario de propuesta (2026-12-10, revisión del 9 dic, punto 10): sugiere la misma TRM del día **sin redondear** a pesos enteros y la rotula con su fuente y su hora (TRM oficial del día, última TRM oficial, Google Finance, valor fijado por Zarpi). La empresa la puede cambiar; la que guarda es la de esa propuesta.
 
 ---
 
@@ -96,8 +97,10 @@ Para la cuenta dueña o un asesor; siempre de su propia empresa. `dias=0` es tod
 | `cierre_uno_de_cada` | Enviadas ÷ aceptadas: "Cierras 1 de cada X propuestas" |
 | `tasa_respuesta_pct` | Solicitudes recibidas respondidas ÷ solicitudes recibidas |
 | `tiempo_promedio_respuesta_horas` | De la asignación a la primera propuesta |
-| `valor_cerrado_cop`, `valor_promedio_cerrado_cop` | Suma y promedio de las aceptadas, con la TRM de cada evento |
-| `valor_esperando_cop`, `propuestas_esperando` | Propuestas pendientes de respuesta del comprador, con su último monto enviado o editado |
+| `valor_cerrado_cop`, `valor_promedio_cerrado_cop` | Suma y promedio de las aceptadas. Desde 2026-12-10 se usa el **total en COP de la propuesta** (`totales.total_cop`, el que vio el comprador); solo las propuestas anteriores al formato v2 se convierten con la TRM del evento |
+| `valor_esperando_cop`, `propuestas_esperando` | Propuestas pendientes de respuesta del comprador (sin las elegidas por confirmar), con su total en COP o, si no lo tiene, su último monto enviado o editado |
+| `propuestas_elegidas_por_confirmar`, `elegidas_por_confirmar` | Desde 2026-12-10 (revisión del 9 dic, 44). El comprador eligió y falta la confirmación de la empresa: producto, `confirmar_hasta` y total en COP. El panel las muestra aparte («Elegidas, por confirmar») y la tabla de solicitudes de la importadora pone la etiqueta con el plazo |
+| `operaciones_por_etapa` | Desde 2026-12-10 (punto 56). Las operaciones en curso con las **mismas etapas y nombres** que ve la operación (`pagos_orden.ETAPAS`: Anticipo pendiente, En producción, En tránsito, En aduana, En bodega / En ruta). `pedidos_por_etapa` se conserva por compatibilidad |
 | `pedidos_por_etapa` | Pedidos actuales por etapa (compra … entrega) |
 | `pedidos_entregados` | Pedidos entregados |
 | `motivos_perdida` | Descartes por motivo: precio, tiempo, condiciones, otro, sin_motivo |

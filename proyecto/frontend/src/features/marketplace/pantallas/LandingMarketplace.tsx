@@ -10,18 +10,14 @@ const CONTENIDO: ContenidoLandingApp = {
   titulo: "Comercio global con múltiples proveedores,",
   tituloResaltado: "en un solo lugar.",
   texto: "Descubre catálogos de proveedores verificados, compara ofertas y compra con condiciones claras. Vende tus productos a compradores de todo el país desde una sola tienda.",
-  ctaPrimario: "Explorar el marketplace",
-  ctaSecundario: "Quiero vender",
+  // Todavía no abre (revisión 9 dic): los dos botones llevan a la lista de espera.
+  ctaPrimario: "Avísame cuando abra",
+  ctaSecundario: "Quiero vender aquí",
   puntos: [
     { icono: BadgeCheck, texto: "Proveedores verificados por Zarpi" },
     { icono: Globe2, texto: "Catálogo de varios proveedores en una sola búsqueda" },
   ],
-  estadisticas: [
-    { valor: "120+", etiqueta: "Proveedores" },
-    { valor: "8.500", etiqueta: "Productos" },
-    { valor: "24 h", etiqueta: "Respuesta media" },
-    { valor: "15", etiqueta: "Categorías" },
-  ],
+  // Sin cifras de ejemplo (revisión del 9 dic): el hero muestra «Próximamente».
   pasosTitulo: "Del catálogo a tu bodega en cuatro pasos.",
   pasos: [
     { titulo: "Explora", texto: "Busca por categoría, proveedor o referencia y compara precios y mínimos de compra." },
@@ -50,8 +46,8 @@ const CONTENIDO: ContenidoLandingApp = {
       items: ["Tiempos de entrega por producto", "Seguimiento del estado del pedido", "Registro de cada operación"],
     },
   ],
-  cierreTitulo: "¿Listo para comprar o vender en el marketplace?",
-  cierreTexto: "Usa tu misma cuenta de Zarpi para entrar a todos los productos de la suite.",
+  cierreTitulo: "Zarpi Marketplace abre pronto.",
+  cierreTexto: "Déjanos tus datos y te escribimos apenas abra, para comprar o para vender.",
 };
 
 export function LandingMarketplace(props: Omit<PropsLandingApp, "contenido">) {

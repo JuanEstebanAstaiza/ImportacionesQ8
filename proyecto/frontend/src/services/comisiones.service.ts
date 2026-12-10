@@ -73,7 +73,21 @@ export interface FraccionComision {
   factura_estado: string;
   pagada_en: string | null;
   referencia_pago: string | null;
+  /** «COM-…»: la referencia que la importadora escribe al transferir a Zarpi. */
+  referencia?: string;
+  /** Último comprobante que la importadora envió por esta fracción. */
+  comprobante_enviado?: { fecha: string; archivo: { id: string; nombre: string | null; url: string } } | null;
   objeciones: ObjecionComision[];
+}
+
+/** Cuenta de Zarpi a la que la importadora paga la comisión (la configura el admin). */
+export interface CuentaPagoZarpi {
+  banco: string;
+  tipo_cuenta: "ahorros" | "corriente";
+  titular: string;
+  numero_cuenta: string;
+  nit?: string | null;
+  instrucciones?: string | null;
 }
 
 export interface ComisionOrden {
@@ -105,6 +119,14 @@ export const comisionesService = {
   simular: (datos: { subtotal_cop: number; tramos?: TramoConfig[]; iva_pct?: number }) =>
     apiRequest<SimulacionComision>("/comisiones/admin/simular", { method: "POST", body: datos }),
   miCuenta: () => apiRequest<ComisionOrden[]>("/comisiones/mi-cuenta"),
+  cuentaPago: () => apiRequest<{ cuenta: CuentaPagoZarpi | null }>("/comisiones/cuenta-pago"),
+  guardarCuentaPago: (cuenta: CuentaPagoZarpi) =>
+    apiRequest<{ cuenta: CuentaPagoZarpi }>("/comisiones/admin/cuenta-pago", { method: "PUT", body: cuenta }),
+  enviarComprobante: (fraccionId: string, archivoId: string) =>
+    apiRequest<{ id: string; referencia: string }>(`/comisiones/fracciones/${fraccionId}/comprobante`, {
+      method: "POST",
+      body: { archivo_id: archivoId },
+    }),
   paraAdmin: () => apiRequest<ComisionOrden[]>("/comisiones/admin"),
   objetar: (fraccionId: string, datos: { motivo: string; archivo_id: string }) =>
     apiRequest<{ id: string; estado: string }>(`/comisiones/fracciones/${fraccionId}/objeciones`, {

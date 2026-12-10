@@ -39,6 +39,7 @@ export const ORDER_DOCUMENT_LABELS:Record<string,string>={
   factura_comercial:"Factura comercial",
   packing_list:"Packing list",
   comprobante_pago:"Comprobante de pago",
+  otro:"Documento",
 };
 
 export function orderDocumentTypeLabel(tipo:string|undefined|null):string{

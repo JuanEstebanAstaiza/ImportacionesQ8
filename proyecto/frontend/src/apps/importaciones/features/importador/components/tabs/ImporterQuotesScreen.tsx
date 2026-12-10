@@ -42,6 +42,9 @@ import type { CompanyAdvisor } from "@/types/portal";
 import type { ChatConv } from "@/types/chat";
 import { cupoDe } from "@apps/importaciones/features/propuestas/cupo";
 import { textoResumenComprador } from "@apps/importaciones/features/importador/resumenComprador";
+import { useConfirmacion } from "@shared/ui/ConfirmDialog";
+import { formatFechaColombia } from "@/utils/format";
+import { CONFIRMAR_CREAR_OPERACION } from "@apps/importaciones/features/ordenes/confirmaciones";
 
 export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenChat,onAssignAdvisor,proposalsByQuoteId,onConfirmProposal,onRechazada}:{sb:SidebarCtrl;onRespond:(id:string)=>void;quotes:Quote[];advisors:CompanyAdvisor[];chats:ChatConv[];onOpenChat:(conversationId:string)=>void;onAssignAdvisor:(quoteId:string,advisorId:string|null)=>Promise<void>;proposalsByQuoteId:Record<string,BackendPropuesta>;onConfirmProposal:(propuestaId:string)=>Promise<void>;onRechazada:()=>Promise<void>}) {
   const [filter,setFilter]=useState("todas");
@@ -51,6 +54,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
   const [asignando,setAsignando]=useState<Quote|null>(null);
   const [mensaje,setMensaje]=useState("");
   const [confirmando,setConfirmando]=useState("");
+  const [ventanaConfirmacion,pedirConfirmacion]=useConfirmacion();
   // I1 sin botón de chat: la conversación existe solo desde la Conexión y se abre desde Chats u Operaciones.
   void chats; void onOpenChat;
 
@@ -63,6 +67,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
   async function confirmar(quote:Quote){
     const propuesta=proposalsByQuoteId[quote.id];
     if(!propuesta)return;
+    if(!(await pedirConfirmacion(CONFIRMAR_CREAR_OPERACION)))return;
     setConfirmando(propuesta.id);
     setMensaje("");
     try{
@@ -110,6 +115,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
   ] as const;
   return (
     <div className="flex h-screen bg-background overflow-hidden">
+      {ventanaConfirmacion}
       <Sidebar {...sb} active="imp-quotes"/>
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <AppHeader user={USER_IMPORTADORA} sb={sb}/>
@@ -137,6 +143,9 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                         <p className="text-xs text-muted-foreground">
                           {q.code} · {leerPropuesta(propuesta.condiciones_adicionales) ? `${pesosCop(leerPropuesta(propuesta.condiciones_adicionales)!.totales.total_cop)} con IVA` : `US$${propuesta.precio_ofrecido_usd}`} · {propuesta.tiempo_estimado_entrega} · {propuesta.incoterm}
                         </p>
+                        {propuesta.confirmar_hasta&&(
+                          <p className="text-xs font-medium text-amber-800 dark:!text-accent">Confirma antes del {formatFechaColombia(propuesta.confirmar_hasta)}; si no, la elección se cancela sola.</p>
+                        )}
                       </div>
                       <Button variant="secondary" size="sm" onClick={()=>setDetalle(q)}>Ver propuesta y preguntas</Button>
                       <Button variant="primary" size="sm" icon={<CheckCircle2 className="w-3.5 h-3.5"/>}
@@ -187,7 +196,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                     </td>
                     <td className="px-3 py-3 hidden md:table-cell"><span className={clsx("px-2 py-0.5 text-xs rounded-md font-medium dark:!bg-accent/10 dark:!text-accent",q.mode==="Dirigida"?"bg-blue-50 text-blue-700":"bg-orange-50 text-orange-700")}>{q.mode}</span></td>
                     <td className="px-3 py-3 text-xs text-muted-foreground hidden sm:table-cell">{q.date}</td>
-                    <td className="px-3 py-3"><Badge variant={q.status}/></td>
+                    <td className="px-3 py-3">{esperandoConfirmacion.includes(q)?<Badge variant="warning" label="Elegida, por confirmar"/>:<Badge variant={q.status}/>}</td>
                     <td className="px-5 py-3">
                       <div className="flex items-center justify-end gap-1">
                         <Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<Eye className="w-3.5 h-3.5"/>} title="Ver detalle" onClick={()=>setDetalle(q)}/>

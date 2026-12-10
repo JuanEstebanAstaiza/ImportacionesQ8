@@ -54,7 +54,7 @@ def correos(monkeypatch):
 
     monkeypatch.setattr(email, "enviar_correo", falso)
     monkeypatch.setattr(email, "enviar_correo_notificacion",
-                        lambda d, t, m="", e="", buzon="notificaciones": enviados.append(
+                        lambda d, t, m="", e="", buzon="notificaciones", **kw: enviados.append(
                             {"para": d, "asunto": t, "texto": m, "buzon": buzon}) or True)
     return enviados
 
@@ -433,3 +433,42 @@ def test_sin_propuestas_en_72_horas_la_unidad_vuelve(client, db_session, planes,
     assert reciente.unidad_devuelta_en is None
     # Una segunda vuelta no devuelve otra vez.
     assert tokens_cotizacion.devolver_sin_propuestas(db_session)["devueltas"] == 0
+
+
+def test_con_la_venta_en_pausa_el_sitio_no_muestra_ni_recibe_planes(client, db_session, planes, correos):
+    _, admin_h = crear_usuario_con_token(db_session, rol="admin")
+    publica = client.get("/configuracion-publica").json()
+    assert publica["venta_planes"] is True and client.get("/planes").json()["venta_activa"] is True
+
+    _modulo(client, admin_h, venta_planes=False)
+    assert client.get("/configuracion-publica").json()["venta_planes"] is False
+    assert client.get("/planes").json()["venta_activa"] is False
+    r = _inscribir(client)
+    assert r.status_code == 409 and "pausa" in r.json()["detail"]
+    assert db_session.query(InscripcionPlan).count() == 0
+
+
+def test_vista_publica_de_maquilas_y_marketplace(client, db_session):
+    _, admin_h = crear_usuario_con_token(db_session, rol="admin")
+    publica = client.get("/configuracion-publica").json()
+    assert publica["vista_marketplace"] is True
+    assert publica["vista_maquilas"] == publica["modulo_maquilas_habilitado"]
+
+    _modulo(client, admin_h, maquilas=True, vista_maquilas=False, vista_marketplace=False)
+    publica = client.get("/configuracion-publica").json()
+    # El módulo sigue encendido para quien ya lo usa; solo se apaga la vista pública.
+    assert publica["modulo_maquilas_habilitado"] is True
+    assert publica["vista_maquilas"] is False and publica["vista_marketplace"] is False
+    nombres = client.get("/admin/modulos", headers=admin_h).json()
+    assert nombres["vista_maquilas"]["nombre"] == "Maquilas visible al público"
+
+
+def test_la_lista_de_espera_de_marketplace_guarda_su_origen(client, db_session, planes, correos):
+    _, admin_h = crear_usuario_con_token(db_session, rol="admin")
+    r = client.post("/planes/lista-espera", json={**ESPERA, "producto": "marketplace"})
+    assert r.status_code == 201, r.text
+    fila = client.get("/planes/admin/inscripciones?estado=lista_espera", headers=admin_h).json()[0]
+    assert fila["origen_espera"] == "marketplace"
+    acuse = next(c for c in correos if c["para"] == "luis@example.com")
+    assert "Marketplace" in acuse["asunto"]
+    assert client.post("/planes/lista-espera", json={**ESPERA, "email": "c@x.com", "producto": "otro"}).status_code == 422

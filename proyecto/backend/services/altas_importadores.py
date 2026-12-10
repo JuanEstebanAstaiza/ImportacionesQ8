@@ -49,6 +49,20 @@ def _ahora_utc() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def estado_visible(importador: Importador) -> str:
+    """El estado de verificación que ven la empresa y el admin: uno solo (revisión 9 dic, 27).
+
+    Manda la decisión del admin (`verificado`, el sello). Las empresas anteriores al
+    expediente nacieron con `estado_expediente = "verificada"` sin que nadie revisara sus
+    documentos; sin sello, se muestran «sin_verificar» y pueden enviar su expediente.
+    """
+    if importador.verificado:
+        return "verificada"
+    if importador.estado_expediente == "verificada":
+        return "sin_verificar"
+    return importador.estado_expediente
+
+
 def filtro_verificacion_vigente():
     return and_(
         Importador.estado_expediente == "verificada",
@@ -141,7 +155,8 @@ def construir_expediente(db: Session, importador: Importador) -> dict:
     return {
         "importador_id": str(importador.id),
         "nombre_empresa": importador.nombre_empresa,
-        "estado": importador.estado_expediente,
+        "estado": estado_visible(importador),
+        "verificado": bool(importador.verificado),
         "enviado_a_revision_en": importador.enviado_a_revision_en,
         "plazo_revision_hasta": plazo,
         "proxima_verificacion_en": importador.proxima_verificacion_en,
@@ -298,7 +313,7 @@ def listar_altas_admin(db: Session, estado: Optional[str] = None) -> list[dict]:
             "nombre_empresa": empresa.nombre_empresa,
             "nit": empresa.nit,
             "email_representante": dueño.email if dueño else None,
-            "estado": empresa.estado_expediente,
+            "estado": estado_visible(empresa),
             "enviado_a_revision_en": empresa.enviado_a_revision_en,
             "plazo_revision_hasta": expediente["plazo_revision_hasta"],
             "faltantes": expediente["faltantes"],

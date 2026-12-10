@@ -20,7 +20,8 @@ export interface ContenidoLandingApp {
   ctaPrimario: string;
   ctaSecundario: string;
   puntos: { icono: LucideIcon; texto: string }[];
-  estadisticas: { valor: string; etiqueta: string }[];
+  /** Cifras del hero. Sin cifras reales no se muestran: va el aviso de «Próximamente». */
+  estadisticas?: { valor: string; etiqueta: string }[];
   pasosTitulo: string;
   pasos: { titulo: string; texto: string }[];
   valorTitulo: string;
@@ -43,6 +44,8 @@ export type PropsLandingApp = {
   onPolicy: (page: LegalPage) => void;
   /** Botón secundario del hero, si lleva a otro lado (p. ej. «Registra tu maquila»). Sin él, hace lo mismo que el principal. */
   onCtaSecundario?: () => void;
+  /** Los dos botones del hero y el cierre llevan aquí (p. ej. la lista de espera de una app que no ha abierto). */
+  onCta?: () => void;
 };
 
 const SECCIONES = [
@@ -51,10 +54,10 @@ const SECCIONES = [
 ] as const;
 
 /** Landing pública genérica de una app de la suite; el acento llega por `contenido.acento`. */
-export function LandingApp({ contenido: c, autenticado, destinos, notificationCounts, onIniciarSesion, onCrearCuenta, onEntrar, onPolicy, onCtaSecundario }: PropsLandingApp) {
+export function LandingApp({ contenido: c, autenticado, destinos, notificationCounts, onIniciarSesion, onCrearCuenta, onEntrar, onPolicy, onCtaSecundario, onCta }: PropsLandingApp) {
   const acentoTexto: CSSProperties = { color: c.acento };
   const acentoFondo: CSSProperties = { backgroundColor: c.acento };
-  const cta = () => (autenticado ? onEntrar() : onCrearCuenta());
+  const cta = onCta ?? (() => (autenticado ? onEntrar() : onCrearCuenta()));
 
   return (
     <LandingShell
@@ -96,6 +99,14 @@ export function LandingApp({ contenido: c, autenticado, destinos, notificationCo
             </ul>
           </div>
 
+          {!c.estadisticas?.length ? (
+            <div className="relative overflow-hidden rounded-2xl border border-border bg-card/70 p-8 text-center">
+              <div className="absolute -right-8 -top-8 h-28 w-28 rounded-full opacity-20 blur-2xl" style={acentoFondo} aria-hidden="true" />
+              <p className="text-xs font-semibold uppercase tracking-[0.18em]" style={acentoTexto}>Próximamente</p>
+              <p className="mt-3 text-lg font-semibold">{c.nombre} todavía no está abierto.</p>
+              <p className="mt-2 text-sm text-muted-foreground">Estamos preparando el catálogo con los primeros proveedores. Te avisaremos cuando abra.</p>
+            </div>
+          ) : (
           <div className="grid grid-cols-2 gap-3 sm:gap-4" aria-hidden="true">
             {c.estadisticas.map((e) => (
               <div key={e.etiqueta} className="relative overflow-hidden rounded-2xl border border-border bg-card/70 p-5">
@@ -106,6 +117,7 @@ export function LandingApp({ contenido: c, autenticado, destinos, notificationCo
             ))}
             {c.prototipo !== false && <p className="col-span-2 text-center text-xs text-muted-foreground">Cifras de ejemplo del prototipo.</p>}
           </div>
+          )}
         </div>
       </section>
 

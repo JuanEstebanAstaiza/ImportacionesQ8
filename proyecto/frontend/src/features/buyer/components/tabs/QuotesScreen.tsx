@@ -19,7 +19,7 @@ import { businessService, type BackendPropuesta, type MotivoEleccion } from "@/s
 
 import { leerPropuesta, pesos as pesosCop, textoLibre } from "@apps/importaciones/features/propuestas/calculo";
 
-import { TierBadge } from "@apps/importaciones/features/cotizante/TierBadge";
+import { sellosTierVisibles, TierBadge } from "@apps/importaciones/features/cotizante/TierBadge";
 
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AvisoListaEspera } from "@/features/buyer/components/AvisoListaEspera";
@@ -181,11 +181,11 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
               <h2 className="text-sm font-semibold mb-4">Estado de propuestas</h2>
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-lg border border-border p-3">
-                  <p className="text-xs text-muted-foreground">Con propuestas</p>
+                  <p className="text-xs text-muted-foreground">Recibieron propuestas</p>
                   <p className="text-xl font-semibold">{quotes.filter((quote) => (responseCountByQuoteId[quote.id] || 0) > 0).length}</p>
                 </div>
                 <div className="rounded-lg border border-border p-3">
-                  <p className="text-xs text-muted-foreground">Sin propuestas</p>
+                  <p className="text-xs text-muted-foreground">No recibieron propuestas</p>
                   <p className="text-xl font-semibold">{quotes.filter((quote) => (responseCountByQuoteId[quote.id] || 0) === 0).length}</p>
                 </div>
               </div>
@@ -240,8 +240,8 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
                     className="focus:border-primary focus:ring-primary/20 dark:focus:border-accent dark:focus:ring-accent/20"
                   >
                     <option value="">Propuestas recibidas</option>
-                    <option value="con">Con propuestas</option>
-                    <option value="sin">Sin propuestas</option>
+                    <option value="con">Recibieron propuestas</option>
+                    <option value="sin">No recibieron propuestas</option>
                   </Select>
                 </div>
 
@@ -278,7 +278,7 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
                         <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{row.importer}</td>
                         <td className="px-4 py-3"><span className={clsx("inline-flex items-center px-2 py-0.5 rounded text-xs font-medium rounded-full dark:!text-accent dark:!bg-accent/20", row.mode === "Dirigida" ? "bg-blue-50 text-blue-700" : "bg-primary/20 text-primary")}>{row.mode}</span></td>
                         <td className="px-4 py-3">
-                          {row.bloqueada && sb.cotizacionesGratisLanzamiento === false ? (
+                          {row.bloqueada && sb.cotizacionesGratisLanzamiento === false && sellosTierVisibles() ? (
                             <div className="flex min-w-[150px] flex-col items-start gap-1">
                               <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">Cotización bloqueada</span>
                               <span className="text-[11px] text-muted-foreground">Requiere <TierBadge tier={row.tierMinimoRequerido} /></span>

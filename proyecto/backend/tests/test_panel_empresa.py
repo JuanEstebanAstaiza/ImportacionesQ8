@@ -217,3 +217,31 @@ def test_periodo(client, db_session):
 def test_solo_empresas(client, db_session):
     _, h = crear_usuario_con_token(db_session, rol="solicitante")
     assert client.get("/importadores/panel", headers=h).status_code == 403
+
+
+def test_la_elegida_por_confirmar_va_aparte_y_el_valor_usa_el_total_en_cop(client, db_session):
+    """Revisión 9 dic: 44 (elegida, por confirmar) y 37 (el panel suma el total en COP)."""
+    import json
+
+    from models.propuesta import Propuesta
+
+    pais = f"Pais {uuid4().hex[:6]}"
+    yo, dueño = _empresa(db_session, pais)
+    _, h_cliente = crear_usuario_con_token(db_session, rol="solicitante")
+    h_yo = auth_headers_for(dueño)
+    elegida = _cotizacion(client, h_cliente, yo.id, pais, nombre="Elegida")
+    esperando = _cotizacion(client, h_cliente, yo.id, pais, nombre="Esperando")
+    p_elegida = _propuesta(client, h_yo, elegida, 500)
+    p_esperando = _propuesta(client, h_yo, esperando, 500)
+    propuesta = db_session.query(Propuesta).filter_by(id=p_esperando).one()
+    propuesta.condiciones_adicionales = json.dumps({"schema": "propuesta-v2", "totales": {"total_cop": 2_345_000}})
+    db_session.commit()
+    assert client.post(f"/propuestas/{p_elegida}/pre-aceptar", json={"aceptar": True}, headers=h_cliente).status_code == 200
+
+    panel = client.get("/importadores/panel?dias=0", headers=h_yo).json()
+    assert panel["propuestas_esperando"] == 1
+    assert panel["valor_esperando_cop"] == 2_345_000
+    assert panel["propuestas_elegidas_por_confirmar"] == 1
+    assert panel["elegidas_por_confirmar"][0]["nombre_producto"] == "Elegida"
+    assert panel["elegidas_por_confirmar"][0]["confirmar_hasta"]
+    assert [e["etiqueta"] for e in panel["operaciones_por_etapa"]][:2] == ["Anticipo pendiente", "En producción"]

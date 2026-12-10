@@ -61,3 +61,39 @@ def vencer_solicitudes(db: Session, ahora: datetime, solicitante_id: Optional[st
             total += 1
         db.commit()
     return total
+
+
+ESTADOS_CON_PLAZO = (
+    EstadoCotizacion.abierta.value,
+    EstadoCotizacion.dirigida.value,
+    EstadoCotizacion.propuestas_recibidas.value,
+)
+
+
+def rellenar_plazos(db: Session) -> int:
+    """Pone plazo a las solicitudes publicadas que nacieron sin él (revisión 9 dic, punto 7).
+
+    El plazo se cuenta como en una publicación nueva: `dias_propuestas` días hábiles desde
+    la publicación (o la creación, si no hay fecha de publicación). Después, la pasada
+    periódica las vence o las cierra sin elección como a cualquier otra. No hace commit.
+    """
+    from services import parametros_importacion as parametros
+    from utils.dias_habiles import fin_dias_habiles
+
+    dias = parametros.numero(db, "dias_propuestas")
+    sin_plazo = db.query(Cotizacion).filter(
+        Cotizacion.estado.in_(ESTADOS_CON_PLAZO),
+        Cotizacion.fecha_limite_propuestas.is_(None),
+    ).all()
+    total = 0
+    for cotizacion in sin_plazo:
+        inicio = cotizacion.fecha_publicacion or cotizacion.fecha_creacion
+        if inicio is None:
+            continue
+        cotizacion.fecha_limite_propuestas = fin_dias_habiles(inicio, dias)
+        registrar_evento(
+            db, "plazo_propuestas_asignado", cotizacion_id=cotizacion.id,
+            datos={"fecha_limite_propuestas": cotizacion.fecha_limite_propuestas.isoformat(), "relleno": True},
+        )
+        total += 1
+    return total

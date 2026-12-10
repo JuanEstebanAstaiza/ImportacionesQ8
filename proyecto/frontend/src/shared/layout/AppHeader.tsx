@@ -103,19 +103,19 @@ export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { us
   }, []);
 
   return (
-    <header className="h-[57px] flex items-center justify-between px-5 bg-white border-b border-border flex-shrink-0 relative">
+    <header className="h-[57px] flex items-center justify-between gap-2 px-3 sm:px-5 bg-white border-b border-border flex-shrink-0 relative">
       {/* LADO IZQUIERDO: BADGE Y POPOVER DE CRÉDITOS */}
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         {sb?.onProducto && sb.productos && sb.productos.length > 1 && sb.producto && (
           <SuiteWheelSwitcher
             actual={sb.producto}
-            destinos={Object.fromEntries(sb.productos.map(({ clave }) => [clave, () => sb.onProducto?.(clave)]))}
+            destinos={Object.fromEntries(sb.productos.map(({ clave, bloqueado }) => [clave, bloqueado ? null : () => sb.onProducto?.(clave)]))}
             notificationCounts={sb.suiteNotificationCounts}
           />
         )}
         {/* Los créditos son de Importaciones: en otro producto de la suite no aplican. */}
         {authUser?.rol === "solicitante" && (sb?.producto ?? "importaciones") === "importaciones" && sb?.cotizacionesGratisLanzamiento !== false && (
-          <span className="rounded-full border border-border px-3 py-1 text-xs font-semibold">Cotizar es gratis</span>
+          <span className="whitespace-nowrap rounded-full border border-border px-2 py-1 text-[11px] font-semibold sm:px-3 sm:text-xs">Cotizar es gratis</span>
         )}
         {authUser?.rol === "solicitante" && (sb?.producto ?? "importaciones") === "importaciones" && sb?.cotizacionesGratisLanzamiento === false && (
           <div className="relative" ref={creditosRef}>

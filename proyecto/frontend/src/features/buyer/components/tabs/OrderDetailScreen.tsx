@@ -5,6 +5,7 @@ import { clsx } from "clsx";
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 
 import { PagoOrden } from "@apps/importaciones/features/ordenes/PagoOrden";
+import { RecepcionOperacion } from "@apps/importaciones/features/ordenes/RecepcionOperacion";
 
 import { Avatar, Badge, Button, Card, ContactBtn, openSmartContact, Timeline } from "@shared/ui/design-system";
 
@@ -30,14 +31,29 @@ import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
 import { formatShortDate } from "@/utils/format";
 import { initialsFromName } from "@/utils/profile";
+import { useConfirmacion } from "@shared/ui/ConfirmDialog";
+import { confirmarEtapa } from "@apps/importaciones/features/ordenes/confirmaciones";
 import { orderDocumentTypeLabel, orderEventLabel, orderStateLabel, nextOrderState, inferLifecycleStageIndex, buildLifecycleTimeline } from "@apps/importaciones/features/ordenes/constants";
 
-export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importers,advisorName,onViewImporterProfile,canManageOrder,esCliente=false,onUpdateOrderStatus}:{order:Order|null;onBack:()=>void;onOpenChat:(id:string)=>void;sb:SidebarCtrl;isLoading:boolean;importers:Importer[];advisorName?:string;onViewImporterProfile:(id:string)=>void;canManageOrder:boolean;esCliente?:boolean;onUpdateOrderStatus:(orderId:string,estado:string)=>Promise<void>}) {
+/** WhatsApp del comprador como enlace wa.me (los números de 10 dígitos son de Colombia). */
+function enlaceWhatsApp(numero:string|null|undefined):string|null{
+  const digitos=String(numero||"").replace(/\D/g,"");
+  if(!digitos)return null;
+  return `https://wa.me/${digitos.length===10?`57${digitos}`:digitos}`;
+}
+
+/**
+ * Detalle de la operación. El comprador ve su pedido, sus pagos y el «¿lo recibiste
+ * bien?»; la importadora (`esCliente` falso) ve su propia vista: quién es su cliente,
+ * el siguiente paso, los pagos por revisar y el cierre con la factura.
+ */
+export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importers,advisorName,onViewImporterProfile,canManageOrder,esCliente=false,onUpdateOrderStatus,onRefresh}:{order:Order|null;onBack:()=>void;onOpenChat:(id:string)=>void;sb:SidebarCtrl;isLoading:boolean;importers:Importer[];advisorName?:string;onViewImporterProfile:(id:string)=>void;canManageOrder:boolean;esCliente?:boolean;onUpdateOrderStatus:(orderId:string,estado:string)=>Promise<void>;onRefresh?:()=>Promise<void>|void}) {
   const [isAdvancing,setIsAdvancing]=useState(false);
   // Lo informa la tarjeta «Pago de la orden»: sin pago confirmado no hay producción.
   const [puedeAvanzarEstado,setPuedeAvanzarEstado]=useState(false);
   const [advanceMessage,setAdvanceMessage]=useState("");
   const [advanceError,setAdvanceError]=useState("");
+  const [ventanaConfirmacion,pedirConfirmacion]=useConfirmacion();
   // Anclas de las tarjetas a las que saltan los botones de la cabecera: la
   // información ya está en esta misma pantalla, solo hay que llevar al
   // usuario hasta ella.
@@ -94,10 +110,18 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
   );
 
   const siguienteEstadoOrden = nextOrderState(order.status);
+  // El cierre no se marca a mano: llega solo con la factura y el recibido del comprador.
+  const siguienteEsCierre = siguienteEstadoOrden?.key === "cerrada";
   const esperaPago = siguienteEstadoOrden !== null && !puedeAvanzarEstado;
+  const cliente = order.cliente;
+  const whatsappCliente = enlaceWhatsApp(cliente?.whatsapp || cliente?.telefono);
+  const datosCabecera: [string,string][] = esCliente
+    ? [["Importadora",imp?.name || "Empresa importadora"],["Contacto",advisor?.name || "Contacto de la importadora"],["Creada",order.created],["Entrega estimada",order.estimated]]
+    : [["Cliente",cliente?.nombre || "Comprador"],["Ciudad",cliente?.ciudad || "Sin ciudad"],["Creada",order.created],["Entrega estimada",order.estimated]];
 
   async function avanzarEstado(){
     if(!order||!siguienteEstadoOrden)return;
+    if(!(await pedirConfirmacion(confirmarEtapa(siguienteEstadoOrden.label))))return;
     setAdvanceMessage("");
     setAdvanceError("");
     setIsAdvancing(true);
@@ -115,6 +139,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
+      {ventanaConfirmacion}
       <Sidebar {...sb} active="orders"/>
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <AppHeader user={USER} sb={sb}/>
@@ -124,7 +149,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
               <div className="flex flex-col gap-3">
                 <div className="flex items-center gap-3 flex-wrap"><span className="font-mono text-lg font-semibold">{order.code}</span><Badge variant="active-order"/></div>
-                <div className="flex gap-6 flex-wrap">{[["Importadora",imp?.name || "Empresa importadora"],["Contacto",advisor?.name || "Contacto de la importadora"],["Creada",order.created],["Entrega estimada",order.estimated]].map(([k,v])=><div key={k}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-medium">{v}</p></div>)}</div>
+                <div className="flex gap-6 flex-wrap">{datosCabecera.map(([k,v])=><div key={k}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-medium">{v}</p></div>)}</div>
               </div>
               <div className="flex gap-2 flex-wrap">
                 <Button variant="secondary" size="sm" icon={<FolderOpen className="w-3.5 h-3.5"/>} onClick={()=>irA(documentosRef)}>Ver documentos</Button>
@@ -136,12 +161,13 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
           <div className="flex gap-5 items-start">
             <div className="flex-1 min-w-0 space-y-5">
               <Card padding="md"><h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><Receipt className="w-4 h-4 text-primary dark:text-accent"/>Resumen comercial</h3>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3">{[["Producto",order.product],["Cantidad",order.quantity],["Precio por unidad",order.unitPrice],["Incoterm",order.incoterm],["Shipping mark",order.shippingMark||"Sin marca"],["Puerto de origen",order.originPort],["Puerto de destino",order.destPort],["Valor total",order.totalValue]].map(([k,v])=>(
-                  <div key={k} className={k==="Puerto de origen"||k==="Puerto de destino"||k==="Producto"?"col-span-2 sm:col-span-1":""}><p className="text-xs text-muted-foreground">{k}</p><p className={clsx("text-sm font-medium mt-0.5",k==="Valor total"&&"text-primary dark:text-accent font-semibold")}>{v}</p></div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3">{[["Producto",order.product],["Cantidad",order.quantity],["Precio por unidad",order.unitPrice],["Shipping mark",order.shippingMark||"Sin marca"],["Valor total",order.totalValue]].map(([k,v])=>(
+                  <div key={k} className={k==="Producto"?"col-span-2 sm:col-span-1":""}><p className="text-xs text-muted-foreground">{k}</p><p className={clsx("text-sm font-medium mt-0.5",k==="Valor total"&&"text-primary dark:text-accent font-semibold")}>{v}</p></div>
                 ))}</div>
                 <div className="mt-4 pt-3 border-t border-border flex items-center gap-2"><FileText className="w-3.5 h-3.5 text-muted-foreground"/><span className="text-xs text-muted-foreground">Solicitud de origen:</span><span className="text-xs font-mono font-medium">{order.quoteCode}</span></div>
               </Card>
-              <PagoOrden ordenId={order.id} estadoOrden={order.status} esCliente={esCliente} onPagoConfirmado={setPuedeAvanzarEstado}/>
+              <RecepcionOperacion ordenId={order.id} estado={order.status} recepcion={order.recepcion} esCliente={esCliente} onCambio={async()=>{await onRefresh?.();}}/>
+              <PagoOrden ordenId={order.id} estadoOrden={order.status} esCliente={esCliente} onPagoConfirmado={setPuedeAvanzarEstado} onOrdenActualizada={onRefresh}/>
               <div ref={seguimientoRef}>
                 <Card padding="md">
                   <div className="flex items-center justify-between gap-3 flex-wrap mb-5">
@@ -153,7 +179,12 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                       aquí; antes solo se podía desde el panel del chat. */}
                   {canManageOrder&&(
                     <div className="mt-5 pt-4 border-t border-border">
-                      {siguienteEstadoOrden?(
+                      {siguienteEsCierre?(
+                        <p className="text-xs text-muted-foreground">
+                          <span className="font-medium text-foreground">Siguiente paso: cierre.</span>{" "}
+                          {order.recepcion?.falta_para_cerrar || "La operación se cierra sola con la factura electrónica y el recibido del comprador."}
+                        </p>
+                      ):siguienteEstadoOrden?(
                         <div className="flex items-center gap-3 flex-wrap">
                           <Button variant="primary" size="sm" loading={isAdvancing} disabled={esperaPago}
                             onClick={()=>{void avanzarEstado();}}>
@@ -161,7 +192,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                           </Button>
                           <p className="text-xs text-muted-foreground">
                             {esperaPago
-                              ?"Completa los requisitos pendientes en «Pago de la orden»."
+                              ?"Antes, sube el soporte de la etapa y confirma los pagos que tocan en «Pagos del cliente»."
                               :"El cliente lo verá en el chat de seguimiento y recibirá el aviso."}
                           </p>
                         </div>
@@ -204,9 +235,21 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
               </Card>
             </div>
             <div className="w-64 flex-shrink-0 hidden lg:block space-y-4">
+              {!esCliente&&(
+                <Card padding="md"><h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Cliente</h3>
+                  <div className="flex items-start gap-3 mb-3"><Avatar initials={initialsFromName(cliente?.nombre || "Cliente")} size="lg" color="bg-slate-500"/><div className="min-w-0"><p className="font-semibold text-sm break-words">{cliente?.nombre || "Comprador"}</p><p className="text-xs text-muted-foreground mt-0.5">{[cliente?.negocio,cliente?.ciudad].filter(Boolean).join(" · ") || "Datos visibles desde la Conexión"}</p></div></div>
+                  <div className="space-y-1.5 pt-3 border-t border-border">
+                    {cliente?.email&&<a href={`mailto:${cliente.email}`} className="block truncate text-xs text-primary hover:underline dark:text-accent">{cliente.email}</a>}
+                    {cliente?.telefono&&<p className="text-xs text-muted-foreground">Tel. {cliente.telefono}</p>}
+                    {whatsappCliente&&<a href={whatsappCliente} target="_blank" rel="noreferrer" className="block text-xs text-primary hover:underline dark:text-accent">Escribir por WhatsApp</a>}
+                    {relChatId&&<Button variant="secondary" size="sm" fullWidth className="mt-2" icon={<MessageSquare className="w-3.5 h-3.5"/>} onClick={()=>onOpenChat(relChatId)}>Chat de seguimiento</Button>}
+                  </div>
+                </Card>
+              )}
+              {esCliente&&<>
               <Card padding="md"><h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Empresa importadora</h3>
                 <div className="flex items-start gap-3 mb-4"><Avatar initials={imp?.initials || "NA"} size="xl" color={imp?.color || "bg-slate-500"}/><div><div className="flex items-start gap-1"><p className="font-semibold text-sm">{imp?.name || "Empresa importadora"}</p>{imp?.verified&&<BadgeCheck className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0 mt-0.5"/>}</div><p className="text-xs text-muted-foreground mt-0.5">{imp?.specialty || "Sin especialidad"}</p></div></div>
-                <div className="space-y-1.5 pt-3 border-t border-border mb-3">{[["Miembro desde",imp?.memberSince || "N/D"],["Operaciones",imp?.projects ? String(imp.projects) : "Sin operaciones todavía"]].map(([k,v])=><div key={k} className="flex justify-between"><span className="text-xs text-muted-foreground">{k}</span><span className="text-xs font-medium">{v}</span></div>)}</div>
+                <div className="space-y-1.5 pt-3 border-t border-border mb-3">{[["Miembro desde",imp?.memberSince || "N/D"],["Operaciones entregadas",imp?.projects ? String(imp.projects) : "Sin operaciones todavía"]].map(([k,v])=><div key={k} className="flex justify-between"><span className="text-xs text-muted-foreground">{k}</span><span className="text-xs font-medium">{v}</span></div>)}</div>
                 <Button variant="secondary" size="sm" fullWidth disabled={!imp?.id} onClick={()=>imp?.id&&onViewImporterProfile(imp.id)}>Ver perfil</Button>
               </Card>
               <Card padding="md"><h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Contacto de la importadora</h3>
@@ -215,6 +258,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                   <ContactBtn type="email" label="Email" size="sm" className="flex-1 justify-center" onClick={()=>openSmartContact({type:"email",email:advisor?.email,onOpenChat:()=>{if(relChatId)onOpenChat(relChatId);}})}/>
                 </div>
               </Card>
+              </>}
               <Card padding="md" className="border-purple-100 bg-purple-50/40"><h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Estado actual</h3><div className="flex items-center gap-2 mb-1"><div className="w-2 h-2 rounded-full bg-purple-500 animate-pulse"/><span className="text-sm font-semibold text-purple-700">{order.status ? (order.stage || orderStateLabel(order.status)) : "En seguimiento"}</span></div><p className="text-xs text-muted-foreground">Última actualización: {history.length>0?formatShortDate(history[history.length-1].fecha):"Reciente"}</p></Card>
             </div>
           </div>

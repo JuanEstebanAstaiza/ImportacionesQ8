@@ -516,10 +516,15 @@ def solicitudes_por_revisar(db: Session = Depends(get_db), current_user: dict = 
     ).order_by(Cotizacion.fecha_creacion).all()
     ids = {c.solicitante_id for c in solicitudes}
     nombres = {u.id: (u.nombre or u.email) for u in db.query(Usuario).filter(Usuario.id.in_(ids)).all()} if ids else {}
+    destinos_ids = {c.importador_id for c in solicitudes if c.importador_id}
+    destinos = {
+        i.id: i.nombre_empresa for i in db.query(Importador).filter(Importador.id.in_(destinos_ids)).all()
+    } if destinos_ids else {}
     vistas = []
     for cotizacion in solicitudes:
         vista = CotizacionResponse.model_validate(cotizacion)
         vista.solicitante_nombre = nombres.get(cotizacion.solicitante_id)
+        vista.importador_destino_nombre = destinos.get(cotizacion.importador_id)
         vistas.append(vista)
     return vistas
 
@@ -1030,7 +1035,9 @@ async def crear_cotizacion(
         from services.tier_service import tier_insuficiente
 
         tier_requerido = importador.tier_minimo_requerido or "Bronze"
+        # Con los sellos de nivel apagados (Admin › Módulos) el nivel mínimo no se ve ni se exige.
         requiere_desbloqueo = (not gratuidad_cotizaciones
+                               and modulos_svc.activo(db, "sellos_tier")
                                and tier_insuficiente(solicitante.tier, tier_requerido))
         if requiere_desbloqueo and int(solicitante.puntos_cotizacion or 0) < 1 and not cobra_tokens:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=MENSAJE_SIN_PUNTOS)
@@ -1155,6 +1162,10 @@ async def crear_cotizacion(
             estado_anterior=EstadoCotizacion.en_revision.value, estado_nuevo=nuevo_cotizacion.estado,
             datos={"sin_revision": True},
         )
+    else:
+        from services.revision_solicitud import avisar_recibida
+
+        avisar_recibida(db, nuevo_cotizacion)
 
     from services.tier_service import recalcular_tier_best_effort
 
@@ -1356,6 +1367,10 @@ def reenviar_cotizacion(
         db, "solicitud_reenviada", cotizacion, usuario=current_user,
         estado_anterior=EstadoCotizacion.devuelta.value, estado_nuevo=cotizacion.estado,
     )
+    from services.revision_solicitud import avisar_recibida
+
+    cotizacion.fecha_actualizacion = datetime.utcnow()
+    avisar_recibida(db, cotizacion)
     db.commit()
     db.refresh(cotizacion)
     return cotizacion
@@ -2756,10 +2771,16 @@ async def pre_aceptar_propuesta(
         if conversacion:
             conversacion.orden_id = nueva_orden.id
             from services.formulario_propuesta import monto_a_pagar
-            from services.pagos_orden import codigo as codigo_orden
+            from services.pagos_orden import codigo as codigo_orden, texto_primer_pago
 
-            # Las propuestas del formato nuevo son un precio cerrado en pesos.
+            # Se pide la primera etapa de pago (el anticipo), no el total. Sin
+            # calendario de pagos (flujo anterior), el total acordado.
+            primer_pago = texto_primer_pago(db, nueva_orden)
             precio_pago = monto_a_pagar(propuesta.condiciones_adicionales) or f"US${propuesta.precio_ofrecido_usd:,.2f}"
+            solicitud_pago = (
+                f"realiza el pago del {primer_pago}" if primer_pago
+                else f"realiza el pago acordado de {precio_pago}"
+            )
             db.add(MensajeChat(
                 id=str(gen_uuid()),
                 conversacion_id=conversacion.id,
@@ -2768,8 +2789,9 @@ async def pre_aceptar_propuesta(
                     f"La empresa confirmó la propuesta y se generó la orden {codigo_orden(nueva_orden)} (anticipo pendiente). "
                     "Esta conversación pasa a ser el seguimiento del embarque: "
                     "aquí se irán informando los cambios de estado.\n\n"
-                    f"Solicitud de pago: realiza el pago acordado de {precio_pago} y sube el "
-                    "comprobante en la sección «Pago» de la operación. Cuando la empresa "
+                    f"Solicitud de pago: {solicitud_pago} y sube el "
+                    "comprobante en la sección «Pago» de la operación. Paga solo a la Cuenta "
+                    "Registrada de la importadora que ves en la operación. Cuando la empresa "
                     "confirme el anticipo, la orden pasa a ser la operación OP con el mismo número."
                 ),
                 tipo=TipoMensajeChat.sistema,
@@ -2794,7 +2816,10 @@ async def pre_aceptar_propuesta(
 
         from services.formulario_propuesta import monto_a_pagar
 
+        from services.pagos_orden import texto_primer_pago as _texto_primer_pago
+
         monto_cop = monto_a_pagar(propuesta.condiciones_adicionales)
+        primer_pago_aviso = _texto_primer_pago(db, nueva_orden)
         precio = (
             f" Precio acordado: {monto_cop}." if monto_cop
             else f" Precio acordado: US${propuesta.precio_ofrecido_usd:,.2f}." if propuesta.precio_ofrecido_usd
@@ -2807,8 +2832,11 @@ async def pre_aceptar_propuesta(
             titulo="Orden generada: anticipo pendiente",
             mensaje=(
                 f"{_nombre_empresa(db, propuesta.importador_id)} confirmó la propuesta para "
-                f"{cotizacion.nombre_producto} y se generó la orden.{precio} "
-                "Realiza el pago acordado y sube el comprobante en la sección «Pago» de la operación: "
+                f"{cotizacion.nombre_producto} y se generó la orden.{precio}"
+                + (f" Realiza el pago del {primer_pago_aviso} y sube" if primer_pago_aviso
+                   else " Realiza el pago acordado y sube")
+                + " el comprobante en la sección «Pago» de la operación (paga solo a la Cuenta Registrada "
+                "de la importadora que ves allí): "
                 "cuando la empresa lo confirme, la orden pasa a ser la operación OP con el mismo número. "
                 "Te avisaremos de cada cambio de estado del embarque."
             ),

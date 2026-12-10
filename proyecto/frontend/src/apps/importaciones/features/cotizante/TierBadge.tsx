@@ -9,7 +9,18 @@ const TIER_STYLES: Record<TierCotizante, string> = {
   "Élite": "border-primary/30 bg-primary/10 text-primary dark:border-accent/40 dark:bg-accent/15 dark:text-accent",
 };
 
+// Admin › Módulos › «Sellos de nivel del comprador». Lo fija App al cargar la configuración;
+// se lee al pintar para no pedir la configuración en cada sello de una lista.
+let sellosVisibles = true;
+export function fijarSellosTierVisibles(visibles: boolean): void {
+  sellosVisibles = visibles;
+}
+export function sellosTierVisibles(): boolean {
+  return sellosVisibles;
+}
+
 export function TierBadge({ tier = "Bronze" }: { tier?: string }) {
+  if (!sellosVisibles) return null;
   const normalizedTier: TierCotizante = tier in TIER_STYLES ? tier as TierCotizante : "Bronze";
   return (
     <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${TIER_STYLES[normalizedTier]}`}>

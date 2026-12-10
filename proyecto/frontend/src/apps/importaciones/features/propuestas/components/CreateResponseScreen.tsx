@@ -56,6 +56,32 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
   const esFormatoAnterior = Boolean(existingProposal) && !inicial;
   const textoEnviar = userRole==="asesor" ? "Guardar borrador" : esPropuestaYaVista ? "Enviar versión nueva" : "Enviar propuesta";
 
+  // La cuenta dueña también guarda borradores (revisión 9 dic, 39): nueva o su borrador sin enviar.
+  const puedeGuardarBorrador = userRole==="importadora" && (!existingProposal || esBorradorPendienteDeEnvio);
+
+  async function guardarBorrador(formulario:FormularioPropuestaDatos){
+    if(!quote)return;
+    try{
+      setSaving(true);
+      setError("");
+      const payload:CreatePropuestaPayload = {cotizacion_id: quote.id, formulario};
+      if(existingProposal?.id){
+        await businessService.updateProposal(existingProposal.id, payload);
+      }else{
+        await businessService.createProposalDraft(payload);
+      }
+      setSubmittedTitle("Borrador guardado");
+      if(onSubmitted){
+        await onSubmitted();
+      }
+      setSubmitted(true);
+    }catch(err){
+      setError(err instanceof Error ? err.message : "No se pudo guardar el borrador.");
+    }finally{
+      setSaving(false);
+    }
+  }
+
   async function submit(formulario:FormularioPropuestaDatos){
     if(!quote){
       setError("No se encontró la cotización seleccionada.");
@@ -195,6 +221,7 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
             onEnviar={(f)=>{void submit(f);}}
             onCancelar={onBack}
             onEditarCondiciones={userRole==="importadora"?onEditConditions:undefined}
+            onGuardarBorrador={puedeGuardarBorrador?(f)=>{void guardarBorrador(f);}:undefined}
           />
           </div>
         </main>
