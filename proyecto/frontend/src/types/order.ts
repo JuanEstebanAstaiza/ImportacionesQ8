@@ -14,6 +14,10 @@ export interface Order {
   destPort: string;
   /** Marca de embarque congelada al crear la orden: lo que va rotulado en las cajas. */
   shippingMark?: string | null;
+  /** Estado de la API (`cotizacion_aceptada`, `en_produccion`…). */
+  status?: string;
+  /** Etapa del documento: «Anticipo pagado», «Entregado · por facturar»… */
+  stage?: string;
 }
 
 export interface OrderDocument {

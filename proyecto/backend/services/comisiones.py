@@ -24,6 +24,9 @@ IVA_PORCENTAJE = Decimal("19.00")
 # inicial y uno de los accesos rápidos, no una constante del código.
 CLAVE_TRAMOS = "comisiones.tramos"
 CLAVE_IVA = "comisiones.iva_pct"
+# Cuenta de Zarpi a la que la importadora paga su comisión (la edita el admin).
+CLAVE_CUENTA_PAGO = "comisiones.cuenta_pago"
+TIPOS_CUENTA_PAGO = {"ahorros", "corriente"}
 MAX_TRAMOS = 10
 TASA_MAXIMA = Decimal("50")
 IVA_MAXIMO = Decimal("30")
@@ -604,6 +607,76 @@ def registrar_objecion(
     return objecion
 
 
+def cuenta_pago(db: Session) -> Optional[dict]:
+    """Cuenta de Zarpi para pagar la comisión; None si el admin no la ha configurado."""
+    from services import configuracion
+
+    crudo = configuracion.obtener(db, CLAVE_CUENTA_PAGO)
+    if not crudo:
+        return None
+    try:
+        datos = json.loads(crudo)
+    except ValueError:
+        logger.warning("Cuenta de pago de comisiones ilegible.")
+        return None
+    return datos if isinstance(datos, dict) and datos.get("numero_cuenta") else None
+
+
+def guardar_cuenta_pago(db: Session, datos: dict, usuario_id: str) -> dict:
+    """Valida y guarda la cuenta de Zarpi. No hace commit."""
+    from services import configuracion
+
+    numero = "".join(ch for ch in str(datos.get("numero_cuenta") or "") if ch.isdigit())
+    limpio = {
+        "banco": str(datos.get("banco") or "").strip()[:80],
+        "tipo_cuenta": str(datos.get("tipo_cuenta") or "").strip(),
+        "titular": str(datos.get("titular") or "").strip()[:150],
+        "nit": str(datos.get("nit") or "").strip()[:30] or None,
+        "numero_cuenta": numero,
+        "instrucciones": str(datos.get("instrucciones") or "").strip()[:500] or None,
+    }
+    if not limpio["banco"] or not limpio["titular"] or limpio["tipo_cuenta"] not in TIPOS_CUENTA_PAGO:
+        raise ValueError("Completa banco, tipo de cuenta y titular.")
+    if not 6 <= len(numero) <= 20:
+        raise ValueError("El número de cuenta debe tener entre 6 y 20 dígitos.")
+    configuracion.guardar(db, CLAVE_CUENTA_PAGO, json.dumps(limpio, ensure_ascii=False), str(usuario_id))
+    return limpio
+
+
+def referencia_fraccion(fraccion: FraccionComision) -> str:
+    """Referencia que la importadora escribe al transferir: identifica la fracción."""
+    return f"COM-{str(fraccion.id)[:8].upper()}"
+
+
+def registrar_comprobante(db: Session, fraccion: FraccionComision, *, actor_user_id: str, soporte: Archivo) -> None:
+    """La importadora envía el comprobante de pago de la fracción; el admin lo revisa al registrar el pago."""
+    from models.usuario import Usuario
+    from services.notificacion_service import notificar
+
+    if fraccion.estado != ESTADO_FRACCION_PENDIENTE:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Esta fracción ya no está pendiente de pago.")
+    _evento(
+        db,
+        comision_id=fraccion.comision_id,
+        fraccion_id=fraccion.id,
+        actor_user_id=actor_user_id,
+        tipo="comprobante_enviado",
+        datos={"archivo_id": soporte.id, "nombre": soporte.nombre},
+    )
+    referencia = referencia_fraccion(fraccion)
+    for admin in db.query(Usuario).filter(Usuario.rol == "admin", Usuario.activo.is_(True)).all():
+        notificar(
+            db,
+            usuario_id=admin.id,
+            tipo="sistema",
+            titulo=f"Comprobante de comisión por revisar · {referencia}",
+            mensaje=f"Una importadora envió el comprobante de la fracción {referencia} por {_cifra(fraccion.total_cop)} COP.",
+            data={"fraccion_id": fraccion.id, "evento": "comprobante_comision_enviado"},
+            enlace_relativo="/admin/comisiones",
+            whatsapp=False,
+        )
+
+
 def registrar_pago(
     db: Session,
     fraccion: FraccionComision,
@@ -712,8 +785,20 @@ def listar_comisiones(
         EventoComision.comision_id.in_(comision_ids),
     ).order_by(EventoComision.fecha).all()
     eventos_por_comision: dict[str, list[EventoComision]] = {}
+    comprobantes_enviados: dict[str, dict] = {}
     for evento in eventos:
         eventos_por_comision.setdefault(evento.comision_id, []).append(evento)
+        if evento.tipo == "comprobante_enviado" and evento.fraccion_id:
+            datos = json.loads(evento.datos or "{}")
+            # El más reciente manda (los eventos vienen en orden de fecha).
+            comprobantes_enviados[evento.fraccion_id] = {
+                "fecha": evento.fecha.isoformat(),
+                "archivo": {
+                    "id": datos.get("archivo_id"),
+                    "nombre": datos.get("nombre"),
+                    "url": f"/documentos/archivos/{datos.get('archivo_id')}/descargar",
+                },
+            }
 
     resultado = []
     for comision in comisiones:
@@ -755,6 +840,9 @@ def listar_comisiones(
                 "factura_estado": fraccion.factura_estado,
                 "pagada_en": fraccion.pagada_en.isoformat() if fraccion.pagada_en else None,
                 "referencia_pago": fraccion.referencia_pago,
+                # La que la importadora escribe al transferir a la cuenta de Zarpi.
+                "referencia": referencia_fraccion(fraccion),
+                "comprobante_enviado": comprobantes_enviados.get(fraccion.id),
                 "objeciones": objeciones_json,
             })
 

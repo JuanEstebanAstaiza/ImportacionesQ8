@@ -5,7 +5,7 @@
 
 ### `GET /importadores`
 
-Sin sesión, el catálogo, sus variantes (`destacados`, `certificados`, `por-categoria`) y el detalle solo devuelven `id`, `nombre_empresa`, `ciudad`, `especialidad_producto` y `verificado`. La ciudad puede ser nula si no está registrada. Para compradores con sesión, la respuesta enriquecida omite los asesores y limita `perfil_publico` a la ciudad; esta protección no depende de `CHAT_SOLO_TRAS_CONEXION`. Los demás roles conservan la respuesta completa.
+Sin sesión, el catálogo, sus variantes (`destacados`, `certificados`, `por-categoria`) y el detalle solo devuelven `id`, `nombre_empresa`, `ciudad`, `especialidad_producto` y `verificado`. La ciudad puede ser nula si no está registrada. Con sesión, la respuesta enriquecida omite asesores, calificación, tiempo de respuesta y `puntaje_publicidad`, y limita `perfil_publico` a la ciudad para todos, incluidas las importadoras de la competencia (desde 2026-12-10; antes una importadora veía el correo, el teléfono y la dirección de las demás). Solo el admin y la propia empresa (cuenta dueña o asesores) reciben la ficha completa. Esta protección no depende de `CHAT_SOLO_TRAS_CONEXION`.
 
 - **Resumen:** Listar Importadores
 - **Auth:** Público

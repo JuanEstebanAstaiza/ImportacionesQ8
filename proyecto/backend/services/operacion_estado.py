@@ -90,6 +90,8 @@ def aplicar_cambio(db: Session, orden: Orden, nuevo_estado: str, usuario: dict,
     ahora = ahora or datetime.utcnow()
     estado_actual = _valor(orden.estado)
     actor_id = str(usuario["user_id"])
+    # Con el anticipo ya pagado la etapa se lee «anticipo pagado», no «pendiente».
+    anterior_txt = pagos_orden.etiqueta_etapa(orden).lower()
 
     if not pagos_orden.pagos_obligatorios(db):
         # Pago opcional: la comisión de los hitos de la etapa que se deja se causa igual.
@@ -112,7 +114,6 @@ def aplicar_cambio(db: Session, orden: Orden, nuevo_estado: str, usuario: dict,
     ))
     evento_pedido(db, orden, estado_anterior=estado_actual, estado_nuevo=nuevo_estado, usuario=usuario)
 
-    anterior_txt = ETIQUETAS_ESTADO.get(estado_actual, estado_actual)
     nuevo_txt = ETIQUETAS_ESTADO.get(nuevo_estado, nuevo_estado)
     anotar_en_chat(
         db, orden=orden, remitente_id=actor_id,

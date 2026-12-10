@@ -9,6 +9,7 @@ import type { BackendArchivoItem } from "@/services/business.service";
 import {
   comisionesService,
   type ComisionOrden,
+  type CuentaPagoZarpi,
   type FraccionComision,
 } from "@/services/comisiones.service";
 import type { SidebarCtrl } from "@/types/portal";
@@ -42,12 +43,18 @@ export function ComisionesImportadora({ sb }: { sb: SidebarCtrl }) {
   const [motivos, setMotivos] = useState<Record<string, string>>({});
   const [soportes, setSoportes] = useState<Record<string, BackendArchivoItem | undefined>>({});
   const [enviando, setEnviando] = useState<string | null>(null);
+  const [cuentaZarpi, setCuentaZarpi] = useState<CuentaPagoZarpi | null>(null);
 
   const cargar = useCallback(async () => {
     setCargando(true);
     setError("");
     try {
-      setComisiones(await comisionesService.miCuenta());
+      const [lista, cuenta] = await Promise.all([
+        comisionesService.miCuenta(),
+        comisionesService.cuentaPago().catch(() => ({ cuenta: null })),
+      ]);
+      setComisiones(lista);
+      setCuentaZarpi(cuenta.cuenta);
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : "No se pudo cargar la cuenta con Zarpi.");
     } finally {
@@ -78,6 +85,19 @@ export function ComisionesImportadora({ sb }: { sb: SidebarCtrl }) {
     }
   };
 
+  const enviarComprobante = async (fraccion: FraccionComision, archivo: BackendArchivoItem) => {
+    setEnviando(fraccion.id);
+    try {
+      await comisionesService.enviarComprobante(fraccion.id, archivo.id);
+      toast.success("Comprobante enviado. Zarpi lo revisa y registra el pago.");
+      await cargar();
+    } catch (fallo) {
+      toast.error(fallo instanceof Error ? fallo.message : "No se pudo enviar el comprobante.");
+    } finally {
+      setEnviando(null);
+    }
+  };
+
   return (
     <PantallaPortal sb={sb} active="imp-zarpi-account" titulo="Mi cuenta con Zarpi">
       <div className="mx-auto max-w-6xl space-y-5">
@@ -98,6 +118,8 @@ export function ComisionesImportadora({ sb }: { sb: SidebarCtrl }) {
             </div>
           </div>
         </section>
+
+        <ComoPagar cuenta={cuentaZarpi} />
 
         {error ? <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div> : null}
         {cargando ? (
@@ -166,6 +188,24 @@ export function ComisionesImportadora({ sb }: { sb: SidebarCtrl }) {
                           {fraccion.pagada_en ? <p>Pago registrado el {fechaCorta(fraccion.pagada_en)}</p> : null}
                         </div>
                       </div>
+
+                      {fraccion.estado !== "pagada" && fraccion.referencia ? (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted/50 p-3 text-sm">
+                          <p>
+                            Paga {COP.format(fraccion.total_cop)} con la referencia <span className="font-semibold text-foreground">{fraccion.referencia}</span>.
+                            {fraccion.comprobante_enviado ? ` Comprobante enviado el ${fechaCorta(fraccion.comprobante_enviado.fecha)}: Zarpi lo está revisando.` : ""}
+                          </p>
+                          {cuentaZarpi ? (
+                            <DocumentUploadButton
+                              label={enviando === fraccion.id ? "Enviando..." : fraccion.comprobante_enviado ? "Enviar otro comprobante" : "Enviar comprobante"}
+                              accept={ACEPTA_SOPORTE}
+                              origen={ORIGEN_COMPROBANTE}
+                              onUploaded={(archivo) => void enviarComprobante(fraccion, archivo)}
+                              onError={(mensaje) => toast.error(mensaje)}
+                            />
+                          ) : null}
+                        </div>
+                      ) : null}
 
                       {fraccion.objeciones.length > 0 ? (
                         <div className="mt-3 space-y-2 border-t border-border pt-3">
@@ -236,6 +276,33 @@ export function ComisionesImportadora({ sb }: { sb: SidebarCtrl }) {
         ))}
       </div>
     </PantallaPortal>
+  );
+}
+
+/** Dónde y cómo pagarle a Zarpi la comisión. */
+function ComoPagar({ cuenta }: { cuenta: CuentaPagoZarpi | null }) {
+  return (
+    <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+      <h2 className="font-semibold text-foreground">Cómo pagar tu comisión</h2>
+      {cuenta ? (
+        <>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Transfiere cada fracción antes de su vencimiento a la cuenta de Zarpi, escribe su referencia (COM-…) y envía aquí el comprobante.
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Dato titulo="Banco" valor={cuenta.banco} />
+            <Dato titulo={`Cuenta ${cuenta.tipo_cuenta === "ahorros" ? "de ahorros" : "corriente"}`} valor={cuenta.numero_cuenta} />
+            <Dato titulo="Titular" valor={cuenta.titular} />
+            {cuenta.nit ? <Dato titulo="NIT" valor={cuenta.nit} /> : null}
+          </div>
+          {cuenta.instrucciones ? <p className="mt-3 text-sm text-muted-foreground">{cuenta.instrucciones}</p> : null}
+        </>
+      ) : (
+        <p className="mt-1 text-sm text-muted-foreground">
+          Zarpi todavía no publica su cuenta para recibir comisiones. Cuando la publique aparecerá aquí.
+        </p>
+      )}
+    </section>
   );
 }
 

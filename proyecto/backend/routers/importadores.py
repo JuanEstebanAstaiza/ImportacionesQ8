@@ -127,22 +127,32 @@ async def listar_importadores(
 
 
 def _con_certificaciones(db: Session, importadores: List[Importador], current_user: Optional[dict] = None) -> List[ImportadorResponse]:
-    """Adjunta a cada empresa sus sellos vigentes y su puntaje agregado."""
+    """Adjunta a cada empresa sus sellos vigentes y su puntaje agregado.
+
+    La ficha completa (correo, teléfono, dirección, asesores, puntaje) solo la
+    ven el admin y la propia empresa. Cualquier otra cuenta con sesión, incluida
+    una importadora de la competencia, recibe el recorte que ve el comprador.
+    """
     respuestas = adjuntar_certificaciones(db, importadores)
-    if current_user and current_user.get("rol") == "solicitante":
-        return [
-            respuesta.model_copy(update={
-                "calificacion_promedio": None,
-                "tiempo_respuesta_promedio": None,
-                "puntaje_publicidad": None,
-                "asesores": [],
-                "perfil_publico": {"ciudad": respuesta.perfil_publico["ciudad"]}
-                if respuesta.perfil_publico and isinstance(respuesta.perfil_publico.get("ciudad"), str)
-                else None,
-            })
-            for respuesta in respuestas
-        ]
-    return respuestas
+    if current_user is None or current_user.get("rol") == "admin":
+        return respuestas
+    propia = str(current_user.get("importador_id") or "")
+    return [
+        respuesta if propia and str(respuesta.id) == propia else _recorte(respuesta)
+        for respuesta in respuestas
+    ]
+
+
+def _recorte(respuesta: ImportadorResponse) -> ImportadorResponse:
+    return respuesta.model_copy(update={
+        "calificacion_promedio": None,
+        "tiempo_respuesta_promedio": None,
+        "puntaje_publicidad": None,
+        "asesores": [],
+        "perfil_publico": {"ciudad": respuesta.perfil_publico["ciudad"]}
+        if respuesta.perfil_publico and isinstance(respuesta.perfil_publico.get("ciudad"), str)
+        else None,
+    })
 
 
 def _una_con_certificaciones(db: Session, importador: Importador) -> ImportadorResponse:

@@ -31,6 +31,8 @@ import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
 import { formatShortDate } from "@/utils/format";
 import { initialsFromName } from "@/utils/profile";
+import { useConfirmacion } from "@shared/ui/ConfirmDialog";
+import { confirmarEtapa } from "@apps/importaciones/features/ordenes/confirmaciones";
 import { orderDocumentTypeLabel, orderEventLabel, orderStateLabel, nextOrderState, inferLifecycleStageIndex, buildLifecycleTimeline } from "@apps/importaciones/features/ordenes/constants";
 
 /** WhatsApp del comprador como enlace wa.me (los números de 10 dígitos son de Colombia). */
@@ -51,6 +53,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
   const [puedeAvanzarEstado,setPuedeAvanzarEstado]=useState(false);
   const [advanceMessage,setAdvanceMessage]=useState("");
   const [advanceError,setAdvanceError]=useState("");
+  const [ventanaConfirmacion,pedirConfirmacion]=useConfirmacion();
   // Anclas de las tarjetas a las que saltan los botones de la cabecera: la
   // información ya está en esta misma pantalla, solo hay que llevar al
   // usuario hasta ella.
@@ -118,6 +121,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
 
   async function avanzarEstado(){
     if(!order||!siguienteEstadoOrden)return;
+    if(!(await pedirConfirmacion(confirmarEtapa(siguienteEstadoOrden.label))))return;
     setAdvanceMessage("");
     setAdvanceError("");
     setIsAdvancing(true);
@@ -135,6 +139,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
+      {ventanaConfirmacion}
       <Sidebar {...sb} active="orders"/>
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <AppHeader user={USER} sb={sb}/>

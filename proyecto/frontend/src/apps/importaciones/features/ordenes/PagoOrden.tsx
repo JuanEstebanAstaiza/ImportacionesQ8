@@ -21,6 +21,8 @@ import {
   type SoporteEtapaOrden,
 } from "@/services/pagosOrden.service";
 import { orderStateLabel } from "./constants";
+import { confirmarPago } from "./confirmaciones";
+import { useConfirmacion } from "@shared/ui/ConfirmDialog";
 import { CuentaRegistradaPago } from "@apps/importaciones/features/importador/CuentaRegistrada";
 
 /**
@@ -39,7 +41,16 @@ const CHIP_COMPROBANTE: Record<ComprobanteOrden["estado"], { texto: string; clas
   rechazado: { texto: "Rechazado", clase: "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" },
 };
 
+const CLASE_ESTADO_PAGO: Record<NonNullable<PagosOrden["estado_pago"]>["clave"], string> = {
+  pendiente: CHIP_COMPROBANTE.pendiente.clase,
+  en_revision: "bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
+  parcial: CHIP_COMPROBANTE.confirmado.clase,
+  completo: CHIP_COMPROBANTE.confirmado.clase,
+  opcional: "bg-muted text-muted-foreground",
+};
+
 function estadoGeneral(p: PagosOrden): { texto: string; clase: string } {
+  if (p.estado_pago) return { texto: p.estado_pago.texto, clase: CLASE_ESTADO_PAGO[p.estado_pago.clave] };
   if (p.comprobante_por_revisar) return { texto: "Comprobante en revisión", clase: "bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300" };
   if (p.pago_confirmado && p.saldo_pendiente_cop === 0) return { texto: "Pago completo", clase: CHIP_COMPROBANTE.confirmado.clase };
   if (p.total_pagado_cop != null && p.total_pagado_cop > 0 && (p.saldo_pendiente_cop ?? 0) > 0 && p.hitos_pago.length === 0) {
@@ -303,14 +314,16 @@ function FilaComprobante({ c, puedeRevisar, ordenId, onRevisado }: {
   const [rechazando, setRechazando] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [trabajando, setTrabajando] = useState(false);
+  const [ventanaConfirmacion, pedirConfirmacion] = useConfirmacion();
   const chip = CHIP_COMPROBANTE[c.estado];
   const nombre = c.archivo.nombre || "Comprobante";
 
   const confirmar = async () => {
+    if (!(await pedirConfirmacion(confirmarPago(c.monto_cop != null ? FORMATO_COP.format(c.monto_cop) : null)))) return;
     setTrabajando(true);
     try {
       await pagosOrdenService.confirmar(ordenId, c.id);
-      toast.success("Comprobante confirmado. Ya puedes pasar la operación a producción.");
+      toast.success("Pago confirmado. El cliente recibe el aviso.");
       await onRevisado();
     } catch (err) {
       toast.error(mensajeError(err, "No se pudo confirmar el pago."));
@@ -392,6 +405,7 @@ function FilaComprobante({ c, puedeRevisar, ordenId, onRevisado }: {
           </div>
         ) : (
           <div className="mt-3 flex flex-wrap gap-2 pl-6">
+            {ventanaConfirmacion}
             <button type="button" onClick={() => void confirmar()} disabled={trabajando} className={CLASE_BOTON_PRIMARIO}>
               {trabajando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Confirmar pago recibido
             </button>

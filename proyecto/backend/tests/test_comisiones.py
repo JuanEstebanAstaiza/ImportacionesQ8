@@ -238,3 +238,50 @@ def test_tramos_invalidos_y_permisos(client, db_session):
     assert client.put("/comisiones/admin/configuracion", json=valido, headers=importador).status_code == 403
     assert client.get("/comisiones/admin/configuracion", headers=importador).status_code == 403
     assert client.get("/comisiones/admin/configuracion", headers=admin).json()["historial"] == []
+
+
+def test_la_importadora_ve_como_pagar_y_envia_el_comprobante(client, db_session):
+    from conftest import auth_headers_for, crear_empresa_importadora
+    from models.notificacion import Notificacion
+
+    empresa, dueño = crear_empresa_importadora(db_session, nombre_empresa="Comisiones SAS")
+    admin, h_admin = crear_usuario_con_token(db_session, rol="admin")
+    h_dueño = auth_headers_for(dueño)
+
+    # Sin cuenta configurada la importadora lo sabe; el comprador no la ve.
+    assert client.get("/comisiones/cuenta-pago", headers=h_dueño).json() == {"cuenta": None}
+    _, h_comprador = crear_usuario_con_token(db_session, rol="solicitante")
+    assert client.get("/comisiones/cuenta-pago", headers=h_comprador).status_code == 403
+
+    cuenta = {"banco": "Bancolombia", "tipo_cuenta": "corriente", "titular": "Zarpi SAS",
+              "numero_cuenta": "123-45678-90", "nit": "901.000.000-1"}
+    assert client.put("/comisiones/admin/cuenta-pago", json=cuenta, headers=h_dueño).status_code == 403
+    r = client.put("/comisiones/admin/cuenta-pago", json=cuenta, headers=h_admin)
+    assert r.status_code == 200, r.text
+    assert client.get("/comisiones/cuenta-pago", headers=h_dueño).json()["cuenta"]["numero_cuenta"] == "1234567890"
+
+    orden = _orden(db_session)
+    orden.importador_id = empresa.id
+    comision = registrar_comision_orden(db_session, orden, admin.id)
+    comprobante = ComprobantePagoOrden(
+        id=str(uuid4()), orden_id=orden.id, archivo_id=str(uuid4()), subido_por=str(uuid4()),
+        monto_cop=50_000_000, estado=EstadoComprobanteOrden.confirmado.value, revisado_en=datetime.utcnow(),
+    )
+    db_session.add(comprobante)
+    db_session.flush()
+    causar_fracciones_pago_confirmado(db_session, orden, comprobante, admin.id)
+    soporte = Archivo(id=str(uuid4()), owner_user_id=dueño.id, nombre="transferencia.pdf", extension="pdf",
+                      mime_type="application/pdf", tipo_recurso="comprobante")
+    db_session.add(soporte)
+    db_session.commit()
+    fraccion = db_session.query(FraccionComision).filter_by(comision_id=comision.id).one()
+
+    r = client.post(f"/comisiones/fracciones/{fraccion.id}/comprobante", json={"archivo_id": soporte.id}, headers=h_dueño)
+    assert r.status_code == 201, r.text
+    assert r.json()["referencia"] == f"COM-{fraccion.id[:8].upper()}"
+    assert db_session.query(Notificacion).filter(Notificacion.usuario_id == admin.id,
+                                                 Notificacion.titulo.like("Comprobante de comisión%")).count() == 1
+
+    fila = client.get("/comisiones/admin", headers=h_admin).json()[0]["fracciones"][0]
+    assert fila["referencia"] == f"COM-{fraccion.id[:8].upper()}"
+    assert fila["comprobante_enviado"]["archivo"]["id"] == soporte.id

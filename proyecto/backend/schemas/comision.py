@@ -29,3 +29,16 @@ class SimulacionComision(BaseModel):
 
 class ResolucionObjecionComision(BaseModel):
     resolucion: str = Field(min_length=5, max_length=2000)
+
+
+class ComprobanteComisionCreate(BaseModel):
+    archivo_id: str = Field(min_length=1, max_length=36)
+
+
+class CuentaPagoComision(BaseModel):
+    banco: str = Field(min_length=2, max_length=80)
+    tipo_cuenta: str = Field(pattern="^(ahorros|corriente)$")
+    titular: str = Field(min_length=2, max_length=150)
+    numero_cuenta: str = Field(min_length=6, max_length=30)
+    nit: str | None = Field(default=None, max_length=30)
+    instrucciones: str | None = Field(default=None, max_length=500)

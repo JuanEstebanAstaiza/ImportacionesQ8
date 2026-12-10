@@ -37,6 +37,12 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
 
 **Cuenta Registrada (desde 2026-12-08).** Es la cuenta bancaria de la empresa donde el comprador debe pagar. La empresa la declara junto a la certificación bancaria del expediente; el número se guarda cifrado (`utils/cifrado.py`) y solo se muestran los últimos dígitos fuera de la operación. Tabla `cuentas_registradas` (`20261208_0064`).
 
+**Sin Cuenta Registrada no se paga (punto 43, 2026-12-10).** Mientras la empresa no la registre, `GET /ordenes/{id}/pagos` devuelve `puede_subir: false` (el comprador solo ve el aviso «No pagues…») y `POST /ordenes/{id}/pagos` responde `409`.
+
+**Un solo estado de pagos (punto 49, 2026-12-10).** `GET /ordenes/{id}/pagos` trae `estado_pago: {clave, texto}` (`pagos_orden.estado_pago`): `pendiente` («Anticipo pendiente», con el nombre del primer hito), `en_revision` («Comprobante en revisión»), `parcial` («Anticipo pagado · Saldo pendiente»), `completo` («Pago completo») u `opcional` («Pago opcional», pagos apagados y sin hitos). Lo usan el chip de «Pago» y la nota del chat al confirmar un pago. La nota y el aviso del cambio de etapa leen la etapa anterior con `etiqueta_etapa` (ya no dicen «anticipo pendiente» con el anticipo pagado), y los avisos de comprobante ya no dicen «pasarla a producción».
+
+**Confirmaciones (punto 41, 2026-12-10).** Elegir propuesta (cuando es la única), retirar la elección, «Confirmar y crear operación», «Marcar «etapa»» (operación y chat) y «Confirmar pago recibido» piden confirmar en una ventana corta (`shared/ui/ConfirmDialog.tsx`, `useConfirmacion`; textos en `ordenes/confirmaciones.ts`).
+
 | Método | Ruta | Quién | Qué hace |
 |---|---|---|---|
 | GET | `/importadores/cuenta-registrada` | Cuenta dueña de la importadora | Su cuenta, completa, o `null` |
@@ -97,6 +103,11 @@ La comisión se calcula sobre el subtotal acordado antes de IVA con tasas margin
 | GET | `/comisiones/admin` | Admin | Consulta la misma información de todas las importadoras |
 | POST | `/comisiones/admin/fracciones/{fraccion_id}/pago` | Admin | Registra el pago de una fracción y su referencia opcional |
 | POST | `/comisiones/admin/objeciones/{objecion_id}/resolver` | Admin | Body: `{resolucion}`; deja constancia de la revisión |
+| GET | `/comisiones/cuenta-pago` | Cuentas de una importadora y admin | `{cuenta}`: la cuenta de Zarpi para pagar la comisión (`null` sin configurar) |
+| PUT | `/comisiones/admin/cuenta-pago` | Admin | Body: `{banco, tipo_cuenta, titular, numero_cuenta, nit?, instrucciones?}`. Se guarda en `configuracion_plataforma` (`comisiones.cuenta_pago`) |
+| POST | `/comisiones/fracciones/{fraccion_id}/comprobante` | Cuenta dueña de la importadora | Body: `{archivo_id}`. Deja el evento `comprobante_enviado` y avisa al admin; devuelve la referencia |
+
+**Cómo pagarle a Zarpi (punto 28, 2026-12-10).** «Mi cuenta con Zarpi» muestra «Cómo pagar tu comisión» con la cuenta de Zarpi y, en cada fracción pendiente, el valor, la referencia `COM-XXXXXXXX` (`comisiones.referencia_fraccion`) y «Enviar comprobante». Cada fracción del listado trae `referencia` y `comprobante_enviado` (el último, sacado de `eventos_comision`); el admin lo abre desde Comisiones antes de «Registrar pago». No hay tabla nueva.
 
 - No se incluye comisión en pantallas ni respuestas del comprador. Las cuotas de vinculación o mensualidad no bloquean la Conexión; solo una fracción de comisión vencida e impaga puede bloquear nuevas Conexiones de la importadora.
 - El 19 % se presenta como tarifa de referencia. La factura fiscal y el tratamiento final del IVA siguen condicionados a revisión jurídica; este flujo no emite facturas. Los documentos compartidos no publican información de la comisión al comprador.

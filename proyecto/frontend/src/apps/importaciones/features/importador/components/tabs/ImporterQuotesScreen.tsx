@@ -42,6 +42,8 @@ import type { CompanyAdvisor } from "@/types/portal";
 import type { ChatConv } from "@/types/chat";
 import { cupoDe } from "@apps/importaciones/features/propuestas/cupo";
 import { textoResumenComprador } from "@apps/importaciones/features/importador/resumenComprador";
+import { useConfirmacion } from "@shared/ui/ConfirmDialog";
+import { CONFIRMAR_CREAR_OPERACION } from "@apps/importaciones/features/ordenes/confirmaciones";
 
 export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenChat,onAssignAdvisor,proposalsByQuoteId,onConfirmProposal,onRechazada}:{sb:SidebarCtrl;onRespond:(id:string)=>void;quotes:Quote[];advisors:CompanyAdvisor[];chats:ChatConv[];onOpenChat:(conversationId:string)=>void;onAssignAdvisor:(quoteId:string,advisorId:string|null)=>Promise<void>;proposalsByQuoteId:Record<string,BackendPropuesta>;onConfirmProposal:(propuestaId:string)=>Promise<void>;onRechazada:()=>Promise<void>}) {
   const [filter,setFilter]=useState("todas");
@@ -51,6 +53,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
   const [asignando,setAsignando]=useState<Quote|null>(null);
   const [mensaje,setMensaje]=useState("");
   const [confirmando,setConfirmando]=useState("");
+  const [ventanaConfirmacion,pedirConfirmacion]=useConfirmacion();
   // I1 sin botón de chat: la conversación existe solo desde la Conexión y se abre desde Chats u Operaciones.
   void chats; void onOpenChat;
 
@@ -63,6 +66,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
   async function confirmar(quote:Quote){
     const propuesta=proposalsByQuoteId[quote.id];
     if(!propuesta)return;
+    if(!(await pedirConfirmacion(CONFIRMAR_CREAR_OPERACION)))return;
     setConfirmando(propuesta.id);
     setMensaje("");
     try{
@@ -110,6 +114,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
   ] as const;
   return (
     <div className="flex h-screen bg-background overflow-hidden">
+      {ventanaConfirmacion}
       <Sidebar {...sb} active="imp-quotes"/>
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <AppHeader user={USER_IMPORTADORA} sb={sb}/>

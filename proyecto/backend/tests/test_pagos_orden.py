@@ -12,9 +12,11 @@ import pytest
 from conftest import auth_headers_for, crear_empresa_importadora
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.documental import Archivo, Carpeta
+from models.importador import CuentaRegistrada
 from models.notificacion import Notificacion
 from models.orden import EstadoOrden, Orden
 from models.usuario import Usuario
+from utils.cifrado import cifrar
 from utils.security import hash_password
 
 
@@ -44,6 +46,11 @@ def escenario(db_session):
         estado=EstadoOrden.cotizacion_aceptada.value, precio_acordado_usd=1750.0,
     )
     db_session.add(orden)
+    # Sin Cuenta Registrada el comprador no puede pagar: la empresa ya la tiene.
+    db_session.add(CuentaRegistrada(
+        importador_id=empresa.id, banco="Bancolombia", tipo_cuenta="ahorros", titular="Pagos SAS",
+        numero_cifrado=cifrar("12345678901"), ultimos_digitos="8901",
+    ))
     db_session.commit()
     return {"cliente": cliente, "dueño": dueño, "asesor": asesor, "orden": orden}
 
@@ -600,3 +607,24 @@ def test_orden_del_flujo_anterior_tampoco_se_cierra_sin_factura(client, db_sessi
     assert r.status_code == 409 and "comprador" in r.json()["detail"]
     r = client.post(f"/ordenes/{orden.id}/recibido", headers=auth_headers_for(escenario["cliente"]))
     assert r.status_code == 200 and r.json()["cerrada"] is True
+
+
+def test_un_solo_estado_de_pagos():
+    from models.orden import ComprobantePagoOrden, HitoPagoOrden
+    from services.pagos_orden import estado_pago
+
+    anticipo = HitoPagoOrden(id="h1", numero=1, nombre="Anticipo")
+    saldo = HitoPagoOrden(id="h2", numero=2, nombre="Saldo")
+    hitos = [anticipo, saldo]
+
+    def recibo(hito, estado):
+        return ComprobantePagoOrden(hito_pago_id=hito.id, estado=estado)
+
+    assert estado_pago(hitos, [])["texto"] == "Anticipo pendiente"
+    assert estado_pago(hitos, [recibo(anticipo, "pendiente")])["texto"] == "Comprobante en revisión"
+    assert estado_pago(hitos, [recibo(anticipo, "rechazado")])["texto"] == "Anticipo pendiente"
+    assert estado_pago(hitos, [recibo(anticipo, "confirmado")])["texto"] == "Anticipo pagado · Saldo pendiente"
+    completo = [recibo(anticipo, "confirmado"), recibo(saldo, "confirmado")]
+    assert estado_pago(hitos, completo) == {"clave": "completo", "texto": "Pago completo"}
+    assert estado_pago([], [], obligatorios=False)["texto"] == "Pago opcional"
+    assert estado_pago([], [])["texto"] == "Pago pendiente"

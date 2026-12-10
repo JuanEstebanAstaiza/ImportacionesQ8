@@ -31,6 +31,8 @@ import { TarjetaPropuestaChat, type PropuestaEnMensaje } from "@apps/importacion
 import { leerPropuesta } from "@apps/importaciones/features/propuestas/calculo";
 import { TierBadge } from "@apps/importaciones/features/cotizante/TierBadge";
 import { URGENCIA_SOPORTE } from "@shared/help/SoporteModal";
+import { useConfirmacion } from "@shared/ui/ConfirmDialog";
+import { confirmarEtapa } from "@apps/importaciones/features/ordenes/confirmaciones";
 
 function posibleCambioDeCuenta(texto: string | undefined): boolean {
   const normalizado = (texto || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -153,6 +155,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
   const [transferMessage,setTransferMessage]=useState("");
   const [transferError,setTransferError]=useState("");
   const [isUpdatingOrderStatus,setIsUpdatingOrderStatus]=useState(false);
+  const [ventanaConfirmacion, pedirConfirmacion] = useConfirmacion();
   const [isAttachingOrderDoc,setIsAttachingOrderDoc]=useState(false);
   const [orderActionMessage,setOrderActionMessage]=useState("");
   // Sin esto, un 400/403 del backend se perdía y la pantalla se quedaba igual
@@ -643,6 +646,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
 
   async function handleOrderStatusUpdate() {
     if (!refOrderId || !siguienteEstado) return;
+    if (!(await pedirConfirmacion(confirmarEtapa(siguienteEstado.label)))) return;
     setOrderActionMessage("");
     setOrderActionError("");
     setIsUpdatingOrderStatus(true);
@@ -1825,9 +1829,10 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                 </>)}
                 {conv.type==="orden"&&refOrderId&&(<>
                   <div>
+                    {ventanaConfirmacion}
                     <input ref={orderDocumentInputRef} type="file" className="hidden" onChange={(event)=>{void handleOrderDocumentPick(event);}}/>
                     <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-2">Operación</p>
-                    <div className="space-y-1.5">{[["Código",conv.refCode||`ORD-${refOrderId.slice(0, 8).toUpperCase()}`],["Estado",orderStateLabel(refOrder?.status)]].map(([k,v])=>(
+                    <div className="space-y-1.5">{[["Código",conv.refCode||`ORD-${refOrderId.slice(0, 8).toUpperCase()}`],["Estado",refOrder?.stage||orderStateLabel(refOrder?.status)]].map(([k,v])=>(
                       <div key={k} className="flex justify-between items-start gap-1"><span className="text-[10px] text-muted-foreground">{k}</span><span className="text-[10px] font-medium text-foreground text-right">{v}</span></div>
                     ))}</div>
 

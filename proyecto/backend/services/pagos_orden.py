@@ -392,6 +392,9 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
                 },
                 "fecha": _iso(soporte.fecha_creacion),
             })
+    cuenta = _cuenta_registrada(db, orden)
+    # Sin Cuenta Registrada no hay a dónde pagar: el formulario no se ofrece.
+    puede_subir = puede_subir and cuenta is not None
     carpeta_id = None
     if es_cliente:
         # La carpeta se crea al nacer la orden; las anteriores la reciben aquí.
@@ -407,6 +410,8 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
         # La operación se cierra sola con la factura y el recibido del comprador.
         "recibido_confirmado": orden.recibido_confirmado_en is not None,
         "pago_confirmado": confirmado,
+        # Un solo estado de pagos para el chip, el chat y los avisos.
+        "estado_pago": estado_pago(hitos_db, comprobantes, obligatorios),
         "comprobante_por_revisar": pendiente,
         "monto_acordado": _monto_acordado(db, orden),
         # O1: el valor en pesos tal como lo aceptaron, con el IVA separado.
@@ -433,7 +438,7 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
         "puede_revisar": puede_revisar(orden, current_user) and pendiente,
         "comprobantes": [a_dict(db, c) for c in comprobantes],
         # «Paga solo a esta cuenta»: la Cuenta Registrada de la importadora.
-        "cuenta_registrada": _cuenta_registrada(db, orden),
+        "cuenta_registrada": cuenta,
     }
 
 
@@ -450,11 +455,43 @@ def _valor_en_pesos(propuesta: Optional[Dict]) -> Optional[Dict]:
     }
 
 
+MENSAJE_SIN_CUENTA = (
+    "La importadora todavía no registra su cuenta bancaria. "
+    "No pagues hasta ver la Cuenta Registrada en la operación."
+)
+
+
+def _tiene_cuenta_registrada(db: Session, orden: Orden) -> bool:
+    from services import cuenta_registrada
+
+    return cuenta_registrada.de_empresa(db, orden.importador_id) is not None
+
+
 def _cuenta_registrada(db: Session, orden: Orden) -> Optional[Dict]:
     from services import cuenta_registrada
 
     # Quien llega aquí es parte de la operación (o admin): ya hubo Conexión.
     return cuenta_registrada.a_dict(cuenta_registrada.de_empresa(db, orden.importador_id), completa=True)
+
+
+def estado_pago(hitos: List[HitoPagoOrden], comprobantes: List[ComprobantePagoOrden],
+                obligatorios: bool = True) -> Dict[str, str]:
+    """Anticipo pendiente · Comprobante en revisión · Anticipo pagado · Saldo pendiente · Pago completo."""
+    confirmado = EstadoComprobanteOrden.confirmado.value
+    if any(c.estado == EstadoComprobanteOrden.pendiente.value for c in comprobantes):
+        return {"clave": "en_revision", "texto": "Comprobante en revisión"}
+    if hitos:
+        pagados = [h for h in hitos if any(c.hito_pago_id == h.id and c.estado == confirmado for c in comprobantes)]
+        if len(pagados) == len(hitos):
+            return {"clave": "completo", "texto": "Pago completo"}
+        if pagados:
+            return {"clave": "parcial", "texto": f"{pagados[-1].nombre} pagado · Saldo pendiente"}
+        return {"clave": "pendiente", "texto": f"{hitos[0].nombre} pendiente"}
+    if any(c.estado == confirmado for c in comprobantes):
+        return {"clave": "completo", "texto": "Pago completo"}
+    if not obligatorios:
+        return {"clave": "opcional", "texto": "Pago opcional"}
+    return {"clave": "pendiente", "texto": "Pago pendiente"}
 
 
 def _indice_estado(estado: str) -> int:
@@ -571,6 +608,8 @@ def subir(db: Session, orden: Orden, usuario: Usuario, *, archivo_id: str,
           monto_cop: Optional[int], nota: Optional[str], hito_pago_id: Optional[str] = None) -> ComprobantePagoOrden:
     if orden.solicitante_id != usuario.id:
         raise _error(status.HTTP_403_FORBIDDEN, "Solo el cliente de la operación envía el comprobante")
+    if not _tiene_cuenta_registrada(db, orden):
+        raise _error(status.HTTP_409_CONFLICT, MENSAJE_SIN_CUENTA)
     if db.query(ComprobantePagoOrden.id).filter(
         ComprobantePagoOrden.orden_id == orden.id,
         ComprobantePagoOrden.estado == EstadoComprobanteOrden.pendiente.value,
@@ -648,7 +687,7 @@ def subir(db: Session, orden: Orden, usuario: Usuario, *, archivo_id: str,
             mensaje=(
                 f"{cliente} envió el comprobante de pago de la operación"
                 f"{f' de {producto}' if producto else ''}{f' por {monto}' if monto else ''}. "
-                "Revísalo y confirma el pago para pasarla a producción."
+                "Revísalo y confirma el pago desde la operación."
             ),
             data={"orden_id": orden.id, "comprobante_id": comprobante.id, "evento": "comprobante_orden_recibido"},
             enlace_relativo="/ordenes",
@@ -657,7 +696,7 @@ def subir(db: Session, orden: Orden, usuario: Usuario, *, archivo_id: str,
     _nota_en_chat(
         db, orden, usuario.id,
         f"El cliente envió el comprobante de pago{f' por {monto}' if monto else ''}. "
-        "La empresa lo revisa y confirma el pago antes de pasar a producción.",
+        "La empresa lo revisa y confirma el pago.",
         "comprobante_pago_orden", {"comprobante_id": comprobante.id},
     )
     return comprobante
@@ -802,9 +841,14 @@ def confirmar(db: Session, orden: Orden, comprobante_id: str, current_user: dict
         data={"orden_id": orden.id, "comprobante_id": c.id, "evento": "pago_orden_confirmado"},
         enlace_relativo="/ordenes",
     )
+    db.flush()
+    estado = estado_pago(
+        db.query(HitoPagoOrden).filter(HitoPagoOrden.orden_id == orden.id).order_by(HitoPagoOrden.numero).all(),
+        db.query(ComprobantePagoOrden).filter(ComprobantePagoOrden.orden_id == orden.id).all(),
+    )["texto"]
     _nota_en_chat(
         db, orden, current_user["user_id"],
-        f"La empresa confirmó {que}.",
+        f"La empresa confirmó {que}. Pagos: {estado}.",
         "pago_orden_confirmado", {"comprobante_id": c.id},
     )
     return c

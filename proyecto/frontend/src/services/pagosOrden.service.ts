@@ -54,6 +54,8 @@ export interface PagosOrden {
   /** El comprador confirmó el recibido: con la factura, la operación se cierra sola. */
   recibido_confirmado?: boolean;
   pago_confirmado: boolean;
+  /** Un solo estado de pagos: Anticipo pendiente · Comprobante en revisión · Anticipo pagado · Saldo pendiente · Pago completo. */
+  estado_pago?: { clave: "pendiente" | "en_revision" | "parcial" | "completo" | "opcional"; texto: string };
   comprobante_por_revisar: boolean;
   /** Total del formulario de la propuesta aceptada: «$… (COP, IVA incluido)». */
   monto_acordado: string | null;
