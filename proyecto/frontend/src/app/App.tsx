@@ -960,6 +960,11 @@ export default function App() {
     setAdvisorProposalsByQuoteId(proposalByQuote);
   }, [advisorAssignedQuotes, availableQuotes, importerQuotes, currentUserProfile?.importador_id]);
 
+  // Al cerrar sesión (o al vencer) se vacían los avisos de la cuenta que salió.
+  useEffect(() => {
+    if (!isAuthenticated) setNotifications(INIT_NOTIFICATIONS);
+  }, [isAuthenticated]);
+
   const reloadNotifications = useCallback(async () => {
     try {
       const pageSize = 200;
@@ -1250,8 +1255,9 @@ export default function App() {
     return true;
   });
 
+  // Sin sesión la rueda no muestra avisos: los de la cuenta anterior pueden seguir en memoria.
   const suiteNotificationCounts=notifications.reduce<Record<string,number>>((counts,notification)=>{
-    if(!notification.read){
+    if(isAuthenticated&&!notification.read){
       const producto=productoDeNotificacion(notification);
       counts[producto]=(counts[producto]??0)+1;
     }

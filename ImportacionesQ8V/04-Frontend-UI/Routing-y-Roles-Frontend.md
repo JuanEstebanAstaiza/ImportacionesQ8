@@ -41,6 +41,8 @@ Además, en el header: notificaciones, chats, ayuda (no-admin) y perfil.
 
 **Título del inicio en celular (punto 16).** En modo oscuro el héroe es lila claro y la mancha difuminada sale del recuadro del recorte de `DynamicAccentText`, así que el amarillo quedaba sobre amarillo. En celular y modo oscuro el título va todo en morado (`styles/theme.css`). En modo claro el fondo es morado y queda como estaba.
 
+**Avisos en la rueda de la suite sin sesión (2026-12-10).** Al cerrar sesión, o al vencer, la lista de avisos de la cuenta seguía en memoria y la rueda de módulos mostraba sus contadores («13», «1») a quien ya no tenía sesión. Ahora `suiteNotificationCounts` cuenta solo con sesión y la lista se vacía cuando `isAuthenticated` pasa a falso (`app/App.tsx`).
+
 ## Tabla de rutas
 
 | Pantalla | Ruta | Para |
