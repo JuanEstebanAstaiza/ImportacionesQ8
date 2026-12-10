@@ -561,8 +561,13 @@ def test_sin_factura_no_se_cierra_y_al_cerrar_se_causa_el_ultimo_hito(client, db
     r = client.put(f"/ordenes/{orden.id}/estado", json={"estado": "cerrada"}, headers=auth_headers_for(dueño))
     assert r.status_code == 409 and "factura" in r.json()["detail"]
 
+    # Se cierra sola con el recibido del comprador y la factura (tests/test_recepcion_operacion.py).
+    assert client.post(f"/ordenes/{orden.id}/recibido", headers=auth_headers_for(cliente)).status_code == 200
     notificaciones_antes = db_session.query(Notificacion).filter_by(usuario_id=cliente.id).count()
-    assert _avanzar(client, db_session, orden, dueño, "cerrada").status_code == 200
+    factura_pdf = _archivo(db_session, dueño.id, "factura.pdf")
+    r = client.post(f"/ordenes/{orden.id}/soportes", json={"archivo_id": factura_pdf.id, "estado": "cerrada"},
+                    headers=auth_headers_for(dueño))
+    assert r.status_code == 201 and r.json()["operacion_cerrada"] is True
     factura = db_session.query(Notificacion).filter_by(usuario_id=cliente.id).order_by(
         Notificacion.fecha_creacion.desc()).all()
     assert len(factura) > notificaciones_antes
@@ -590,4 +595,8 @@ def test_orden_del_flujo_anterior_tampoco_se_cierra_sin_factura(client, db_sessi
     factura = _archivo(db_session, dueño.id, "factura.pdf")
     assert client.post(f"/ordenes/{orden.id}/soportes", json={"archivo_id": factura.id, "estado": "cerrada"},
                        headers=h_dueño).status_code == 201
-    assert client.put(f"/ordenes/{orden.id}/estado", json={"estado": "cerrada"}, headers=h_dueño).status_code == 200
+    # Con la factura, falta el recibido del comprador; confirmado, se cierra sola.
+    r = client.put(f"/ordenes/{orden.id}/estado", json={"estado": "cerrada"}, headers=h_dueño)
+    assert r.status_code == 409 and "comprador" in r.json()["detail"]
+    r = client.post(f"/ordenes/{orden.id}/recibido", headers=auth_headers_for(escenario["cliente"]))
+    assert r.status_code == 200 and r.json()["cerrada"] is True

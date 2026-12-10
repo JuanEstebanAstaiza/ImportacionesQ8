@@ -61,5 +61,7 @@ export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Or
     history,
     documents,
     conversationId: order.conversacion_id || undefined,
+    recepcion: order.recepcion ?? null,
+    cliente: order.cliente ?? null,
   };
 }

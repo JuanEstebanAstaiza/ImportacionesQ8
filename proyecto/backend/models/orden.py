@@ -33,6 +33,9 @@ class TipoDocumentoOrden(str, enum.Enum):
     factura_comercial = "factura_comercial"
     packing_list = "packing_list"
     comprobante_pago = "comprobante_pago"
+    # Lo que se adjunta desde el chat: no es la factura de cierre (esa es el
+    # soporte de la etapa «cerrada»), así que no se le pone un tipo fiscal.
+    otro = "otro"
 
 class Orden(Base):
     __tablename__ = "ordenes"
@@ -59,6 +62,15 @@ class Orden(Base):
     # ORD-… desde la aceptación mutua; OP-… (mismo número) desde que se confirma el
     # anticipo o, con los pagos apagados, desde que se marca la primera etapa.
     operacion_desde = Column(DateTime, nullable=True)
+    # Recepción (punto 51 de la revisión del 9 dic): al marcar «Entregado» el comprador
+    # tiene `importacion.dias_confirmar_recibido` días hábiles para confirmar que lo
+    # recibió completo o reportar una novedad; sin respuesta se confirma solo. La
+    # operación se cierra con el recibido confirmado y la factura electrónica.
+    entregado_en = Column(DateTime, nullable=True)
+    recibido_confirmado_en = Column(DateTime, nullable=True)
+    recibido_automatico = Column(Boolean, default=False, server_default=false(), nullable=False)
+    novedad_recepcion = Column(Text, nullable=True)
+    novedad_reportada_en = Column(DateTime, nullable=True)
     # Copia congelada de la marca de embarque en el momento de crear la orden
     # ("ctl-prendascontrol"). Se guarda y no se recalcula: si la empresa cambia
     # su prefijo más adelante, las cajas ya rotuladas y los documentos emitidos

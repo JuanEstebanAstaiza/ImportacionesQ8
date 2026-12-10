@@ -54,6 +54,9 @@ NUMEROS: Dict[str, Numero] = {
     "dias_cierre_sin_eleccion": Numero(
         5, 1, 30, "Cierre sin elección", "Días después del plazo de propuestas sin que el comprador elija; se le avisa un día antes y la solicitud queda «Cerrada sin elección».",
         "Plazos"),
+    "dias_confirmar_recibido": Numero(
+        5, 1, 15, "Confirmar el recibido", "Desde «Entregado»: el comprador confirma que lo recibió completo o reporta una novedad; sin respuesta se confirma solo.",
+        "Plazos"),
     "abiertas_por_comprador": Numero(
         2, 1, 10, "Solicitudes abiertas en curso por comprador", "Cuántas solicitudes abiertas puede tener a la vez un comprador.",
         "Cupos", "solicitudes"),

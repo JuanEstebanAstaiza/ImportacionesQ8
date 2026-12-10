@@ -19,7 +19,7 @@ import {
   initialsFromName,
   importerColorFromId,
 } from "@/utils/profile";
-import { nextOrderState, orderStateLabel } from "@apps/importaciones/features/ordenes/constants";
+import { nextOrderState, orderDocumentTypeLabel, orderStateLabel } from "@apps/importaciones/features/ordenes/constants";
 import { normalizeFolderName } from "@/utils/folders";
 import type { CompanyAdvisor } from "@/types/portal";
 import type { Importer } from "@/types/importer";
@@ -1827,13 +1827,19 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                   <div>
                     <input ref={orderDocumentInputRef} type="file" className="hidden" onChange={(event)=>{void handleOrderDocumentPick(event);}}/>
                     <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-2">Operación</p>
-                    <div className="space-y-1.5">{[["Código",conv.refCode||`ORD-${refOrderId.slice(0, 8).toUpperCase()}`],["Estado",orderStateLabel(refOrder?.status)],["Canal","Chat API"]].map(([k,v])=>(
+                    <div className="space-y-1.5">{[["Código",conv.refCode||`ORD-${refOrderId.slice(0, 8).toUpperCase()}`],["Estado",orderStateLabel(refOrder?.status)]].map(([k,v])=>(
                       <div key={k} className="flex justify-between items-start gap-1"><span className="text-[10px] text-muted-foreground">{k}</span><span className="text-[10px] font-medium text-foreground text-right">{v}</span></div>
                     ))}</div>
 
                     {canManageOrder && (
                       <div className="mt-3 space-y-2">
-                        {siguienteEstado?(
+                        {siguienteEstado?.key==="cerrada"?(
+                          // El cierre va con la factura electrónica y el recibido del
+                          // comprador: se maneja en la página de la operación.
+                          <Button variant="primary" size="sm" fullWidth onClick={()=>onViewOrder(refOrderId)}>
+                            Subir factura electrónica
+                          </Button>
+                        ):siguienteEstado?(
                           <Button variant="primary" size="sm" fullWidth loading={isUpdatingOrderStatus} onClick={()=>{void handleOrderStatusUpdate();}}>
                             Marcar «{siguienteEstado.label}»
                           </Button>
@@ -1856,7 +1862,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                       {(refOrder?.documents || []).slice(0,6).map((doc)=>(
                         <button key={`${doc.name}-${doc.date}-${doc.url}`} type="button" onClick={()=>{void abrirArchivoEnPestana(doc.url);}} className="block w-full text-left rounded-lg border border-border px-2 py-1.5 hover:bg-muted transition-colors">
                           <p className="text-[11px] font-medium truncate">{doc.name}</p>
-                          <p className="text-[10px] text-muted-foreground">{doc.type || "documento"} · {doc.date}</p>
+                          <p className="text-[10px] text-muted-foreground">{orderDocumentTypeLabel(doc.type)}{doc.date ? ` · ${doc.date}` : ""}</p>
                         </button>
                       ))}
                       {(!refOrder?.documents || refOrder.documents.length===0)&&<p className="text-[10px] text-muted-foreground">Sin documentos adicionales.</p>}

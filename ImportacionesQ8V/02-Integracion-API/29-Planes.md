@@ -41,6 +41,8 @@ Textos de la sección: `zarpi-home-copy-v1.md` (raíz del repositorio). Código:
 
 La migración siembra el **Paquete Importador** y el **Plan VIP** del copy v1, sin límite de cupos. Los cupos se fijan en Admin › Planes.
 
+**Plan VIP fuera del sitio (2026-12-10, revisión del 9 dic).** La migración `20261210_0066` desactiva el VIP de COP 2.000.000 (`activo = 0`): deja de salir en «Planes» del inicio y no admite inscripciones nuevas. Las cuentas que ya lo tienen lo conservan; el admin puede volver a publicarlo desde Admin › Planes.
+
 ## Saldo y cobro
 
 - `usuarios.solicitudes_plan`, `plan_id`, `plan_vence_en`: las solicitudes del plan solo valen hasta `plan_vence_en`.

@@ -16,12 +16,7 @@ const CONTENIDO: ContenidoLandingApp = {
     { icono: BadgeCheck, texto: "Proveedores verificados por Zarpi" },
     { icono: Globe2, texto: "Catálogo de varios proveedores en una sola búsqueda" },
   ],
-  estadisticas: [
-    { valor: "120+", etiqueta: "Proveedores" },
-    { valor: "8.500", etiqueta: "Productos" },
-    { valor: "24 h", etiqueta: "Respuesta media" },
-    { valor: "15", etiqueta: "Categorías" },
-  ],
+  // Sin cifras de ejemplo (revisión del 9 dic): el hero muestra «Próximamente».
   pasosTitulo: "Del catálogo a tu bodega en cuatro pasos.",
   pasos: [
     { titulo: "Explora", texto: "Busca por categoría, proveedor o referencia y compara precios y mínimos de compra." },

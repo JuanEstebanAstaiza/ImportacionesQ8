@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from models.importador import Importador
@@ -37,13 +38,27 @@ logger = logging.getLogger("importacionesq8")
 
 router = APIRouter(prefix="/resenas", tags=["Reseñas"])
 
-# Estados en los que ya hubo entrega y tiene sentido opinar. Reseñar una orden
-# recién creada solo mide expectativas, no el cumplimiento.
+# La valoración se pide cuando el comprador confirma el recibido (o se confirma
+# solo al vencer su plazo), y en las cerradas. Reseñar antes solo mide
+# expectativas, no el cumplimiento (punto 32 de la revisión del 9 dic).
 ESTADOS_RESENABLES = (
-    EstadoOrden.bodega_local.value,
     EstadoOrden.entregado.value,
     EstadoOrden.cerrada.value,
 )
+
+
+def _resenable():
+    return or_(
+        Orden.estado == EstadoOrden.cerrada.value,
+        and_(Orden.estado == EstadoOrden.entregado.value, Orden.recibido_confirmado_en.isnot(None)),
+    )
+
+
+def es_resenable(orden: Orden) -> bool:
+    estado = getattr(orden.estado, "value", orden.estado)
+    return estado == EstadoOrden.cerrada.value or (
+        estado == EstadoOrden.entregado.value and orden.recibido_confirmado_en is not None
+    )
 
 
 def _uuid_o_404(valor: str, que: str) -> str:
@@ -85,7 +100,7 @@ async def ordenes_pendientes_de_resena(
         db.query(Orden)
         .filter(
             Orden.solicitante_id == user_id,
-            Orden.estado.in_(ESTADOS_RESENABLES),
+            _resenable(),
         )
         .order_by(Orden.fecha_creacion.desc())
         .limit(50)
@@ -175,12 +190,12 @@ async def crear_resena(
             detail="Solo puedes reseñar empresas con las que hayas importado",
         )
 
-    if orden.estado not in ESTADOS_RESENABLES:
+    if not es_resenable(orden):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
                 "Todavía no se puede reseñar esta operación: la valoración se habilita "
-                "cuando la mercancía llega a bodega o se entrega."
+                "cuando confirmas que recibiste el pedido."
             ),
         )
 

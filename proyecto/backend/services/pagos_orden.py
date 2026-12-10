@@ -178,6 +178,22 @@ def crear_hitos_pago_orden(db: Session, orden: Orden) -> None:
 
 # ── Acceso ───────────────────────────────────────────────────────────────────
 
+def texto_primer_pago(db: Session, orden: Orden) -> Optional[str]:
+    """«anticipo (50 %) de $12.466.440 COP» para la solicitud de pago al crear la orden.
+
+    Se pide el monto de la primera etapa de pago, no el total (punto 42 de la
+    revisión del 9 dic). None si la orden no tiene calendario de pagos.
+    """
+    hito = db.query(HitoPagoOrden).filter(
+        HitoPagoOrden.orden_id == orden.id,
+    ).order_by(HitoPagoOrden.numero).first()
+    if hito is None:
+        return None
+    porcentaje = f"{hito.porcentaje:g}" if isinstance(hito.porcentaje, float) else str(hito.porcentaje)
+    monto = f" de {_cop(hito.monto_cop)}" if hito.monto_cop else ""
+    return f"{hito.nombre.lower() if hito.nombre else 'primer pago'} ({porcentaje} %){monto}"
+
+
 def orden_visible(db: Session, orden_id: str, current_user: dict) -> Orden:
     """La orden si quien consulta es el cliente, alguien de la empresa o el admin."""
     orden = db.query(Orden).filter(Orden.id == str(orden_id)).first()
@@ -388,6 +404,8 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
         "etapa": etiqueta_etapa(orden),
         # «Entregado · por facturar»: falta la factura electrónica para cerrar.
         "requiere_factura": estado_actual == EstadoOrden.entregado.value,
+        # La operación se cierra sola con la factura y el recibido del comprador.
+        "recibido_confirmado": orden.recibido_confirmado_en is not None,
         "pago_confirmado": confirmado,
         "comprobante_por_revisar": pendiente,
         "monto_acordado": _monto_acordado(db, orden),
@@ -684,7 +702,9 @@ def agregar_soporte(
     if estado == EstadoOrden.cerrada.value:
         titulo = f"Factura de tu operación · {codigo(orden)}"
         mensaje = (f"La importadora te envió la factura electrónica de tu operación{de_producto}. "
-                   "La encuentras en los soportes de la operación.")
+                   "La encuentras en la operación."
+                   + ("" if orden.recibido_confirmado_en else
+                      " La operación se cierra cuando confirmes que recibiste el pedido completo."))
         nota = "La empresa adjuntó la factura electrónica de la operación."
     else:
         etapa = ETAPAS.get(estado, estado)
@@ -701,6 +721,11 @@ def agregar_soporte(
         enlace_relativo="/ordenes",
     )
     _nota_en_chat(db, orden, usuario.id, nota, "soporte_etapa_orden", {"soporte_id": soporte.id, "estado": estado})
+    if estado == EstadoOrden.cerrada.value:
+        # La factura cierra la operación si el comprador ya confirmó el recibido.
+        from services.operacion_estado import cerrar_si_completa
+
+        cerrar_si_completa(db, orden, {"user_id": usuario.id, "rol": usuario.rol})
     return soporte
 
 

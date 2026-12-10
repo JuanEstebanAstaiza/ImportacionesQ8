@@ -20,7 +20,8 @@ export interface ContenidoLandingApp {
   ctaPrimario: string;
   ctaSecundario: string;
   puntos: { icono: LucideIcon; texto: string }[];
-  estadisticas: { valor: string; etiqueta: string }[];
+  /** Cifras del hero. Sin cifras reales no se muestran: va el aviso de «Próximamente». */
+  estadisticas?: { valor: string; etiqueta: string }[];
   pasosTitulo: string;
   pasos: { titulo: string; texto: string }[];
   valorTitulo: string;
@@ -96,6 +97,14 @@ export function LandingApp({ contenido: c, autenticado, destinos, notificationCo
             </ul>
           </div>
 
+          {!c.estadisticas?.length ? (
+            <div className="relative overflow-hidden rounded-2xl border border-border bg-card/70 p-8 text-center">
+              <div className="absolute -right-8 -top-8 h-28 w-28 rounded-full opacity-20 blur-2xl" style={acentoFondo} aria-hidden="true" />
+              <p className="text-xs font-semibold uppercase tracking-[0.18em]" style={acentoTexto}>Próximamente</p>
+              <p className="mt-3 text-lg font-semibold">{c.nombre} todavía no está abierto.</p>
+              <p className="mt-2 text-sm text-muted-foreground">Estamos preparando el catálogo con los primeros proveedores. Te avisaremos cuando abra.</p>
+            </div>
+          ) : (
           <div className="grid grid-cols-2 gap-3 sm:gap-4" aria-hidden="true">
             {c.estadisticas.map((e) => (
               <div key={e.etiqueta} className="relative overflow-hidden rounded-2xl border border-border bg-card/70 p-5">
@@ -106,6 +115,7 @@ export function LandingApp({ contenido: c, autenticado, destinos, notificationCo
             ))}
             {c.prototipo !== false && <p className="col-span-2 text-center text-xs text-muted-foreground">Cifras de ejemplo del prototipo.</p>}
           </div>
+          )}
         </div>
       </section>
 

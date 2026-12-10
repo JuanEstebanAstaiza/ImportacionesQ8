@@ -11,17 +11,19 @@ from datetime import datetime
 import config
 from schemas.orden import (
     OrdenResponse, EstadoOrdenUpdate, DocumentoOrdenItem, DocumentoOrdenCreate,
-    ReportarProblemaRequest, ResolverDisputaRequest, ComprobantePagoOrdenCreate, RechazoComprobanteOrden,
+    ReportarProblemaRequest, ResolverDisputaRequest, NovedadRecepcionRequest, ComprobantePagoOrdenCreate, RechazoComprobanteOrden,
     SoporteEtapaOrdenCreate,
 )
 from models.orden import (
-    ESTADOS_ENTREGADOS, Orden, HistorialEstadosOrden, DocumentoOrden, EstadoOrden, TipoDocumentoOrden,
+    Orden, DocumentoOrden, EstadoOrden, TipoDocumentoOrden,
 )
 from services import pagos_orden
 from models.usuario import Usuario
 from models.usuario import ROLES_PLATAFORMA
 from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in
 from services.formulario_propuesta import proyectar_condiciones_adicionales
+from services import operacion_estado, recepcion_operacion
+from services.operacion_estado import ETIQUETAS_ESTADO, MENSAJE_FALTA_FACTURA  # noqa: F401 (las pruebas las leen de aquí)
 
 logger = logging.getLogger("importacionesq8")
 
@@ -36,11 +38,25 @@ def _nombre_asesor(db: Session, asesor_id: str | None) -> str | None:
         return None
     return " ".join(parte for parte in (asesor.nombre, asesor.apellido) if parte).strip() or asesor.email
 
-# Transiciones de estado válidas para órdenes
-MENSAJE_FALTA_FACTURA = (
-    "Adjunta la factura electrónica por el total antes de cerrar la operación: sin factura no se cierra."
-)
 
+def _cliente(db: Session, orden: Orden, rol: Optional[str]) -> Optional[dict]:
+    """El comprador para la importadora: ya hubo Conexión, así que ve sus datos de contacto."""
+    if rol == "solicitante":
+        return None
+    comprador = db.query(Usuario).filter(Usuario.id == str(orden.solicitante_id)).first()
+    if comprador is None:
+        return None
+    nombre = " ".join(p for p in (comprador.nombre, comprador.apellido) if p).strip()
+    return {
+        "nombre": comprador.razon_social or nombre or comprador.email,
+        "negocio": comprador.nombre_negocio or comprador.tipo_negocio,
+        "ciudad": comprador.ciudad,
+        "email": comprador.email,
+        "telefono": " ".join(p for p in (comprador.indicativo_pais_telefono, comprador.telefono) if p) or None,
+        "whatsapp": comprador.whatsapp,
+    }
+
+# Transiciones de estado válidas para órdenes
 ESTADOS_VALIDOS = {
     "cotizacion_aceptada": ["en_produccion"],
     "en_produccion": ["transito_internacional"],
@@ -50,67 +66,6 @@ ESTADOS_VALIDOS = {
     # Cerrar exige la factura electrónica (soporte de la etapa «cerrada»).
     "entregado": ["cerrada"],
 }
-
-# Cómo se lee cada estado fuera del código: los mensajes que ve el cliente no
-# pueden decir "aduana_nacionalizacion".
-# Son los nombres de etapa del documento (services/pagos_orden.ETAPAS), en minúscula.
-ETIQUETAS_ESTADO = {
-    # La orden nace esperando el anticipo del cliente (ver services/pagos_orden.py).
-    "cotizacion_aceptada": "anticipo pendiente",
-    "en_produccion": "en producción",
-    "transito_internacional": "en tránsito",
-    "aduana_nacionalizacion": "en aduana",
-    "bodega_local": "en bodega / en ruta",
-    "entregado": "entregado · por facturar",
-    "cerrada": "cerrada",
-    "cancelada": "cancelada",
-}
-
-
-def _de_producto(db: Session, orden) -> str:
-    """« de <producto>» para los avisos al cotizante, si se conoce."""
-    from models.cotizacion import Cotizacion
-
-    nombre = db.query(Cotizacion.nombre_producto).filter(Cotizacion.id == orden.cotizacion_id).scalar()
-    return f" de {nombre}" if nombre else ""
-
-
-def _anotar_cambio_estado_en_chat(
-    db: Session,
-    *,
-    orden: Orden,
-    remitente_id: str,
-    estado_anterior: str,
-    estado_nuevo: str,
-) -> None:
-    """Deja constancia del cambio de estado en el chat de seguimiento.
-
-    Best-effort: si el hilo no existe (órdenes anteriores a que el chat se
-    abriera al reclamar), el cambio de estado no debe fallar por eso.
-    """
-    try:
-        from models.chat import ConversacionChat, MensajeChat, TipoMensajeChat
-
-        conversacion = db.query(ConversacionChat).filter(
-            ConversacionChat.cotizacion_id == orden.cotizacion_id
-        ).first()
-        if not conversacion:
-            return
-
-        db.add(MensajeChat(
-            id=str(uuid4()),
-            conversacion_id=conversacion.id,
-            remitente_id=str(remitente_id),
-            contenido=(
-                f"Estado del embarque actualizado: "
-                f"{ETIQUETAS_ESTADO.get(estado_anterior, estado_anterior)} → "
-                f"{ETIQUETAS_ESTADO.get(estado_nuevo, estado_nuevo)}."
-            ),
-            tipo=TipoMensajeChat.sistema.value,
-        ))
-    except Exception:
-        logger.warning("No se pudo anotar el cambio de estado en el chat de la orden %s", orden.id)
-
 
 def get_db_now(db: Session) -> datetime:
     """Obtener la fecha/hora actual de forma compatible con SQLite y MySQL"""
@@ -339,6 +294,8 @@ async def obtener_orden(
         en_disputa=orden.en_disputa,
         motivo_disputa=orden.motivo_disputa,
         conversacion_id=orden.conversacion_id,
+        recepcion=recepcion_operacion.a_dict(db, orden, rol, current_user.get("user_id")),
+        cliente=_cliente(db, orden, rol),
         historial_estados=[
             {
                 "id": str(h.id),
@@ -436,95 +393,19 @@ async def actualizar_estado_orden(
                         else "Adjunta el soporte de la etapa antes de actualizar el estado de la operación."),
             )
     elif (
-        nuevo_estado_valor == EstadoOrden.cerrada.value
-        and not pagos_orden.soporte_de_etapa_presente(db, orden_id_str, nuevo_estado_valor)
-    ):
-        # Las órdenes del flujo anterior tampoco se cierran sin factura.
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=MENSAJE_FALTA_FACTURA)
-    elif (
         pagos_obligatorios
         and nuevo_estado_valor == EstadoOrden.en_produccion.value
         and not pagos_orden.pago_confirmado(db, orden_id_str)
     ):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=pagos_orden.MENSAJE_FALTA_PAGO)
-    if not pagos_obligatorios:
-        from services.comisiones import causar_fracciones_por_etapa
+    if nuevo_estado_valor == EstadoOrden.cerrada.value:
+        # Se cierra con la factura y el recibido del comprador (las órdenes del flujo
+        # anterior tampoco se cierran sin factura). Normalmente se cierra sola.
+        falta = operacion_estado.falta_para_cerrar(db, orden)
+        if falta:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=falta)
 
-        causar_fracciones_por_etapa(db, orden, estado_actual, str(current_user["user_id"]))
-    if estado_actual == EstadoOrden.cotizacion_aceptada.value:
-        # Con pagos apagados nadie confirma el anticipo: marcar la primera etapa la vuelve operación.
-        pagos_orden.pasar_a_operacion(db, orden)
-    
-    # Actualizar el estado de la orden
-    orden.estado = nuevo_estado_valor
-    orden.fecha_actualizacion = get_db_now(db)
-    
-    # Registrar cambio en historial de estados
-    nuevo_historial = HistorialEstadosOrden(
-        orden_id=orden_id_str,
-        estado_anterior=estado_actual,
-        estado_nuevo=nuevo_estado_valor,
-        fecha_cambio=get_db_now(db)
-    )
-    db.add(nuevo_historial)
-
-    from services.eventos import evento_pedido
-
-    evento_pedido(
-        db, orden, estado_anterior=estado_actual, estado_nuevo=nuevo_estado_valor, usuario=current_user,
-    )
-
-    # El hilo de la cotización pasó a ser el del seguimiento al crearse la orden:
-    # dejar ahí el cambio de estado evita que el cliente tenga que ir a otra
-    # pantalla a enterarse, y da pie a preguntar por el mismo canal.
-    _anotar_cambio_estado_en_chat(
-        db,
-        orden=orden,
-        remitente_id=current_user["user_id"],
-        estado_anterior=estado_actual,
-        estado_nuevo=nuevo_estado_valor,
-    )
-
-    # Notificación in-app + WhatsApp + correo, y Redis Pub/Sub (best-effort).
-    from services.notificacion_service import notificar
-    notificar(
-        db,
-        usuario_id=orden.solicitante_id,
-        tipo="orden",
-        titulo=f"Nuevo estado de tu operación: {ETIQUETAS_ESTADO.get(nuevo_estado_valor, nuevo_estado_valor)}",
-        mensaje=(
-            f"Tu operación{_de_producto(db, orden)} pasó de «{ETIQUETAS_ESTADO.get(estado_actual, estado_actual)}» "
-            f"a «{ETIQUETAS_ESTADO.get(nuevo_estado_valor, nuevo_estado_valor)}»."
-        ),
-        data={
-            "orden_id": orden_id_str,
-            "estado_anterior": estado_actual,
-            "estado_nuevo": nuevo_estado_valor,
-        },
-        enlace_relativo="/ordenes",
-    )
-
-    if config.redis_client:
-        try:
-            config.redis_client.publish(
-                f"orden:{orden_id_str}:notificaciones",
-                str({
-                    "tipo": "cambio_estado",
-                    "orden_id": orden_id_str,
-                    "estado_anterior": estado_actual,
-                    "estado_nuevo": nuevo_estado_valor,
-                    "fecha_cambio": get_db_now(db).isoformat() if hasattr(get_db_now(db), 'isoformat') else str(get_db_now(db))
-                })
-            )
-        except Exception:
-            logger.warning("No se pudo publicar notificación Redis para orden %s", orden_id_str)
-
-    if nuevo_estado_valor in ESTADOS_ENTREGADOS:
-        # Llegada y cierre del pedido: momentos naturales para reevaluar el tier.
-        from services.tier_service import recalcular_tier_best_effort
-
-        recalcular_tier_best_effort(db, orden.solicitante_id)
-
+    operacion_estado.aplicar_cambio(db, orden, nuevo_estado_valor, current_user)
     db.commit()
     
     return {"success": True, "nuevo_estado": nuevo_estado_valor}
@@ -599,7 +480,9 @@ def agregar_soporte_etapa_orden(
         db, orden, usuario, archivo_id=datos.archivo_id, estado=datos.estado,
     )
     db.commit()
-    return pagos_orden.soporte_a_dict(db, soporte)
+    respuesta = pagos_orden.soporte_a_dict(db, soporte)
+    respuesta["operacion_cerrada"] = orden.estado == EstadoOrden.cerrada.value
+    return respuesta
 
 # ==================== Pago del cliente a la empresa ====================
 # Cada orden tiene su carpeta de pagos en la gestión documental del cliente; ahí
@@ -753,6 +636,8 @@ async def obtener_orden_por_cotizacion(
         en_disputa=orden.en_disputa,
         motivo_disputa=orden.motivo_disputa,
         conversacion_id=orden.conversacion_id,
+        recepcion=recepcion_operacion.a_dict(db, orden, rol, current_user.get("user_id")),
+        cliente=_cliente(db, orden, rol),
         historial_estados=[
             {
                 "id": str(h.id),
@@ -774,6 +659,39 @@ async def obtener_orden_por_cotizacion(
             for d in orden.documentos_adjuntos
         ]
     )
+
+# ==================== Recepción: «¿lo recibiste bien?» ====================
+
+@router.post("/{orden_id}/recibido", response_model=dict)
+def confirmar_recibido_orden(
+    orden_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("solicitante")),
+):
+    """El comprador confirma que recibió el pedido completo. Con la factura ya adjunta, se cierra."""
+    orden = db.query(Orden).filter(Orden.id == _id_orden(orden_id)).with_for_update().first()
+    if orden is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Operación no encontrada")
+    cerrada = recepcion_operacion.confirmar(db, orden, current_user)
+    db.commit()
+    return {"success": True, "cerrada": cerrada}
+
+
+@router.post("/{orden_id}/novedad", response_model=dict, status_code=status.HTTP_201_CREATED)
+def reportar_novedad_recepcion(
+    orden_id: str,
+    datos: NovedadRecepcionRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("solicitante")),
+):
+    """El comprador reporta qué llegó distinto, incompleto o dañado: abre una disputa."""
+    orden = db.query(Orden).filter(Orden.id == _id_orden(orden_id)).with_for_update().first()
+    if orden is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Operación no encontrada")
+    disputa_id = recepcion_operacion.reportar_novedad(db, orden, current_user, datos.motivo.strip())
+    db.commit()
+    return {"success": True, "disputa_id": disputa_id}
+
 
 # ==================== Disputas (dispute room) ====================
 

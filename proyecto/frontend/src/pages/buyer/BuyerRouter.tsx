@@ -27,6 +27,8 @@ export type BuyerRouterProps = {
   onUpdateOrderStatus: (...args: any[]) => any; pedirPropuestasDesde: (...args: any[]) => any;
   abrirTendencia: (...args: any[]) => any; irAPagos: () => void; irAPlanesDelInicio: () => void;
   onSelectQuote: (id: string) => void; onSelectOrder: (id: string) => void;
+  /** Recarga el detalle de la operación abierta (recibido, factura, pagos). */
+  onRefreshOrder?: () => Promise<void>;
   advisorName?: string;
 };
 
@@ -43,7 +45,7 @@ export function BuyerRouter({ screen, sb }: Pick<BuyerRouterProps, "screen" | "s
     responses: <ResponsesScreen onViewDetail={p.openResponse} sb={p.sb} responses={p.responses} importers={p.importers} quotes={p.quotes} onViewQuote={id => { p.onSelectQuote(id); p.onGo("quote-detail"); }} />,
     "response-detail": <ResponseDetailScreen responseId={p.selectedResponseId} from={p.responseFrom} fromQuoteId={p.responseFromQuoteId} onBack={() => p.onGo("responses")} onBackToQuote={id => { p.onSelectQuote(id); p.onGo("quote-detail"); }} onOpenChat={p.openChat} sb={p.sb} responses={p.responses} quotes={p.quotes} chats={p.chats} importers={p.importers} orders={p.orders} onRefreshData={p.refreshQuoteLists} />,
     orders: <OrdersScreen onViewOrder={id => { p.onSelectOrder(id); p.onGo("order-detail"); }} sb={p.sb} orders={orders} importers={p.importers} />,
-    "order-detail": <OrderDetailScreen order={p.selectedOrder} isLoading={p.isOrderDetailLoading} onBack={() => p.onGo("orders")} onOpenChat={p.openChat} sb={p.sb} importers={p.importers} advisorName={p.advisorName} onViewImporterProfile={p.onViewProfile} canManageOrder={false} esCliente onUpdateOrderStatus={p.onUpdateOrderStatus} />,
+    "order-detail": <OrderDetailScreen order={p.selectedOrder} isLoading={p.isOrderDetailLoading} onBack={() => p.onGo("orders")} onOpenChat={p.openChat} sb={p.sb} importers={p.importers} advisorName={p.advisorName} onViewImporterProfile={p.onViewProfile} canManageOrder={p.userRole === "importadora" || p.userRole === "asesor"} esCliente={p.userRole === "solicitante"} onUpdateOrderStatus={p.onUpdateOrderStatus} onRefresh={p.onRefreshOrder} />,
     catalogos: <PantallaPortal sb={p.sb} active="catalogos" titulo="Catálogos"><CatalogosComprador onPedirPropuesta={p.pedirPropuestasDesde} /></PantallaPortal>,
   };
   return <DashboardScreen screen={p.screen} sb={p.sb} onViewProfile={p.onViewProfile} onCreateQuote={p.openNewQuote} views={views} />;

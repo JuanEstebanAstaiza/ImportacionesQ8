@@ -51,6 +51,8 @@ export interface PagosOrden {
   etapa?: string;
   /** Entregado: la empresa debe adjuntar la factura electrónica para cerrar. */
   requiere_factura?: boolean;
+  /** El comprador confirmó el recibido: con la factura, la operación se cierra sola. */
+  recibido_confirmado?: boolean;
   pago_confirmado: boolean;
   comprobante_por_revisar: boolean;
   /** Total del formulario de la propuesta aceptada: «$… (COP, IVA incluido)». */
@@ -94,7 +96,13 @@ export const pagosOrdenService = {
   }) =>
     apiRequest<ComprobanteOrden>(`/ordenes/${ordenId}/pagos`, { method: "POST", body: datos }),
   subirSoporte: (ordenId: string, datos: { archivo_id: string; estado: string }) =>
-    apiRequest<SoporteEtapaOrden>(`/ordenes/${ordenId}/soportes`, { method: "POST", body: datos }),
+    apiRequest<SoporteEtapaOrden & { operacion_cerrada?: boolean }>(`/ordenes/${ordenId}/soportes`, { method: "POST", body: datos }),
+  /** El comprador confirma que recibió el pedido completo. */
+  confirmarRecibido: (ordenId: string) =>
+    apiRequest<{ success: boolean; cerrada: boolean }>(`/ordenes/${ordenId}/recibido`, { method: "POST", body: {} }),
+  /** El comprador reporta qué llegó distinto, incompleto o dañado. */
+  reportarNovedad: (ordenId: string, motivo: string) =>
+    apiRequest<{ success: boolean; disputa_id: string }>(`/ordenes/${ordenId}/novedad`, { method: "POST", body: { motivo } }),
   confirmar: (ordenId: string, comprobanteId: string) =>
     apiRequest<ComprobanteOrden>(`/ordenes/${ordenId}/pagos/${comprobanteId}/confirmar`, { method: "POST", body: {} }),
   rechazar: (ordenId: string, comprobanteId: string, motivo: string) =>

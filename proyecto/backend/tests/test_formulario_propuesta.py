@@ -16,6 +16,7 @@ from conftest import auth_headers_for, crear_empresa_importadora
 from models.chat import ConversacionChat, MensajeChat, TipoMensajeChat
 from models.configuracion import ConfiguracionPlataforma
 from models.cotizacion import Cotizacion, EstadoCotizacion
+from models.notificacion import Notificacion
 from models.orden import Orden
 from models.propuesta import Propuesta
 from models.usuario import Usuario
@@ -387,6 +388,35 @@ def test_al_cerrar_la_orden_se_cobra_en_pesos(client, db_session, escenario):
                 if (m.metadata_json or {}).get("tipo_evento") == "solicitud_pago_orden"
                 and (m.metadata_json or {}).get("orden_id") == orden.id)
     assert "$21.364.784 (COP, IVA incluido)" in pago.contenido
+
+
+def test_la_solicitud_de_pago_pide_el_anticipo_y_no_el_total(client, db_session, escenario):
+    """Punto 42 de la revisión del 9 dic: con pagos 50/50 se pide el anticipo, no el total."""
+    _, dueño, _, cliente, cotizacion = escenario
+    assert _configurar_pago(client, dueño).status_code == 200
+    hitos = [
+        {"nombre": "Anticipo", "porcentaje": 50, "estado_condicion": "cotizacion_aceptada",
+         "condicion": "Al confirmar la orden"},
+        {"nombre": "Saldo", "porcentaje": 50, "estado_condicion": "bodega_local", "condicion": "Antes de entregar"},
+    ]
+    p = client.post("/propuestas", headers=auth_headers_for(dueño),
+                    json={"cotizacion_id": cotizacion.id, "formulario": {**FORMULARIO, "hitos_pago": hitos}})
+    assert p.status_code in (200, 201), p.text
+    for quien in (cliente, dueño):
+        r = client.post(f"/propuestas/{p.json()['id']}/pre-aceptar", json={"aceptar": True},
+                        headers=auth_headers_for(quien))
+        assert r.status_code == 200, r.text
+
+    orden = db_session.query(Orden).filter(Orden.cotizacion_id == cotizacion.id).one()
+    pago = next(m for m in db_session.query(MensajeChat).all()
+                if (m.metadata_json or {}).get("tipo_evento") == "solicitud_pago_orden"
+                and (m.metadata_json or {}).get("orden_id") == orden.id)
+    assert "realiza el pago del anticipo (50 %) de $10.682.392 COP" in pago.contenido
+    assert "21.364.784" not in pago.contenido and "Cuenta Registrada" in pago.contenido
+    aviso = db_session.query(Notificacion).filter(
+        Notificacion.usuario_id == cliente.id, Notificacion.titulo == "Orden generada: anticipo pendiente",
+    ).one()
+    assert "Realiza el pago del anticipo (50 %) de $10.682.392 COP" in aviso.mensaje
 
 
 def test_la_ciudad_de_entrega_viaja_con_la_cotizacion(client, db_session, escenario):

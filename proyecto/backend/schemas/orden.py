@@ -26,6 +26,31 @@ class OrdenCreate(BaseModel):
     solicitante_id: str
     asesor_asignado_id: Optional[str] = None
 
+class RecepcionOrden(BaseModel):
+    """«¿Lo recibiste bien?»: ver services/recepcion_operacion.py."""
+    entregado_en: Optional[datetime] = None
+    confirmar_hasta: Optional[datetime] = None
+    recibido_confirmado_en: Optional[datetime] = None
+    recibido_automatico: bool = False
+    novedad: Optional[str] = None
+    novedad_reportada_en: Optional[datetime] = None
+    novedad_abierta: bool = False
+    puede_confirmar: bool = False
+    puede_reportar: bool = False
+    # Qué falta para que se cierre sola (factura o recibido), si está entregada.
+    falta_para_cerrar: Optional[str] = None
+
+
+class ClienteOrden(BaseModel):
+    """El comprador, tal como lo ve la importadora después de la Conexión."""
+    nombre: str
+    negocio: Optional[str] = None
+    ciudad: Optional[str] = None
+    email: Optional[str] = None
+    telefono: Optional[str] = None
+    whatsapp: Optional[str] = None
+
+
 class OrdenResponse(BaseModel):
     id: str
     cotizacion_id: str
@@ -48,6 +73,9 @@ class OrdenResponse(BaseModel):
     motivo_disputa: Optional[str] = None
     # Navegación cruzada (Fase 7): enlace directo al chat de esta orden, si existe
     conversacion_id: Optional[str] = None
+    recepcion: Optional[RecepcionOrden] = None
+    # Solo para la importadora (y el equipo de Zarpi): el comprador no se ve a sí mismo.
+    cliente: Optional[ClienteOrden] = None
     historial_estados: List[EstadoOrdenItem]
     documentos_adjuntos: List[DocumentoOrdenItem]
 
@@ -55,6 +83,9 @@ class OrdenResponse(BaseModel):
 
 class ReportarProblemaRequest(BaseModel):
     motivo: str = Field(..., min_length=10, description="Descripción del problema reportado")
+
+class NovedadRecepcionRequest(BaseModel):
+    motivo: str = Field(..., min_length=10, max_length=1000, description="Qué llegó distinto, incompleto o dañado")
 
 class ResolverDisputaRequest(BaseModel):
     resolucion: str = Field(..., min_length=5, description="Notas de la resolución aplicada por el admin")

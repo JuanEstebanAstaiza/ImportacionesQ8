@@ -215,14 +215,20 @@ function etiquetaHito(estado: HitoPagoOrden["estado"]): { texto: string; clase: 
 
 function SoporteEtapa({ pagos, onSubido }: { pagos: PagosOrden; onSubido: () => Promise<void> }) {
   const esFactura = pagos.estado_siguiente === "cerrada";
+  // La factura se sube una vez: la operación se cierra con ella y el recibido del comprador.
+  const facturaAdjunta = esFactura && pagos.soportes.some((soporte) => soporte.estado === "cerrada");
   const subir = async (archivo: BackendArchivoItem) => {
     if (!pagos.estado_siguiente) return;
     try {
-      await pagosOrdenService.subirSoporte(pagos.orden_id, {
+      const r = await pagosOrdenService.subirSoporte(pagos.orden_id, {
         archivo_id: archivo.id,
         estado: pagos.estado_siguiente,
       });
-      toast.success(esFactura ? "Factura adjunta. Ya puedes cerrar la operación." : "Soporte adjuntado a la siguiente etapa.");
+      toast.success(!esFactura
+        ? "Soporte adjuntado a la siguiente etapa."
+        : r.operacion_cerrada
+          ? "Factura enviada al comprador. La operación quedó cerrada."
+          : "Factura enviada al comprador. La operación se cierra cuando confirme el recibido.");
       await onSubido();
     } catch (err) {
       toast.error(mensajeError(err, "No se pudo adjuntar el soporte."));
@@ -244,16 +250,22 @@ function SoporteEtapa({ pagos, onSubido }: { pagos: PagosOrden; onSubido: () => 
         <p className="text-xs text-muted-foreground">
           {esFactura
             ? (pagos.puede_subir_soporte
-              ? "Entregado · por facturar: adjunta la factura electrónica por el total. Sin factura la operación no se cierra."
-              : "La empresa adjuntará la factura electrónica para cerrar la operación. La verás aquí.")
+              ? (facturaAdjunta
+                ? "Factura enviada. La operación se cierra sola cuando el comprador confirme el recibido."
+                : pagos.recibido_confirmado
+                  ? "El comprador ya confirmó el recibido: sube la factura electrónica por el total y la operación se cierra."
+                  : "Sube la factura electrónica por el total. La operación se cierra cuando el comprador confirme el recibido; puedes subirla desde ya.")
+              : (facturaAdjunta
+                ? "La importadora ya te envió la factura electrónica. Está aquí abajo."
+                : "La importadora te enviará la factura electrónica para cerrar la operación. La verás aquí."))
             : pagos.estado_siguiente
             ? <>Adjunta el soporte de «{orderStateLabel(pagos.estado_siguiente)}» antes de actualizar la etapa.</>
             : "Operación cerrada: la factura quedó adjunta."}
         </p>
       </div>
-      {pagos.puede_subir_soporte && pagos.estado_siguiente && (
+      {pagos.puede_subir_soporte && pagos.estado_siguiente && !facturaAdjunta && (
         <DocumentUploadButton
-          label={esFactura ? "Adjuntar factura electrónica" : "Adjuntar soporte de etapa"}
+          label={esFactura ? "Subir factura electrónica" : "Adjuntar soporte de etapa"}
           carpetaId={null}
           origen="soporte-orden"
           accept={ACEPTA_COMPROBANTE}
@@ -266,7 +278,7 @@ function SoporteEtapa({ pagos, onSubido }: { pagos: PagosOrden; onSubido: () => 
           {pagos.soportes.map((soporte) => (
             <li key={soporte.id} className="flex items-center justify-between gap-2 py-2">
               <span className="min-w-0 truncate text-xs">
-                {orderStateLabel(soporte.estado)} · {soporte.nombre || "Soporte"}{soporte.fecha ? ` · ${fechaCorta(soporte.fecha)}` : ""}
+                {soporte.estado === "cerrada" ? "Factura electrónica" : orderStateLabel(soporte.estado)} · {soporte.nombre || "Soporte"}{soporte.fecha ? ` · ${fechaCorta(soporte.fecha)}` : ""}
               </span>
               <span className="flex shrink-0 gap-1">
                 <button type="button" className="text-xs text-primary hover:underline" onClick={() => void abrir(soporte, false)}>Ver</button>
@@ -393,12 +405,14 @@ function FilaComprobante({ c, puedeRevisar, ordenId, onRevisado }: {
   );
 }
 
-export function PagoOrden({ ordenId, estadoOrden, esCliente, onPagoConfirmado }: {
+export function PagoOrden({ ordenId, estadoOrden, esCliente, onPagoConfirmado, onOrdenActualizada }: {
   ordenId: string;
   estadoOrden: string;
   esCliente: boolean;
   /** Avisa si se cumplen los pagos y soportes necesarios para la siguiente etapa. */
   onPagoConfirmado?: (confirmado: boolean) => void;
+  /** Un soporte o un pago cambió la operación (código, etapa, cierre): recargar el detalle. */
+  onOrdenActualizada?: () => Promise<void> | void;
 }) {
   const [pagos, setPagos] = useState<PagosOrden | null>(null);
   const [error, setError] = useState("");
@@ -419,13 +433,18 @@ export function PagoOrden({ ordenId, estadoOrden, esCliente, onPagoConfirmado }:
     void cargar();
   }, [cargar]);
 
+  const cargarYAvisar = useCallback(async () => {
+    await cargar();
+    await onOrdenActualizada?.();
+  }, [cargar, onOrdenActualizada]);
+
   const chip = pagos ? estadoGeneral(pagos) : null;
 
   return (
     <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 text-sm font-semibold">
-          <Wallet className="h-4 w-4 text-primary dark:text-accent" /> Pago de la orden
+          <Wallet className="h-4 w-4 text-primary dark:text-accent" /> {esCliente ? "Pago de la orden" : "Pagos del cliente"}
         </h3>
         {chip && <span className={`rounded px-2 py-0.5 text-xs font-medium ${chip.clase}`}>{chip.texto}</span>}
       </div>
@@ -477,7 +496,10 @@ export function PagoOrden({ ordenId, estadoOrden, esCliente, onPagoConfirmado }:
               </p>
             </div>
           </div>
-          <CuentaRegistradaPago cuenta={pagos.cuenta_registrada} />
+          {/* Con todo pagado ya no hace falta el aviso de «no pagues». */}
+          {!(pagos.pago_confirmado && pagos.saldo_pendiente_cop === 0 && !pagos.cuenta_registrada) && (
+            <CuentaRegistradaPago cuenta={pagos.cuenta_registrada} esCliente={esCliente} />
+          )}
           {pagos.hitos_pago.length > 0 && (
             <ol className="space-y-2">
               {pagos.hitos_pago.map((hito) => {
@@ -513,12 +535,12 @@ export function PagoOrden({ ordenId, estadoOrden, esCliente, onPagoConfirmado }:
             />
           )}
           {(pagos.flujo_operativo_v2 || pagos.requiere_factura || pagos.estado_orden === "cerrada") && (
-            <SoporteEtapa pagos={pagos} onSubido={cargar} />
+            <SoporteEtapa pagos={pagos} onSubido={cargarYAvisar} />
           )}
           {pagos.comprobantes.length > 0 ? (
             <ul className="divide-y divide-border/60 border-t border-border">
               {pagos.comprobantes.map((c) => (
-                <FilaComprobante key={c.id} c={c} ordenId={pagos.orden_id} puedeRevisar={pagos.puede_revisar} onRevisado={cargar} />
+                <FilaComprobante key={c.id} c={c} ordenId={pagos.orden_id} puedeRevisar={pagos.puede_revisar} onRevisado={cargarYAvisar} />
               ))}
             </ul>
           ) : (

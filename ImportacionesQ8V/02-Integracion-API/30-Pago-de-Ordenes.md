@@ -21,6 +21,16 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
 
 5. **Entregado · por facturar → Cerrada (desde 2026-12-08).** «Entregado» ya no es el final: la operación sigue activa hasta que la empresa adjunta la **factura electrónica** como soporte de la etapa `cerrada` (`POST /ordenes/{id}/soportes` con `estado: "cerrada"`) y marca «Cerrada». Sin factura, `PUT /ordenes/{id}/estado` responde **409** («Adjunta la factura electrónica…»), también en órdenes del flujo anterior. El comprador recibe el aviso «Factura de tu operación» y la ve en la sección «Pago». Todo lo que contaba entregadas (comparador, tiers, panel, reseñas, perfil del cotizante) cuenta también `cerrada` (`ESTADOS_ENTREGADOS`); las listas de activas excluyen solo `cerrada`.
 
+6. **Recibido del comprador y cierre automático (desde 2026-12-10, revisión del 9 dic, puntos 50 y 51).** Al marcar «Entregado» queda `entregado_en` y el comprador recibe «¿Recibiste tu pedido completo?» con la fecha límite. Tiene `importacion.dias_confirmar_recibido` días hábiles (5 por defecto, [[33-Parametros-de-Importacion]]) para:
+   - **confirmar** (`POST /ordenes/{id}/recibido`): queda `recibido_confirmado_en`; la empresa recibe «Pedido recibido»;
+   - **reportar una novedad** (`POST /ordenes/{id}/novedad`, `{motivo}` de 10 a 1000 caracteres): abre una disputa ([[10-Disputas]]), la empresa recibe «Novedad en la entrega» y el plazo se detiene mientras siga abierta. Resuelta, vuelve a contar desde el reporte.
+   Sin respuesta, la pasada periódica de plazos (`main._vencer_plazos_periodicamente`, cada minuto) lo confirma solo (`recibido_automatico = true`) y le avisa al comprador.
+   **La operación se cierra sola** con el recibido y la factura electrónica, llegue primero cualquiera de los dos (`services/operacion_estado.cerrar_si_completa`): al subir la factura (la respuesta de `POST /ordenes/{id}/soportes` trae `operacion_cerrada`) o al confirmarse el recibido (la respuesta de `/recibido` trae `cerrada`). `PUT /ordenes/{id}/estado` con `cerrada` sigue existiendo, pero responde **409** si falta la factura o el recibido. Al cerrarse, el comprador recibe «Tu operación quedó cerrada» con la invitación a calificar.
+   **Valoración:** `/resenas/pendientes` y `POST /resenas` exigen el recibido confirmado (o la operación cerrada); antes se habilitaban desde «En bodega».
+   Columnas nuevas en `ordenes` (`20261210_0065`): `entregado_en`, `recibido_confirmado_en`, `recibido_automatico`, `novedad_recepcion`, `novedad_reportada_en`. Las cerradas quedan con el recibido en su fecha de cierre.
+
+**Solicitud de pago al crear la orden (punto 42).** El mensaje del chat y el aviso «Orden generada: anticipo pendiente» piden el monto de la **primera etapa de pago** («realiza el pago del anticipo (50 %) de $12.466.440 COP»), no el total, y recuerdan pagar solo a la Cuenta Registrada (`pagos_orden.texto_primer_pago`). Sin calendario de pagos (flujo anterior), piden el total acordado.
+
 **Etapas del documento.** `GET /ordenes/{id}/pagos` y `OrdenResponse` traen `etapa`: Anticipo pendiente, Anticipo pagado, En producción, En tránsito, En aduana, En bodega / En ruta, Entregado · por facturar y Cerrada. El resumen trae además `requiere_factura`.
 
 **Valor acordado (O1, desde 2026-12-08).** `GET /ordenes/{id}/pagos` trae `valor`: `{subtotal_cop, iva_cop, total_cop, unitario_sin_iva_cop, unitario_con_iva_cop}`, sacado de la propuesta aceptada (`null` en las de formato anterior). La sección «Pago» muestra el total con IVA, subtotal + IVA y el precio por unidad «+ IVA» y «con IVA».
@@ -59,7 +69,9 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
 | POST | `/ordenes/{id}/pagos` | Cliente | Body: `{archivo_id, hito_pago_id?, monto_cop?, nota?}`. El archivo debe ser suyo y una imagen o PDF. Para un hito, el monto debe coincidir exactamente con el acordado |
 | POST | `/ordenes/{id}/pagos/{comprobante_id}/confirmar` | Cuenta dueña o asesor asignado | Confirma el pago |
 | POST | `/ordenes/{id}/pagos/{comprobante_id}/rechazar` | Cuenta dueña o asesor asignado | Body: `{motivo}` (5 a 300 caracteres) |
-| POST | `/ordenes/{id}/soportes` | Cuenta dueña o asesor asignado | Body: `{archivo_id, estado}`; adjunta un archivo propio para la siguiente etapa. Con `estado: "cerrada"` es la factura electrónica |
+| POST | `/ordenes/{id}/soportes` | Cuenta dueña o asesor asignado | Body: `{archivo_id, estado}`; adjunta un archivo propio para la siguiente etapa. Con `estado: "cerrada"` es la factura electrónica: si el comprador ya confirmó el recibido, cierra la operación (`operacion_cerrada: true`) |
+| POST | `/ordenes/{id}/recibido` | Comprador de la operación | Confirma que recibió el pedido completo (solo en «Entregado»). Devuelve `{cerrada}` |
+| POST | `/ordenes/{id}/novedad` | Comprador de la operación | Body: `{motivo}`. Reporta una novedad en la entrega y abre una disputa |
 
 - **Descarga del comprobante:** el archivo se descarga por `/documentos/archivos/{id}/descargar`. Pueden bajarlo el cliente, la empresa de la orden y el admin.
 - **Tablas:** `comprobantes_pago_orden` (`20261018_0044`), `hitos_pago_orden` y `soportes_etapa_orden` (`20261204_0053`).
@@ -99,7 +111,9 @@ La comisión se calcula sobre el subtotal acordado antes de IVA con tasas margin
   - la lista de comprobantes, con «Confirmar pago recibido» y «No llegó / rechazar» para la empresa.
 - los soportes asociados a las etapas y una única entrada al chat desde la cabecera de la operación.
 - En las órdenes nuevas, el botón de avance queda deshabilitado hasta que se confirme el pago correspondiente y se adjunte el soporte requerido.
-- Muestra la referencia (ORD u OP) y la etapa. En «Entregado · por facturar» la empresa ve «Adjuntar factura electrónica» y después «Marcar «Cerrada (con factura)»»; el comprador ve que la factura está pendiente y luego la descarga.
+- Muestra la referencia (ORD u OP) y la etapa. En «Entregado · por facturar» la empresa ve «Subir factura electrónica» (una sola vez) y la operación se cierra sola cuando también está el recibido; ya no hay botón «Marcar «Cerrada»». En el chat, el botón del cierre lleva a la página de la operación, y los adjuntos sueltos del chat quedan como «Documento» (tipo `otro`), no como factura.
+- **Recepción** (`ordenes/RecepcionOperacion.tsx`): el comprador ve «Entregado · ¿lo recibiste bien?», la fecha límite y los botones «Sí, lo recibí completo» (con confirmación) y «Reportar una novedad»; la empresa ve si espera al comprador, si hay una novedad abierta o si ya está recibido.
+- **Vista de la importadora** (`OrderDetailScreen` con `esCliente` falso; antes la empresa veía la pantalla del comprador): cabecera y columna con el **Cliente** (`OrdenResponse.cliente`: nombre, negocio, ciudad, correo, teléfono y WhatsApp, visibles desde la Conexión), «Pagos del cliente», su propia Cuenta Registrada en lugar del aviso «No pagues», el siguiente paso con «Marcar …» y, en el cierre, qué falta (`recepcion.falta_para_cerrar`). El «Resumen comercial» ya no muestra Incoterm ni puertos «N/D».
 - La línea de tiempo (`ordenes/constants.tsx`) sigue las etapas del documento: Solicitud publicada, Propuestas recibidas, Elegida por confirmar, Conectada · anticipo, En producción, En tránsito, En aduana, En bodega / En ruta, Entregado · por facturar y Cerrada.
 - **Servicio:** `services/pagosOrden.service.ts`.
 - La cuenta de comisiones de la importadora está en `pages/importer/ComisionesImportadora.tsx`; la revisión administrativa, en `pages/admin/ComisionesAdminTab.tsx`.

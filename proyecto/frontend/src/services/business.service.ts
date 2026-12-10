@@ -666,8 +666,35 @@ export interface BackendOrder {
   en_disputa: boolean;
   motivo_disputa: string | null;
   conversacion_id: string | null;
+  /** «¿Lo recibiste bien?»: plazo, confirmación y novedad (desde «Entregado»). */
+  recepcion?: BackendRecepcionOrden | null;
+  /** El comprador, solo para la importadora (ya hubo Conexión). */
+  cliente?: BackendClienteOrden | null;
   historial_estados: BackendEstadoOrdenItem[];
   documentos_adjuntos: BackendDocumentoOrdenItem[];
+}
+
+export interface BackendRecepcionOrden {
+  entregado_en: string | null;
+  confirmar_hasta: string | null;
+  recibido_confirmado_en: string | null;
+  recibido_automatico: boolean;
+  novedad: string | null;
+  novedad_reportada_en: string | null;
+  novedad_abierta: boolean;
+  puede_confirmar: boolean;
+  puede_reportar: boolean;
+  /** Qué falta para que se cierre sola (la factura o el recibido), si está entregada. */
+  falta_para_cerrar: string | null;
+}
+
+export interface BackendClienteOrden {
+  nombre: string;
+  negocio: string | null;
+  ciudad: string | null;
+  email: string | null;
+  telefono: string | null;
+  whatsapp: string | null;
 }
 
 export interface UpdateOrderStatusPayload {

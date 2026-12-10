@@ -1,0 +1,169 @@
+import { useState } from "react";
+import { AlertTriangle, CheckCircle2, Loader2, PackageCheck } from "lucide-react";
+import { toast } from "sonner";
+
+import {
+  CLASE_BOTON_PRIMARIO,
+  CLASE_BOTON_SECUNDARIO,
+  CLASE_INPUT,
+  mensajeError,
+} from "@apps/importaciones/features/tendencias/AprobacionComun";
+import { formatFechaColombia } from "@/utils/format";
+
+/** La API manda las fechas en UTC sin zona: se leen como UTC y se muestran en hora de Colombia. */
+const fechaCorta = (iso: string | null | undefined): string => (iso ? formatFechaColombia(iso) : "—");
+import type { BackendRecepcionOrden } from "@/services/business.service";
+import { pagosOrdenService } from "@/services/pagosOrden.service";
+
+/**
+ * «¿Lo recibiste bien?» (punto 51 de la revisión del 9 dic). Desde «Entregado» el
+ * comprador confirma que recibió el pedido completo o reporta una novedad, dentro
+ * del plazo que fija Admin › Parámetros; sin respuesta se da por recibido. La
+ * operación se cierra sola con el recibido y la factura electrónica.
+ *
+ * La importadora ve en qué va: esperando al comprador, novedad abierta o recibido.
+ */
+export function RecepcionOperacion({ ordenId, estado, recepcion, esCliente, onCambio }: {
+  ordenId: string;
+  estado: string;
+  recepcion: BackendRecepcionOrden | null | undefined;
+  esCliente: boolean;
+  onCambio: () => Promise<void> | void;
+}) {
+  const [modo, setModo] = useState<"nada" | "confirmar" | "novedad">("nada");
+  const [motivo, setMotivo] = useState("");
+  const [trabajando, setTrabajando] = useState(false);
+
+  if (!recepcion || (estado !== "entregado" && estado !== "cerrada")) return null;
+  const limite = recepcion.confirmar_hasta ? fechaCorta(recepcion.confirmar_hasta) : null;
+
+  const confirmar = async () => {
+    setTrabajando(true);
+    try {
+      const r = await pagosOrdenService.confirmarRecibido(ordenId);
+      toast.success(r.cerrada
+        ? "Gracias por confirmar. La operación quedó cerrada con su factura."
+        : "Gracias por confirmar. La importadora te enviará la factura electrónica para cerrar la operación.");
+      setModo("nada");
+      await onCambio();
+    } catch (err) {
+      toast.error(mensajeError(err, "No se pudo confirmar el recibido."));
+    } finally {
+      setTrabajando(false);
+    }
+  };
+
+  const reportar = async () => {
+    if (motivo.trim().length < 10) {
+      toast.error("Cuéntanos qué llegó distinto, incompleto o dañado (mínimo 10 caracteres).");
+      return;
+    }
+    setTrabajando(true);
+    try {
+      await pagosOrdenService.reportarNovedad(ordenId, motivo.trim());
+      toast.success("Reportamos la novedad. El equipo de Zarpi la revisa con la importadora.");
+      setModo("nada");
+      setMotivo("");
+      await onCambio();
+    } catch (err) {
+      toast.error(mensajeError(err, "No se pudo reportar la novedad."));
+    } finally {
+      setTrabajando(false);
+    }
+  };
+
+  const confirmado = recepcion.recibido_confirmado_en;
+  let titulo: string;
+  let texto: string;
+  if (confirmado) {
+    titulo = recepcion.recibido_automatico ? "Recibido (sin novedades en el plazo)" : "Recibido completo";
+    texto = recepcion.recibido_automatico
+      ? `Pasó el plazo sin novedades y se dio por recibido el ${fechaCorta(confirmado)}.`
+      : `${esCliente ? "Confirmaste" : "El comprador confirmó"} el recibido el ${fechaCorta(confirmado)}.`;
+  } else if (recepcion.novedad_abierta) {
+    titulo = "Novedad en revisión";
+    texto = esCliente
+      ? "Reportaste una novedad en la entrega. El equipo de Zarpi la revisa con la importadora; cuando quede resuelta podrás confirmar el recibido."
+      : "El comprador reportó una novedad en la entrega. El equipo de Zarpi la revisa con ustedes.";
+  } else if (esCliente) {
+    titulo = "Entregado · ¿lo recibiste bien?";
+    texto = limite
+      ? `Tienes hasta el ${limite} para confirmar o reportar una novedad. Si no respondes, se da por recibido.`
+      : "Confirma que lo recibiste completo o reporta una novedad.";
+  } else {
+    titulo = "Esperando la confirmación del comprador";
+    texto = limite
+      ? `El comprador tiene hasta el ${limite} para confirmar el recibido o reportar una novedad; sin respuesta, se da por recibido.`
+      : "El comprador debe confirmar el recibido o reportar una novedad.";
+  }
+
+  return (
+    <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
+      <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
+        {confirmado ? <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+          : recepcion.novedad_abierta ? <AlertTriangle className="h-4 w-4 text-amber-600" />
+          : <PackageCheck className="h-4 w-4 text-primary dark:text-accent" />}
+        {titulo}
+      </h3>
+      <p className="text-sm text-muted-foreground">{texto}</p>
+      {recepcion.novedad && (
+        <p className="mt-2 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          Novedad reportada{recepcion.novedad_reportada_en ? ` el ${fechaCorta(recepcion.novedad_reportada_en)}` : ""}: «{recepcion.novedad}»
+        </p>
+      )}
+
+      {recepcion.puede_confirmar && modo === "nada" && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" className={CLASE_BOTON_PRIMARIO} onClick={() => setModo("confirmar")}>
+            <CheckCircle2 className="h-3.5 w-3.5" /> Sí, lo recibí completo
+          </button>
+          {recepcion.puede_reportar && (
+            <button type="button" className={CLASE_BOTON_SECUNDARIO} onClick={() => setModo("novedad")}>
+              <AlertTriangle className="h-3.5 w-3.5" /> Reportar una novedad
+            </button>
+          )}
+        </div>
+      )}
+
+      {modo === "confirmar" && (
+        <div className="mt-3 space-y-2 rounded-lg border border-border p-3">
+          <p className="text-sm">
+            ¿Confirmas que recibiste el pedido completo y en buen estado? Después ya no podrás reportar una novedad desde aquí.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={CLASE_BOTON_PRIMARIO} disabled={trabajando} onClick={() => void confirmar()}>
+              {trabajando && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Sí, confirmar el recibido
+            </button>
+            <button type="button" className={CLASE_BOTON_SECUNDARIO} disabled={trabajando} onClick={() => setModo("nada")}>
+              Volver
+            </button>
+          </div>
+        </div>
+      )}
+
+      {modo === "novedad" && (
+        <div className="mt-3 space-y-2 rounded-lg border border-border p-3">
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-muted-foreground">¿Qué llegó distinto, incompleto o dañado?</span>
+            <textarea
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              maxLength={1000}
+              rows={3}
+              placeholder="Ej.: llegaron 480 de 500 unidades y 20 cajas estaban mojadas."
+              className={CLASE_INPUT}
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={CLASE_BOTON_PRIMARIO} disabled={trabajando} onClick={() => void reportar()}>
+              {trabajando && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Enviar la novedad
+            </button>
+            <button type="button" className={CLASE_BOTON_SECUNDARIO} disabled={trabajando} onClick={() => setModo("nada")}>
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
