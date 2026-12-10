@@ -37,6 +37,7 @@ import { formatFechaColombia } from "@/utils/format";
 import { inferLifecycleStageIndex, buildLifecycleTimeline } from "@apps/importaciones/features/ordenes/constants";
 import { Modal } from "@shared/ui/kit/Modal";
 import { useConfirmacion } from "@shared/ui/ConfirmDialog";
+import { diasHabiles, usePlatformConfig } from "@/hooks/usePlatformConfig";
 import type { ChatConv } from "@/types/chat";
 import type { Order } from "@/types/order";
 import type { UserRole } from "@/types/roles";
@@ -240,6 +241,7 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
           )}
           {userRole==="solicitante" && <CerrarSinElegir quote={quote} onCerrada={onRefreshQuotes}/>}
           {userRole === "solicitante" && quote.aclaracionesPreviasHabilitadas && <AclaracionesSolicitud cotizacionId={quote.id} lado="comprador" />}
+          {userRole==="solicitante" && quote.status==="review" && <AvisoRevision/>}
           {userRole==="solicitante" && quote.status==="returned" && <ReenviarSolicitud key={quote.id} quote={quote} onRefresh={onRefreshQuotes} />}
           {quote.status==="rejected-review" && quote.motivoRechazo && <Card padding="md" className="mb-5"><p className="font-semibold">Zarpi rechazó la solicitud</p><p className="text-sm whitespace-pre-wrap">{quote.motivoRechazo}</p></Card>}
           {quote.status==="rejected-importer"&&quote.motivoRechazo&&(
@@ -462,3 +464,17 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
 // ─────────────────────────────────────────────────────────────────────────────
 // RESPONSE DETAIL — contextual back navigation
 // ─────────────────────────────────────────────────────────────────────────────
+
+/** Revisión 9 dic (46): mientras Zarpi la revisa, el comprador sabe cuánto tarda. */
+function AvisoRevision() {
+  const { config } = usePlatformConfig();
+  return (
+    <Card padding="md" className="mb-5">
+      <p className="font-semibold">Zarpi está revisando tu solicitud</p>
+      <p className="text-sm text-muted-foreground">
+        La revisión tarda hasta {diasHabiles(config.parametros_importacion.dias_revision_solicitud)}. Te avisamos en la app
+        y por correo cuando esté publicada, o si le falta algo.
+      </p>
+    </Card>
+  );
+}

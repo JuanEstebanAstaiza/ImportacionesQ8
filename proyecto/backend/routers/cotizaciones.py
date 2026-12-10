@@ -1155,6 +1155,10 @@ async def crear_cotizacion(
             estado_anterior=EstadoCotizacion.en_revision.value, estado_nuevo=nuevo_cotizacion.estado,
             datos={"sin_revision": True},
         )
+    else:
+        from services.revision_solicitud import avisar_recibida
+
+        avisar_recibida(db, nuevo_cotizacion)
 
     from services.tier_service import recalcular_tier_best_effort
 
@@ -1356,6 +1360,10 @@ def reenviar_cotizacion(
         db, "solicitud_reenviada", cotizacion, usuario=current_user,
         estado_anterior=EstadoCotizacion.devuelta.value, estado_nuevo=cotizacion.estado,
     )
+    from services.revision_solicitud import avisar_recibida
+
+    cotizacion.fecha_actualizacion = datetime.utcnow()
+    avisar_recibida(db, cotizacion)
     db.commit()
     db.refresh(cotizacion)
     return cotizacion

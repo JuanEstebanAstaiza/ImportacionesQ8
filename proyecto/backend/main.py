@@ -140,6 +140,7 @@ async def _vencer_plazos_periodicamente() -> None:
     from services.plazo_eleccion import vencer_elecciones
     from services.plazo_solicitud import vencer_solicitudes
     from services.recepcion_operacion import revisar_pendientes as confirmar_recibidos_vencidos
+    from services.revision_solicitud import avisar_revisiones_atrasadas
     def _pasada() -> None:
         db = SessionLocal()
         try:
@@ -148,9 +149,11 @@ async def _vencer_plazos_periodicamente() -> None:
             elecciones = vencer_elecciones(db, ahora)
             avisos, cierres = revisar_pendientes(db, ahora)
             recibidos = confirmar_recibidos_vencidos(db, ahora)
-            if solicitudes or elecciones or avisos or cierres or recibidos:
+            revisiones = avisar_revisiones_atrasadas(db, ahora)
+            if solicitudes or elecciones or avisos or cierres or recibidos or revisiones:
                 logger.info("Plazos vencidos: %s solicitudes, %s elecciones; sin elección: %s avisos, %s cerradas; "
-                            "%s recibidos confirmados solos", solicitudes, elecciones, avisos, cierres, recibidos)
+                            "%s recibidos confirmados solos; %s revisiones atrasadas", solicitudes, elecciones,
+                            avisos, cierres, recibidos, revisiones)
         except Exception:
             db.rollback()
             logger.exception("Falló la revisión de plazos vencidos")

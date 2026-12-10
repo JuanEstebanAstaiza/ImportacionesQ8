@@ -175,10 +175,27 @@ también las que ya vencieron y aún están pendientes.
 La publicación registra `fecha_publicacion` y `fecha_limite_propuestas` en
 UTC, con tres días hábiles colombianos desde la publicación. Al vencer el
 plazo no se aceptan nuevas propuestas; si no llegó ninguna, la solicitud pasa
-a `vencida` y deja de ocupar un cupo de abiertas. Las históricas sin fecha de
-publicación no se vencen automáticamente. Las solicitudes con propuestas se
+a `vencida` y deja de ocupar un cupo de abiertas. Las solicitudes con propuestas se
 mantienen disponibles para elegir hasta que el comprador elige o cierra sin
 elegir (ver «Cierre sin elección»).
+
+**Solicitudes publicadas sin plazo (2026-12-10, revisión del 9 dic, punto 7).** Había
+solicitudes abiertas desde hacía semanas sin `fecha_limite_propuestas`, que nunca vencían.
+La migración `20261210_0067` llama a `services/plazo_solicitud.rellenar_plazos`: a cada
+solicitud `abierta`, `dirigida` o `propuestas_recibidas` sin plazo le pone `dias_propuestas`
+días hábiles desde la publicación (o la creación) y registra el evento
+`plazo_propuestas_asignado` con `relleno: true`. Desde ahí la pasada periódica las vence
+(«Vencida sin propuestas») o corre el cierre sin elección como a cualquier otra.
+
+**Aviso de la revisión (2026-12-10, punto 46).** `services/revision_solicitud.py`:
+- Al crearla en revisión (o reenviarla tras una devolución) el comprador recibe
+  «Recibimos tu solicitud» en la app y por correo: Zarpi la revisa en máximo
+  `dias_revision_solicitud` días hábiles. El detalle de la solicitud muestra el mismo plazo
+  mientras está «En revisión».
+- La pasada periódica (cada minuto, junto a los otros plazos) busca las que siguen en
+  revisión después de ese plazo, contado desde el último envío, y avisa **una vez por envío**
+  al equipo («Solicitud con la revisión atrasada») y al comprador («Tu solicitud sigue en
+  revisión»). Queda el evento `revision_atrasada`.
 
 ## Campos de la nueva solicitud (desde 2026-12-08)
 
