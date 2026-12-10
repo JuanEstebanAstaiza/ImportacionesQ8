@@ -9,6 +9,7 @@ import { ProtectedVideoPlayer } from "@shared/ui/media/ReproductorVideo";
 import { abrirArchivoEnPestana } from "@/utils/abrir-archivo";
 import { toApiPath } from "@/services/api-client";
 import { businessService } from "@/services/business.service";
+import { modulosService } from "@/services/modulos.service";
 import {
   planesService,
   pesos,
@@ -526,6 +527,52 @@ function VideosPlanes({ planes, onCambio }: { planes: PlanAdmin[]; onCambio: () 
   );
 }
 
+/**
+ * Interruptor «Venta de planes» aquí mismo, además de Admin › Módulos: apagado,
+ * el sitio público no muestra planes ni precios y no recibe inscripciones; los
+ * planes vigentes de las empresas siguen igual.
+ */
+function VentaPlanes() {
+  const [activa, setActiva] = useState<boolean | null>(null);
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    modulosService.listar().then((m) => setActiva(m.venta_planes?.activo ?? true)).catch(() => setActiva(null));
+  }, []);
+
+  async function cambiar() {
+    if (activa === null) return;
+    setGuardando(true);
+    try {
+      const m = await modulosService.cambiar({ venta_planes: !activa });
+      setActiva(m.venta_planes?.activo ?? !activa);
+      toast.success(!activa ? "Venta de planes abierta: el inicio vuelve a mostrar los planes." : "Venta de planes en pausa: el sitio público ya no muestra planes ni precios.");
+    } catch (err) {
+      toast.error(mensajeError(err, "No se pudo cambiar la venta de planes."));
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  if (activa === null) return null;
+  return (
+    <section className="flex flex-col gap-3 rounded-xl border border-border bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between dark:bg-card">
+      <div className="text-sm">
+        <p className="text-base font-semibold">Venta de planes {activa ? "abierta" : "en pausa"}</p>
+        <p className="text-muted-foreground">
+          {activa
+            ? "El inicio muestra los planes publicados y se reciben inscripciones."
+            : "El sitio público no muestra planes ni precios y no recibe inscripciones. Los planes que ya tienen las empresas siguen vigentes."}
+        </p>
+      </div>
+      <button type="button" role="switch" aria-checked={activa} aria-label="Venta de planes" disabled={guardando} onClick={() => { void cambiar(); }}
+        className={`relative inline-flex h-7 w-12 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${activa ? "bg-primary dark:bg-accent" : "bg-muted-foreground/30"}`}>
+        <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${activa ? "translate-x-6" : "translate-x-1"}`} />
+      </button>
+    </section>
+  );
+}
+
 export function PlanesAdmin() {
   const [planes, setPlanes] = useState<PlanAdmin[]>([]);
   const [editando, setEditando] = useState<string | "nuevo" | null>(null);
@@ -543,6 +590,7 @@ export function PlanesAdmin() {
 
   return (
     <div className="space-y-6">
+      <VentaPlanes />
       <Inscripciones planes={planes} onCambio={() => void cargar()} />
 
       <section className="rounded-xl border border-border bg-white p-4 shadow-sm dark:bg-card">
