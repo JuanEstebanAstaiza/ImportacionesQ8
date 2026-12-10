@@ -261,3 +261,25 @@ class TestRetirarVerificacion:
             headers=auth_headers_for(otro_dueño),
         )
         assert response.status_code == 403
+
+
+
+def test_un_solo_estado_de_verificacion(client, db_session, empresa, admin):
+    """Revisión 9 dic (27): el expediente dice lo mismo que el sello que decide el admin."""
+    from services.altas_importadores import estado_visible
+
+    importador, _dueño = empresa
+    importador.verificado = False
+    importador.estado_expediente = "verificada"  # nació así, sin que nadie revisara
+    db_session.commit()
+    assert estado_visible(importador) == "sin_verificar"
+
+    importador.estado_expediente = "por_completar"
+    importador.fecha_verificacion = None
+    db_session.commit()
+    respuesta = client.post(f"/admin/importadores/{importador.id}/verificar", headers=auth_headers_for(admin))
+    assert respuesta.status_code == 200, respuesta.text
+    db_session.refresh(importador)
+    assert importador.estado_expediente == "verificada"
+    assert importador.fecha_verificacion is not None and importador.proxima_verificacion_en is not None
+    assert estado_visible(importador) == "verificada"

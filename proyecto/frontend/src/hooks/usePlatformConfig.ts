@@ -34,6 +34,8 @@ export interface PlatformConfig {
   vista_marketplace: boolean;
   /** Planes en pausa: el sitio público no muestra planes ni recibe inscripciones. */
   venta_planes: boolean;
+  /** Sellos de nivel del comprador y «nivel mínimo» visibles (revisión 9 dic, 30). */
+  sellos_tier: boolean;
   /** Plazos y cupos editables en Admin › Parámetros de Importación. */
   parametros_importacion: ParametrosImportacionPublicos;
   correo_contacto: string;
@@ -86,6 +88,7 @@ const DEFAULT_CONFIG: PlatformConfig = {
   vista_maquilas: false,
   vista_marketplace: false,
   venta_planes: false,
+  sellos_tier: true,
   parametros_importacion: PARAMETROS_IMPORTACION_DEFECTO,
   correo_contacto: "contacto@zarpi.co",
   notificaciones_email: false,

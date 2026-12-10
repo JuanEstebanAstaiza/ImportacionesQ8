@@ -42,6 +42,12 @@ Array de `ImportadorResponse`:
 
 ---
 
+### Un solo estado de verificación (2026-12-10, revisión del 9 dic, punto 27)
+
+- Manda el sello que decide el admin (`importadores.verificado`). `altas_importadores.estado_visible` es lo que ven el expediente de la empresa y el admin: «verificada» solo con sello; las empresas anteriores al expediente, que nacieron con `estado_expediente = "verificada"` sin revisión, se muestran **«sin_verificar»** y pueden enviar su expediente. El expediente trae además `verificado`.
+- `POST /admin/importadores/{id}/verificar` deja también el expediente verificado (`estado_expediente`, `fecha_verificacion`, `proxima_verificacion_en`).
+- Mi empresa: las certificaciones que marca la empresa son «declaradas» y no las ve el comprador (el recorte de la ficha solo deja la ciudad); lo que ve son los sellos que otorga Zarpi. El tiempo de respuesta declarado es una referencia interna. Una tarjeta «Qué ve el comprador» lo explica antes y después de la Conexión.
+
 ### `GET /importadores/asesores`
 
 - **Resumen:** Listar Asesores

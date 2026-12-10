@@ -516,10 +516,15 @@ def solicitudes_por_revisar(db: Session = Depends(get_db), current_user: dict = 
     ).order_by(Cotizacion.fecha_creacion).all()
     ids = {c.solicitante_id for c in solicitudes}
     nombres = {u.id: (u.nombre or u.email) for u in db.query(Usuario).filter(Usuario.id.in_(ids)).all()} if ids else {}
+    destinos_ids = {c.importador_id for c in solicitudes if c.importador_id}
+    destinos = {
+        i.id: i.nombre_empresa for i in db.query(Importador).filter(Importador.id.in_(destinos_ids)).all()
+    } if destinos_ids else {}
     vistas = []
     for cotizacion in solicitudes:
         vista = CotizacionResponse.model_validate(cotizacion)
         vista.solicitante_nombre = nombres.get(cotizacion.solicitante_id)
+        vista.importador_destino_nombre = destinos.get(cotizacion.importador_id)
         vistas.append(vista)
     return vistas
 
@@ -1030,7 +1035,9 @@ async def crear_cotizacion(
         from services.tier_service import tier_insuficiente
 
         tier_requerido = importador.tier_minimo_requerido or "Bronze"
+        # Con los sellos de nivel apagados (Admin › Módulos) el nivel mínimo no se ve ni se exige.
         requiere_desbloqueo = (not gratuidad_cotizaciones
+                               and modulos_svc.activo(db, "sellos_tier")
                                and tier_insuficiente(solicitante.tier, tier_requerido))
         if requiere_desbloqueo and int(solicitante.puntos_cotizacion or 0) < 1 and not cobra_tokens:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=MENSAJE_SIN_PUNTOS)

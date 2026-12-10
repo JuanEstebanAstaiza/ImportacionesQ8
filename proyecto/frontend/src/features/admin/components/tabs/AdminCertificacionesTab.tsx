@@ -42,8 +42,8 @@ export function AdminCertificacionesTab({ sectionRef, certifications, certificat
           Certificaciones de la plataforma
         </p>
         <p className="text-sm text-muted-foreground">
-          Sellos con los que respaldas a una empresa. El <strong>peso publicitario</strong> es lo que decide
-          qué tan arriba aparece en el catálogo del comprador: a mayor peso, más visibilidad.
+          Sellos con los que respaldas a una empresa. El <strong>peso publicitario</strong> queda guardado con
+          cada sello, pero todavía no cambia el orden del catálogo del comprador.
         </p>
       </div>
 

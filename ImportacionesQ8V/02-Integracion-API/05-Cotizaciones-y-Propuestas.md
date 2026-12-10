@@ -187,6 +187,10 @@ días hábiles desde la publicación (o la creación) y registra el evento
 `plazo_propuestas_asignado` con `relleno: true`. Desde ahí la pasada periódica las vence
 («Vencida sin propuestas») o corre el cierre sin elección como a cualquier otra.
 
+**Cola de revisión del admin (2026-12-10, punto 46).** `GET /cotizaciones/revision/pendientes` trae `importador_destino_nombre`: la fila dice «Dirigida a {empresa}». Al publicar, devolver o rechazar, la pantalla confirma «Publicada: …», «Devuelta al comprador: …» o «Rechazada: …».
+
+**Una sola lista de líneas (2026-12-10, punto 38).** «Línea de producto» en la nueva solicitud usa `CATEGORIAS_PRODUCTO` (`utils/categorias.ts`), la misma de las especialidades de las importadoras; ya no existe la lista aparte (Hogar, Moda, Belleza…). En una dirigida, si la importadora no trabaja la línea elegida, el formulario lo avisa. No hizo falta migración: las solicitudes guardadas solo traían «Textiles»/«Textil», que `utils/categorias.py` ya trata como la misma.
+
 **Aviso de la revisión (2026-12-10, punto 46).** `services/revision_solicitud.py`:
 - Al crearla en revisión (o reenviarla tras una devolución) el comprador recibe
   «Recibimos tu solicitud» en la app y por correo: Zarpi la revisa en máximo

@@ -3,6 +3,8 @@ import { AlertTriangle, Loader2, Save, Send } from "lucide-react";
 import { clsx } from "clsx";
 
 import { businessService } from "@/services/business.service";
+import { Modal } from "@shared/ui/kit/Modal";
+import { CondicionesEmpresa } from "@apps/importaciones/features/propuestas/CondicionesEmpresa";
 
 import {
   CONDICIONES_POR_DEFECTO,
@@ -58,8 +60,10 @@ type Props = {
   error?: string;
   onEnviar: (formulario: Formulario) => void;
   onCancelar: () => void;
-  /** Solo la cuenta dueña puede editar las condiciones. */
+  /** Solo la cuenta dueña puede editar las condiciones; se abren en una ventana sin salir del formulario. */
   onEditarCondiciones?: () => void;
+  /** La cuenta dueña también guarda borradores sin enviarlos (revisión 9 dic, 39). */
+  onGuardarBorrador?: (formulario: Formulario) => void;
 };
 
 const CLASE_INPUT =
@@ -124,11 +128,20 @@ function entregaPorDefecto(c: CondicionesPropuesta, ciudad: string): ModoEntrega
   return c.entrega_otras_ciudades;
 }
 
+const FUENTES_TRM: Record<string, string> = {
+  oficial: "TRM oficial del día",
+  ultima_oficial: "última TRM oficial",
+  google_finance: "Google Finance",
+  respaldo_admin: "valor fijado por Zarpi",
+  por_defecto: "valor de referencia",
+};
+
 export function FormularioPropuesta({
-  cotizacion, empresa, inicial, textoEnviar, esBorrador, guardando, error, onEnviar, onCancelar, onEditarCondiciones,
+  cotizacion, empresa, inicial, textoEnviar, esBorrador, guardando, error, onEnviar, onCancelar, onEditarCondiciones, onGuardarBorrador,
 }: Props) {
   const [condiciones, setCondiciones] = useState<CondicionesPropuesta | null>(null);
   const [sinCondiciones, setSinCondiciones] = useState(false);
+  const [condicionesAbiertas, setCondicionesAbiertas] = useState(false);
 
   // Campos como texto: se escriben a la colombiana («1.700», «4,80»).
   const [precio, setPrecio] = useState("");
@@ -136,6 +149,8 @@ export function FormularioPropuesta({
   const [logistica, setLogistica] = useState("");
   const [logisticaMoneda, setLogisticaMoneda] = useState<"USD" | "COP">("USD");
   const [trm, setTrm] = useState("");
+  // De dónde sale la TRM sugerida (revisión 9 dic, 10): se muestra con su fuente y hora.
+  const [trmOrigen, setTrmOrigen] = useState<{ fuente: string; cuando: string | null } | null>(null);
   const [iva, setIva] = useState<IvaPct>(19);
   const [bodegaCiudad, setBodegaCiudad] = useState("");
   const [bodegaDireccion, setBodegaDireccion] = useState("");
@@ -205,7 +220,9 @@ export function FormularioPropuesta({
         })));
         return;
       }
-      setTrm(tasa?.valor ? numeroEnCampo(Math.round(tasa.valor)) : "");
+      // La misma TRM del día que usa el resto de Zarpi, sin redondear a pesos enteros.
+      setTrm(tasa?.valor ? numeroEnCampo(tasa.valor) : "");
+      setTrmOrigen(tasa?.valor ? { fuente: tasa.fuente, cuando: tasa.fecha_consulta ?? tasa.vigencia } : null);
       setIva(c.iva_pct);
       setBodegaCiudad(c.bodega_ciudad);
       setBodegaDireccion(c.bodega_direccion);
@@ -314,8 +331,24 @@ export function FormularioPropuesta({
     "cancelación por etapa",
   ].join(" · ");
 
+  async function cerrarCondiciones() {
+    setCondicionesAbiertas(false);
+    // Lo que se guardó en la ventana entra al formulario sin perder lo escrito.
+    const c = await businessService.getProposalConditions().catch(() => null);
+    if (!c) return;
+    setCondiciones(c);
+    setSinCondiciones(!c.configuradas);
+    if (!bodegaCiudad && c.bodega_ciudad) {
+      setBodegaCiudad(c.bodega_ciudad);
+      setBodegaDireccion(c.bodega_direccion);
+    }
+  }
+
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)] lg:items-start">
+      <Modal open={condicionesAbiertas} onClose={() => { void cerrarCondiciones(); }} title="Condiciones de tus propuestas" width="max-w-3xl">
+        <CondicionesEmpresa puedeEditar />
+      </Modal>
       <div className="min-w-0 space-y-4">
         <p className="text-sm text-muted-foreground">
           {[cotizacion.codigo, cotizacion.producto, cotizacion.cantidadTexto,
@@ -328,7 +361,7 @@ export function FormularioPropuesta({
             <span>
               Tu empresa todavía no llenó sus condiciones de propuesta: se usan las de por defecto.
               {onEditarCondiciones && (
-                <> <button type="button" onClick={onEditarCondiciones} className="font-semibold underline">Llenarlas en Mi empresa</button>.</>
+                <> <button type="button" onClick={() => setCondicionesAbiertas(true)} className="font-semibold underline">Llenarlas ahora</button> (no pierdes lo que llevas escrito).</>
               )}
             </span>
           </div>
@@ -592,7 +625,14 @@ export function FormularioPropuesta({
               <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Entrega en {ciudadDestino}</dt><dd>{pesos(n.entrega > 0 ? n.entrega : 0)}</dd></div>
             )}
             <div className="flex items-center justify-between gap-3">
-              <dt className="text-muted-foreground">TRM de esta propuesta</dt>
+              <dt className="text-muted-foreground">
+                TRM de esta propuesta
+                {trmOrigen && (
+                  <span className="block text-[11px]">
+                    Sugerida: {FUENTES_TRM[trmOrigen.fuente] ?? trmOrigen.fuente}{trmOrigen.cuando ? ` · ${new Date(trmOrigen.cuando).toLocaleString("es-CO", { timeZone: "America/Bogota", dateStyle: "short", timeStyle: "short" })}` : ""}
+                  </span>
+                )}
+              </dt>
               <dd><input className="h-8 w-24 rounded-md border border-border bg-background px-2 text-right text-sm" inputMode="decimal" value={trm} onChange={(e) => setTrm(e.target.value)} aria-label="TRM de esta propuesta" /></dd>
             </div>
             <div className="flex justify-between gap-3 border-t border-border pt-2 font-medium"><dt>Subtotal</dt><dd>{totales ? pesos(totales.subtotal_cop) : "—"}</dd></div>
@@ -633,8 +673,18 @@ export function FormularioPropuesta({
 
           {error && <p role="alert" className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
 
-          <div className="mt-4 flex gap-2">
+          <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" onClick={onCancelar} className="h-10 flex-1 rounded-lg border border-border text-sm font-medium hover:bg-muted">Cancelar</button>
+            {onGuardarBorrador && (
+              <button
+                type="button"
+                disabled={!completa || guardando}
+                onClick={() => formulario && onGuardarBorrador(formulario)}
+                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-border text-sm font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Save className="h-4 w-4" />Guardar borrador
+              </button>
+            )}
             <button
               type="button"
               disabled={!completa || guardando}

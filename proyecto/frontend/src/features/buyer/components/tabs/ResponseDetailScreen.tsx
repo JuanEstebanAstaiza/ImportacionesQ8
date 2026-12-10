@@ -174,7 +174,7 @@ export function ResponseDetailScreen({responseId,from,fromQuoteId,onBack,onBackT
                   </div>
                 </div>
               </Card>
-              <Card padding="md"><div className="space-y-2">{[["Empresa",companyName],["Miembro desde",imp?.memberSince || "N/D"],["Operaciones",imp?.projects ? String(imp.projects) : "Sin operaciones todavía"]].map(([k,v])=><div key={k} className="flex justify-between gap-2"><span className="text-xs text-muted-foreground">{k}</span><span className="text-xs font-medium text-right">{v}</span></div>)}</div></Card>
+              <Card padding="md"><div className="space-y-2">{[["Empresa",companyName],["Miembro desde",imp?.memberSince || "N/D"],["Operaciones entregadas",imp?.projects ? String(imp.projects) : "Sin operaciones todavía"]].map(([k,v])=><div key={k} className="flex justify-between gap-2"><span className="text-xs text-muted-foreground">{k}</span><span className="text-xs font-medium text-right">{v}</span></div>)}</div></Card>
             </div>
           </div>
         </main>

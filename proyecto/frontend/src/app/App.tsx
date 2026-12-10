@@ -66,6 +66,7 @@ import { AppHeader, USER, USER_IMPORTADORA, USER_ASESOR } from "@shared/layout/A
 import { PantallaPortal } from "@shared/layout/PantallaPortal";
 import { Modal } from "@shared/ui/kit/Modal";
 import { PaginaNoEncontrada } from "@/pages/public/PaginaNoEncontrada";
+import { fijarSellosTierVisibles } from "@apps/importaciones/features/cotizante/TierBadge";
 import { ImporterProfileScreen } from "@apps/importaciones/features/importador/components/ImporterProfileScreen";
 import { NotificationsScreen } from "@shared/notifications/components/NotificationsScreen";
 import { RegisterScreen } from "@shared/auth/components/RegisterScreen";
@@ -444,6 +445,8 @@ export default function App() {
   // Conversación abierta en pantalla: es la única que necesita canal en vivo.
   const [activeChatId,setActiveChatId]=useState<string|null>(null);
   const { config: platformConfig, isLoading: platformConfigLoading, recargar: recargarPlatformConfig } = usePlatformConfig();
+  // Se fija al pintar (no en un efecto) para que los sellos de esta misma pasada ya lo vean.
+  fijarSellosTierVisibles(platformConfig.sellos_tier);
   // Lo leen los botones de «Crear cuenta» de toda la app (ver app/registro.ts).
   fijarRegistro(platformConfig.registro_abierto, platformConfig.correo_contacto);
   const moduloEducativoHabilitado = platformConfig.modulo_educativo_habilitado;

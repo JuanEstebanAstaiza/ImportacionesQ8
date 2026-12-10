@@ -40,6 +40,7 @@ export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
   const [tab, setTab] = useState<"revision" | "vencimientos">("revision");
   const [categoria, setCategoria] = useState("");
   const [mensaje, setMensaje] = useState("");
+  const [aviso, setAviso] = useState("");
   const [proveedorRevisado, setProveedorRevisado] = useState(false);
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(true);
@@ -79,6 +80,9 @@ export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
     setGuardando(true);
     try {
       await businessService.reviewQuote(actual.id, accion, categoria.trim(), mensaje.trim(), proveedorRevisado);
+      const nombre = actual.nombre_producto || "La solicitud";
+      setAviso(accion === "publicar" ? `Publicada: ${nombre}. El plazo para recibir propuestas ya corre.`
+        : accion === "devolver" ? `Devuelta al comprador: ${nombre}.` : `Rechazada: ${nombre}.`);
       setSeleccion(null);
       setMensaje("");
       await cargar();
@@ -97,6 +101,7 @@ export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
         <h1 className="text-xl font-semibold">Solicitudes por revisar</h1>
         <p className="text-sm text-muted-foreground">El plazo para recibir propuestas empieza al publicar.</p>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {aviso && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:border-accent/40 dark:bg-accent/10 dark:text-accent">{aviso}</p>}
         <div className="flex gap-2">
           <Button variant={tab === "revision" ? "primary" : "secondary"} onClick={() => setTab("revision")}>Por revisar · {solicitudes.length}</Button>
           <Button variant={tab === "vencimientos" ? "primary" : "secondary"} onClick={() => setTab("vencimientos")}>Por vencer · {vencimientos.length}</Button>
@@ -113,7 +118,7 @@ export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
               <ul className="space-y-2">{solicitudes.map((s) => <li key={s.id}>
                 <button type="button" className="w-full text-left rounded border border-border p-3 hover:bg-muted" onClick={() => { setSeleccion(s.id); setCategoria(s.linea_producto); setMensaje(""); setProveedorRevisado(false); setError(""); }}>
                   <strong>{s.nombre_producto}</strong><br />
-                  <span className="text-sm text-muted-foreground">{s.solicitante_nombre || "Comprador"} · {s.modalidad === "abierta" ? "Abierta" : "Dirigida"} · {haceCuanto(s.fecha_creacion)}</span>
+                  <span className="text-sm text-muted-foreground">{s.solicitante_nombre || "Comprador"} · {s.modalidad === "abierta" ? "Abierta" : `Dirigida a ${s.importador_destino_nombre || "una importadora"}`} · {haceCuanto(s.fecha_creacion)}</span>
                 </button>
               </li>)}</ul>}
           </Card>

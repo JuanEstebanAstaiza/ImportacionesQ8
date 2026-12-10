@@ -112,6 +112,13 @@ MODULOS = {
         "Encendida, el inicio muestra los planes y se aceptan inscripciones. Apagada (planes en pausa), el "
         "sitio público deja de mostrar planes y precios y no recibe inscripciones; los planes vigentes siguen.",
     ),
+    "sellos_tier": (
+        "modulos.sellos_tier",
+        "Sellos de nivel del comprador",
+        "Encendido, se ven los sellos Bronze, Silver, Gold y Élite y el «nivel mínimo» que pide cada importadora. "
+        "Apagado (por ejemplo, con los planes en pausa), no se muestran en ninguna pantalla y el nivel mínimo "
+        "no se exige al enviar una solicitud dirigida. El nivel se sigue calculando por detrás.",
+    ),
 }
 
 GRATUIDADES = {

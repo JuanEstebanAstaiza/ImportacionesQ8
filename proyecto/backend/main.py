@@ -430,6 +430,8 @@ def configuracion_publica(db=Depends(get_db)):
         "vista_marketplace": modulos.activo(db, "vista_marketplace"),
         # Planes en pausa: el sitio público no muestra planes ni recibe inscripciones.
         "venta_planes": modulos.activo(db, "venta_planes"),
+        # Sellos de nivel (Bronze…Élite) y «nivel mínimo»: apagados, no se muestran (revisión 9 dic, 30).
+        "sellos_tier": modulos.activo(db, "sellos_tier"),
         # Pagos por módulo: encendidos, el comprobante confirmado frena el avance; apagados, es opcional.
         "pagos_importaciones": modulos.activo(db, "pagos_importaciones"),
         "pagos_maquilas": modulos.activo(db, "pagos_maquilas"),

@@ -161,7 +161,8 @@ export function CargueDescarguePagos({ rol, cursoInicial, onCursoInicialUsado, c
     || resumen?.cursos_pago_manual,
   );
   const conCursos = Boolean(resumen?.cursos_pago_manual) || listas.curso.length > 0;
-  const conTokens = !cotizacionesGratisActivas || listas.tokens.length > 0;
+  // Con la gratuidad encendida no se muestra la carpeta de tokens ni su historial (revisión 9 dic).
+  const conTokens = !cotizacionesGratisActivas;
   const conTendencias = !tendenciasGratis || listas.suscripcion.length > 0;
   const carpetas: TipoComprobante[] = [
     ...(conTokens ? ["tokens" as const] : []),

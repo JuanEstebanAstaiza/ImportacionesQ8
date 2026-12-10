@@ -42,6 +42,7 @@ const PANTALLA_LEGAL: Record<LegalPage, Screen> = {
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER_IMPORTADORA } from "@shared/layout/AppHeader";
 import { IndicadorAutoguardado } from "@apps/importaciones/features/importador/components/IndicadorAutoguardado";
+import { sellosTierVisibles } from "@apps/importaciones/features/cotizante/TierBadge";
 
 const COUNTRIES = ["China", "Estados Unidos", "Alemania", "Japón", "India", "Italia", "Francia", "España", "Brasil", "Corea del Sur", "Turquía", "México", "Colombia"];
 const BANNER_EXTENSIONS = ["png", "jpg", "jpeg", "webp"];
@@ -552,7 +553,8 @@ export function ImporterCompanyProfileScreen({sb,company,onSave}:{sb:SidebarCtrl
                 <p className="font-semibold text-sm mb-4 flex items-center gap-2"><Tag className="w-4 h-4 text-primary dark:text-accent"/>Información comercial</p>
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-sm font-medium text-foreground">Tiempo promedio de respuesta</label>
+                    <label className="text-sm font-medium text-foreground">Tiempo de respuesta que declaras</label>
+                    <p className="text-xs text-muted-foreground">Es una referencia interna: los compradores no la ven. Tu tiempo real sale de tu panel.</p>
                     <select
                       value={form.avgResponse}
                       onChange={e => f("avgResponse", e.target.value)}
@@ -564,7 +566,7 @@ export function ImporterCompanyProfileScreen({sb,company,onSave}:{sb:SidebarCtrl
                     </select>
                   </div>
 
-                  <div className="flex flex-col gap-1.5">
+                  {sellosTierVisibles() && <div className="flex flex-col gap-1.5">
                     <label className="text-sm font-medium text-foreground">Tier mínimo requerido para cotizar</label>
                     <select
                       value={form.tierMinimoRequerido}
@@ -575,7 +577,7 @@ export function ImporterCompanyProfileScreen({sb,company,onSave}:{sb:SidebarCtrl
                         <option key={tier} value={tier}>{tier}</option>
                       ))}
                     </select>
-                  </div>
+                  </div>}
                   <div>
                     <p className="text-sm font-medium mb-1.5">Categorías</p>
                     <div className="flex flex-wrap gap-1.5">{CATEGORIAS_PRODUCTO.map(c=><button key={c} onClick={()=>alternar("categories",c)} className={clsx("px-2 py-1 text-xs rounded-md border transition-colors",form.categories.includes(c)?"bg-primary text-white border-primary":"border-border hover:border-primary/40 hover:bg-primary/20")}>{c}</button>)}</div>
@@ -585,7 +587,8 @@ export function ImporterCompanyProfileScreen({sb,company,onSave}:{sb:SidebarCtrl
                     <div className="flex flex-wrap gap-1.5">{COUNTRIES.slice(0,8).map(c=><button key={c} onClick={()=>alternar("countries",c)} className={clsx("px-2 py-1 text-xs rounded-md border transition-colors",form.countries.includes(c)?"bg-primary text-white border-primary":"border-border hover:border-primary/40")}>{c}</button>)}</div>
                   </div>
                   <div>
-                    <p className="text-sm font-medium mb-1.5">Certificaciones</p>
+                    <p className="text-sm font-medium mb-1.5">Certificaciones que declaras</p>
+                    <p className="text-xs text-muted-foreground mb-1.5">Sin un documento que las respalde no se muestran al comprador. Lo que él ve son los sellos que Zarpi te otorga.</p>
                     <div className="flex flex-wrap gap-1.5">{["ISO 9001","CE","FDA","HACCP","OEKO-TEX","ISO 14001","DIN","JIS"].map(c=><button key={c} onClick={()=>alternar("certs",c)} className={clsx("px-2 py-1 text-xs rounded-md border transition-colors flex items-center gap-1",form.certs.includes(c)?"bg-emerald-600 text-white border-emerald-600":"border-border hover:border-emerald-300")}><Shield className="w-2.5 h-2.5"/>{c}</button>)}</div>
                   </div>
                 </div>
@@ -758,11 +761,17 @@ export function ImporterCompanyProfileScreen({sb,company,onSave}:{sb:SidebarCtrl
                   <p className="text-xs text-muted-foreground text-center">PNG, JPG o WebP hasta 5 MB. Se recomienda un cuadrado de 512×512 px.</p>
                 </div>
                 <div className="mt-5 pt-5 border-t border-border space-y-2">
-                  <div className="flex justify-between text-xs"><span className="text-muted-foreground">Certificaciones</span><span className="font-semibold flex items-center gap-1 text-emerald-700"><Shield className="w-3 h-3"/>{form.certs.length}</span></div>
+                  <div className="flex justify-between text-xs"><span className="text-muted-foreground">Certificaciones declaradas</span><span className="font-semibold flex items-center gap-1"><Shield className="w-3 h-3"/>{form.certs.length}</span></div>
                   <div className="flex justify-between text-xs"><span className="text-muted-foreground">Proyectos completados</span><span className="font-semibold">{company.proyectos_completados ?? 0}</span></div>
                   <div className="flex justify-between text-xs"><span className="text-muted-foreground">Miembro desde</span><span className="font-semibold">{formatShortDate(company.fecha_registro)}</span></div>
                   <div className="flex justify-between text-xs"><span className="text-muted-foreground">Verificada</span><span className="font-semibold flex items-center gap-1 text-emerald-600"><BadgeCheck className="w-3 h-3"/>{company.verificado?"Sí":"No"}</span></div>
                 </div>
+              </Card>
+              {/* Revisión 9 dic (3): la empresa sabe qué ve el comprador. */}
+              <Card padding="md">
+                <p className="font-semibold text-sm mb-2">Qué ve el comprador</p>
+                <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Antes de la Conexión:</span> el nombre, el logo, la ciudad, las líneas de producto, los países de origen, los sellos que Zarpi te otorgó y si tienes el sello de verificación.</p>
+                <p className="mt-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">Después de la Conexión:</span> tus datos de contacto y el chat de la operación.</p>
               </Card>
             </div>
           </div>

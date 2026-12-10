@@ -651,6 +651,7 @@ class CambioModulos(BaseModel):
     vista_maquilas: Optional[bool] = None
     vista_marketplace: Optional[bool] = None
     venta_planes: Optional[bool] = None
+    sellos_tier: Optional[bool] = None
 
 
 @router.get("/modulos")
@@ -806,6 +807,14 @@ async def verificar_importador(
 
     importador.estado = "activo"
     importador.verificado = True
+    # Un solo estado (revisión 9 dic, 27): verificar desde aquí también deja el expediente verificado.
+    if importador.estado_expediente != "verificada" or importador.fecha_verificacion is None:
+        from datetime import timedelta
+        from services.altas_importadores import DIAS_REVERIFICACION, _ahora_utc
+
+        importador.estado_expediente = "verificada"
+        importador.fecha_verificacion = _ahora_utc()
+        importador.proxima_verificacion_en = importador.fecha_verificacion + timedelta(days=DIAS_REVERIFICACION)
 
     # Correo directo a la empresa: sale de admin@.
     from services.notificacion_service import notificar

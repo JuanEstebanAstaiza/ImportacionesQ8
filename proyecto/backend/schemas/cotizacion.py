@@ -370,6 +370,8 @@ class CotizacionResponse(BaseModel):
     estado_publico: Optional[str] = None
     # Solo en la cola de revisión del equipo (Z1).
     solicitante_nombre: Optional[str] = None
+    # Cola de revisión del admin: a qué importadora va una dirigida (revisión 9 dic, 46).
+    importador_destino_nombre: Optional[str] = None
     cierre_sin_eleccion_en: Optional[datetime] = None
     motivo_cierre: Optional[str] = None
     motivo_cierre_detalle: Optional[str] = None

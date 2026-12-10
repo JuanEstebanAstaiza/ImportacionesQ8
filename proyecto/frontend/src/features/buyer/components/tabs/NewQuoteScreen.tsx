@@ -30,6 +30,8 @@ import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
 import { cantidadConUnidad } from "@/utils/formatos";
 import { diasHabiles, PARAMETROS_IMPORTACION_DEFECTO, type ParametrosImportacionPublicos } from "@/hooks/usePlatformConfig";
+import { sellosTierVisibles } from "@apps/importaciones/features/cotizante/TierBadge";
+import { CATEGORIAS_PRODUCTO } from "@/utils/categorias";
 
 const STEPS = ["Modalidad", "Información del producto", "Confirmación"];
 // Países de origen: se importa desde fuera, así que Colombia no está (el backend también lo rechaza).
@@ -44,7 +46,14 @@ function hoyIso(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-const LINES = ["Hogar", "Tecnología", "Moda", "Belleza", "Industria", "Alimentos", "Juguetes", "Deportes", "Otros"];
+// Una sola lista de líneas (revisión 9 dic, 38): la misma de las especialidades de las importadoras.
+const LINES: readonly string[] = CATEGORIAS_PRODUCTO;
+
+/** Compara líneas sin tildes, mayúsculas ni plural final («Textiles» = «Textil»). */
+function mismaLinea(a: string, b: string): boolean {
+  const n = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/e?s$/, "");
+  return n(a) === n(b);
+}
 
 export function Stepper({current}:{current:number}) {
   return (
@@ -725,6 +734,12 @@ function Step2({
               <option key={l}>{l}</option>
             ))}
           </Select>
+          {importer && form.productLine && importer.categories.length > 0 && !importer.categories.includes("General")
+            && !importer.categories.some((c) => mismaLinea(c, form.productLine)) && (
+            <p className="text-xs text-amber-700 dark:text-accent">
+              {importer.name} trabaja {importer.categories.join(", ")}. Puede que no responda una solicitud de {form.productLine}.
+            </p>
+          )}
           {/* La empresa arma la entrega de su propuesta con esto: hasta dónde
               llega su precio y cuánto cuesta llevarlo. */}
           <Input
@@ -973,7 +988,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
   const tierRequerido = si?.tierMinimoRequerido || "Bronze";
   const cobroTokensActivo = cobroTokens && sb.cotizacionesGratisLanzamiento === false;
   // Con el cobro por tokens, el token de la cotización también desbloquea la empresa de nivel superior.
-  const tierBloqueado = sb.cotizacionesGratisLanzamiento === false && !cobroTokensActivo && Boolean(modalidad === "dirigida" && si && (TIER_ORDER[tierCotizante] ?? 0) < (TIER_ORDER[tierRequerido] ?? 0));
+  const tierBloqueado = sb.cotizacionesGratisLanzamiento === false && !cobroTokensActivo && sellosTierVisibles() && Boolean(modalidad === "dirigida" && si && (TIER_ORDER[tierCotizante] ?? 0) < (TIER_ORDER[tierRequerido] ?? 0));
   const saldoTokens = creditos + cotizacionesGratis + solicitudesPlan;
   // Se gastan en este orden: gratis del reto, solicitudes del plan y tokens sueltos.
   const partesSaldo = [

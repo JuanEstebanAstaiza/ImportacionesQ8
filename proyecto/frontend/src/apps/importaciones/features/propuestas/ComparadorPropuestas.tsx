@@ -115,7 +115,8 @@ function datosDe(propuesta: BackendPropuesta): Record<Aspecto, string> {
     "Precio por unidad sin IVA": t.unitario_sin_iva_cop == null ? NO_REGISTRADO : `${pesos(t.unitario_sin_iva_cop)} COP`,
     "Precio por unidad con IVA": `${pesos(t.unitario_cop)} COP`,
     "Subtotal": `${pesos(t.subtotal_cop)} COP`,
-    "IVA": `${pesos(t.iva_cop)} COP`,
+    // Propuestas anteriores al desglose: sin IVA registrado no se muestra «$0».
+    "IVA": t.iva_cop == null || (t.iva_cop === 0 && t.unitario_sin_iva_cop == null) ? NO_REGISTRADO : `${pesos(t.iva_cop)} COP`,
     "Total": `${pesos(t.total_cop)} COP`,
     "Entrega": f.entrega_modo === "cliente"
       ? `En bodega ${f.bodega_ciudad}${f.bodega_direccion ? `, ${f.bodega_direccion}` : ""}; flete a ${f.ciudad_destino} por cuenta del cliente${f.flete_aprox_cop ? ` (aprox. ${pesos(f.flete_aprox_cop)} COP)` : ""}`
