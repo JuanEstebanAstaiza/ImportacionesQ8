@@ -1,9 +1,9 @@
-import { useEffect } from "react";
+import { Fragment, useEffect, type ReactNode } from "react";
 import { Moon, Sun, ChevronLeft } from "lucide-react";
 
-import { DOCUMENTOS_LEGALES, ORDEN_DOCUMENTOS } from "@shared/legal/documentos";
+import { DOCUMENTOS_LEGALES } from "@shared/legal/documentos";
 import { EMPRESA } from "@shared/legal/empresa";
-import type { LegalPage } from "@shared/legal/types";
+import type { LegalBlock, LegalPage } from "@shared/legal/types";
 import { useBrandTheme } from "@/hooks/useBrandTheme";
 import { PublicSicLogo } from "@/components/navigation/PublicSicLogo";
 
@@ -17,9 +17,51 @@ type LegalPolicyScreenProps = {
 const ETIQUETA: Record<LegalPage, string> = {
   terms: "Términos y Condiciones",
   data: "Tratamiento de Datos",
+  cookies: "Cookies",
   payments: "Pagos y Reembolsos",
   planes: "Condiciones de los planes",
 };
+
+/** Orden de las pestañas. Las condiciones de los planes solo aparecen al venir de los planes. */
+const PESTANAS: LegalPage[] = ["terms", "data", "cookies", "payments"];
+
+/** Los correos y las direcciones web del texto quedan como enlaces. */
+function conEnlaces(texto: string): ReactNode[] {
+  return texto.split(/(https?:\/\/[^\s)]*[^\s).,;]|[\w.-]+@[\w-]+(?:\.[\w-]+)+)/g).map((parte, i) =>
+    i % 2 === 0 ? parte : (
+      <a key={i} href={parte.includes("@") ? `mailto:${parte}` : parte} className="text-primary hover:underline dark:text-accent">{parte}</a>
+    ),
+  );
+}
+
+function Bloque({ bloque }: { bloque: LegalBlock }) {
+  if (typeof bloque === "string") return <p>{conEnlaces(bloque)}</p>;
+  if (Array.isArray(bloque)) {
+    return (
+      <ul className="list-disc space-y-2 pl-5 marker:text-primary dark:marker:text-accent">
+        {bloque.map((item, i) => <li key={i}>{conEnlaces(item)}</li>)}
+      </ul>
+    );
+  }
+  if ("subtitulo" in bloque) return <h3 className="pt-3 text-sm font-semibold text-foreground">{bloque.subtitulo}</h3>;
+  const [encabezado, ...filas] = bloque.tabla;
+  return (
+    <div className="overflow-x-auto rounded-lg border border-border">
+      <table className="w-full text-left">
+        <thead className="bg-muted text-foreground">
+          <tr>{encabezado.map((celda) => <th key={celda} scope="col" className="px-4 py-2 font-semibold">{celda}</th>)}</tr>
+        </thead>
+        <tbody>
+          {filas.map((fila, i) => (
+            <tr key={i} className="border-t border-border align-top">
+              {fila.map((celda, j) => <td key={j} className="break-words px-4 py-2">{conEnlaces(celda)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function idSeccion(indice: number) {
   return `seccion-${indice + 1}`;
@@ -63,7 +105,7 @@ export function LegalPolicyScreen({ page, onBack, onOpen }: LegalPolicyScreenPro
 
       <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
         <nav aria-label="Documentos legales" className="flex flex-wrap gap-2 mb-10">
-          {ORDEN_DOCUMENTOS.map(otro => (
+          {(page === "planes" ? [...PESTANAS, page] : PESTANAS).map(otro => (
             <button
               key={otro}
               onClick={() => onOpen(otro)}
@@ -94,34 +136,34 @@ export function LegalPolicyScreen({ page, onBack, onOpen }: LegalPolicyScreenPro
           <p className="text-xs font-semibold uppercase tracking-wide text-foreground mb-3">Contenido</p>
           <ol className="grid sm:grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
             {documento.secciones.map((seccion, i) => (
-              <li key={seccion.titulo}>
+              <Fragment key={i}>
+              {seccion.parte && (
+                <li className={`font-medium text-foreground sm:col-span-2 ${i ? "pt-3" : ""}`}>{seccion.parte}</li>
+              )}
+              <li>
                 <button
                   onClick={() => irASeccion(i)}
-                  className="text-left text-muted-foreground transition-colors hover:text-primary dark:hover:text-accent"
+                  className="text-left text-sm text-muted-foreground transition-colors hover:text-primary dark:hover:text-accent"
                 >
                   {i + 1}. {seccion.titulo}
                 </button>
               </li>
+              </Fragment>
             ))}
           </ol>
         </div>
 
         <div className="mt-10 space-y-10 text-sm leading-relaxed text-muted-foreground">
           {documento.secciones.map((seccion, i) => (
-            <section key={seccion.titulo} id={idSeccion(i)} className="scroll-mt-20">
-              <h2 className="text-base font-semibold text-foreground mb-3">
+            <section key={i} id={idSeccion(i)} className="scroll-mt-20">
+              {seccion.parte && (
+                <p className="mb-6 border-b border-border pb-2 text-xl font-bold tracking-tight text-foreground">{seccion.parte}</p>
+              )}
+              <h2 className="text-lg font-semibold text-foreground mb-3">
                 {i + 1}. {seccion.titulo}
               </h2>
               <div className="space-y-3">
-                {seccion.bloques.map((bloque, j) =>
-                  Array.isArray(bloque) ? (
-                    <ul key={j} className="list-disc pl-5 space-y-2 marker:text-primary dark:marker:text-accent">
-                      {bloque.map(item => <li key={item}>{item}</li>)}
-                    </ul>
-                  ) : (
-                    <p key={j}>{bloque}</p>
-                  ),
-                )}
+                {seccion.bloques.map((bloque, j) => <Bloque key={j} bloque={bloque} />)}
               </div>
             </section>
           ))}

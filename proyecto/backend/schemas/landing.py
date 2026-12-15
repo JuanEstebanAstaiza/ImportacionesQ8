@@ -167,7 +167,7 @@ class ContactoRequest(BaseModel):
     nombre: str = Field(..., min_length=2, max_length=150)
     email: EmailStr
     telefono: Optional[str] = Field(None, max_length=40)
-    perfil: str = Field("comprador", pattern="^(comprador|nacionalizadora)$")
+    perfil: str = Field("comprador", pattern="^(comprador|nacionalizadora|pqr)$")
     mensaje: str = Field(..., min_length=5, max_length=4000)
 
 
@@ -184,3 +184,5 @@ class ListaPrivadaRequest(BaseModel):
 class ContactoResponse(BaseModel):
     enviado: bool
     mensaje: str
+    #: Solo en peticiones, quejas y reclamos: el número de la constancia.
+    radicado: Optional[str] = None

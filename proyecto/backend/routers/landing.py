@@ -32,6 +32,7 @@ from schemas.landing import (
     VideosQuienesSomos,
 )
 from utils.dependencies import get_db, require_rol_in
+from utils.dias_habiles import ahora_colombia
 from utils.email import construir_html_zarpi, enviar_correo
 from utils.limiter import limiter
 
@@ -84,8 +85,13 @@ async def enviar_contacto(request: Request, datos: ContactoRequest):
     en silencio); aquí solo se propaga si el envío SMTP real fue intentado y
     falló, para que el formulario no diga "enviado" cuando no fue así.
     """
-    perfil_label = "Empresa importadora" if datos.perfil == "nacionalizadora" else "Comprador"
+    perfil_label = {"nacionalizadora": "Empresa importadora", "pqr": "Petición, queja o reclamo"}.get(
+        datos.perfil, "Comprador")
+    radicado = None
     asunto = f"Contacto Landing Zarpi — {perfil_label} — {datos.nombre.strip()}"
+    if datos.perfil == "pqr":
+        radicado = f"PQR-{ahora_colombia():%Y%m%d}-{uuid4().hex[:6].upper()}"
+        asunto = f"{radicado} — {datos.nombre.strip()}"
     cuerpo_texto = (
         f"Nuevo mensaje desde el formulario de contacto de la Landing.\n\n"
         f"Perfil: {perfil_label}\n"
@@ -123,7 +129,28 @@ async def enviar_contacto(request: Request, datos: ContactoRequest):
             detail="No se pudo enviar tu mensaje en este momento. Intenta nuevamente en unos minutos.",
         )
 
-    return ContactoResponse(enviado=True, mensaje="Mensaje enviado. Te responderemos pronto.")
+    if radicado:
+        _enviar_constancia_pqr(datos.email.strip(), datos.nombre.strip(), radicado)
+    return ContactoResponse(enviado=True, mensaje="Mensaje enviado. Te responderemos pronto.", radicado=radicado)
+
+
+def _enviar_constancia_pqr(email: str, nombre: str, radicado: str) -> None:
+    """Constancia de recibo (Términos, 44.2). No repite el mensaje: el correo lo escribe cualquiera
+    en un formulario público y no debe servir para mandar texto ajeno a terceros."""
+    cuando = f"{ahora_colombia():%d/%m/%Y a las %H:%M}"
+    lineas = [
+        f"Hola {nombre}. Recibimos tu petición, queja o reclamo el {cuando} (hora de Colombia), por el formulario del sitio.",
+        f"Tu número de radicado es {radicado}. Escríbelo si respondes este correo o preguntas por el estado.",
+        "Te respondemos a este mismo correo dentro de los 15 días hábiles siguientes. Si es sobre un pago a Zarpi con "
+        "ePayco, en máximo 5 días hábiles.",
+    ]
+    try:
+        enviar_correo(email, f"Recibimos tu solicitud: {radicado}", "\n\n".join(lineas),
+                      construir_html_zarpi("Recibimos tu solicitud", "".join(f"<p>{escape(t)}</p>" for t in lineas)),
+                      responder_a=config.CONTACT_EMAIL)
+    except Exception:
+        # La solicitud ya llegó al equipo y la pantalla muestra el radicado.
+        logger.exception("No se pudo enviar la constancia %s", radicado)
 
 
 @router.post("/lista-privada", response_model=ContactoResponse)

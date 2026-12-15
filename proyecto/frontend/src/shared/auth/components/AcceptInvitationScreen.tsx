@@ -66,8 +66,8 @@ export function AcceptInvitationScreen({
                 <p className="mt-1 text-sm text-muted-foreground">Escribe tu nombre y crea una contraseña personal.</p>
               </div>
               <Input label="Tu nombre" value={nombre} onChange={(event) => setNombre(event.target.value)} required minLength={2} />
-              <Input label="Contraseña" type="password" value={password} onChange={(event) => setPassword(event.target.value)} prefix={<Lock className="h-4 w-4" />} required minLength={9} />
-              <Input label="Confirmar contraseña" type="password" value={confirmacion} onChange={(event) => setConfirmacion(event.target.value)} prefix={<Lock className="h-4 w-4" />} required minLength={9} />
+              <Input label="Contraseña" type="password" value={password} onChange={(event) => setPassword(event.target.value)} prefix={<Lock className="h-4 w-4" />} required minLength={8} />
+              <Input label="Confirmar contraseña" type="password" value={confirmacion} onChange={(event) => setConfirmacion(event.target.value)} prefix={<Lock className="h-4 w-4" />} required minLength={8} />
               {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
               <Button type="submit" variant="primary" fullWidth loading={loading} icon={<Mail className="h-4 w-4" />}>
                 {!loading && "Aceptar invitación"}

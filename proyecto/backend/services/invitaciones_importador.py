@@ -102,7 +102,7 @@ def aceptar_invitacion(db: Session, *, token: str, password: str, nombre: str) -
     if not password_cumple_politica(password):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="La contraseña debe tener al menos 9 caracteres, una letra y un dígito.",
+            detail="La contraseña debe tener al menos 8 caracteres, una letra y un dígito.",
         )
     invitacion = db.query(InvitacionEquipoImportador).filter(
         InvitacionEquipoImportador.token_hash == hash_token(token)

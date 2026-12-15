@@ -8,7 +8,6 @@ import { SidebarCtrl } from "@/types/portal";
 
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 
-import type { LegalPage } from "@shared/legal/types";
 
 import { ModalRechazoCotizacion } from "@apps/importaciones/features/importador/RechazarCotizacion";
 
@@ -21,19 +20,11 @@ import { type BackendPropuesta } from "@/services/business.service";
 
 import { leerPropuesta, pesos as pesosCop } from "@apps/importaciones/features/propuestas/calculo";
 
-import { RUTA_RESTABLECER, type Screen } from "@/app/rutas";
+import { RUTA_RESTABLECER } from "@/app/rutas";
 
 const RESET_PASSWORD_PATH = RUTA_RESTABLECER;
 /** Producto de Tendencias que un visitante quiso cotizar antes de registrarse. */
 const CLAVE_PREFILL_PENDIENTE = "zarpi:prefill-pendiente";
-/** Pantalla (y por tanto URL) de cada documento legal. */
-const PANTALLA_LEGAL: Record<LegalPage, Screen> = {
-  data: "policy-data",
-  terms: "policy-terms",
-  payments: "policy-payments",
-  planes: "policy-planes",
-};
-
 import { Modal } from "@shared/ui/kit/Modal";
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER_IMPORTADORA } from "@shared/layout/AppHeader";

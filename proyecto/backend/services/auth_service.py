@@ -31,9 +31,9 @@ from services.otp_service import (
 from services.dispositivo_service import (
     dispositivo_activo, hash_dispositivo, registrar_dispositivo,
 )
+from services.documentos_legales import registrar_consentimientos
 from services.session_service import invalidar_sesiones_usuario
 from models.otp import CodigoOtp, PropositoOtp
-from models.registro import ConsentimientoRegistro
 from utils.email import enviar_correo_acceso_nuevo
 from fastapi import HTTPException, status
 
@@ -116,28 +116,13 @@ def _registrar_consentimientos(
     ip_address: Optional[str],
     user_agent: Optional[str],
 ) -> None:
-    legal_version = "1.0"
-    registros = (
-        ("terminos_uso", bool(getattr(datos, "acepto_terminos", False)),
-         f"Acepto los Términos de uso (versión {legal_version})"),
-        ("tratamiento_datos", bool(getattr(datos, "acepto_politica_datos", False)),
-         "Autorizo el tratamiento de mis datos personales"),
-        ("promociones", bool(getattr(datos, "acepto_promociones", False)),
-         "Quiero recibir novedades y promociones (opcional)"),
+    registrar_consentimientos(
+        db, usuario.id,
+        terminos=getattr(datos, "acepto_terminos", False),
+        datos=getattr(datos, "acepto_politica_datos", False),
+        promociones=getattr(datos, "acepto_promociones", False),
+        ip_address=ip_address, user_agent=user_agent,
     )
-    ahora = datetime.utcnow()
-    for tipo, aceptado, texto in registros:
-        db.add(ConsentimientoRegistro(
-            id=str(uuid4()),
-            usuario_id=str(usuario.id),
-            tipo=tipo,
-            aceptado=aceptado,
-            version=legal_version,
-            texto_aceptado=texto,
-            fecha_hora=ahora,
-            ip_address=ip_address,
-            user_agent=(user_agent or "")[:500] or None,
-        ))
 
 
 def crear_cuenta_solicitante(
@@ -274,7 +259,7 @@ def register_user(
     if not password_cumple_politica(registro.password):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="La contraseña debe tener al menos 9 caracteres, una letra y un dígito",
+            detail="La contraseña debe tener al menos 8 caracteres, una letra y un dígito",
         )
 
     usuario_existente = db.query(Usuario).filter(Usuario.email == registro.email).first()

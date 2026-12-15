@@ -16,14 +16,6 @@ import { RUTA_RESTABLECER } from "@/app/rutas";
 const RESET_PASSWORD_PATH = RUTA_RESTABLECER;
 /** Producto de Tendencias que un visitante quiso cotizar antes de registrarse. */
 const CLAVE_PREFILL_PENDIENTE = "zarpi:prefill-pendiente";
-/** Pantalla (y por tanto URL) de cada documento legal. */
-const PANTALLA_LEGAL: Record<LegalPage, Screen> = {
-  data: "policy-data",
-  terms: "policy-terms",
-  payments: "policy-payments",
-  planes: "policy-planes",
-};
-
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
 

@@ -28,7 +28,7 @@ def _pedir_password() -> str:
     desde_entorno = os.environ.get("ADMIN_PASSWORD")
     if desde_entorno:
         return desde_entorno
-    password = getpass.getpass("Contraseña del admin (mín. 9, con letras y números): ")
+    password = getpass.getpass("Contraseña del admin (mín. 8, con letras y números): ")
     if password != getpass.getpass("Repite la contraseña: "):
         sys.exit("Las contraseñas no coinciden.")
     return password
@@ -41,7 +41,7 @@ def main() -> None:
 
     password = _pedir_password()
     if not password_cumple_politica(password):
-        sys.exit("La contraseña debe tener al menos 9 caracteres, con letras y números.")
+        sys.exit("La contraseña debe tener al menos 8 caracteres, con letras y números.")
 
     db = SessionLocal()
     try:

@@ -21,7 +21,7 @@ const resetSchema = z
     otp: z.string().min(6, "Ingresa el codigo OTP de 6 digitos."),
     nuevaPassword: z
       .string()
-      .min(9, "La nueva contraseña debe tener al menos 9 caracteres."),
+      .min(8, "La nueva contraseña debe tener al menos 8 caracteres."),
     confirmarPassword: z.string().min(1, "Confirma la nueva contraseña."),
   })
   .refine((data) => data.nuevaPassword === data.confirmarPassword, {
@@ -178,7 +178,7 @@ export function ResetPasswordForm({
                   focus-visible:border-ring
                   focus-visible:ring-ring/50
                 "
-                placeholder="Minimo 9 caracteres"
+                placeholder="Minimo 8 caracteres"
                 autoComplete="new-password"
                 aria-invalid={Boolean(
                   form.formState.errors.nuevaPassword

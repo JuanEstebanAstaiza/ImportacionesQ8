@@ -37,13 +37,13 @@ class RepresentanteEntrada(BaseModel):
     indicativo_pais_telefono: str = Field("+57", min_length=2, max_length=6)
     telefono: str = Field(..., min_length=6, max_length=20)
     email: EmailStr
-    password: str = Field(..., min_length=9, max_length=128)
+    password: str = Field(..., min_length=8, max_length=128)
 
     @field_validator("password")
     @classmethod
     def validar_password(cls, v: str) -> str:
         if not password_cumple_politica(v):
-            raise ValueError("La contraseña debe tener al menos 9 caracteres, una letra y un dígito")
+            raise ValueError("La contraseña debe tener al menos 8 caracteres, una letra y un dígito")
         return v
 
 
@@ -61,13 +61,15 @@ class RegistroMaquilaEntrada(BaseModel):
     empresa: EmpresaEntrada
     representante: RepresentanteEntrada
     fabricacion: FabricacionEntrada
+    acepto_terminos: bool
     acepto_politica_datos: bool
+    acepto_promociones: bool = False
 
-    @field_validator("acepto_politica_datos")
+    @field_validator("acepto_terminos", "acepto_politica_datos")
     @classmethod
     def debe_aceptar(cls, v: bool) -> bool:
         if not v:
-            raise ValueError("Debes aceptar la política de tratamiento de datos para registrarte")
+            raise ValueError("Acepta los términos y autoriza el tratamiento de tus datos para registrarte")
         return v
 
 
@@ -333,13 +335,13 @@ class ColaboradorEntrada(BaseModel):
     apellido: str = Field("", max_length=120)
     email: EmailStr
     telefono: Optional[str] = Field(None, max_length=20)
-    password: str = Field(..., min_length=9, max_length=128)
+    password: str = Field(..., min_length=8, max_length=128)
 
     @field_validator("password")
     @classmethod
     def validar_password(cls, v: str) -> str:
         if not password_cumple_politica(v):
-            raise ValueError("La contraseña debe tener al menos 9 caracteres, una letra y un dígito")
+            raise ValueError("La contraseña debe tener al menos 8 caracteres, una letra y un dígito")
         return v
 
 

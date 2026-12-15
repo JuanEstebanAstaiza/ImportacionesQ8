@@ -7,7 +7,6 @@ import { SidebarCtrl } from "@/types/portal";
 
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 
-import type { LegalPage } from "@shared/legal/types";
 
 import { AdvisorQuoteDetailModal } from "@/features/advisor/components/tabs/AdvisorQuoteDetailModal";
 import { ModalRechazoCotizacion } from "@apps/importaciones/features/importador/RechazarCotizacion";
@@ -20,19 +19,11 @@ import { puedeRechazarse } from "@/utils/quotes";
 
 import { type BackendPropuesta } from "@/services/business.service";
 
-import { RUTA_RESTABLECER, type Screen } from "@/app/rutas";
+import { RUTA_RESTABLECER } from "@/app/rutas";
 
 const RESET_PASSWORD_PATH = RUTA_RESTABLECER;
 /** Producto de Tendencias que un visitante quiso cotizar antes de registrarse. */
 const CLAVE_PREFILL_PENDIENTE = "zarpi:prefill-pendiente";
-/** Pantalla (y por tanto URL) de cada documento legal. */
-const PANTALLA_LEGAL: Record<LegalPage, Screen> = {
-  data: "policy-data",
-  terms: "policy-terms",
-  payments: "policy-payments",
-  planes: "policy-planes",
-};
-
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader } from "@shared/layout/AppHeader";
 import type { ChatConv } from "@/types/chat";

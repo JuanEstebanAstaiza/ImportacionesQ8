@@ -6,6 +6,9 @@ import { Button } from "@shared/ui/design-system";
 import { SuiteWheelSwitcher } from "@shared/suite/SuiteWheelSwitcher";
 import type { DestinosSuite } from "@shared/suite/destinos";
 import { useBrandTheme } from "@/hooks/useBrandTheme";
+import { PublicSicLogo } from "@/components/navigation/PublicSicLogo";
+import { AVISOS_MODULO, type ModuloLegal } from "@shared/legal/avisos";
+import { DatosEmpresa, ENLACES_LEGALES, LoQueDebesSaber } from "@shared/legal/components/InformacionLegal";
 import type { LegalPage } from "@shared/legal/types";
 
 /** Botón de llamado principal: con `acento` toma el color de la app; sin él, el ácido de Zarpi. */
@@ -168,14 +171,25 @@ export function LandingShell({
 
       <main>{children}</main>
 
+      {appId in AVISOS_MODULO && (
+        <div className="border-t border-border px-4 py-16 sm:px-6">
+          <LoQueDebesSaber modulo={appId as ModuloLegal} onPolicy={onPolicy} className="mx-auto max-w-[1100px]" />
+        </div>
+      )}
+
       <footer className="border-t border-border px-4 py-8 sm:px-6">
-        <div className="mx-auto flex max-w-[1100px] flex-col gap-4 text-xs text-muted-foreground md:flex-row md:items-center md:justify-between">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <span>© 2026 Zarpi</span>
-            <button type="button" onClick={() => onPolicy("data")} className="transition-colors hover:text-foreground">Tratamiento de Datos</button>
-            <button type="button" onClick={() => onPolicy("terms")} className="transition-colors hover:text-foreground">Términos</button>
+        <div className="mx-auto max-w-[1100px] space-y-5 text-xs text-muted-foreground">
+          <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+            <DatosEmpresa />
+            {notaPie && <p className="max-w-md leading-relaxed md:text-right">{notaPie}</p>}
           </div>
-          <p className="max-w-md leading-relaxed md:text-right">{notaPie}</p>
+          <nav aria-label="Documentos legales" className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border pt-5">
+            <span>© 2026 Zarpi</span>
+            {ENLACES_LEGALES.map(({ page, label }) => (
+              <button key={page} type="button" onClick={() => onPolicy(page)} className="text-xs transition-colors hover:text-foreground">{label}</button>
+            ))}
+            <span className="sm:ml-auto"><PublicSicLogo /></span>
+          </nav>
         </div>
       </footer>
     </div>

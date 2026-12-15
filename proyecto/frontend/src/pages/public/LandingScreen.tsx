@@ -10,6 +10,7 @@ import { Button, Card, Input, Logo, Textarea } from "@shared/ui/design-system";
 import { PublicSicLogo } from "@/components/navigation/PublicSicLogo";
 import { SuiteWheelSwitcher } from "@shared/suite/SuiteWheelSwitcher";
 import { CarruselVideos } from "@shared/ui/media/CarruselVideos";
+import { AvisoPrivacidad, DatosEmpresa, ENLACES_LEGALES, LoQueDebesSaber } from "@shared/legal/components/InformacionLegal";
 import { EMPRESA } from "@shared/legal/empresa";
 import type { LegalPage } from "@shared/legal/types";
 import { SeccionPlanes } from "@shared/planes/SeccionPlanes";
@@ -19,41 +20,45 @@ import { resolveApiUrl } from "@/services/api-client";
 import { safeHttpUrl } from "@/utils/safe-url";
 import { useBrandTheme } from "@/hooks/useBrandTheme";
 import { BloqueLanding } from "@/features/landing/BloqueLanding";
-/** Armazón de las pantallas públicas (Tendencias y el reto) para quien no tiene sesión. */
 type FooterPublicoProps = {
   onLanding: () => void;
+  /** Las secciones del inicio; sin ellas, los enlaces llevan al inicio. */
+  onQuienes?: () => void;
+  onComoFunciona?: () => void;
+  onContacto?: () => void;
   onPlanes: () => void;
   onPolicy: (page: LegalPage) => void;
   onTendencias: () => void;
   ventaPlanes?: boolean;
 };
 
-const enlacePie = "hover:text-accent transition-colors text-left";
+const enlacePie = "text-xs hover:text-accent transition-colors text-left";
 
-function FooterPublico({ onLanding, onPlanes, onPolicy, onTendencias, ventaPlanes = true }: FooterPublicoProps) {
+function FooterPublico({ onLanding, onQuienes = onLanding, onComoFunciona = onLanding, onContacto = onLanding, onPlanes, onPolicy, onTendencias, ventaPlanes = true }: FooterPublicoProps) {
   return (
     <footer className="bg-[#0F0F0F] text-white py-10 px-6 relative overflow-hidden">
       <div className="zarpi-blob zarpi-blob-neutral absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none opacity-15 scale-125" />
       <div className="mx-auto max-w-7xl relative z-10 space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <button type="button" onClick={onLanding} aria-label="Ir al inicio">
             <img src="/brand/zarpi-wordmark-acid.svg" alt="Zarpi" className="h-8 w-28 object-contain object-left" />
           </button>
-          <p className="text-xs text-white/70"><span className="font-semibold text-white">{EMPRESA.razonSocial}</span> · NIT {EMPRESA.nit} · {EMPRESA.ciudad}, Colombia</p>
+          <DatosEmpresa className="text-white/70 sm:text-right" />
         </div>
         <nav aria-label="Enlaces del pie" className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-white/70">
-          <button onClick={onLanding} className={enlacePie}>Quiénes somos</button>
-          <button onClick={onLanding} className={enlacePie}>Cómo funciona</button>
+          <button onClick={onQuienes} className={enlacePie}>Quiénes somos</button>
+          <button onClick={onComoFunciona} className={enlacePie}>Cómo funciona</button>
           {ventaPlanes && <button onClick={onPlanes} className={enlacePie}>Planes</button>}
           <button onClick={onTendencias} className={enlacePie}>Tendencias</button>
-          <button onClick={onLanding} className={enlacePie}>Contacto</button>
-          <button onClick={() => onPolicy("planes")} className={enlacePie}>Condiciones de los planes</button>
-          <button onClick={() => onPolicy("terms")} className={enlacePie}>Términos y condiciones</button>
-          <button onClick={() => onPolicy("data")} className={enlacePie}>Política de tratamiento de datos</button>
+          <button onClick={onContacto} className={enlacePie}>Contacto y PQR</button>
+          {ventaPlanes && <button onClick={() => onPolicy("planes")} className={enlacePie}>Condiciones de los planes</button>}
+          {ENLACES_LEGALES.map(({ page, label }) => (
+            <button key={page} onClick={() => onPolicy(page)} className={enlacePie}>{label}</button>
+          ))}
         </nav>
         <p className="max-w-5xl text-xs leading-relaxed text-white/55">
           <span className="font-semibold text-white/70">Aviso legal: </span>
-          Zarpi S.A.S. es una plataforma de intermediación tecnológica. No importa, no transporta, no nacionaliza ni recibe el dinero de las operaciones. Cada operación se celebra directamente entre quien importa y la empresa importadora que elige.
+          Zarpi es una plataforma tecnológica. No compra, no importa, no transporta, no nacionaliza ni vende la mercancía, y no recibe el dinero de las operaciones. Cada operación se celebra y se paga directamente entre el comprador y la empresa importadora que elige, que es quien la factura y responde por ella.
         </p>
         <p className="border-t border-white/10 pt-5 text-center text-xs text-white/40">® 2026 Zarpi. Todos los derechos reservados.</p>
         <div className="flex justify-center border-t border-white/10 pt-5">
@@ -64,6 +69,7 @@ function FooterPublico({ onLanding, onPlanes, onPolicy, onTendencias, ventaPlane
   );
 }
 
+/** Armazón de las pantallas públicas (Tendencias y el reto) para quien no tiene sesión. */
 export function PantallaPublica({activa,ventaPlanes=true,onLanding,onPlanes,onLogin,onRegister,onTendencias,onReto,onPolicy,onLiquidaciones,destinosSuite,notificationCounts,children}:{activa:"tendencias"|"reto";ventaPlanes?:boolean;onLanding:()=>void;onPlanes:()=>void;onLogin:()=>void;onRegister:()=>void;onTendencias:()=>void;onReto:()=>void;onPolicy:(page:LegalPage)=>void;onLiquidaciones?:()=>void;destinosSuite?:Record<string,(()=>void)|null|undefined>;notificationCounts?:Record<string,number>;children:React.ReactNode}) {
   const { dark, toggleTheme } = useBrandTheme();
   const [menuAbierto,setMenuAbierto]=useState(false);
@@ -180,7 +186,7 @@ const LANDING_TABS:{key:LandingTabKey;label:string}[]=[
 
 type PreguntaLanding={q:string;a:string};
 const FAQ_ZARPI_IMPORTA:PreguntaLanding={q:"¿Zarpi importa mi producto?",a:"No. Las empresas importadoras importan a su nombre, nacionalizan y te facturan en Colombia como venta nacional. Zarpi conecta, ordena la información y registra el proceso."};
-const FAQ_A_QUIEN_PAGO:PreguntaLanding={q:"¿A quién le pago?",a:"Directamente a la empresa importadora que elegiste, a la cuenta que ves en la plataforma. Zarpi no recibe el dinero de tu importación."};
+const FAQ_A_QUIEN_PAGO:PreguntaLanding={q:"¿A quién le pago?",a:"Directamente a la empresa importadora que elegiste, en pesos colombianos y solo a la cuenta registrada que ves en la plataforma. Zarpi no recibe el dinero de tu importación. Si te piden pagar a otra cuenta, no pagues y escríbenos."};
 const FAQ_CUANTO_CUESTA_IMPORTAR:PreguntaLanding={q:"¿Cómo sé cuánto me va a costar importar?",a:"Cada propuesta indica el precio final puesto en Colombia, qué incluye, qué no y los tiempos estimados. Antes de aceptar, revisa el punto de entrega y los supuestos que podrían mover el precio."};
 // Lo que Zarpi no hace se dice aquí, solo como respuesta: la portada habla de lo que sí hace.
 const FAQ_HOME:PreguntaLanding[]=[FAQ_ZARPI_IMPORTA,FAQ_A_QUIEN_PAGO,FAQ_CUANTO_CUESTA_IMPORTAR];
@@ -190,10 +196,11 @@ const FAQ_COMPLETA=(cotizacionesGratis:boolean):PreguntaLanding[]=>[
     ?"Cotizar es gratis para compradores. Las empresas importadoras no pagan por responder solicitudes."
     :"La publicación puede requerir créditos según la configuración vigente y tu plan. Las empresas importadoras no pagan por responder solicitudes."},
   FAQ_CUANTO_CUESTA_IMPORTAR,
-  {q:"¿Qué significa “empresa verificada”?",a:"El sello indica que el equipo de Zarpi marcó el perfil como verificado. No es una garantía del resultado de una operación."},
+  {q:"¿Qué significa “empresa verificada”?",a:"Que Zarpi revisó los documentos que le pidió a la empresa, en una fecha determinada. No certifica su solvencia ni garantiza el resultado de una operación."},
   {q:"¿Estoy obligado a aceptar una propuesta?",a:"No. Revisas las propuestas y eliges solo si alguna te sirve."},
-  {q:"¿Y si algo sale distinto a lo acordado?",a:"La operación se realiza directamente entre el comprador y la empresa importadora. La plataforma conserva la información y los soportes que se registren."},
+  {q:"¿Y si algo sale distinto a lo acordado?",a:"Repórtalo en la plataforma: tienes mínimo tres días hábiles para lo que se ve a simple vista. Responde la empresa importadora, que debe acusar recibo en un día hábil y proponerte una solución en los cinco siguientes. Zarpi traslada el reclamo, guarda la evidencia y le hace seguimiento."},
   FAQ_A_QUIEN_PAGO,
+  {q:"¿Dónde pongo una petición, queja o reclamo?",a:"En Contacto, con la opción «Queja o reclamo», o en contacto@zarpi.co. Recibes un número de radicado y te respondemos dentro de los 15 días hábiles siguientes."},
 ];
 const PARA_IMPORTADORAS=[
   "Solicitudes con información del producto y la cantidad que se busca.",
@@ -279,7 +286,11 @@ export function LandingScreen({ventaPlanes=true,onLogin,onRegister,onPolicy,onTe
 
   // Un enlace a /#planes (correos, otras pantallas) abre directo la sección.
   useEffect(()=>{
-    const revisar=()=>{if(window.location.hash==="#planes")irA("home","planes");};
+    const revisar=()=>{
+      if(window.location.hash==="#planes")irA("home","planes");
+      // El formulario de PQR que citan los Términos (numeral 44.1).
+      if(window.location.hash==="#contacto")irA("contact");
+    };
     revisar();
     window.addEventListener("hashchange",revisar);
     return ()=>window.removeEventListener("hashchange",revisar);
@@ -486,11 +497,11 @@ export function LandingScreen({ventaPlanes=true,onLogin,onRegister,onPolicy,onTe
       )}
 
       {activeTab==="about" && <LandingAboutSection content={dynamicContent} onSolicitarAcceso={abrirAcceso}/>}
-      {activeTab==="how-it-works" && <LandingHowItWorksSection cotizacionesGratisLanzamiento={cotizacionesGratisLanzamiento} onVerPlanes={irAPlanes} onAplicarImportadora={()=>contactar("nacionalizadora")}/>}
+      {activeTab==="how-it-works" && <LandingHowItWorksSection ventaPlanes={ventaPlanes} onPolicy={onPolicy} cotizacionesGratisLanzamiento={cotizacionesGratisLanzamiento} onVerPlanes={irAPlanes} onAplicarImportadora={()=>contactar("nacionalizadora")}/>}
       {activeTab==="news" && (
         <LandingNewsAlliesSection content={dynamicContent} error={dynamicContentError} onLogin={onLogin} onRegister={onRegister}/>
       )}
-      {activeTab==="contact" && <LandingContactSection key={perfilContacto} perfilInicial={perfilContacto} onLogin={onLogin} onRegister={abrirAcceso}/>}
+      {activeTab==="contact" && <LandingContactSection key={perfilContacto} perfilInicial={perfilContacto} onPolicy={onPolicy} onLogin={onLogin} onRegister={abrirAcceso}/>}
 
       {activeTab!=="contact" && (
       /* CIERRE */
@@ -508,34 +519,16 @@ export function LandingScreen({ventaPlanes=true,onLogin,onRegister,onPolicy,onTe
       </section>
       )}
 
-      {/* PIE */}
-      <footer className="bg-[#0F0F0F] text-white py-10 px-6 relative overflow-hidden">
-        <div className="zarpi-blob zarpi-blob-neutral absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none opacity-15 scale-125" />
-        <div className="mx-auto max-w-7xl relative z-10 space-y-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <img src="/brand/zarpi-wordmark-acid.svg" alt="Zarpi" className="h-8 w-28 object-contain object-left" />
-            <p className="text-xs text-white/70"><span className="font-semibold text-white">{EMPRESA.razonSocial}</span> · NIT {EMPRESA.nit} · {EMPRESA.ciudad}, Colombia</p>
-          </div>
-          <nav aria-label="Enlaces del pie" className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-white/70">
-            <button onClick={()=>irA("about")} className={enlacePie}>Quiénes somos</button>
-            <button onClick={()=>irA("how-it-works")} className={enlacePie}>Cómo funciona</button>
-            {ventaPlanes && <button onClick={irAPlanes} className={enlacePie}>Planes</button>}
-            <button onClick={onTendencias} className={enlacePie}>Tendencias</button>
-            <button onClick={()=>irA("contact")} className={enlacePie}>Contacto</button>
-            <button onClick={()=>onPolicy("planes")} className={enlacePie}>Condiciones de los planes</button>
-            <button onClick={()=>onPolicy("terms")} className={enlacePie}>Términos y condiciones</button>
-            <button onClick={()=>onPolicy("data")} className={enlacePie}>Política de tratamiento de datos</button>
-          </nav>
-          <p className="max-w-5xl text-xs leading-relaxed text-white/55">
-            <span className="font-semibold text-white/70">Aviso legal: </span>
-            Zarpi S.A.S. es una plataforma de intermediación tecnológica. No importa, no transporta, no nacionaliza ni recibe el dinero de las operaciones. Cada operación se celebra directamente entre quien importa y la empresa importadora que elige.
-          </p>
-          <p className="border-t border-white/10 pt-5 text-center text-xs text-white/40">® 2026 Zarpi. Todos los derechos reservados.</p>
-          <div className="flex justify-center border-t border-white/10 pt-5">
-            <PublicSicLogo />
-          </div>
-        </div>
-      </footer>
+      <FooterPublico
+        ventaPlanes={ventaPlanes}
+        onLanding={()=>irA("home")}
+        onQuienes={()=>irA("about")}
+        onComoFunciona={()=>irA("how-it-works")}
+        onContacto={()=>irA("contact")}
+        onPlanes={irAPlanes}
+        onTendencias={onTendencias}
+        onPolicy={onPolicy}
+      />
     </div>
   );
 }
@@ -643,7 +636,7 @@ function LandingAboutSection({content,onSolicitarAcceso}:{content:LandingDynamic
 }
 
 /** "Cómo funciona": los pasos de una importación, lo que obtiene cada lado y las preguntas completas. */
-function LandingHowItWorksSection({onVerPlanes,onAplicarImportadora,cotizacionesGratisLanzamiento}:{onVerPlanes:()=>void;onAplicarImportadora:()=>void;cotizacionesGratisLanzamiento:boolean}) {
+function LandingHowItWorksSection({ventaPlanes,onVerPlanes,onAplicarImportadora,onPolicy,cotizacionesGratisLanzamiento}:{ventaPlanes:boolean;onVerPlanes:()=>void;onPolicy:(page:LegalPage)=>void;onAplicarImportadora:()=>void;cotizacionesGratisLanzamiento:boolean}) {
   const pasos:[string,string][]=[
     ["Publicas tu solicitud:"," producto, cantidad, referencia o enlace."],
     ["Tu solicitud llega a empresas importadoras del directorio.",""],
@@ -682,7 +675,7 @@ function LandingHowItWorksSection({onVerPlanes,onAplicarImportadora,cotizaciones
           <Card padding="lg" className="flex flex-col">
             <h2 className="text-base font-bold mb-3">Para quien importa</h2>
             <div className="flex-1"><ListaChequeo items={paraQuienImporta}/></div>
-            <Button variant="primary" className="mt-5 self-start dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/80" onClick={onVerPlanes}>Ver planes</Button>
+            {ventaPlanes&&<Button variant="primary" className="mt-5 self-start dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/80" onClick={onVerPlanes}>Ver planes</Button>}
           </Card>
           <Card padding="lg" className="flex flex-col">
             <h2 className="text-base font-bold mb-3">Para empresas importadoras</h2>
@@ -690,6 +683,7 @@ function LandingHowItWorksSection({onVerPlanes,onAplicarImportadora,cotizaciones
             <Button variant="primary" className="mt-7 dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/80" icon={<Building2 className="w-4 h-4"/>} onClick={onAplicarImportadora}>Aplicar como empresa importadora</Button>
           </Card>
         </div>
+        <LoQueDebesSaber modulo="importaciones" onPolicy={onPolicy} className="mx-auto mb-16 max-w-5xl"/>
         <div id="preguntas" className="scroll-mt-28 max-w-5xl mx-auto">
           <h2 className="text-2xl font-bold tracking-tight text-center mb-8">Preguntas frecuentes</h2>
           <PreguntasLanding items={FAQ_COMPLETA(cotizacionesGratisLanzamiento)}/>
@@ -816,14 +810,16 @@ function LandingNewsAlliesSection({content,error,onLogin,onRegister}:{content:La
 }
 
 /** "Contacto": selector de perfil (comprador / nacionalizadora) + FAQ. */
-type PerfilContacto="comprador"|"nacionalizadora";
-function LandingContactSection({perfilInicial="comprador",onLogin,onRegister}:{perfilInicial?:PerfilContacto;onLogin:()=>void;onRegister:()=>void}) {
+type PerfilContacto="comprador"|"nacionalizadora"|"pqr";
+const PERFILES_CONTACTO:[PerfilContacto,string][]=[["comprador","Quiero importar"],["nacionalizadora","Soy empresa importadora"],["pqr","Queja o reclamo"]];
+function LandingContactSection({perfilInicial="comprador",onLogin,onRegister,onPolicy}:{perfilInicial?:PerfilContacto;onPolicy:(page:LegalPage)=>void;onLogin:()=>void;onRegister:()=>void}) {
   const [perfil,setPerfil]=useState<PerfilContacto>(perfilInicial);
   const [nombre,setNombre]=useState("");
   const [email,setEmail]=useState("");
   const [telefono,setTelefono]=useState("");
   const [mensaje,setMensaje]=useState("");
   const [enviado,setEnviado]=useState(false);
+  const [radicado,setRadicado]=useState<string|null>(null);
   const [enviando,setEnviando]=useState(false);
   const [errorEnvio,setErrorEnvio]=useState("");
 
@@ -839,13 +835,14 @@ function LandingContactSection({perfilInicial="comprador",onLogin,onRegister}:{p
     setErrorEnvio("");
     setEnviando(true);
     try{
-      await landingService.sendContact({
+      const respuesta=await landingService.sendContact({
         nombre:nombre.trim(),
         email:email.trim(),
         telefono:telefono.trim()||undefined,
         perfil,
         mensaje:mensaje.trim(),
       });
+      setRadicado(respuesta.radicado??null);
       setEnviado(true);
     }catch(error){
       setErrorEnvio(error instanceof Error&&error.message.trim()?error.message:"No se pudo enviar tu mensaje. Intenta nuevamente.");
@@ -868,29 +865,36 @@ function LandingContactSection({perfilInicial="comprador",onLogin,onRegister}:{p
             <div className="text-center py-6">
               <CheckCircle2 className="w-10 h-10 text-accent mx-auto mb-3" />
               <p className="font-semibold">Gracias, recibimos tu mensaje.</p>
-              <p className="text-sm text-muted-foreground mt-1">
-                Te responderemos pronto a {email || "tu correo"}.
-              </p>
+              {radicado ? (
+                <p className="text-sm text-muted-foreground mt-1">
+                  Tu número de radicado es <strong className="font-semibold text-foreground">{radicado}</strong>. Te enviamos la constancia a {email} y te respondemos dentro de los 15 días hábiles siguientes.
+                </p>
+              ) : (
+                <p className="text-sm text-muted-foreground mt-1">
+                  Te responderemos pronto a {email || "tu correo"}.
+                </p>
+              )}
             </div>
           ) : (
             <form
               className="space-y-4"
               onSubmit={(event) => { void enviarContacto(event); }}
             >
-              <div className="flex gap-2">
-                {(["comprador", "nacionalizadora"] as const).map(opt => (
+              <div className="flex flex-col gap-2 sm:flex-row">
+                {PERFILES_CONTACTO.map(([opt, etiqueta]) => (
                   <button
                     type="button"
                     key={opt}
                     onClick={() => setPerfil(opt)}
+                    aria-pressed={perfil === opt}
                     className={clsx(
-                      "flex-1 h-9 rounded-lg border text-sm font-medium transition-all",
+                      "flex-1 min-h-9 px-2 rounded-lg border text-sm font-medium transition-all",
                       perfil === opt
                         ? "bg-primary text-white border-primary dark:bg-accent dark:text-accent-foreground dark:border-accent"
                         : "bg-white text-muted-foreground border-border hover:border-primary/40 dark:bg-transparent dark:hover:border-accent/40"
                     )}
                   >
-                    {opt === "comprador" ? "Quiero importar" : "Soy empresa importadora"}
+                    {etiqueta}
                   </button>
                 ))}
               </div>
@@ -920,6 +924,12 @@ function LandingContactSection({perfilInicial="comprador",onLogin,onRegister}:{p
                 className="focus:border-primary dark:focus:border-accent"
               />
 
+              {perfil === "pqr" && (
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  Cuéntanos qué pasó, qué pides y, si es sobre una operación o un pago, su número. Te damos un número de radicado y respondemos dentro de los 15 días hábiles siguientes.
+                </p>
+              )}
+
               <Textarea
                 label="Mensaje"
                 rows={4}
@@ -934,6 +944,7 @@ function LandingContactSection({perfilInicial="comprador",onLogin,onRegister}:{p
               <Button type="submit" variant="primary" fullWidth loading={enviando} className="dark:bg-accent dark:hover:bg-accent/80 dark:text-accent-foreground">
                 {enviando ? "Enviando..." : "Enviar mensaje"}
               </Button>
+              <AvisoPrivacidad finalidad={perfil === "pqr" ? "tramitar tu solicitud y responderte" : "responder tu mensaje"} onPolicy={() => onPolicy("data")} />
             </form>
           )}
         </Card>
@@ -946,6 +957,10 @@ function LandingContactSection({perfilInicial="comprador",onLogin,onRegister}:{p
             </Card>
           ))}
         </div>
+
+        <p className="text-center text-sm text-muted-foreground">
+          También nos encuentras en {EMPRESA.correo} y en el teléfono y WhatsApp {EMPRESA.telefono}.
+        </p>
 
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <Button variant="secondary" size="lg" onClick={onRegister}>{registroAbierto()?"Crear cuenta gratis":"Solicitar acceso"}</Button>

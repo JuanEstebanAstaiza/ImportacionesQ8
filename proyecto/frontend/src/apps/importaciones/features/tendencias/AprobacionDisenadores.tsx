@@ -42,8 +42,8 @@ export function EquipoDiseno() {
     e.preventDefault();
     if (form.nombre.trim().length < 2) return toast.error("Escribe el nombre.");
     if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return toast.error("Revisa el correo.");
-    if (form.password.length < 9 || !/[A-Za-z]/.test(form.password) || !/\d/.test(form.password)) {
-      return toast.error("La contraseña necesita al menos 9 caracteres, letras y números.");
+    if (form.password.length < 8 || !/[A-Za-z]/.test(form.password) || !/\d/.test(form.password)) {
+      return toast.error("La contraseña necesita al menos 8 caracteres, letras y números.");
     }
     setEnviando(true);
     try {

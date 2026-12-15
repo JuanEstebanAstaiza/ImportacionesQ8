@@ -86,7 +86,8 @@ def registrar(
 ):
     """Registro de una maquiladora. Después confirma el correo con
     `POST /auth/verificar-email`, como cualquier cuenta."""
-    return servicio.registrar(mongo, db, datos)
+    return servicio.registrar(mongo, db, datos, ip_address=request.client.host if request.client else None,
+                              user_agent=request.headers.get("user-agent"))
 
 
 @router.get("/archivos/{bucket}/{archivo_id}")

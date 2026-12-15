@@ -1,4 +1,4 @@
-import { lazy, useState, useEffect, useRef, useCallback } from "react";
+import { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
 import { Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
@@ -15,7 +15,6 @@ import { ChatsScreen } from "@shared/chat/ChatsScreen";
 import { DocumentosScreen } from "@shared/documents/DocumentosScreen";
 import { HelpSupportScreen } from "@shared/help/HelpSupportScreen";
 import { SoporteModal } from "@shared/help/SoporteModal";
-import { LegalPolicyScreen } from "@shared/legal/components/LegalPolicyScreen";
 import type { LegalPage } from "@shared/legal/types";
 import { BuyerRouter } from "@/pages/buyer/BuyerRouter";
 import { ImporterRouter } from "@/pages/importer/ImporterRouter";
@@ -128,6 +127,7 @@ import {
 import { reproducirOndaSuite } from "@shared/suite/ondaSuite";
 import { crearDestinosSuite } from "@shared/suite/destinos";
 import { LandingMarketplace } from "@/features/marketplace/pantallas/LandingMarketplace";
+const LegalPolicyScreen = lazy(() => import("@shared/legal/components/LegalPolicyScreen").then(m => ({ default: m.LegalPolicyScreen })));
 const AdminRouter = lazy(() => import("@/pages/admin/AdminRouter").then(m => ({ default: m.AdminRouter })));
 const SolicitudesRevision = lazy(() => import("@/pages/admin/SolicitudesRevision").then(m => ({ default: m.SolicitudesRevision })));
 const PanelAprobacion = lazy(() => import("@apps/importaciones/features/tendencias/PanelAprobacion").then(m => ({ default: m.PanelAprobacion })));
@@ -155,6 +155,7 @@ const PANTALLA_LEGAL: Record<LegalPage, Screen> = {
   data: "policy-data",
   terms: "policy-terms",
   payments: "policy-payments",
+  cookies: "policy-cookies",
   planes: "policy-planes",
 };
 
@@ -1005,7 +1006,7 @@ export default function App() {
     if (isInitializing || isAuthenticated) {
       return;
     }
-    const publicScreens: Screen[] = ["landing", "login", "register", "accept-invitation", "reset-password", "policy-data", "policy-terms", "policy-payments", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
+    const publicScreens: Screen[] = ["landing", "login", "register", "accept-invitation", "reset-password", "policy-data", "policy-terms", "policy-payments", "policy-cookies", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
     if (!publicScreens.includes(screen)) {
       // Un enlace de un módulo sin sesión lleva a la landing de ese módulo; si la
       // sesión acaba de vencer, al login, que explica por qué.
@@ -1640,7 +1641,7 @@ export default function App() {
     ]);
   }
 
-  const publicScreens: Screen[] = ["landing", "login", "register", "accept-invitation", "reset-password", "policy-data", "policy-terms", "policy-payments", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
+  const publicScreens: Screen[] = ["landing", "login", "register", "accept-invitation", "reset-password", "policy-data", "policy-terms", "policy-payments", "policy-cookies", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
   const screenAllowedByRole: Partial<Record<Screen, UserRole[]>> = {
     "courses": ["solicitante", "importadora"],
     "imp-dashboard": ["importadora"],
@@ -1902,7 +1903,7 @@ export default function App() {
   // Pasar de un documento legal a otro no toca `prevScreen`, para que «Volver»
   // regrese a donde estaba el usuario antes de abrir el primero.
   const legalPage=(Object.keys(PANTALLA_LEGAL) as LegalPage[]).find(page=>PANTALLA_LEGAL[page]===screen);
-  if(legalPage)return <LegalPolicyScreen page={legalPage} onBack={()=>goTo(prevScreen)} onOpen={page=>setScreen(PANTALLA_LEGAL[page])}/>;
+  if(legalPage)return <Suspense fallback={null}><LegalPolicyScreen page={legalPage} onBack={()=>goTo(prevScreen)} onOpen={page=>setScreen(PANTALLA_LEGAL[page])}/></Suspense>;
   if(screen==="login")return <LoginScreen onLogin={handleLogin} onRegister={()=>goTo("register")} onLanding={()=>goTo(volverALiquidaciones.current?"liq-landing":"landing")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])} initialEmail={loginPrefillEmail} initialRole={loginPrefillRol}/>;
 
   const renderPrivateScreen = () => {

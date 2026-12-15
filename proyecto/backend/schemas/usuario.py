@@ -53,7 +53,7 @@ class UsuarioMeUpdate(BaseModel):
 
 class AsesorCreate(BaseModel):
     email: EmailStr
-    password: str = Field(..., min_length=9)
+    password: str = Field(..., min_length=8)
     nombre: Optional[str] = None
     telefono: Optional[str] = None
 
@@ -111,7 +111,7 @@ class CotizacionAsignadaItem(CotizacionPoolItem):
 
 class CambioContrasena(BaseModel):
     actual: str = Field(..., min_length=1, max_length=200)
-    nueva: str = Field(..., min_length=9, max_length=200)
+    nueva: str = Field(..., min_length=8, max_length=200)
 
     @field_validator("nueva")
     @classmethod
@@ -119,5 +119,5 @@ class CambioContrasena(BaseModel):
         from utils.password_policy import password_cumple_politica
 
         if not password_cumple_politica(v):
-            raise ValueError("La contraseña debe tener al menos 9 caracteres, una letra y un dígito")
+            raise ValueError("La contraseña debe tener al menos 8 caracteres, una letra y un dígito")
         return v

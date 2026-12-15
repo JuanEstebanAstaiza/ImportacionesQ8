@@ -1,0 +1,995 @@
+[
+ {
+  "titulo": "Identificación del operador y canales de contacto",
+  "bloques": [
+   "La plataforma tecnológica disponible en https://zarpi.co, sus subdominios, aplicaciones y funcionalidades asociadas (la “Plataforma”) es operada por ZARPI S.A.S. (“Zarpi”), identificada con NIT 902.106.417-6, matrícula mercantil 1296722-16 de la Cámara de Comercio de Cali, con domicilio en la Carrera 39 # 5B-100, Cali, Valle del Cauca, Colombia.",
+   {
+    "tabla": [
+     [
+      "Canal",
+      "Información"
+     ],
+     [
+      "Correo electrónico",
+      "contacto@zarpi.co"
+     ],
+     [
+      "Teléfono y WhatsApp",
+      "+57 302 373 5025"
+     ],
+     [
+      "Sitio web",
+      "https://zarpi.co"
+     ],
+     [
+      "Autoridad de protección al consumidor",
+      "Superintendencia de Industria y Comercio: https://www.sic.gov.co"
+     ]
+    ]
+   }
+  ],
+  "parte": "Parte I. Reglas generales de la plataforma"
+ },
+ {
+  "titulo": "Objeto, alcance y estructura modular",
+  "bloques": [
+   {
+    "subtitulo": "2.1. Objeto general"
+   },
+   "Estos Términos y Condiciones regulan el registro, acceso, navegación y utilización de la Plataforma Zarpi, así como las relaciones que se originen con ocasión del uso de sus herramientas, funcionalidades, contenidos y módulos de negocio.",
+   "En particular, establecen las reglas aplicables a la creación y administración de cuentas, presentación de solicitudes, publicación y recepción de propuestas, comunicaciones entre usuarios, utilización del chat, selección de contrapartes, celebración y seguimiento de operaciones, publicación de ofertas, calificaciones, reclamaciones, servicios prestados directamente por ZARPI S.A.S. y demás actividades desarrolladas mediante la Plataforma.",
+   "Los presentes Términos contienen una parte general, aplicable a todos los usuarios y módulos, y condiciones particulares para cada uno de los modelos de negocio habilitados por Zarpi. Las condiciones particulares complementan las reglas generales y prevalecerán respecto de los asuntos específicos del módulo correspondiente.",
+   {
+    "subtitulo": "2.2. Estructura modular de la Plataforma"
+   },
+   "La Plataforma Zarpi integra los siguientes módulos de negocio:",
+   {
+    "subtitulo": "a. Zarpi Importaciones"
+   },
+   "Permite que los Compradores presenten solicitudes relacionadas con productos que requieren adquirir en Colombia mediante una operación de importación y reciban propuestas de Empresas Importadoras registradas en la Plataforma.",
+   "La Empresa Importadora seleccionada compra la mercancía en origen, realiza la importación a su nombre y bajo su responsabilidad, adelanta su nacionalización y posteriormente vende la mercancía al Comprador en Colombia, expidiendo la correspondiente factura electrónica de venta nacional.",
+   "Zarpi suministra las herramientas tecnológicas para presentar solicitudes, recibir y comparar propuestas, comunicarse, seleccionar una Empresa Importadora y realizar el seguimiento de la operación, de acuerdo con las condiciones particulares previstas para este módulo.",
+   {
+    "subtitulo": "b. Zarpi Liquidaciones"
+   },
+   "Permite que vendedores registrados publiquen lotes de mercancía que ya se encuentre en Colombia y que otros usuarios puedan conocerlos, reservarlos y adquirirlos directamente del respectivo vendedor.",
+   "Cada vendedor es responsable de informar el origen, estado, cantidad, precio, disponibilidad y demás características relevantes del lote, así como de facturar, entregar la mercancía y responder por su calidad, legalidad y correspondencia con la información publicada.",
+   "Zarpi facilita la publicación, consulta, reserva y conexión entre las partes, de conformidad con las condiciones particulares del módulo.",
+   {
+    "subtitulo": "c. Zarpi Mayorista"
+   },
+   "Permite que importadores, distribuidores u otros vendedores registrados ofrezcan mercancía disponible en Colombia para su adquisición por volumen por parte de tiendas, comerciantes y revendedores.",
+   "Las ofertas deberán indicar, como mínimo, el pedido mínimo, precio por volumen, disponibilidad, condiciones de pago, lugar y tiempo estimado de entrega. La venta, facturación y entrega serán responsabilidad del respectivo vendedor.",
+   "Este módulo no corresponde a ventas por unidad, operaciones de dropshipping ni despachos realizados por Zarpi al consumidor final.",
+   {
+    "subtitulo": "d. Zarpi Maquila"
+   },
+   "Permite que personas naturales o jurídicas interesadas en fabricar productos con su propia marca o especificaciones se conecten con empresas maquiladoras registradas en la Plataforma.",
+   "Las maquiladoras podrán presentar propuestas que incluyan, entre otros aspectos, precio por unidad, cantidades mínimas, elaboración y aprobación de muestras, tiempos de producción, condiciones de pago y entrega.",
+   "La empresa maquiladora seleccionada será responsable de la fabricación, calidad, conformidad, facturación y entrega del producto. La fabricación de productos en el exterior no corresponde a este módulo y deberá tramitarse, cuando resulte aplicable, mediante Zarpi Importaciones.",
+   {
+    "subtitulo": "2.3. Aplicación de las condiciones particulares"
+   },
+   "Las condiciones particulares de cada módulo solo serán aplicables cuando dicho módulo se encuentre habilitado en la Plataforma y el usuario acceda a él o realice una actuación que implique su aceptación.",
+   "La aceptación de estos Términos generales no obliga al usuario a utilizar todos los módulos ni implica que todos se encuentren disponibles. Cada operación estará sometida a:",
+   [
+    "La parte general de estos Términos.",
+    "Las condiciones particulares del módulo utilizado.",
+    "La solicitud, oferta o propuesta aceptada.",
+    "El acuerdo específico de la operación, cuando corresponda.",
+    "Las políticas complementarias aplicables."
+   ],
+   "En caso de contradicción, las condiciones particulares del módulo prevalecerán respecto de sus aspectos específicos, sin perjuicio de las normas legales de obligatorio cumplimiento.",
+   {
+    "subtitulo": "2.4. Servicios y pagos recibidos por Zarpi"
+   },
+   "ZARPI S.A.S. podrá cobrar por los servicios propios que preste directamente, siempre que informe previamente al usuario su alcance, precio, impuestos, forma de pago y condiciones aplicables.",
+   "Los pagos recibidos mediante las cuentas o pasarelas de pago de Zarpi corresponderán exclusivamente a servicios facturados directamente por ZARPI S.A.S. Los pagos asociados con mercancías, lotes, productos importados, ventas mayoristas o servicios de maquila se efectuarán directamente a la empresa responsable de la respectiva operación, conforme a las condiciones del módulo utilizado."
+  ]
+ },
+ {
+  "titulo": "Aceptación, uso de la Plataforma y prueba electrónica",
+  "bloques": [
+   "Los presentes Términos serán obligatorios para todos los Usuarios de la Plataforma, incluidos Compradores, Empresas Importadoras, vendedores, distribuidores, maquilas, proveedores y demás personas que accedan o utilicen sus módulos o funcionalidades.",
+   "El Usuario podrá manifestar su aceptación mediante cualquiera de las siguientes actuaciones:",
+   [
+    "Seleccionar la casilla dispuesta para aceptar estos Términos durante el registro o al utilizar una funcionalidad determinada.",
+    "Crear, activar o utilizar una cuenta después de haber tenido acceso a estos Términos.",
+    "Ingresar a funcionalidades que requieran autenticación y ejecutar actuaciones dentro de ellas.",
+    "Publicar, cargar, ofrecer o comercializar productos, mercancías, lotes o servicios.",
+    "Crear o responder solicitudes, presentar cotizaciones o propuestas y utilizar el chat de la Plataforma.",
+    "Reservar mercancía, seleccionar una contraparte o aceptar una propuesta.",
+    "Suscribir, aceptar o ejecutar un Acuerdo de Operación.",
+    "Iniciar, continuar o ejecutar una relación comercial con una contraparte conocida o contactada mediante Zarpi.",
+    "Confirmar pagos, entregas, recepciones, novedades o etapas de una operación.",
+    "Continuar utilizando la Plataforma después de la entrada en vigor de una actualización de estos Términos, siempre que la modificación haya sido previamente informada y se encuentre disponible para consulta."
+   ],
+   "La casilla de aceptación constituye el mecanismo principal utilizado por Zarpi para obtener y acreditar el consentimiento del Usuario. Sin embargo, la falta de marcación o conservación del registro de dicha casilla no impedirá demostrar la aceptación por otros medios cuando los registros electrónicos permitan establecer que el Usuario tuvo acceso a los Términos y realizó actuaciones inequívocas compatibles con su aceptación.",
+   "En consecuencia, el Usuario que publique productos, presente o acepte propuestas, utilice el chat para negociar, seleccione una contraparte, acepte un Acuerdo de Operación o ejecute cualquier operación mediante Zarpi reconoce que tuvo la posibilidad de consultar estos Términos y acepta quedar vinculado por la versión vigente al momento de la respectiva actuación.",
+   "Zarpi conservará, como medios de prueba de la aceptación y de las actuaciones realizadas, la versión vigente de los Términos, identidad de la cuenta, fecha, hora, dirección IP, registros de acceso, acciones ejecutadas, mensajes, solicitudes, propuestas, publicaciones, aceptaciones, acuerdos y demás información que permita acreditar la autenticidad, integridad y trazabilidad de los mensajes de datos.",
+   "Quien actúe en nombre de una persona jurídica declara que cuenta con facultades suficientes para vincularla. La respectiva empresa será responsable por las actuaciones realizadas mediante sus cuentas y por sus Usuarios Autorizados, sin perjuicio de las responsabilidades individuales que correspondan.",
+   {
+    "subtitulo": "Actualización de los Términos"
+   },
+   "Zarpi podrá actualizar estos Términos por razones legales, regulatorias, técnicas, operativas, comerciales, de seguridad, por la incorporación de nuevas funcionalidades o por la habilitación de nuevos módulos.",
+   "No será necesario solicitar una nueva aceptación mediante casilla para cada actualización. El acceso a la cuenta o la utilización de cualquier módulo o funcionalidad después de la entrada en vigor de la nueva versión constituirá una manifestación de aceptación por conducta.",
+   "Si el Usuario no está de acuerdo con una modificación, deberá abstenerse de continuar utilizando la Plataforma y podrá solicitar el cierre de su cuenta antes de realizar una nueva operación. La falta de respuesta al correo, por sí sola, no constituirá aceptación; esta se entenderá manifestada cuando el Usuario continúe utilizando la Plataforma después de haber sido informado.",
+   "Las modificaciones no afectarán retroactivamente operaciones celebradas, pagos realizados ni derechos adquiridos antes de su entrada en vigor. Las operaciones que se encuentren en curso continuarán sujetas a la versión aceptada al momento de su celebración, salvo que la modificación resulte obligatoria por disposición legal o sea aceptada por las partes.",
+   "Cuando Zarpi habilite un nuevo módulo, no será indispensable solicitar una nueva casilla general. La utilización voluntaria de dicho módulo, después de que el Usuario haya tenido acceso a sus condiciones particulares, implicará su aceptación respecto de ese módulo."
+  ]
+ },
+ {
+  "titulo": "Documentos que integran la relación",
+  "bloques": [
+   [
+    "Estos Términos y sus versiones vigentes.",
+    "La Política de Tratamiento de Datos Personales y el Aviso de Privacidad.",
+    "La Política de Cookies.",
+    "La Política de Pagos, Cancelaciones, Retracto, Reversiones y Reembolsos.",
+    "La Solicitud, la Propuesta aceptada y el Acuerdo de Operación de cada importación."
+   ],
+   "Las empresas importadoras se rigen además por su contrato de vinculación con Zarpi. Ese contrato no convierte a Zarpi en parte de la compraventa celebrada con el Comprador."
+  ]
+ },
+ {
+  "titulo": "Definiciones",
+  "bloques": [
+   "Para efectos de estos Términos, las expresiones escritas con inicial mayúscula tendrán el significado que se indica a continuación. Las palabras utilizadas en singular comprenderán el plural y viceversa cuando el contexto lo requiera.",
+   "Estas definiciones no modifican la calidad jurídica que pueda tener una persona como consumidor, proveedor, productor, comerciante o empresario conforme a la legislación aplicable.",
+   {
+    "subtitulo": "5.1. Definiciones generales"
+   },
+   "Zarpi. ZARPI S.A.S., sociedad propietaria, administradora y operadora tecnológica de la Plataforma.",
+   "Plataforma. El sitio web zarpi.co, sus subdominios, aplicaciones, interfaces, herramientas tecnológicas y demás canales digitales administrados por Zarpi.",
+   "Términos. Los presentes Términos y Condiciones, incluidas sus actualizaciones, condiciones particulares, anexos y documentos que expresamente se incorporen a ellos.",
+   "Módulo. Cada uno de los modelos de negocio habilitados dentro de la Plataforma: Zarpi Importaciones, Zarpi Liquidaciones, Zarpi Mayorista y Zarpi Maquila.",
+   "Usuario. Persona natural o jurídica que crea una Cuenta, accede a una funcionalidad o utiliza cualquiera de los módulos de la Plataforma.",
+   "Cuenta. Perfil individual o empresarial creado en la Plataforma mediante el cual el Usuario accede a las funcionalidades habilitadas.",
+   "Usuario Autorizado. Persona natural autorizada por una persona jurídica para administrar su Cuenta o realizar actuaciones en su nombre dentro de la Plataforma.",
+   "Comprador. Persona natural o jurídica que utiliza la Plataforma para solicitar, reservar, contratar o adquirir mercancías, productos o servicios ofrecidos mediante cualquiera de sus módulos.",
+   "Contraparte. Empresa o comerciante vinculado a Zarpi que, según el módulo utilizado, actúa como Empresa Importadora, Vendedor o Empresa Maquiladora.",
+   "Vendedor. Contraparte que publica y comercializa mercancías disponibles en Colombia mediante los módulos Zarpi Liquidaciones o Zarpi Mayorista.",
+   "Contrato de Vinculación. Contrato celebrado entre Zarpi y una Contraparte para regular su ingreso, permanencia, obligaciones, comisiones y utilización comercial de la Plataforma.",
+   "Solicitud. Requerimiento creado por un Comprador en el que describe el producto, mercancía o servicio que necesita, junto con las cantidades, especificaciones, lugar de entrega y demás información relevante.",
+   "Propuesta. Comunicación comercial presentada por una Contraparte en respuesta a una Solicitud, mediante la cual informa precios, cantidades, tiempos, condiciones de pago, entrega y demás elementos de la posible Operación.",
+   "Publicación. Información cargada por una Contraparte para ofrecer mercancías, productos, lotes o servicios dentro de alguno de los módulos de la Plataforma.",
+   "Acuerdo de Operación. Documento electrónico celebrado entre el Comprador y la Contraparte que consolida las condiciones particulares de una Operación. Zarpi podrá generarlo, numerarlo y conservarlo, sin convertirse por ello en parte de la compraventa, importación, fabricación o negocio principal.",
+   "Operación. Negocio celebrado directamente entre un Comprador y una Contraparte como resultado de una Solicitud, Propuesta, Publicación, reserva, selección o interacción realizada mediante la Plataforma.",
+   "Cuenta Registrada. Cuenta bancaria a nombre de la Contraparte cuya certificación fue incorporada y validada documentalmente por Zarpi y a la cual deberán efectuarse los pagos correspondientes a la Operación.",
+   "Servicios Propios de Zarpi. Servicios tecnológicos, planes, funcionalidades, acompañamientos u otros conceptos prestados y facturados directamente por ZARPI S.A.S.",
+   "Evidencia. Mensajes, aceptaciones, fotografías, documentos, comprobantes, facturas, soportes y registros electrónicos asociados con una Solicitud, Propuesta, Publicación u Operación.",
+   {
+    "subtitulo": "5.2. Definiciones de Zarpi Importaciones"
+   },
+   "Empresa Importadora. Sociedad independiente vinculada a la Plataforma que compra la mercancía en el exterior, importa a su nombre y bajo su responsabilidad, adelanta su nacionalización y posteriormente la vende y factura al Comprador en Colombia.",
+   "Proveedor Internacional. Persona natural o jurídica ubicada fuera de Colombia a la cual la Empresa Importadora compra o encarga la fabricación de la mercancía. La intervención de este proveedor no convierte al Comprador en importador.",
+   "Operación de Importación. Operación en la que una Empresa Importadora compra la mercancía en el exterior, la importa y nacionaliza a su nombre y posteriormente la vende al Comprador mediante una compraventa nacional.",
+   "Precio Puesto en Colombia. Precio expresado en pesos colombianos por la mercancía importada, nacionalizada y entregada en el lugar acordado, con los conceptos expresamente incluidos y excluidos en la Propuesta.",
+   "Declaración de Importación. Documento aduanero que permite acreditar la importación y nacionalización de la mercancía, sujeto a las reglas de acceso, reserva y entrega aplicables.",
+   {
+    "subtitulo": "5.3. Definiciones de Zarpi Liquidaciones"
+   },
+   "Liquidación. Modalidad de venta de inventarios, excedentes o mercancías que ya se encuentran en Colombia bajo condiciones especiales de precio. Esta denominación no significa, por sí sola, que la mercancía sea usada, defectuosa, dañada o vencida.",
+   "Lote. Conjunto determinado de unidades de mercancía ofrecido bajo una misma Publicación y destinado a venderse conjuntamente o en las cantidades mínimas allí informadas.",
+   {
+    "subtitulo": "5.4. Definiciones de Zarpi Maquila"
+   },
+   "Empresa Maquiladora. Empresa vinculada a Zarpi que presenta Propuestas y asume directamente la fabricación, facturación, calidad y entrega del producto contratado.",
+   "Ficha Técnica. Documento que contiene las características, composición, materiales, dimensiones, presentación, tolerancias, instrucciones y demás especificaciones del producto que se pretende fabricar.",
+   "Muestra. Unidad, prototipo o versión preliminar elaborada para verificar las características del producto antes de autorizar la producción total."
+  ]
+ },
+ {
+  "titulo": "Quién puede utilizar Zarpi",
+  "bloques": [
+   [
+    "Personas mayores de edad con capacidad para contratar.",
+    "Personas jurídicas que actúen mediante un representante o Usuario Autorizado.",
+    "Compradores que suministren información veraz y utilicen el módulo para su negocio o actividad económica.",
+    "Empresas Importadoras admitidas después de la revisión documental y contractual correspondiente."
+   ],
+   "El uso empresarial no excluye automáticamente la aplicación de normas imperativas de protección al consumidor. Cuando una persona reúna legalmente la calidad de consumidor, conservará los derechos que no puedan limitarse por contrato."
+  ]
+ },
+ {
+  "titulo": "Cuenta, credenciales y seguridad",
+  "bloques": [
+   "Cada usuario debe mantener actualizada su información, custodiar sus credenciales y notificar de inmediato cualquier acceso no autorizado. La cuenta es personal o corporativa, según el registro, y no puede venderse, cederse ni compartirse con terceros no autorizados."
+  ]
+ },
+ {
+  "titulo": "Naturaleza, funciones y alcance de la intervención de Zarpi",
+  "bloques": [
+   {
+    "subtitulo": "8.1. Naturaleza de Zarpi"
+   },
+   "Zarpi es el operador de una Plataforma tecnológica que facilita el contacto, la interacción y la realización de operaciones entre Compradores y Contrapartes vinculadas.",
+   "Mediante sus diferentes módulos, Zarpi permite que los Usuarios publiquen Solicitudes o productos, reciban y comparen Propuestas, consulten información de las Contrapartes, se comuniquen mediante el Chat, registren aceptaciones, documenten el desarrollo de las Operaciones, carguen Evidencia, reporten novedades, presenten reclamaciones y utilicen las demás funcionalidades habilitadas.",
+   "La intervención de Zarpi comprende exclusivamente las actividades tecnológicas, documentales, informativas y de acompañamiento expresamente ofrecidas dentro de la Plataforma.",
+   {
+    "subtitulo": "8.2. Funciones de Zarpi"
+   },
+   "Dentro del alcance de sus servicios, Zarpi podrá:",
+   [
+    "Registrar y administrar las Cuentas de los Usuarios.",
+    "Solicitar y revisar la documentación requerida para la vinculación de las Contrapartes.",
+    "Habilitar la publicación de Solicitudes, Propuestas, productos, mercancías, lotes o servicios.",
+    "Proporcionar herramientas para la comunicación y comparación de Propuestas.",
+    "Facilitar la Selección, Reserva o Conexión entre los Usuarios, según el módulo utilizado.",
+    "Generar, numerar, almacenar o conservar electrónicamente los Acuerdos de Operación y demás registros asociados.",
+    "Permitir el registro de las etapas, pagos, entregas, novedades y Evidencias de una Operación.",
+    "Recibir, documentar, trasladar y facilitar la gestión de reclamaciones entre los Usuarios.",
+    "Administrar sistemas de calificación, seguimiento, seguridad, moderación y prevención de conductas irregulares.",
+    "Suspender publicaciones, Cuentas u Operaciones cuando existan incumplimientos de estos Términos, riesgos de fraude, información inconsistente o posibles actividades contrarias a la ley.",
+    "Prestar y cobrar Servicios Propios de Zarpi de acuerdo con las condiciones previamente informadas."
+   ],
+   "La revisión o validación documental realizada por Zarpi se limita a comprobar que los documentos solicitados hayan sido aportados y que, en una revisión razonable, correspondan con la información suministrada. Esta actuación no constituye una auditoría legal, financiera, técnica, aduanera, sanitaria o comercial de la Contraparte.",
+   {
+    "subtitulo": "8.3. Relación entre el Comprador y la Contraparte"
+   },
+   "Las Operaciones principales se celebran directamente entre el Comprador y la Contraparte correspondiente:",
+   [
+    "En Zarpi Importaciones, entre el Comprador y la Empresa Importadora.",
+    "En Zarpi Liquidaciones, entre el Comprador y el Vendedor del Lote.",
+    "En Zarpi Mayorista, entre el Comprador y el Vendedor Mayorista.",
+    "En Zarpi Maquila, entre el Comprador y la Empresa Maquiladora."
+   ],
+   "Cada Contraparte actúa en nombre propio, por su cuenta y bajo su responsabilidad. La Contraparte será quien presente la Propuesta o Publicación, celebre el Acuerdo de Operación, reciba el pago, expida la factura, ejecute la prestación contratada y responda por el producto, mercancía o servicio correspondiente.",
+   "Zarpi no suscribe el Acuerdo de Operación ni adquiere derechos sobre las mercancías o productos negociados. La generación, numeración, almacenamiento o conservación electrónica de dicho acuerdo no convierte a Zarpi en parte del negocio principal.",
+   {
+    "subtitulo": "8.4. Actividades que no realiza Zarpi"
+   },
+   "Salvo respecto de los Servicios Propios que expresamente ofrezca y facture, Zarpi no actúa como comprador, vendedor, proveedor de mercancías, fabricante, distribuidor, importador, declarante, agencia de aduanas, mandatario, representante, comisionista de compra, transportador, operador logístico, almacenador, asegurador, financiador o custodio de los recursos correspondientes a las Operaciones.",
+   "En particular:",
+   "En Zarpi Importaciones, Zarpi no compra mercancías en el exterior, no selecciona ni contrata al Proveedor Internacional, no figura como importador o declarante, no adelanta trámites aduaneros, no nacionaliza la mercancía y no realiza su venta al Comprador.",
+   "En Zarpi Liquidaciones y Zarpi Mayorista, Zarpi no es propietario, poseedor, vendedor, distribuidor, almacenador ni despachador de la mercancía publicada.",
+   "En Zarpi Maquila, Zarpi no diseña, formula, fabrica, transforma, empaca, certifica ni entrega los productos. Tampoco sustituye a la Empresa Maquiladora en el cumplimiento de obligaciones sanitarias, técnicas, comerciales o de propiedad industrial.",
+   {
+    "subtitulo": "8.5. Alcance del acompañamiento de Zarpi"
+   },
+   "El acompañamiento, seguimiento o protección ofrecido por Zarpi consiste en suministrar herramientas de trazabilidad, conservación de Evidencia, comunicación, reporte de novedades y facilitación de reclamaciones.",
+   "Estas funciones no constituyen una garantía de que la Operación se celebrará o ejecutará satisfactoriamente, ni aseguran la calidad, autenticidad, legalidad, disponibilidad, rentabilidad, precio, oportunidad de entrega o correspondencia de los productos y servicios ofrecidos por las Contrapartes.",
+   "Zarpi tampoco garantiza que una Contraparte cumplirá sus obligaciones futuras por el solo hecho de encontrarse registrada o haber aportado documentos. No obstante, Zarpi responderá por el cumplimiento de las obligaciones tecnológicas y de acompañamiento que haya asumido directamente y no podrá excluir las responsabilidades que le correspondan por disposición legal.",
+   "La recepción o facilitación de una reclamación no convierte a Zarpi en juez, árbitro, garante o responsable de la obligación discutida. Zarpi podrá solicitar información, trasladar comunicaciones, conservar Evidencia y promover una solución, pero no podrá imponer unilateralmente una decisión a los Usuarios, salvo las medidas internas relacionadas con el acceso o permanencia en la Plataforma.",
+   {
+    "subtitulo": "8.6. Independencia de las partes"
+   },
+   "La vinculación de una Contraparte a la Plataforma no crea una relación de sociedad, agencia comercial, mandato, representación, consorcio, unión temporal, subordinación o relación laboral entre Zarpi y dicha Contraparte.",
+   "Cada Contraparte conserva su independencia jurídica, administrativa, técnica, comercial, financiera y tributaria, y será responsable de sus trabajadores, contratistas, proveedores, licencias, permisos, declaraciones, impuestos y demás obligaciones asociadas con su actividad.",
+   "El pago de comisiones a Zarpi o la utilización de sus herramientas tecnológicas no modifica esta independencia ni convierte a Zarpi en parte de las Operaciones celebradas entre los Usuarios.",
+   {
+    "subtitulo": "8.7. Manejo de los pagos"
+   },
+   "Los pagos correspondientes a mercancías, productos, lotes, importaciones o servicios de maquila deberán efectuarse directamente a la Cuenta Registrada de la Contraparte responsable de la Operación.",
+   "Zarpi no recibe, administra, custodia ni transfiere estos recursos. Las cuentas y pasarelas de pago de Zarpi se utilizarán exclusivamente para recaudar pagos correspondientes a Servicios Propios prestados y facturados directamente por ZARPI S.A.S."
+  ],
+  "parte": "Parte II. Naturaleza y alcance de Zarpi"
+ },
+ {
+  "titulo": "Obligaciones propias de Zarpi",
+  "bloques": [
+   "Dentro del alcance de los servicios que presta directamente, Zarpi se obliga a:",
+   [
+    "Operar las funcionalidades digitales descritas en estos Términos con diligencia razonable.",
+    "Aplicar los criterios de registro, vinculación, publicación, seguridad y trazabilidad informados a los Usuarios.",
+    "Conservar la Evidencia y los registros electrónicos que se encuentren bajo su control durante los términos legales o contractuales aplicables.",
+    "Informar de manera clara el alcance, fecha y naturaleza de las revisiones documentales realizadas a las Contrapartes.",
+    "Implementar medidas razonables de seguridad de la información y mecanismos para la atención de incidentes.",
+    "Recibir, documentar, trasladar y hacer seguimiento a las reclamaciones presentadas mediante la Plataforma, sin asumir la facultad de decidir las controversias entre el Comprador y la Contraparte.",
+    "Informar a los Usuarios sobre novedades relevantes de la Plataforma o de las Operaciones cuando Zarpi tenga conocimiento de ellas.",
+    "Cobrar, facturar y responder por los Servicios Propios que preste directamente.",
+    "Cumplir las demás obligaciones que le correspondan de acuerdo con la legislación aplicable y con los servicios que haya ofrecido expresamente."
+   ],
+   "Zarpi responderá por el incumplimiento de estas obligaciones propias, pero no asumirá las obligaciones comerciales, aduaneras, técnicas, sanitarias, logísticas o contractuales que correspondan a las Contrapartes."
+  ]
+ },
+ {
+  "titulo": "Verificación de las Contrapartes",
+  "bloques": [
+   "Antes de habilitar una Contraparte para ofrecer productos, mercancías o servicios mediante la Plataforma, Zarpi podrá solicitar y revisar los documentos de identificación, existencia, representación, actividad comercial, información tributaria y titularidad bancaria que resulten aplicables.",
+   "La documentación exigida dependerá del módulo y de la actividad desarrollada por la Contraparte. Zarpi podrá solicitar, entre otros, los siguientes documentos:",
+   [
+    "Certificado de existencia y representación legal.",
+    "Registro Único Tributario —RUT—.",
+    "Documento de identidad del representante legal.",
+    "Certificación de la Cuenta Registrada.",
+    "Información sobre experiencia, actividad económica y capacidad operativa.",
+    "Licencias, permisos, registros o certificaciones relacionados con los productos o servicios ofrecidos, cuando resulten aplicables.",
+    "Soportes sobre la procedencia u origen legal de las mercancías.",
+    "Referencias comerciales y consulta en listas restrictivas o de control.",
+    "Los demás documentos previstos en el Contrato de Vinculación o en las Condiciones Particulares del respectivo módulo."
+   ],
+   "Para las Empresas Importadoras, Zarpi podrá revisar adicionalmente información relacionada con su experiencia importadora, operaciones anteriores, referencias, capacidad de gestión y demás documentos establecidos para su vinculación.",
+   "Para los Vendedores de Liquidaciones o Mayoristas, podrá solicitar documentos relacionados con la titularidad, adquisición, procedencia o importación legal de la mercancía.",
+   "Para las Empresas Maquiladoras, podrá solicitar información relacionada con su capacidad de producción y los permisos, registros o certificaciones que declaren tener para fabricar determinados productos.",
+   "Las expresiones “verificada”, “revisada”, “vinculada” o similares significan únicamente que Zarpi revisó los documentos expresamente solicitados y disponibles en una fecha determinada.",
+   "La verificación realizada por Zarpi no constituye una certificación sobre la autenticidad absoluta de los documentos, solvencia económica, capacidad financiera, cumplimiento futuro, calidad de los productos, disponibilidad de inventario, capacidad de producción ni resultado de las Operaciones.",
+   "Si posteriormente Zarpi identifica documentos falsos, vencidos, inconsistentes o información relevante no declarada, podrá solicitar aclaraciones, suspender a la Contraparte, retirar sus publicaciones o terminar su vinculación, sin perjuicio de las acciones legales correspondientes."
+  ]
+ },
+ {
+  "titulo": "Descripción y estructura del módulo",
+  "bloques": [
+   "Zarpi Importaciones es el módulo mediante el cual personas naturales o jurídicas interesadas en adquirir productos de procedencia extranjera pueden conectarse con Empresas Importadoras independientes, previamente vinculadas a la Plataforma, para que estas estructuren y ejecuten la importación y posteriormente vendan la mercancía nacionalizada en Colombia.",
+   "El Comprador crea una Solicitud en la que identifica el producto requerido, cantidad, características, especificaciones, referencias, lugar de entrega y demás información relevante. Cuando conozca un producto o Proveedor Internacional determinado, podrá incluir esta información en la Solicitud, sin que ello obligue a la Empresa Importadora a contratar con dicho proveedor.",
+   "Las Empresas Importadoras habilitadas podrán revisar la Solicitud y presentar Propuestas en pesos colombianos, indicando el producto comprendido, precio, conceptos incluidos y excluidos, etapas de pago, tiempos estimados, condiciones de entrega, vigencia y demás elementos necesarios para que el Comprador pueda compararlas y tomar una decisión informada.",
+   "El Comprador podrá solicitar aclaraciones y seleccionar una Propuesta mediante la Plataforma. La Empresa Importadora deberá confirmar la Selección y, posteriormente, ambas partes aceptarán el correspondiente Acuerdo de Operación, en el que quedarán consolidadas las condiciones particulares de la Operación.",
+   "La Empresa Importadora seleccionada actuará en nombre propio, por su cuenta y bajo su responsabilidad. Será la encargada de comprar la mercancía en el exterior, contratar al Proveedor Internacional, realizar o coordinar los pagos en origen, adelantar la importación y nacionalización, cumplir los requisitos aduaneros y regulatorios aplicables y, finalmente, vender la mercancía nacionalizada al Comprador en Colombia.",
+   "La Empresa Importadora será quien figure como importador y declarante y quien expida al Comprador la correspondiente factura electrónica de venta nacional. El Comprador no figurará como importador o declarante y adquirirá la mercancía en Colombia, una vez importada y nacionalizada.",
+   "Zarpi proporciona las herramientas tecnológicas para publicar la Solicitud, recibir y comparar Propuestas, facilitar la comunicación, registrar aceptaciones, generar el Acuerdo de Operación, conservar Evidencia y hacer seguimiento a las etapas informadas. La Operación principal se celebra directamente entre el Comprador y la Empresa Importadora."
+  ],
+  "parte": "Parte III. Zarpi Importaciones"
+ },
+ {
+  "titulo": "Solicitudes",
+  "bloques": [
+   "Cada Solicitud corresponde, como regla general, a un producto o referencia. El Comprador debe suministrar información completa, verificable y suficiente, incluidas cantidades, medidas, materiales, composición, referencia, fotografías o enlace, tolerancias, uso previsto, marca cuando aplique, lugar y fecha deseada de entrega.",
+   "Zarpi puede devolver una Solicitud para completarla, rechazar productos prohibidos o restringidos y limitar su distribución a empresas que declaren experiencia en la categoría. La revisión de forma no equivale a validar la viabilidad regulatoria o comercial de la importación."
+  ]
+ },
+ {
+  "titulo": "Propuestas",
+  "bloques": [
+   "Cada Propuesta deberá identificar, como mínimo:",
+   [
+    "Producto, referencia, especificaciones, cantidades y tolerancias aceptadas.",
+    "Precio unitario y total en pesos colombianos, impuestos incluidos cuando corresponda.",
+    "Qué incluye y qué excluye el precio, con el punto exacto de entrega.",
+    "Rango estimado de entrega y supuestos que podrían afectarlo.",
+    "Vigencia de la Propuesta.",
+    "Forma y momentos de pago.",
+    "Registros, permisos, vistos buenos, etiquetado o reglamentos técnicos aplicables.",
+    "Existencia o ausencia de seguro y alcance de su cobertura.",
+    "Condiciones de cancelación y costos no recuperables por etapa.",
+    "Documentos y Evidencias que se entregarán en cada hito.",
+    "Plazo de reporte de faltantes, daños o diferencias visibles, que no será inferior a tres días hábiles."
+   ],
+   "La Empresa Importadora responde por la suficiencia, veracidad y coherencia de su Propuesta. Zarpi verifica que los campos obligatorios estén diligenciados, pero no fija el precio ni certifica la exactitud técnica, aduanera o comercial de su contenido."
+  ]
+ },
+ {
+  "titulo": "Chat de cotización, trazabilidad y prohibición de elusión",
+  "bloques": [
+   "Zarpi habilitará un Chat asociado a las Solicitudes, Propuestas y Operaciones para que los Usuarios formulen preguntas, soliciten aclaraciones, intercambien información y documenten las comunicaciones relacionadas con la negociación y ejecución de una Operación.",
+   "Los mensajes serán atribuibles al Usuario que los envíe y serán responsabilidad exclusiva de su autor. Las afirmaciones, especificaciones, recomendaciones, compromisos, documentos o promesas comunicadas por los Usuarios no constituyen declaraciones, aprobaciones ni garantías otorgadas por Zarpi.",
+   "Los mensajes y archivos intercambiados podrán conservarse como Evidencia y ser utilizados para establecer la trazabilidad de la negociación, verificar el cumplimiento de estos Términos, atender reclamaciones, prevenir fraudes y acreditar las actuaciones realizadas por los Usuarios. Su tratamiento se efectuará conforme a la Política de Tratamiento de Datos y las autorizaciones aplicables.",
+   {
+    "subtitulo": "14.1. Restricciones anteriores a la Conexión"
+   },
+   "Antes de que se produzca la Conexión, los Usuarios no podrán compartir, solicitar ni intentar comunicar:",
+   [
+    "Números telefónicos.",
+    "Direcciones de correo electrónico.",
+    "Usuarios o perfiles de redes sociales.",
+    "Enlaces de mensajería instantánea o reuniones externas.",
+    "Direcciones físicas destinadas a establecer contacto directo.",
+    "Cuentas bancarias o instrucciones de pago.",
+    "Páginas web, códigos, imágenes o documentos que contengan información de contacto.",
+    "Cualquier otro dato o mecanismo destinado a trasladar la negociación fuera de la Plataforma."
+   ],
+   "Tampoco podrán utilizar palabras modificadas, imágenes, documentos, símbolos, códigos, enlaces abreviados o cualquier otro método dirigido a evadir los filtros de la Plataforma.",
+   {
+    "subtitulo": "14.2. Prohibición de elusión"
+   },
+   "La prohibición de elusión permanecerá vigente antes y después de la Conexión.",
+   "Se considera elusión cualquier conducta destinada a evitar los controles, registros, trazabilidad, condiciones comerciales o comisiones de Zarpi respecto de una Operación originada mediante la Plataforma.",
+   "Constituyen conductas de elusión, entre otras:",
+   [
+    "Trasladar la negociación fuera de la Plataforma antes de la Conexión.",
+    "Ocultar la celebración, valor, pagos, modificaciones o cierre de una Operación.",
+    "Solicitar que una Propuesta sea retirada para contratar directamente con la otra parte.",
+    "Celebrar por fuera de la Plataforma la misma Operación o una sustancialmente relacionada con la Solicitud o Propuesta que originó el contacto.",
+    "Reportar un valor inferior al realmente acordado.",
+    "Utilizar terceros, empresas vinculadas, representantes, empleados o cuentas diferentes para ocultar la Operación.",
+    "Desconocer el origen del contacto o de la oportunidad comercial obtenida mediante Zarpi.",
+    "Realizar pagos en cuentas diferentes de la Cuenta Registrada con el propósito de impedir la trazabilidad."
+   ],
+   "Las Operaciones originadas mediante Zarpi continuarán sometidas a estos Términos y al respectivo Contrato de Vinculación, aunque las partes posteriormente utilicen canales externos para comunicarse, reunirse, intercambiar documentos o coordinar aspectos operativos.",
+   "La utilización de canales externos no elimina las comisiones causadas a favor de Zarpi ni las obligaciones de registro, información y trazabilidad asumidas por las Contrapartes.",
+   "El Comprador no estará obligado a pagar la comisión debida a Zarpi por la Contraparte, salvo que se haya informado y aceptado expresamente un servicio o cobro diferente.",
+   {
+    "subtitulo": "14.3. Comunicaciones posteriores a la Conexión"
+   },
+   "Después de la Conexión, los Usuarios podrán utilizar canales externos para coordinar aspectos operativos de la Operación. No obstante, deberán registrar en la Plataforma los acuerdos materiales alcanzados por dichos canales.",
+   "En particular, deberán quedar registrados y aceptados los cambios relacionados con:",
+   [
+    "Producto o especificaciones.",
+    "Cantidades.",
+    "Precio y costos adicionales.",
+    "Etapas o condiciones de pago.",
+    "Cuenta bancaria autorizada.",
+    "Tiempos de producción, importación o entrega.",
+    "Lugar o modalidad de entrega.",
+    "Garantías, devoluciones o cancelaciones.",
+    "Cualquier otra condición que modifique la Solicitud, la Propuesta o el Acuerdo de Operación."
+   ],
+   "Los cambios materiales acordados por fuera de la Plataforma deberán incorporarse y aceptarse antes de realizar el pago o ejecutar la condición modificada.",
+   "En ausencia de un registro y aceptación posterior, se aplicarán las condiciones que aparezcan formalmente aceptadas en la Plataforma, sin perjuicio de que los mensajes, documentos y demás medios de prueba puedan ser valorados por la autoridad competente.",
+   {
+    "subtitulo": "14.4. Filtros, moderación y medidas"
+   },
+   "Zarpi podrá utilizar mecanismos automáticos o manuales para detectar datos de contacto, instrucciones de pago, contenido fraudulento o posibles intentos de elusión.",
+   "Zarpi podrá advertir al Usuario, ocultar o restringir el envío de mensajes, solicitar aclaraciones, conservar Evidencia, limitar funcionalidades, suspender publicaciones o Cuentas y adoptar las demás medidas previstas en estos Términos y en el Contrato de Vinculación.",
+   "Estas medidas no eliminan la obligación de pagar las comisiones que se hayan causado ni impiden que Zarpi ejerza las acciones contractuales o legales correspondientes.",
+   "Los filtros y mecanismos de moderación reducen los riesgos de fraude y elusión, pero no garantizan la detección de todas las conductas prohibidas. Cada Usuario deberá abstenerse de enviar datos de contacto o instrucciones de pago no autorizadas y reportar cualquier comportamiento irregular.",
+   "Cuando los Usuarios trasladen comunicaciones o acuerdos a canales externos sin registrarlos en la Plataforma, Zarpi únicamente podrá realizar labores de trazabilidad y facilitación con base en la información y Evidencia que se encuentre bajo su control. Esto no exonera a Zarpi de sus obligaciones propias, pero puede limitar materialmente su capacidad para verificar lo sucedido y facilitar una reclamación."
+  ]
+ },
+ {
+  "titulo": "Selección, Conexión y Acuerdo de Operación",
+  "bloques": [
+   [
+    "Selección. El Comprador elige una Propuesta vigente. La Selección no obliga por sí sola a pagar.",
+    "Confirmación. La Empresa Importadora confirma dentro del plazo indicado. Si no lo hace, la Selección se cancela y el Comprador puede elegir otra.",
+    "Conexión. Con la confirmación se revelan los datos de contacto y se habilitan las funciones posteriores.",
+    "Acuerdo de Operación. La Plataforma genera el documento con la Propuesta y los datos acordados. La Operación se entiende celebrada cuando Comprador y Empresa Importadora lo aceptan expresamente, salvo condición diferente incorporada de forma clara en el propio acuerdo."
+   ],
+   "Zarpi genera, numera y conserva el Acuerdo de Operación, pero no lo firma ni se convierte en parte de la compraventa. La Empresa Importadora no podrá ceder la Operación a otra sociedad sin aceptación expresa del Comprador y registro en la Plataforma."
+  ]
+ },
+ {
+  "titulo": "Orden de prevalencia de la información",
+  "bloques": [
+   "Para cada Operación prevalecerán: (i) las modificaciones expresamente aceptadas por ambas partes; (ii) el Acuerdo de Operación; (iii) la Propuesta aceptada; (iv) la Solicitud; y (v) los mensajes del chat como Evidencia complementaria. Ninguna conversación informal sustituye la aceptación requerida para un cambio material."
+  ]
+ },
+ {
+  "titulo": "Obligaciones del Comprador",
+  "bloques": [
+   "El Comprador deberá actuar de buena fe, suministrar información completa y colaborar razonablemente con la estructuración y ejecución de la Operación. En particular, se obliga a:",
+   [
+    "Describir de manera clara, completa y precisa el producto requerido, cantidad, características, materiales, composición, presentación, dimensiones, referencias, uso previsto, lugar de entrega y demás especificaciones indispensables.",
+    "Informar si el producto se destinará a alimentos, cosméticos, medicamentos, dispositivos médicos, suplementos, productos infantiles, elementos de protección, equipos eléctricos u otras actividades sometidas a regulación especial.",
+    "Informar, antes de aceptar una Propuesta, si conoce o ha contactado previamente a un Proveedor Internacional, si ha realizado pagos en el exterior o si existe alguna negociación anterior relacionada con la mercancía.",
+    "Suministrar oportunamente las aclaraciones, documentos y decisiones que sean razonablemente necesarias para estructurar y ejecutar la Operación.",
+    "Revisar la Propuesta, el Acuerdo de Operación, las especificaciones, exclusiones, supuestos, etapas, condiciones de pago, tiempos estimados, lugar de entrega y riesgos informados antes de aceptarlos.",
+    "No solicitar ni promover subvaloraciones, ocultamiento de mercancía, clasificación arancelaria artificiosa, falsedad documental, modificación indebida del país de origen, contrabando, evasión de tributos o incumplimiento de permisos y requisitos legales.",
+    "No solicitar la importación de productos ilícitos, prohibidos, falsificados, adulterados, peligrosos o que vulneren derechos de propiedad intelectual de terceros.",
+    "Declarar que cuenta con los derechos, licencias o autorizaciones necesarios sobre las marcas, diseños, imágenes, fórmulas, fichas técnicas, empaques y demás contenidos que suministre.",
+    "No realizar pagos al Proveedor Internacional con cargo a la Operación, dado que la compra en origen corresponde a la Empresa Importadora. Cualquier pago o relación previa deberá informarse antes de la presentación o aceptación de la Propuesta.",
+    "Realizar los pagos únicamente en pesos colombianos, a la Cuenta Registrada de la Empresa Importadora y en las fechas o etapas acordadas.",
+    "Abstenerse de realizar pagos a cuentas diferentes, salvo que el cambio haya sido informado, validado y registrado formalmente mediante la Plataforma.",
+    "Revisar la Evidencia disponible antes de realizar pagos asociados con el cumplimiento de una Etapa, sin que esta obligación implique certificar su autenticidad ni renunciar a presentar reclamaciones posteriores.",
+    "Abstenerse de autorizar pagos, confirmar entregas o aceptar cierres cuando tenga conocimiento de inconsistencias relevantes que no hayan sido aclaradas.",
+    "Cumplir oportunamente los plazos establecidos para efectuar pagos, aprobar cambios, suministrar información, inspeccionar la mercancía o adoptar decisiones necesarias para continuar la Operación.",
+    "Recibir e inspeccionar la mercancía en el lugar y fecha acordados y reportar oportunamente cualquier diferencia, faltante, daño, defecto o incumplimiento, aportando fotografías, videos, actas u otra Evidencia disponible.",
+    "Asumir los costos adicionales demostrables que se generen por información incorrecta suministrada por el Comprador, retrasos atribuibles a este, negativa injustificada de recepción o cambios solicitados después de aceptada la Propuesta, siempre que hayan sido previamente informados y debidamente soportados.",
+    "Utilizar los datos de contacto y documentos de la Empresa Importadora exclusivamente para la Operación y para finalidades legítimas relacionadas con ella.",
+    "Abstenerse de utilizar la información obtenida mediante Zarpi para eludir la Plataforma, ocultar Operaciones, evitar la trazabilidad o desconocer las comisiones causadas a favor de Zarpi.",
+    "Actuar de buena fe en la presentación de novedades, reclamaciones, solicitudes de devolución, reversiones o contracargos, y abstenerse de formular reportes falsos, duplicados o abusivos.",
+    "Cumplir las obligaciones que le correspondan respecto del almacenamiento, uso, comercialización o disposición posterior de la mercancía, cuando estas actividades dependan directamente del Comprador."
+   ],
+   "La revisión o aceptación de una Propuesta, Evidencia, entrega o cierre no implica que el Comprador renuncie a reclamar por defectos ocultos, falsedad documental, incumplimientos no detectables en ese momento ni por los demás derechos que le reconozca la legislación aplicable."
+  ]
+ },
+ {
+  "titulo": "Obligaciones de la Empresa Importadora",
+  "bloques": [
+   "La Empresa Importadora actuará en nombre propio, por su cuenta y bajo su responsabilidad como compradora de la mercancía en el exterior, importadora, nacionalizadora y vendedora en Colombia. En particular, se obliga a:",
+   [
+    "Mantener vigente su existencia jurídica, matrícula mercantil, RUT, información bancaria, autorizaciones, registros y demás documentos requeridos para permanecer vinculada a la Plataforma.",
+    "Mantener capacidad legal, operativa, técnica y financiera suficiente para atender las Propuestas que presente y las Operaciones que acepte.",
+    "Evaluar la viabilidad comercial, logística, aduanera, sanitaria, técnica y regulatoria de cada Solicitud antes de presentar una Propuesta.",
+    "Verificar razonablemente la identidad, existencia, experiencia y condiciones comerciales del Proveedor Internacional con el que decida contratar.",
+    "Presentar información clara, veraz, suficiente, verificable y oportuna sobre el producto, cantidad, especificaciones, país de origen, precio, costos, tiempos, etapas de pago, entrega, permisos, exclusiones y riesgos identificados.",
+    "Informar expresamente qué conceptos se encuentran incluidos y excluidos del Precio Puesto en Colombia y los supuestos que podrían generar variaciones.",
+    "Comprar y pagar la mercancía en el exterior a su propio nombre, sin presentar al Comprador como adquirente internacional, importador o declarante.",
+    "Realizar la importación a su nombre y bajo su responsabilidad, directamente o mediante los agentes de aduanas, transportadores, depósitos, operadores logísticos y demás terceros que contrate.",
+    "Determinar correctamente la clasificación arancelaria, valor en aduana, país de origen, tributos aplicables y demás información incluida en las declaraciones y documentos de la importación.",
+    "Cumplir la normativa aduanera, cambiaria, tributaria, sanitaria, técnica, de etiquetado, seguridad, protección al consumidor y propiedad intelectual aplicable.",
+    "Identificar, tramitar y mantener vigentes los registros, licencias, permisos, vistos buenos y autorizaciones necesarios para importar, nacionalizar, comercializar y entregar la mercancía.",
+    "Abstenerse de importar o comercializar mercancía ilícita, falsificada, adulterada, de contrabando, prohibida o que infrinja derechos de terceros.",
+    "Responder por las actuaciones y omisiones de los Proveedores Internacionales, agentes de aduanas, transportadores, aseguradores, depósitos, operadores logísticos y demás terceros que utilice para ejecutar la Operación, sin perjuicio de las acciones que pueda ejercer contra ellos.",
+    "Registrar oportunamente en la Plataforma las etapas, pagos recibidos, demoras, novedades, documentos y Evidencias correspondientes a la Operación.",
+    "Aportar documentos auténticos, completos, legibles, vigentes y correspondientes a la Operación. La alteración, reutilización o presentación de documentos falsos constituirá un incumplimiento grave.",
+    "Informar oportunamente cualquier retraso, sobrecosto, cambio regulatorio, diferencia del producto, pérdida, daño o circunstancia que pueda afectar el precio, plazo o cumplimiento de la Operación.",
+    "No modificar unilateralmente el producto, especificaciones, cantidad, precio, forma de pago, plazo o lugar de entrega. Todo cambio deberá tramitarse conforme a estos Términos y ser aceptado por el Comprador.",
+    "Recibir los pagos únicamente en la Cuenta Registrada y confirmar su recepción mediante la Plataforma.",
+    "Utilizar los recursos recibidos de acuerdo con las etapas y finalidades informadas para la ejecución de la Operación.",
+    "Entregar al Comprador mercancía que corresponda con el producto, cantidad, características, calidad, idoneidad, seguridad y demás condiciones aceptadas.",
+    "Expedir la factura electrónica de venta nacional por el valor total de la mercancía vendida al Comprador, con el cumplimiento de los requisitos tributarios aplicables.",
+    "Entregar la Declaración de Importación, certificaciones y demás documentos de cierre en los casos, condiciones y plazos establecidos en estos Términos y en el Acuerdo de Operación.",
+    "Conservar los documentos comerciales, aduaneros, tributarios y logísticos relacionados con la Operación durante los términos legales aplicables.",
+    "Responder directamente frente al Comprador por la entrega, cantidad, conformidad, calidad, idoneidad, seguridad, garantías y demás obligaciones derivadas de la venta nacional.",
+    "Atender las reclamaciones dentro de los plazos aplicables, presentar una solución concreta y ejecutar la reparación, reposición, corrección, devolución o medida que resulte acordada o legalmente procedente.",
+    "Proteger la información personal, comercial, técnica y confidencial del Comprador y utilizarla únicamente para la estructuración y ejecución de la Operación.",
+    "Abstenerse de utilizar los datos obtenidos mediante Zarpi para eludir la Plataforma, ocultar Operaciones, reportar valores inferiores o evitar las comisiones pactadas.",
+    "Pagar oportunamente las comisiones y demás valores causados a favor de Zarpi conforme al Contrato de Vinculación.",
+    "Colaborar con Zarpi en la atención de reclamaciones, investigaciones de fraude, requerimientos de autoridades y verificaciones relacionadas con la Operación.",
+    "Informar inmediatamente cuando pierda capacidad legal, financiera, técnica u operativa para continuar presentando Propuestas o ejecutando Operaciones."
+   ]
+  ]
+ },
+ {
+  "titulo": "Productos regulados, restringidos o prohibidos",
+  "bloques": [
+   "No se podrán solicitar ni ofrecer mercancías ilícitas, de contrabando, falsificadas, réplicas no autorizadas, armas o elementos prohibidos, ni productos que infrinjan derechos de terceros. Zarpi podrá bloquear categorías y solicitar soportes adicionales.",
+   "La Empresa Importadora deberá determinar antes de presentar su Propuesta si el producto requiere registros, permisos, vistos buenos, licencias, reglamentos técnicos, etiquetado especial o autorizaciones de propiedad intelectual. Zarpi no clasifica arancelariamente ni emite conceptos regulatorios, salvo que contrate y anuncie de manera separada un servicio profesional específico."
+  ]
+ },
+ {
+  "titulo": "Precio, cambios y costos no informados",
+  "bloques": [
+   "La Propuesta tendrá precio cerrado para el alcance descrito. Solo podrá variar por un supuesto identificado previamente, documentado y aceptado expresamente por el Comprador. Una variación de hasta el diez por ciento (10 %) requerirá soportes y aceptación expresa; una variación superior requerirá una nueva Propuesta que el Comprador podrá rechazar sin penalidad por el solo rechazo.",
+   "Los cambios solicitados por el Comprador en cantidad, especificaciones o alcance se formalizarán como una modificación y ajustarán el precio. Los costos que debieron ser incluidos y no fueron informados no podrán trasladarse posteriormente al Comprador. Zarpi registra la aceptación y revisa su completitud formal; no decide si al Comprador le conviene aceptar el cambio."
+  ]
+ },
+ {
+  "titulo": "Pago de la mercancía",
+  "bloques": [
+   "El precio de la mercancía se paga en Colombia, en pesos colombianos, directamente a la Cuenta Registrada de la Empresa Importadora. Zarpi no recibe, custodia, divide, dispersa ni administra esos recursos.",
+   "Un cambio de cuenta bancaria solo será válido cuando la nueva cuenta esté a nombre de la Empresa Importadora, se aporte certificación y Zarpi concluya su revisión documental. Una instrucción enviada únicamente por chat, correo, llamada o WhatsApp no modifica la Cuenta Registrada.",
+   "El módulo estándar no contempla pagos directos del Comprador a proveedores en el exterior. Si las partes pretenden utilizar una estructura diferente, no podrán presentarla como una Operación estándar de Zarpi Importaciones sin revisión y documentación contractual separada."
+  ]
+ },
+ {
+  "titulo": "Pagos por etapas y Evidencia",
+  "bloques": [
+   "La Propuesta y el Acuerdo de Operación definirán los porcentajes, hitos y Evidencias asociados a cada pago. Según el caso, podrán incluir orden o factura del proveedor, prueba de producción, inspección contratada, documento de transporte, seguimiento, arribo, declaración de importación con levante, factura electrónica nacional y constancia de entrega.",
+   "La carga de una Evidencia o el envío de una notificación no constituye una orden de pago, certificación de autenticidad ni garantía de cumplimiento de Zarpi. El Comprador debe revisarla y la Empresa Importadora responde por su veracidad. Zarpi podrá verificar integridad formal y consistencia, solicitar aclaraciones y preservar el registro."
+  ]
+ },
+ {
+  "titulo": "Declaración de importación y documentos de cierre",
+  "bloques": [
+   "La Empresa Importadora deberá registrar como Evidencia de nacionalización la declaración de importación con levante o el documento que legalmente corresponda. Podrá proteger valores de compra y datos de terceros que no sean necesarios para acreditar la legal introducción de la mercancía. Entregará al Comprador la factura electrónica de venta, la constancia de entrega y, cuando este lo solicite, copia de la declaración con las reservas permitidas o certificación suscrita por su representante legal que identifique número y fecha."
+  ]
+ },
+ {
+  "titulo": "Demoras",
+  "bloques": [
+   "La Empresa Importadora informará cualquier hecho que pueda afectar el plazo dentro de los dos días hábiles siguientes a conocerlo, separando hechos confirmados de estimaciones, aportando la Evidencia disponible y actualizando el estado al menos cada cinco días hábiles mientras persista la contingencia.",
+   "Las inspecciones de autoridad, congestión portuaria, decisiones de transportadores y eventos de fuerza mayor debidamente acreditados no se consideran automáticamente incumplimiento de Zarpi. Si la demora es atribuible a la Empresa Importadora, esta deberá proponer una solución concreta conforme al Acuerdo de Operación y la ley."
+  ]
+ },
+ {
+  "titulo": "Entrega, inspección y cierre",
+  "bloques": [
+   "La entrega solo se considera cumplida en el punto exacto indicado en la Propuesta. La llegada a puerto, depósito o bodega intermedia no equivale a entrega final cuando se pactó la bodega del Comprador.",
+   "El Comprador confirmará la recepción o reportará faltantes, daños o diferencias visibles dentro del plazo indicado, que no será inferior a tres días hábiles. La falta de reporte podrá acreditar únicamente la ausencia de novedades visibles al recibir, pero no extingue garantías, reclamaciones por vicios ocultos ni derechos imperativos.",
+   "La Operación se cerrará en la Plataforma cuando exista constancia de entrega y factura electrónica, sin perjuicio de las reclamaciones abiertas."
+  ]
+ },
+ {
+  "titulo": "Mercancía diferente, incompleta, dañada o defectuosa",
+  "bloques": [
+   "La Empresa Importadora responde cuando la mercancía no corresponda a la referencia, especificaciones, muestra, cantidad o tolerancias aceptadas; llegue incompleta o dañada; o presente defectos de calidad, idoneidad o seguridad que le sean imputables o estén cubiertos por la ley o el Acuerdo de Operación.",
+   "Recibida la reclamación, la Empresa Importadora deberá acusar recibo dentro de un día hábil, proponer una solución dentro de los cinco días hábiles siguientes y ejecutarla en el plazo acordado. Según el caso, la solución podrá consistir en completar, reemplazar, reparar, recoger, otorgar un descuento aceptado o devolver total o parcialmente el precio. Los costos de recogida, transporte, almacenamiento, reemplazo o devolución serán asumidos por quien resulte responsable conforme a la causa acreditada y las normas aplicables.",
+   "Zarpi abre el caso, conserva la Evidencia, exige respuesta y puede aplicar medidas de permanencia. No sustituye a la Empresa Importadora, no fija indemnizaciones y no paga con recursos propios el precio de la mercancía."
+  ]
+ },
+ {
+  "titulo": "Cancelaciones y reembolsos de la mercancía",
+  "bloques": [
+   "Las condiciones de cancelación deberán indicar los costos no recuperables de cada etapa. Si la cancelación es atribuible a la Empresa Importadora, esta restituirá directamente las sumas que legal o contractualmente correspondan. Si el Comprador cancela, solo podrán retenerse costos previamente informados, efectivamente causados, no recuperables y acreditados, sin perjuicio de los derechos imperativos que resulten aplicables.",
+   "Quien recibió el dinero es quien debe efectuar la devolución. Zarpi registra la solicitud y el resultado, pero no procesa devoluciones de pagos de mercancía"
+  ]
+ },
+ {
+  "titulo": "Reclamaciones y facilitación",
+  "bloques": [
+   "El Comprador puede presentar una reclamación desde la Operación o por los canales de Zarpi, identificando la Operación, los hechos, la pretensión y la Evidencia. Zarpi la trasladará a la Empresa Importadora y dará trazabilidad a la respuesta.",
+   "La intervención de Zarpi es de facilitación y seguimiento; no constituye conciliación institucional, arbitraje, decisión administrativa ni sentencia. Las partes conservan el derecho de acudir a la Superintendencia de Industria y Comercio, DIAN, autoridades sectoriales o jueces. Zarpi suministrará los datos de identificación y notificación de la Empresa Importadora cuando proceda legalmente."
+  ]
+ },
+ {
+  "titulo": "Calificaciones y métricas",
+  "bloques": [
+   "Solo el Comprador de una Operación cerrada podrá calificarla, una vez, respecto de producto, comunicación y cumplimiento. La Empresa Importadora podrá responder. Zarpi aplicará reglas uniformes y únicamente retirará contenido contrario a las reglas publicadas, como insultos, datos personales, contenido ajeno o falsedad acreditada. Nadie podrá comprar, manipular o condicionar una calificación."
+  ]
+ },
+ {
+  "titulo": "Gratuidad durante el lanzamiento y futuros cobros",
+  "bloques": [
+   "Durante el lanzamiento, el Comprador no paga por registrarse, publicar Solicitudes, recibir Propuestas, utilizar el chat, seleccionar una Empresa Importadora o cerrar una Operación. Las Empresas Importadoras pagan a Zarpi las comisiones y conceptos previstos en su contrato de vinculación.",
+   "Zarpi podrá ofrecer en el futuro servicios, planes o funcionalidades pagadas. Ningún cargo se aplicará por el solo cambio de estos Términos: antes de cobrar, Zarpi mostrará el servicio, alcance, precio total con impuestos, vigencia, medios de pago, condiciones de cancelación y reembolso, y solicitará aceptación expresa. El nuevo cobro no afectará retroactivamente Operaciones en curso ni servicios ya pagados."
+  ],
+  "parte": "Parte IV. Servicios propios de Zarpi y Epayco"
+ },
+ {
+  "titulo": "Uso de Epayco",
+  "bloques": [
+   "Zarpi podrá recibir pagos por sus servicios propios mediante Epayco, marca operada por EPAYCO.COM S.A.S. (la “Pasarela”), o mediante otros medios informados antes del pago. La Pasarela actúa como gestor tecnológico y de pagos conforme a sus propias condiciones.",
+   [
+    "La cuenta de la Pasarela vinculada a Zarpi solo se utilizará para cobrar servicios facturados por ZARPI S.A.S.",
+    "Zarpi no ofrecerá a terceros los servicios de la Pasarela ni recaudará mediante esa cuenta el precio de mercancías vendidas por Empresas Importadoras.",
+    "Zarpi no aplicará un recargo adicional al pagador por elegir la Pasarela.",
+    "La aprobación de un pago se confirmará mediante los canales técnicos y administrativos de la Pasarela; una captura, correo o comprobante aislado no acredita por sí solo el pago aprobado.",
+    "Zarpi expedirá factura electrónica por sus propios servicios.",
+    "La Pasarela podrá efectuar validaciones, retenciones, reversiones, contracargos y medidas de seguridad conforme a la ley y a sus condiciones."
+   ]
+  ]
+ },
+ {
+  "titulo": "Datos de pago y seguridad",
+  "bloques": [
+   "Los datos completos de tarjetas y otros instrumentos son procesados por la Pasarela y los participantes del sistema de pagos. Zarpi tratará únicamente la información transaccional necesaria para confirmar el pago, conciliarlo, facturar, atender reclamaciones, prevenir fraude y cumplir obligaciones legales, conforme a su Política de Tratamiento de Datos.",
+   "El pagador debe utilizar instrumentos autorizados, suministrar información veraz y mantener protegidas sus credenciales. Zarpi podrá suspender la activación de un servicio mientras una transacción figure pendiente, rechazada, en validación o con indicios objetivos de fraude."
+  ]
+ },
+ {
+  "titulo": "Retracto sobre servicios propios de Zarpi",
+  "bloques": [
+   "Cuando Zarpi venda a distancia un servicio a una persona que tenga legalmente la calidad de consumidor, podrá ejercer el retracto dentro de los cinco días hábiles siguientes a la celebración del contrato, salvo las excepciones legales, incluida la prestación de servicios que haya comenzado con su acuerdo. La devolución procedente en comercio electrónico se realizará, sin descuentos indebidos, dentro de un máximo de quince días calendario desde el ejercicio oportuno del derecho y el cumplimiento de las cargas legalmente aplicables, por el medio elegido por el consumidor entre las opciones disponibles.",
+   "El retracto frente a la compraventa de mercancía, cuando legalmente proceda, se ejerce ante la Empresa Importadora que la vendió y recibió el pago, no ante Zarpi."
+  ]
+ },
+ {
+  "titulo": "Reversión de pagos de servicios propios",
+  "bloques": [
+   "Cuando se cumplan los presupuestos del artículo 51 de la Ley 1480 de 2011, el consumidor deberá presentar la queja ante Zarpi y notificar al emisor del instrumento de pago dentro de los cinco días hábiles siguientes al conocimiento del fraude u operación no solicitada, o a la fecha en que debió recibir el servicio o lo recibió sin corresponder a lo contratado. La solicitud deberá identificar causal, valor, transacción e instrumento de pago y cumplir las demás exigencias legales.",
+   "Zarpi atenderá los requerimientos relacionados con pagos procesados por su comercio Epayco dentro de un máximo de cinco días hábiles y aportará los soportes bajo su control. Los participantes del proceso de pago tramitarán la reversión en los términos legales. Las reversiones de pagos de mercancía deberán dirigirse contra la Empresa Importadora y los participantes del medio utilizado, pues Zarpi no recibió esos recursos."
+  ]
+ },
+ {
+  "titulo": "Devoluciones, contracargos y conservación de soportes",
+  "bloques": [
+   "Zarpi conservará facturas, registros de aceptación, comprobantes de prestación y demás soportes de sus servicios durante los plazos legales. El pagador y los usuarios deberán colaborar de buena fe con solicitudes de información relacionadas con fraude, reversión o contracargo.",
+   "Una reversión o contracargo no resuelve por sí solo una controversia contractual ni extingue una obligación legítima cuando una autoridad o el procedimiento aplicable determine lo contrario. Zarpi acatará las decisiones obligatorias de los participantes del sistema de pagos y ejercerá las acciones legalmente disponibles cuando corresponda."
+  ]
+ },
+ {
+  "titulo": "Responsabilidad de Zarpi",
+  "bloques": [
+   {
+    "subtitulo": "36.1. Responsabilidad por obligaciones propias"
+   },
+   "Zarpi responderá por los daños directos y demostrados que sean atribuibles al incumplimiento de las obligaciones que haya asumido expresamente respecto de la Plataforma y de sus Servicios Propios.",
+   "En particular, Zarpi responderá, de acuerdo con la legislación aplicable, por:",
+   [
+    "La operación de las funcionalidades tecnológicas ofrecidas, dentro de condiciones de diligencia y disponibilidad razonables.",
+    "La implementación de medidas razonables de seguridad sobre la información y los sistemas que se encuentren bajo su control.",
+    "El tratamiento de los datos personales cuya responsabilidad corresponda a Zarpi.",
+    "La aplicación de los criterios de registro, publicación, seguridad, moderación y trazabilidad que haya informado.",
+    "La correspondencia entre las verificaciones que declare haber realizado y las actuaciones que efectivamente haya ejecutado.",
+    "La conservación de la Evidencia y de los registros electrónicos que se encuentren bajo su control durante los términos aplicables.",
+    "La recepción, documentación y traslado de las reclamaciones que deban gestionarse mediante la Plataforma.",
+    "Los Servicios Propios que preste, cobre y facture directamente.",
+    "Los pagos que reciba mediante su pasarela por concepto de Servicios Propios de Zarpi."
+   ],
+   "La responsabilidad de Zarpi se determinará teniendo en cuenta el alcance real del servicio ofrecido, las obligaciones expresamente asumidas, la conducta de los demás intervinientes y la relación causal entre el incumplimiento atribuible a Zarpi y el daño reclamado.",
+   {
+    "subtitulo": "36.2. Responsabilidad por las Operaciones"
+   },
+   "Las Operaciones principales se celebran directamente entre el Comprador y la Contraparte correspondiente. Por tanto, cada Contraparte será responsable por las obligaciones derivadas de los productos, mercancías o servicios que ofrezca.",
+   "En particular:",
+   "En Zarpi Importaciones, la Empresa Importadora responde por la compra en origen, contratación del Proveedor Internacional, importación, clasificación arancelaria, valoración aduanera, nacionalización, permisos, pago de tributos, venta nacional, facturación, calidad, conformidad, seguridad, entrega y garantías de la mercancía.",
+   "En Zarpi Liquidaciones, el Vendedor responde por la existencia, propiedad, procedencia legal, estado declarado, cantidad, disponibilidad, precio, facturación y entrega del Lote.",
+   "En Zarpi Mayorista, el Vendedor responde por la existencia del inventario, cantidades, precios por volumen, pedido mínimo, calidad, facturación, entrega y garantías de la mercancía.",
+   "En Zarpi Maquila, la Empresa Maquiladora responde por la fabricación, cumplimiento de la Ficha Técnica y de la Muestra aprobada, permisos, calidad, seguridad, cantidades, tiempos de producción, facturación, entrega y garantías del producto elaborado.",
+   "La vinculación, revisión documental, habilitación o permanencia de una Contraparte en la Plataforma no convierte a Zarpi en garante solidario de sus obligaciones ni sustituye la responsabilidad que le corresponde frente al Comprador.",
+   {
+    "subtitulo": "36.3. Actuaciones de terceros"
+   },
+   "Zarpi no responderá por las actuaciones u omisiones de Proveedores Internacionales, Empresas Importadoras, Vendedores, Empresas Maquiladoras, agencias de aduanas, transportadores, depósitos, aseguradoras, operadores logísticos, entidades financieras, autoridades o demás terceros independientes que participen en una Operación y que no se encuentren bajo su dirección o control.",
+   "Esta exclusión no se aplicará cuando el daño sea atribuible al incumplimiento de una obligación propia de Zarpi, a información o garantías otorgadas directamente por Zarpi o a una actuación negligente dentro del alcance de la revisión o servicio que haya declarado prestar.",
+   {
+    "subtitulo": "36.4. Información suministrada por los Usuarios"
+   },
+   "Cada Usuario será responsable por la veracidad, exactitud, integridad, actualidad y legalidad de la información, documentos, imágenes, publicaciones, mensajes y demás contenidos que cargue o comunique mediante la Plataforma.",
+   "Zarpi no garantiza la autenticidad absoluta de la información suministrada por los Usuarios más allá de las verificaciones que expresamente haya informado. No obstante, cuando tenga conocimiento de posibles falsedades, fraudes, actividades ilícitas o riesgos relevantes, podrá solicitar aclaraciones, restringir contenidos, suspender Cuentas, conservar Evidencia y adoptar las demás medidas previstas en estos Términos.",
+   {
+    "subtitulo": "36.5. Pagos entre los Usuarios"
+   },
+   "Zarpi no responderá por pagos correspondientes a mercancías, productos o servicios de las Contrapartes, debido a que dichos recursos deberán ser transferidos directamente por el Comprador a la Cuenta Registrada.",
+   "Zarpi tampoco responderá por pagos realizados a cuentas no registradas, Proveedores Internacionales o terceros no autorizados, salvo que el pago indebido sea consecuencia directa de una falla de seguridad atribuible a la Plataforma o de información incorrecta suministrada directamente por Zarpi.",
+   "Las controversias sobre pagos recibidos por una Contraparte deberán resolverse entre esta y el Comprador, sin perjuicio de las labores de documentación, traslado y facilitación que Zarpi pueda realizar.",
+   {
+    "subtitulo": "36.6. Disponibilidad tecnológica"
+   },
+   "Zarpi no garantiza que la Plataforma funcionará de manera ininterrumpida o libre de toda falla. Podrán presentarse mantenimientos, actualizaciones, interrupciones de internet, fallas de proveedores tecnológicos, ataques informáticos, eventos de fuerza mayor o circunstancias fuera de su control razonable.",
+   "Zarpi adoptará medidas razonables para prevenir, atender y mitigar las interrupciones e informará a los Usuarios cuando la naturaleza y duración del evento lo justifiquen.",
+   "Las fallas externas no exonerarán a Zarpi cuando el daño sea atribuible a la ausencia de las medidas de seguridad, contingencia o atención que razonablemente debía implementar.",
+   {
+    "subtitulo": "36.7. Resultados comerciales"
+   },
+   "Zarpi no garantiza que una Solicitud recibirá Propuestas, que una Operación llegará a celebrarse, que una mercancía se venderá posteriormente, que el Usuario obtendrá un margen determinado ni que la Propuesta escogida corresponda al precio más bajo o a la mejor opción disponible en el mercado.",
+   "Las referencias sobre precios, tendencias, demanda, rentabilidad, tiempos o posibles resultados comerciales tienen carácter informativo y deberán evaluarse directamente por el Usuario antes de tomar una decisión.",
+   {
+    "subtitulo": "36.8. Límites de las exclusiones"
+   },
+   "Las exclusiones establecidas en estos Términos no serán aplicables cuando el daño sea atribuible a:",
+   [
+    "Dolo o culpa grave de Zarpi.",
+    "Incumplimiento de una obligación propia asumida por Zarpi.",
+    "Publicidad o información engañosa suministrada directamente por Zarpi.",
+    "Tratamiento no autorizado de datos personales bajo su responsabilidad.",
+    "Fallas de seguridad atribuibles al incumplimiento de sus deberes.",
+    "Cobros, pagos o Servicios Propios prestados directamente por Zarpi.",
+    "Responsabilidades que no puedan limitarse o excluirse por disposición legal."
+   ],
+   "Ninguna disposición de estos Términos podrá interpretarse como renuncia, disminución o desconocimiento de los derechos imperativos de los consumidores, titulares de datos personales o demás personas protegidas por normas de orden público."
+  ],
+  "parte": "Parte V. Responsabilidad, conductas y cierre"
+ },
+ {
+  "titulo": "Disponibilidad y terceros tecnológicos",
+  "bloques": [
+   "Zarpi puede realizar mantenimientos, actualizaciones y medidas de seguridad. Procurará informar interrupciones programadas y restablecer el servicio. No garantiza disponibilidad ininterrumpida cuando existan fallas de telecomunicaciones, nube, Pasarela, servicios bancarios u otros terceros fuera de su control, sin perjuicio de sus deberes de diligencia, continuidad y atención."
+  ]
+ },
+ {
+  "titulo": "Fuerza mayor y caso fortuito",
+  "bloques": [
+   "Nadie responde por incumplimientos causados exclusivamente por fuerza mayor o caso fortuito debidamente acreditados mientras dure el impedimento. El evento no elimina los deberes de informar, mitigar, conservar Evidencia ni devolver sumas que legalmente deban restituirse."
+  ]
+ },
+ {
+  "titulo": "Conductas prohibidas",
+  "bloques": [
+   "Los Usuarios deberán utilizar la Plataforma de forma lícita, transparente y conforme con estos Términos. Está prohibido realizar directamente, por interpuesta persona o mediante herramientas tecnológicas cualquiera de las siguientes conductas:",
+   [
+    "Suplantar a otra persona natural o jurídica, utilizar identidades falsas, crear Cuentas con información engañosa o actuar sin autorización en nombre de un tercero.",
+    "Compartir credenciales, acceder a Cuentas ajenas o permitir que personas no autorizadas realicen actuaciones mediante una Cuenta.",
+    "Suministrar información falsa, incompleta, desactualizada o deliberadamente engañosa.",
+    "Presentar, alterar, reutilizar indebidamente, ocultar o destruir documentos, facturas, certificaciones, comprobantes, fotografías, mensajes o Evidencias relacionadas con una Operación.",
+    "Publicar, ofrecer, solicitar, importar, fabricar o comercializar mercancías ilícitas, prohibidas, falsificadas, adulteradas, de contrabando, inseguras o que infrinjan derechos de terceros.",
+    "Utilizar marcas, diseños, imágenes, fotografías, fórmulas, fichas técnicas, empaques, contenidos o información confidencial sin contar con la correspondiente autorización.",
+    "Solicitar o promover subvaloraciones, clasificación arancelaria artificiosa, falsedad aduanera, alteración del país de origen, evasión de tributos, ocultamiento de mercancías o incumplimiento de requisitos regulatorios.",
+    "Solicitar a una Contraparte que omita permisos, registros, licencias, etiquetados, certificaciones, vistos buenos o requisitos legalmente exigibles.",
+    "Utilizar la Plataforma para lavado de activos, financiación del terrorismo, financiación de la proliferación de armas de destrucción masiva, fraude, corrupción, soborno, captación ilegal de recursos o cualquier otra actividad delictiva.",
+    "Realizar pagos con instrumentos financieros no autorizados, utilizar información bancaria de terceros sin su consentimiento o presentar comprobantes de pago falsos o alterados.",
+    "Formular reclamaciones, solicitudes de reversión o contracargos falsos, duplicados o abusivos respecto de obligaciones correctamente ejecutadas.",
+    "Cambiar o intentar cambiar la Cuenta Registrada mediante canales no autorizados, inducir pagos a terceros o suministrar instrucciones de pago diferentes de las registradas en la Plataforma.",
+    "Desviar Operaciones, ocultar pagos, reportar valores inferiores, celebrar negocios paralelos o realizar cualquier conducta destinada a evadir la trazabilidad o las comisiones de Zarpi.",
+    "Contactar directamente a otros Usuarios antes de la Conexión o utilizar códigos, imágenes, documentos, enlaces o expresiones modificadas para evadir los filtros de contacto.",
+    "Extraer, copiar, descargar o recopilar masivamente información de la Plataforma mediante scraping, bots, robots, automatizaciones o herramientas no autorizadas.",
+    "Acceder o intentar acceder sin autorización a sistemas, servidores, bases de datos, Cuentas, comunicaciones o información de otros Usuarios.",
+    "Introducir virus, código malicioso, archivos dañinos o cualquier elemento destinado a afectar la seguridad, disponibilidad o funcionamiento de la Plataforma.",
+    "Evadir, desactivar, interferir o manipular los controles de seguridad, verificación, moderación, acceso, reputación o trazabilidad implementados por Zarpi.",
+    "Realizar ingeniería inversa, descompilar, modificar, copiar o intentar obtener el código fuente de la Plataforma, salvo autorización legal o escrita.",
+    "Manipular calificaciones, métricas, reseñas o sistemas de reputación mediante información falsa, acuerdos entre Usuarios, pagos, incentivos no revelados o creación de Cuentas adicionales.",
+    "Crear nuevas Cuentas o utilizar Cuentas de terceros para evadir una suspensión, restricción o terminación impuesta por Zarpi.",
+    "Enviar comunicaciones comerciales no solicitadas, publicidad masiva, cadenas, mensajes engañosos o utilizar datos de otros Usuarios para finalidades incompatibles con la Operación.",
+    "Acosar, amenazar, discriminar, intimidar, difamar o enviar contenido ofensivo, violento, obsceno o contrario a la dignidad de otros Usuarios.",
+    "Utilizar el nombre, marca, logotipos o identidad visual de Zarpi para aparentar representación, autorización, certificación, asociación o respaldo inexistente.",
+    "Utilizar la Plataforma de forma contraria a la ley, estos Términos, las Condiciones Particulares, el Contrato de Vinculación o los derechos de terceros."
+   ],
+   "La tentativa, promoción, instrucción, facilitación o colaboración en cualquiera de estas conductas también se considerará prohibida.",
+   "Cuando Zarpi identifique indicios razonables de una conducta prohibida, podrá conservar Evidencia, solicitar explicaciones, restringir funcionalidades, suspender publicaciones o Cuentas, impedir nuevas Operaciones, terminar la vinculación y poner la información a disposición de las autoridades competentes, de acuerdo con la gravedad del caso y las reglas aplicables.",
+   "La suspensión o terminación de una Cuenta no extingue las obligaciones, pagos, comisiones, reclamaciones ni responsabilidades derivadas de Operaciones celebradas con anterioridad."
+  ]
+ },
+ {
+  "titulo": "Contenido y propiedad intelectual",
+  "bloques": [
+   {
+    "subtitulo": "40.1. Propiedad intelectual de Zarpi"
+   },
+   "La Plataforma, su software, código, arquitectura, diseño, interfaces, bases de datos, estructura, textos, gráficos, funcionalidades, logotipos, nombres comerciales, marcas, dominios y demás contenidos propios son de titularidad de ZARPI S.A.S. o se utilizan bajo licencia de sus respectivos titulares.",
+   "El registro, acceso o utilización de la Plataforma no transfiere al Usuario ningún derecho de propiedad intelectual sobre estos elementos.",
+   "Los Usuarios únicamente podrán utilizar la Plataforma para las finalidades autorizadas en estos Términos. Está prohibido copiar, reproducir, modificar, distribuir, comercializar, sublicenciar, extraer, publicar o explotar sus elementos sin autorización previa y escrita de Zarpi o del respectivo titular.",
+   "El reconocimiento de derechos sobre las bases de datos no limita los derechos de los titulares de datos personales ni autoriza tratamientos contrarios a la Política de Tratamiento de Datos.",
+   {
+    "subtitulo": "40.2. Contenido aportado por los Usuarios"
+   },
+   "Cada Usuario conservará los derechos que le correspondan sobre las fotografías, imágenes, marcas, diseños, fichas técnicas, descripciones, documentos, mensajes y demás contenidos que aporte a la Plataforma.",
+   "Al cargar o comunicar contenido, el Usuario declara que:",
+   [
+    "Es su titular o cuenta con las licencias y autorizaciones necesarias para utilizarlo.",
+    "El contenido es veraz y corresponde con los productos, mercancías o servicios ofrecidos.",
+    "Su utilización no infringe derechos de autor, propiedad industrial, secretos empresariales, derechos de imagen, datos personales ni otros derechos de terceros.",
+    "Cuenta con autorización para suministrar los datos personales incluidos en el contenido, cuando resulte aplicable.",
+    "El contenido no es ilícito, engañoso, ofensivo ni contrario a estos Términos."
+   ],
+   "El Usuario será responsable por las reclamaciones y daños que sean directamente atribuibles a la utilización no autorizada del contenido que haya suministrado, sin perjuicio de la responsabilidad propia que pueda corresponder a Zarpi.",
+   {
+    "subtitulo": "40.3. Licencia para operar la Plataforma"
+   },
+   "Al cargar contenido, el Usuario concede a Zarpi una licencia limitada, no exclusiva, sin pago adicional y durante el tiempo necesario para:",
+   [
+    "Almacenar, alojar y conservar el contenido.",
+    "Reproducirlo técnicamente dentro de la Plataforma.",
+    "Adaptar su formato, tamaño o resolución para permitir su visualización.",
+    "Mostrarlo a los Usuarios autorizados dentro del módulo correspondiente.",
+    "Transmitirlo a la Contraparte cuando sea necesario para estructurar o ejecutar una Operación.",
+    "Moderarlo, restringirlo o retirarlo cuando resulte contrario a estos Términos o a la ley.",
+    "Conservarlo como Evidencia para atender reclamaciones, cumplir obligaciones legales o defender derechos."
+   ],
+   "Zarpi podrá permitir que sus proveedores tecnológicos procesen el contenido únicamente en la medida necesaria para operar la Plataforma y bajo obligaciones de seguridad y confidencialidad.",
+   "La licencia finalizará cuando el contenido sea retirado o la Cuenta sea cerrada, salvo respecto de copias de respaldo, Evidencias de Operaciones, obligaciones de conservación, reclamaciones pendientes o documentos que Zarpi deba mantener por disposición legal o contractual.",
+   "Esta licencia no autoriza a Zarpi a vender el contenido, apropiarse de marcas o diseños ni utilizarlo en campañas publicitarias ajenas a la Publicación sin autorización adicional del titular.",
+   {
+    "subtitulo": "40.4. Marcas, diseños y fichas técnicas en Zarpi Maquila"
+   },
+   "Las marcas, diseños, fórmulas, empaques, Fichas Técnicas, especificaciones y demás información suministrada por el Comprador para una Operación de Maquila continuarán siendo de su propiedad o de sus respectivos titulares.",
+   "Su entrega a Zarpi o a una Empresa Maquiladora no transfiere su titularidad. La Empresa Maquiladora únicamente podrá utilizarlos para analizar la Solicitud, preparar la Propuesta y ejecutar la Operación aceptada.",
+   "La Empresa Maquiladora no podrá utilizar, reproducir, divulgar, fabricar para terceros ni comercializar productos basados en dicha información por fuera de la Operación, salvo autorización previa y escrita del titular.",
+   "Cuando la información tenga carácter confidencial o constituya un secreto empresarial, las partes podrán celebrar un acuerdo de confidencialidad antes de entregar la información técnica completa.",
+   {
+    "subtitulo": "40.5. Reclamaciones sobre propiedad intelectual"
+   },
+   "Quien considere que un contenido publicado en la Plataforma infringe sus derechos podrá presentar una reclamación a Zarpi identificando:",
+   [
+    "Al titular o persona autorizada para reclamar.",
+    "El derecho presuntamente vulnerado.",
+    "El contenido o Publicación cuestionada.",
+    "Los documentos que acrediten la titularidad o autorización.",
+    "Los datos de contacto para recibir comunicaciones.",
+    "Una explicación clara de la presunta infracción."
+   ],
+   "Zarpi podrá restringir temporalmente el contenido."
+  ]
+ },
+ {
+  "titulo": "Datos personales, Chat y tecnologías de almacenamiento",
+  "bloques": [
+   "Zarpi tratará los datos personales relacionados con el registro, utilización de la Plataforma, Chat, Solicitudes, Propuestas, Operaciones, pagos por Servicios Propios, soporte y seguridad conforme a su Política de Tratamiento de Datos Personales y al Aviso de Privacidad aplicable.",
+   "Zarpi podrá almacenar y analizar los mensajes y archivos intercambiados mediante el Chat para prestar soporte, conservar la trazabilidad de las Operaciones, prevenir fraudes y conductas de elusión, verificar el cumplimiento de estos Términos, atender reclamaciones y requerimientos de autoridades y proteger los derechos de los Usuarios.",
+   "Las Contrapartes serán responsables independientes respecto de los tratamientos de datos que realicen para presentar Propuestas, ejecutar Operaciones, facturar, entregar productos, atender garantías o cumplir sus propias obligaciones legales, salvo cuando actúen exclusivamente por instrucciones documentadas de Zarpi.",
+   "La Plataforma podrá utilizar cookies propias, almacenamiento local, almacenamiento de sesión y tecnologías similares que resulten necesarias para autenticar al Usuario, proteger la Cuenta, mantener la sesión, recordar preferencias y permitir el funcionamiento de las herramientas solicitadas.",
+   "La descripción de estas tecnologías, sus finalidades, duración, responsables y mecanismos de administración se encontrará en la sección de cookies y almacenamiento local de la Política de Tratamiento de Datos Personales.",
+   "Zarpi no activará cookies analíticas, publicitarias, de seguimiento o contenidos de terceros que recolecten datos personales sin proporcionar previamente la información correspondiente y, cuando resulte necesario, obtener la autorización del Usuario.",
+   "El rechazo de las tecnologías no necesarias no impedirá el acceso a las funcionalidades esenciales de la Plataforma. El Usuario podrá modificar sus preferencias en cualquier momento mediante el mecanismo que Zarpi habilite."
+  ]
+ },
+ {
+  "titulo": "Suspensión y terminación",
+  "bloques": [
+   "Zarpi podrá aplicar aviso, restricción, suspensión o terminación por incumplimiento, información falsa, fraude, elusión, riesgo grave para usuarios, irregularidades regulatorias, uso indebido de datos o ataques a la Plataforma. En incumplimientos ordinarios informará la causa y concederá una oportunidad razonable de explicación o corrección; en riesgos graves podrá suspender preventivamente de inmediato y revisar la medida con la Evidencia aportada.",
+   "Cerrar o suspender una cuenta no extingue Operaciones, pagos, reclamaciones ni obligaciones ya causadas. Las partes deberán culminar o documentar ordenadamente las Operaciones en curso."
+  ]
+ },
+ {
+  "titulo": "Cambios a los Términos",
+  "bloques": [
+   "Zarpi publicará cada versión con su fecha y notificará los cambios materiales con al menos quince días calendario de anticipación. Los cambios no modificarán retroactivamente Operaciones en curso. Cuando el cambio altere obligaciones, precios o derechos de manera sustancial, se solicitará una nueva aceptación expresa antes de aplicarlo."
+  ]
+ },
+ {
+  "titulo": "Peticiones, quejas, reclamos, sugerencias y felicitaciones",
+  "bloques": [
+   "Zarpi contará con un sistema centralizado para recibir, radicar, clasificar, asignar, responder y conservar las peticiones, quejas, reclamos, sugerencias y felicitaciones presentadas por los Usuarios.",
+   "El sistema deberá permitir identificar la fecha y hora de recepción, Usuario solicitante, Operación relacionada, categoría de la solicitud, responsable de la respuesta, término aplicable, actuaciones realizadas, documentos aportados, respuesta emitida y fecha de cierre.",
+   {
+    "subtitulo": "44.1. Canales de atención"
+   },
+   "Los Usuarios podrán presentar sus solicitudes mediante:",
+   [
+    "El formulario de PQR disponible en la sección de Ayuda y Soporte de la Plataforma: https://zarpi.co/#contacto.",
+    "El correo electrónico contacto@zarpi.co.",
+    "El canal de WhatsApp publicado oficialmente por Zarpi.",
+    "El Chat de la Plataforma, cuando la solicitud esté relacionada con una Operación determinada.",
+    "Los demás canales que Zarpi habilite e informe públicamente."
+   ],
+   "El Usuario no estará obligado a presentar la misma solicitud por más de un canal ni a diligenciar nuevamente el formulario cuando Zarpi ya haya recibido información suficiente para identificar y tramitar la PQR.",
+   "Cuando una solicitud sea recibida por correo, WhatsApp, Chat u otro canal, Zarpi deberá incorporarla al sistema centralizado y asignarle el correspondiente radicado.",
+   "Las solicitudes respetuosas serán recibidas y radicadas aunque Zarpi considere que no es competente para resolverlas o que la responsabilidad principal corresponde a una Contraparte.",
+   {
+    "subtitulo": "44.2. Radicación y constancia de recepción"
+   },
+   "Al recibir una PQR, Zarpi generará una constancia que contendrá, como mínimo:",
+   [
+    "Número único de radicado.",
+    "Fecha y hora de recepción.",
+    "Canal utilizado.",
+    "Nombre o identificación suministrada por el solicitante.",
+    "Categoría inicial de la solicitud.",
+    "Operación o transacción relacionada, cuando aplique.",
+    "Medio mediante el cual se enviará la respuesta.",
+    "Mecanismo para consultar su estado."
+   ],
+   "La constancia será enviada automáticamente o, a más tardar, dentro del día hábil siguiente a la recepción.",
+   "La falta de alguno de los datos solicitados no impedirá la radicación. Cuando la información resulte indispensable para responder, Zarpi solicitará su complementación de manera clara y oportuna.",
+   {
+    "subtitulo": "44.3. Información mínima"
+   },
+   "El formulario permitirá al Usuario suministrar:",
+   [
+    "Nombre o razón social.",
+    "Número de identificación o NIT.",
+    "Correo electrónico y teléfono.",
+    "Calidad en la que actúa: Comprador, Empresa Importadora, Vendedor, Empresa Maquiladora, Usuario Pagador u otra.",
+    "Tipo de solicitud.",
+    "Módulo relacionado.",
+    "Número de Solicitud, Propuesta, Acuerdo de Operación, pago o transacción, cuando exista.",
+    "Descripción de los hechos.",
+    "Petición concreta.",
+    "Contraparte relacionada.",
+    "Documentos, fotografías, videos, comprobantes y demás Evidencias.",
+    "Medio preferido para recibir la respuesta."
+   ],
+   "El formulario no exigirá iniciar sesión en una cuenta de Google ni solicitará información que no resulte necesaria para tramitar la solicitud.",
+   {
+    "subtitulo": "44.4. Clasificación y responsable"
+   },
+   "Zarpi clasificará las solicitudes de acuerdo con su naturaleza:",
+   "Peticiones sobre la Plataforma o Servicios Propios de Zarpi. Serán respondidas directamente por Zarpi.",
+   "Reclamaciones sobre mercancías, importaciones, liquidaciones, ventas mayoristas o servicios de maquila. Serán trasladadas a la Contraparte responsable, sin perjuicio de que Zarpi responda por los aspectos relacionados con sus propias obligaciones.",
+   "Reclamaciones mixtas. Cuando la solicitud involucre obligaciones de Zarpi y de una Contraparte, cada una deberá responder por los asuntos bajo su responsabilidad. Zarpi coordinará la trazabilidad de las respuestas para evitar que el Usuario sea obligado a presentar nuevamente su reclamación.",
+   "Solicitudes relacionadas con pagos de Servicios Propios de Zarpi. Serán atendidas directamente por Zarpi y, cuando corresponda, gestionadas con Epayco o con la respectiva entidad financiera.",
+   "Consultas o reclamos de datos personales. Serán remitidos al área encargada de protección de datos y tramitados conforme a la Política de Tratamiento de Datos Personales.",
+   "Reportes de fraude, suplantación o incidentes de seguridad. Tendrán atención prioritaria y podrán dar lugar a medidas preventivas sobre Cuentas, publicaciones, pagos u Operaciones.",
+   "Las Contrapartes deberán autorizar en su Contrato de Vinculación que Zarpi reciba y traslade las reclamaciones relacionadas con sus Operaciones. El traslado no convierte a Zarpi en responsable de la mercancía o servicio reclamado.",
+   {
+    "subtitulo": "44.5. Traslado a la Contraparte"
+   },
+   "Cuando una reclamación corresponda a una Empresa Importadora, Vendedor o Empresa Maquiladora, Zarpi la trasladará, junto con sus soportes, a más tardar dentro del día hábil siguiente a su radicación.",
+   "La Contraparte deberá:",
+   [
+    "Acusar recibo.",
+    "Revisar los hechos y Evidencias.",
+    "Solicitar oportunamente la información estrictamente necesaria.",
+    "Presentar una respuesta clara, completa y sustentada.",
+    "Proponer y ejecutar la solución que corresponda.",
+    "Cargar en la Plataforma la respuesta y las pruebas que la soporten."
+   ],
+   "El traslado no suspenderá el término aplicable al Usuario. Zarpi deberá realizar seguimiento y dejar constancia de los requerimientos enviados a la Contraparte.",
+   {
+    "subtitulo": "44.6. Términos de respuesta"
+   },
+   "Las PQR generales serán respondidas de fondo dentro de los quince días hábiles siguientes a su recepción, salvo que exista un término legal o contractual especial.",
+   "Se aplicarán los siguientes términos:",
+   [
+    "Peticiones generales y reclamaciones de consumidores: quince días hábiles.",
+    "Solicitudes de información o documentos que se tramiten como derecho de petición: diez días hábiles.",
+    "Consultas sobre datos personales: diez días hábiles, prorrogables hasta por cinco días hábiles adicionales, previa información al titular.",
+    "Reclamos de corrección, actualización, supresión o incumplimiento en materia de datos personales: quince días hábiles, prorrogables hasta por ocho días hábiles adicionales, previa información al titular.",
+    "Reclamaciones relacionadas con pagos procesados mediante el comercio Epayco de Zarpi: máximo cinco días hábiles para su atención y gestión con la pasarela.",
+    "Reportes urgentes de fraude, suplantación, acceso no autorizado o instrucciones de pago sospechosas: atención prioritaria desde su recepción, sin perjuicio del término para emitir la respuesta definitiva."
+   ],
+   "Los términos se contarán a partir del día hábil siguiente a la recepción de la solicitud completa, sin perjuicio de la obligación de radicar inmediatamente las solicitudes incompletas.",
+   "Cuando excepcionalmente no sea posible responder dentro del término y la ley permita una ampliación, Zarpi informará antes de su vencimiento los motivos de la demora y la fecha en que emitirá la respuesta.",
+   "La ampliación no podrá utilizarse para desconocer los términos especiales en materia de consumo, protección de datos o pagos.",
+   {
+    "subtitulo": "44.7. Contenido de la respuesta"
+   },
+   "La respuesta deberá ser clara, completa, congruente y referirse de manera concreta a cada una de las peticiones formuladas.",
+   "Deberá contener:",
+   [
+    "Identificación del radicado.",
+    "Resumen de los hechos.",
+    "Evidencias revisadas.",
+    "Determinación adoptada.",
+    "Fundamentos contractuales o legales aplicables.",
+    "Solución ofrecida, cuando corresponda.",
+    "Plazo y responsable de ejecutar la solución.",
+    "Canales para solicitar aclaraciones o controvertir la respuesta.",
+    "Información sobre las autoridades competentes a las que puede acudir el Usuario, cuando resulte aplicable."
+   ],
+   "Una respuesta automática, el simple traslado a la Contraparte o la indicación de que Zarpi no es responsable no se considerará respuesta de fondo respecto de los asuntos que se encuentren bajo el control de Zarpi.",
+   {
+    "subtitulo": "44.8. Reclamaciones de Usuarios Pagadores"
+   },
+   "Cuando la reclamación se relacione con un pago de un Servicio Propio procesado mediante Epayco, Zarpi:",
+   [
+    "Identificará la transacción.",
+    "Verificará su estado directamente en la pasarela.",
+    "Conservará la factura, aceptación, comprobantes y Evidencias de prestación del servicio.",
+    "Responderá al Usuario Pagador dentro de un máximo de cinco días hábiles.",
+    "Tramitará con Epayco las reversiones, devoluciones o contracargos que resulten procedentes.",
+    "Atenderá los requerimientos de la pasarela y de las entidades financieras."
+   ],
+   "Las reclamaciones relacionadas con pagos de mercancías deberán dirigirse principalmente contra la Contraparte que recibió el dinero. Zarpi deberá facilitar su radicación y traslado cuando la Operación se haya originado mediante la Plataforma.",
+   {
+    "subtitulo": "44.9. Conservación y seguimiento"
+   },
+   "Zarpi conservará el radicado, solicitud, anexos, comunicaciones, traslados, respuestas, constancias de envío y Evidencias de cumplimiento durante los términos legales aplicables.",
+   "El Usuario podrá consultar el estado de su solicitud mediante el enlace, código de seguimiento o canal informado en la constancia de radicación.",
+   "Los estados mínimos serán:",
+   [
+    "Recibida.",
+    "En revisión.",
+    "Trasladada a la Contraparte.",
+    "Pendiente de información.",
+    "En gestión.",
+    "Respondida.",
+    "En ejecución de la solución.",
+    "Cerrada."
+   ],
+   "El cierre administrativo de una PQR solo procederá cuando se haya emitido la respuesta y se haya dejado constancia de su envío. Si la solución requiere una actuación posterior, la solicitud permanecerá en seguimiento hasta su cumplimiento."
+  ]
+ },
+ {
+  "titulo": "Ley aplicable y solución de controversias",
+  "bloques": [
+   "Estos Términos se rigen por las leyes de Colombia. Las partes procurarán resolver directamente las diferencias. Si no hay acuerdo, podrán acudir a las autoridades y jueces competentes. Los consumidores conservan el derecho de acudir a la Superintendencia de Industria y Comercio sin que se les impongan barreras contractuales."
+  ]
+ },
+ {
+  "titulo": "Vigencia",
+  "bloques": [
+   "Estos Términos rigen desde la fecha de publicación indicada en la Plataforma y sustituyen las versiones anteriores respecto de usos posteriores a su entrada en vigor. Las Operaciones ya celebradas conservan las condiciones particulares aceptadas, salvo normas imperativas o acuerdos válidos posteriores."
+  ]
+ }
+]

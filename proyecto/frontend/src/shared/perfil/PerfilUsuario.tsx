@@ -245,8 +245,8 @@ function CambiarContrasena() {
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
     if (!actual) return setError("Escribe tu contraseña actual.");
-    if (nueva.length < 9 || !/[A-Za-z]/.test(nueva) || !/\d/.test(nueva)) {
-      return setError("La nueva contraseña debe tener al menos 9 caracteres, una letra y un número.");
+    if (nueva.length < 8 || !/[A-Za-z]/.test(nueva) || !/\d/.test(nueva)) {
+      return setError("La nueva contraseña debe tener al menos 8 caracteres, una letra y un número.");
     }
     if (nueva !== confirmar) return setError("Las contraseñas nuevas no coinciden.");
     setError(null);
@@ -270,7 +270,7 @@ function CambiarContrasena() {
         <Campo etiqueta="Contraseña actual">
           <input type={tipo} value={actual} onChange={(e) => setActual(e.target.value)} autoComplete="current-password" className={CLASE_INPUT} />
         </Campo>
-        <Campo etiqueta="Nueva contraseña" ayuda="Mínimo 9 caracteres, con letras y números.">
+        <Campo etiqueta="Nueva contraseña" ayuda="Mínimo 8 caracteres, con letras y números.">
           <input type={tipo} value={nueva} onChange={(e) => setNueva(e.target.value)} autoComplete="new-password" className={CLASE_INPUT} />
         </Campo>
         <Campo etiqueta="Repite la nueva">

@@ -1,3 +1,4 @@
+import { AvisoPrivacidad } from "@shared/legal/components/InformacionLegal";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { CheckCircle2, ChevronLeft, Loader2, Moon, Sun } from "lucide-react";
 
@@ -187,6 +188,8 @@ export function FormularioListaEspera({ plan, producto, prefill, aviso, encabeza
         <input type="checkbox" checked={aceptoDatos} onChange={(e) => setAceptoDatos(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary" />
         <span>Autorizo el tratamiento de mis datos personales según la <button type="button" onClick={onPoliticaDatos} className="font-medium text-primary underline-offset-2 hover:underline dark:text-accent">Política de Tratamiento de Datos</button>.</span>
       </label>
+
+      <AvisoPrivacidad finalidad="avisarte cuando abra y entender qué quieres importar" onPolicy={onPoliticaDatos} />
 
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <button type="submit" disabled={enviando}

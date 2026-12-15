@@ -3,7 +3,6 @@ import { CheckCircle2, ExternalLink, Tag, Receipt, Paperclip, UserRound } from "
 
 import { Quote } from "@/types/quote";
 
-import type { LegalPage } from "@shared/legal/types";
 
 import { Button, Card } from "@shared/ui/design-system";
 
@@ -20,19 +19,11 @@ import { abrirArchivoEnPestana } from "@/utils/abrir-archivo";
 import { PerfilPublicoCotizanteCard } from "@apps/importaciones/features/cotizante/PerfilPublicoCotizanteCard";
 import { TierBadge } from "@apps/importaciones/features/cotizante/TierBadge";
 
-import { RUTA_RESTABLECER, type Screen } from "@/app/rutas";
+import { RUTA_RESTABLECER } from "@/app/rutas";
 
 const RESET_PASSWORD_PATH = RUTA_RESTABLECER;
 /** Producto de Tendencias que un visitante quiso cotizar antes de registrarse. */
 const CLAVE_PREFILL_PENDIENTE = "zarpi:prefill-pendiente";
-/** Pantalla (y por tanto URL) de cada documento legal. */
-const PANTALLA_LEGAL: Record<LegalPage, Screen> = {
-  data: "policy-data",
-  terms: "policy-terms",
-  payments: "policy-payments",
-  planes: "policy-planes",
-};
-
 import { Modal } from "@shared/ui/kit/Modal";
 import { GaleriaFotosProducto } from "@apps/importaciones/features/quotes/components/GaleriaFotosProducto";
 import { findCustomFieldValue } from "@/utils/profile";

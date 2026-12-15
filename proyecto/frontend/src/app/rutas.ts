@@ -24,6 +24,7 @@ export type Screen =
   | "policy-data"
   | "policy-terms"
   | "policy-payments"
+  | "policy-cookies"
   | "policy-planes"
   | "planes-inscripcion"
   | "lista-espera"
@@ -151,6 +152,7 @@ export const RUTAS: Ruta[] = [
   { screen: "policy-data", path: "/politica-de-datos" },
   { screen: "policy-terms", path: "/terminos" },
   { screen: "policy-payments", path: "/politica-de-pagos" },
+  { screen: "policy-cookies", path: "/politica-de-cookies" },
   { screen: "policy-planes", path: "/condiciones-de-los-planes" },
   // Inscripción a un plan (pública): /planes/inscripcion?plan=importador
   { screen: "planes-inscripcion", path: "/planes/inscripcion" },
