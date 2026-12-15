@@ -44,7 +44,7 @@ export const HELP_SUPPORT_CONTENT: Record<HelpRole, HelpSupportRoleContent> = {
     ],
     tips: [
       "Completa siempre la cantidad y la ciudad de entrega antes de publicar.",
-      "Usa el chat para pedir aclaraciones tecnicas sin perder el hilo de la cotizacion.",
+      "Haz tus preguntas desde el detalle de cada propuesta antes de elegir: el chat se abre cuando la importadora confirma.",
       "Revisa respuestas y ordena por ajuste a precio objetivo y plazo.",
     ],
   },
@@ -115,7 +115,7 @@ export const HELP_SUPPORT_CONTENT: Record<HelpRole, HelpSupportRoleContent> = {
     tips: [
       "Revisa diariamente cotizaciones disponibles para no perder ventanas de negocio.",
       "Antes de enviar propuesta valida MOQ, plazo y condiciones de personalizacion.",
-      "En negociacion usa mensajes cortos con hitos claros para acelerar decisiones.",
+      "Responde a tiempo las preguntas del comprador sobre tu propuesta: las lee antes de elegir.",
     ],
   },
 };
