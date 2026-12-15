@@ -358,15 +358,62 @@ export function sumarDias(dias: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** Cómo termina la entrega, en las palabras del diseño. */
-export function resumenEntrega(f: FormularioPropuestaLeido, empresa: string): string {
+/**
+ * Hasta dónde llega el precio, en las palabras que lee el comprador. Mismas
+ * frases que `texto_entrega` del backend.
+ */
+export function resumenEntrega(f: FormularioPropuestaLeido): string {
   if (f.entrega_modo === "cliente") {
-    const aprox = f.flete_aprox_cop && f.flete_aprox_cop > 0 ? `, aprox. ${pesos(f.flete_aprox_cop)}` : "";
-    return `Puesto en la bodega de ${empresa} en ${f.bodega_ciudad}. A ${f.ciudad_destino} va por transportadora y el flete lo pagas al recibir${aprox}.`;
+    const flete = f.flete_aprox_cop && f.flete_aprox_cop > 0
+      ? `el flete, aprox. ${pesos(f.flete_aprox_cop)}, lo pagas al recibir`
+      : "el flete lo pagas al recibir";
+    return `Puesto en la bodega de la importadora en ${f.bodega_ciudad}. Hasta ${f.ciudad_destino} va por transportadora; ${flete}.`;
   }
-  return f.entrega_modo === "fijo"
-    ? `Entregado en ${f.ciudad_destino}. El valor de la entrega va en el total.`
-    : `Entregado en ${f.ciudad_destino}, incluido en el total.`;
+  if (f.entrega_modo === "fijo") {
+    return `Entrega en tu dirección en ${f.ciudad_destino}${f.entrega_valor_cop ? ` por ${pesos(f.entrega_valor_cop)}` : ""}, que va en la factura.`;
+  }
+  return `Entrega en tu dirección en ${f.ciudad_destino}, todo incluido.`;
+}
+
+/** La entrega en dos palabras, para listas. */
+export function entregaCorta(f: FormularioPropuestaLeido): string {
+  return f.entrega_modo === "cliente" ? `Bodega ${f.bodega_ciudad}` : "Tu dirección";
+}
+
+/** Si pasó el último día para elegirla (hora de Colombia). */
+export function estaVencida(d: DatosPropuesta): boolean {
+  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  return Boolean(d.vigencia_hasta) && d.vigencia_hasta.slice(0, 10) < hoy;
+}
+
+/** Los pagos acordados con su valor; el último ajusta el redondeo, como en la operación. */
+export function pagosDe(d: DatosPropuesta): Array<{ nombre: string; porcentaje: string; cuando: string; condicion: string; monto: number }> {
+  const hitos = d.formulario.hitos_pago ?? [];
+  let resto = d.totales.total_cop;
+  return hitos.map((hito, i) => {
+    const monto = i === hitos.length - 1 ? resto : Math.round((d.totales.total_cop * hito.porcentaje) / 100);
+    resto -= monto;
+    return {
+      nombre: hito.nombre,
+      porcentaje: `${numeroCorto(hito.porcentaje, 2)} %`,
+      cuando: ESTADOS_HITO_PAGO.find((e) => e.value === hito.estado_condicion)?.label ?? hito.estado_condicion,
+      condicion: hito.condicion,
+      monto,
+    };
+  });
+}
+
+/** «2 etapas», o la forma de pago de la empresa si la propuesta no define etapas. */
+export function etapasDePago(d: DatosPropuesta): string {
+  const n = d.formulario.hitos_pago?.length ?? 0;
+  return n ? `${n} ${n === 1 ? "etapa" : "etapas"}` : formaPago(d.condiciones.forma_pago);
+}
+
+export function textoRegistros(f: FormularioPropuestaLeido): string {
+  if (!f.requiere_permisos) return "No necesita.";
+  return `Necesita ${f.permiso_cual || "un permiso"}. ${f.permiso_gestiona === "importadora"
+    ? "Lo gestiona la importadora y está incluido."
+    : "Lo gestionas tú, por tu cuenta."}`;
 }
 
 /** Qué incluye y qué no, para la tarjeta del cliente. */
@@ -378,7 +425,7 @@ export function incluyeYNo(d: DatosPropuesta): { incluye: string[]; noIncluye: s
   else noIncluye.push("seguro");
   incluye.push("nacionalización");
   if (f.requiere_permisos && f.permiso_cual) {
-    (f.permiso_gestiona === "importadora" ? incluye : noIncluye).push(f.permiso_cual.toLowerCase());
+    (f.permiso_gestiona === "importadora" ? incluye : noIncluye).push(f.permiso_cual);
   }
   if (f.entrega_modo === "cliente") noIncluye.push(`el flete de ${f.bodega_ciudad} a ${f.ciudad_destino}`);
   else incluye.push(`entrega en ${f.ciudad_destino}`);

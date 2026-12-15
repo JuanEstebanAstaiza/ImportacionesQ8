@@ -15,9 +15,7 @@ import { Modal } from "@shared/ui/kit/Modal";
 // De este archivo ya solo se usan las buenas prácticas por rol: la FAQ vive
 // ahora en la base de datos, mantenida por el equipo de soporte.
 
-import { businessService, type BackendPropuesta, type MotivoEleccion } from "@/services/business.service";
-
-import { leerPropuesta, pesos as pesosCop, textoLibre } from "@apps/importaciones/features/propuestas/calculo";
+import { businessService } from "@/services/business.service";
 
 import { sellosTierVisibles, TierBadge } from "@apps/importaciones/features/cotizante/TierBadge";
 
@@ -332,102 +330,3 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
     </div>
   );
 }
-
-// Qué cubre el precio según el incoterm, en palabras del comprador.
-const INCOTERM_INCLUYE: Record<string,string> = {
-  EXW:"Mercancía en fábrica; tú pones el transporte",
-  FCA:"Entregada al transportista en origen",
-  FOB:"Puesta en el barco en origen; flete y seguro aparte",
-  CFR:"Flete hasta el puerto de destino; seguro aparte",
-  CIF:"Flete y seguro hasta el puerto de destino",
-  CPT:"Transporte pagado hasta destino; seguro aparte",
-  CIP:"Transporte y seguro pagados hasta destino",
-  DAP:"Hasta tu puerta, sin impuestos de importación",
-  DPU:"Descargada en destino, sin impuestos",
-  DDP:"Puerta a puerta con impuestos y nacionalización",
-};
-
-/** Las observaciones de una propuesta: texto libre o el JSON del formulario de respuesta. */function leerCondicionesPropuesta(texto: string | null | undefined): { descripcion: string; ventajas: string; detalles: string[] } {
-  const vacio = { descripcion: "", ventajas: "", detalles: [] as string[] };
-  if (!texto) return vacio;
-  // Propuesta rápida (precio cerrado en pesos): su detalle completo está en la
-  // tarjeta del chat; aquí basta la nota y lo esencial.
-  const nueva = leerPropuesta(texto);
-  if (nueva) {
-    const f = nueva.formulario;
-    
-    const detalles = [
-      f.entrega_modo === "cliente"
-        ? `Puesto en ${f.bodega_ciudad}; flete a ${f.ciudad_destino} a cargo del cliente`
-        : `Entregado en ${f.ciudad_destino}`,
-
-      f.requiere_permisos && f.permiso_cual
-        ? `${f.permiso_cual} (${
-            f.permiso_gestiona === "importadora"
-              ? "incluido"
-              : "lo gestiona el cliente"
-          })`
-        : "",
-
-      `Válida hasta ${new Date(`${nueva.vigencia_hasta}T12:00:00`).toLocaleDateString(
-        "es-CO",
-        { day: "numeric", month: "short" }
-      )}`,
-    ].filter(Boolean);
-
-    return {
-      descripcion: f.nota || "",
-      ventajas: "",
-      detalles,
-    };
-
-  }
-  try {
-    const datos = JSON.parse(texto) as Record<string, unknown>;
-    if (datos && typeof datos === "object" && datos.schema === "create-response-v1") {
-      const campo = (clave: string) => (typeof datos[clave] === "string" ? String(datos[clave]).trim() : "");
-      const detalles = [
-        campo("moq") && `MOQ ${campo("moq")}`,
-        campo("port") && `Puerto ${campo("port")}`,
-        campo("productionTime") && `Producción ${campo("productionTime")}`,
-        campo("shippingTime") && `Envío ${campo("shippingTime")}`,
-      ].filter(Boolean) as string[];
-      return { descripcion: campo("description"), ventajas: campo("advantages"), detalles };
-    }
-  } catch {
-    // Texto libre.
-  }
-  return { ...vacio, descripcion: textoLibre(texto) };
-}
-
-/**
- * Precio de una propuesta para comparar. Las del formato nuevo son un precio
- * cerrado en pesos con IVA; las anteriores conservan la moneda original.
- */
-function PrecioPropuesta({ propuesta, tamano = "sm" }: { propuesta: BackendPropuesta; tamano?: "sm" | "base" }) {
-  const nueva = leerPropuesta(propuesta.condiciones_adicionales);
-  const clase = clsx("font-semibold", tamano === "base" ? "text-base" : "text-sm");
-  if (nueva) {
-    return (
-      <>
-        <p className={clase}>{pesosCop(nueva.totales.total_cop)}</p>
-        <p className="text-[11px] text-muted-foreground">con IVA · {pesosCop(nueva.totales.unitario_cop)} por unidad</p>
-      </>
-    );
-  }
-  return (
-    <>
-      <p className={clase}>USD {propuesta.precio_ofrecido_usd.toLocaleString("es-CO")}</p>
-      <p className="text-[11px] text-muted-foreground">Moneda original; sin conversión exacta a COP.</p>
-    </>
-  );
-}
-
-const MOTIVOS_ELECCION: { clave: MotivoEleccion; etiqueta: string; ayuda: string }[] = [
-  { clave: "precio", etiqueta: "Precio", ayuda: "Me salió mejor en costo" },
-  { clave: "tiempo", etiqueta: "Tiempo de entrega", ayuda: "Llega antes" },
-  { clave: "condiciones", etiqueta: "Condiciones", ayuda: "Lo que incluye, pagos, garantías" },
-  { clave: "otro", etiqueta: "Otro motivo", ayuda: "Confianza, atención, recomendación..." },
-];
-
-

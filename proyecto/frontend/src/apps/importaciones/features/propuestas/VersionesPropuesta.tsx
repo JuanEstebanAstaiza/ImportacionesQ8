@@ -6,7 +6,7 @@ import { Button } from "@shared/ui/design-system";
 import { Modal } from "@shared/ui/kit/Modal";
 import { businessService, type PropuestaVersion } from "@/services/business.service";
 import { formatFechaColombia } from "@/utils/format";
-import { ESTADOS_HITO_PAGO, leerPropuesta, pesos, resumenEmpaque } from "@apps/importaciones/features/propuestas/calculo";
+import { ESTADOS_HITO_PAGO, leerPropuesta, pesos, resumenEmpaque, resumenEntrega } from "@apps/importaciones/features/propuestas/calculo";
 
 /**
  * Historial de versiones de una propuesta: la actual y cada versión anterior a
@@ -71,7 +71,7 @@ function resumir(v: PropuestaVersion): Resumen {
     cantidad: (v.cantidad ?? f.cantidad).toLocaleString("es-CO"),
     empaque: empaque ? `${empaque.total} (${empaque.caja})` : "—",
     minimo: empaque?.minimo ?? "—",
-    entrega: f.entrega_modo === "cliente" ? `Puesto en ${f.bodega_ciudad}; flete a cargo del cliente` : `Entregado en ${f.ciudad_destino}`,
+    entrega: resumenEntrega(f),
     pagos: (f.hitos_pago ?? []).map((h) => `${h.porcentaje} % ${etapa(h.estado_condicion).toLowerCase()}`).join(" · ") || "—",
     vigencia: new Date(`${datos.vigencia_hasta}T12:00:00`).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" }),
     nota: f.nota || "",

@@ -27,7 +27,7 @@ from models.aclaracion_cotizacion import AclaracionCotizacion
 from models.importador import Importador
 from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in, requiere
 from utils.categorias import categoria_en
-from services.formulario_propuesta import proyectar_condiciones_adicionales
+from services.formulario_propuesta import incoterm_para, proyectar_condiciones_adicionales
 from services.altas_importadores import filtro_verificacion_vigente
 from services import permisos_empresa
 
@@ -2066,12 +2066,13 @@ async def enviar_borrador_propuesta(
     _validar_cupo_propuestas(db, cotizacion)
 
     # Un borrador se guarda a medias; al comprador no le llega sin el empaque.
-    from services.formulario_propuesta import falta_de_empaque, leer
+    from services.formulario_propuesta import falta_de_empaque, leer, renovar_vigencia
 
     datos_borrador = leer(propuesta_db.condiciones_adicionales)
     falta = falta_de_empaque(datos_borrador.get("formulario") or {}) if datos_borrador else None
     if falta:
         raise HTTPException(status_code=422, detail=falta)
+    propuesta_db.condiciones_adicionales = renovar_vigencia(propuesta_db.condiciones_adicionales)
 
     propuesta_db.estado = EstadoPropuesta.pendiente
     # La fecha que cuenta es la del envío al cliente, no la del borrador.
@@ -2221,7 +2222,7 @@ async def listar_propuestas(
             importador_id=p.importador_id,
             precio_ofrecido_usd=p.precio_ofrecido_usd,
             tiempo_estimado_entrega=p.tiempo_estimado_entrega,
-            incoterm=p.incoterm,
+            incoterm=incoterm_para(p, rol),
             condiciones_adicionales=proyectar_condiciones_adicionales(p.condiciones_adicionales, rol),
             estado=p.estado.value if isinstance(p.estado, EstadoPropuesta) else p.estado,
             creado_por_usuario_id=p.creado_por_usuario_id,
@@ -2416,6 +2417,7 @@ async def no_confirmar_propuesta(
     db.commit()
     db.refresh(propuesta)
     respuesta = PropuestaResponse.model_validate(propuesta)
+    respuesta.incoterm = incoterm_para(propuesta, current_user.get("rol"))
     respuesta.condiciones_adicionales = proyectar_condiciones_adicionales(
         propuesta.condiciones_adicionales, current_user.get("rol")
     )
@@ -2535,6 +2537,19 @@ async def pre_aceptar_propuesta(
             otra_elegida = None
         if otra_elegida:
             raise HTTPException(status_code=409, detail="Ya elegiste otra propuesta. Retira esa elección antes de elegir una distinta.")
+
+    if lado == "solicitante" and solicitud.aceptar and not propuesta.preaceptada_por_solicitante:
+        from services.formulario_propuesta import vencio_el
+
+        vencida = vencio_el(propuesta.condiciones_adicionales)
+        if vencida:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"Esta propuesta venció el {vencida.day}/{vencida.month}/{vencida.year}. "
+                    "Pregúntale a la importadora si puede enviarte una versión nueva."
+                ),
+            )
 
     if lado == "empresa" and (solicitud.motivo_eleccion or solicitud.motivo_detalle):
         raise HTTPException(
@@ -2849,6 +2864,7 @@ async def pre_aceptar_propuesta(
     db.refresh(propuesta)
 
     respuesta = PropuestaResponse.model_validate(propuesta)
+    respuesta.incoterm = incoterm_para(propuesta, current_user.get("rol"))
     respuesta.condiciones_adicionales = proyectar_condiciones_adicionales(
         propuesta.condiciones_adicionales, current_user.get("rol")
     )

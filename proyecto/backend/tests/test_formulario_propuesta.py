@@ -7,7 +7,7 @@ Sin migración: el formulario y sus totales van como JSON en
 ciudad de entrega en el JSON de campos de la cotización.
 """
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -27,6 +27,7 @@ from services.formulario_propuesta import (
     calcular,
     calcular_empaque,
     proyectar_datos_propuesta,
+    texto_entrega,
 )
 from utils.security import hash_password
 
@@ -477,6 +478,84 @@ def test_la_solicitud_de_pago_pide_el_anticipo_y_no_el_total(client, db_session,
         Notificacion.usuario_id == cliente.id, Notificacion.titulo == "Orden generada: anticipo pendiente",
     ).one()
     assert "Realiza el pago del anticipo (50 %) de $10.682.392 COP" in aviso.mensaje
+
+
+def test_frases_de_entrega():
+    base = {"bodega_ciudad": "Cali", "ciudad_destino": "Bogotá"}
+    assert texto_entrega({**base, "entrega_modo": "incluida"}) == "Entrega en tu dirección en Bogotá, todo incluido."
+    assert texto_entrega({**base, "entrega_modo": "fijo", "entrega_valor_cop": 350000}) == (
+        "Entrega en tu dirección en Bogotá por $350.000, que va en la factura.")
+    cliente = "Puesto en la bodega de la importadora en Cali. Hasta Bogotá va por transportadora; "
+    assert texto_entrega({**base, "entrega_modo": "cliente", "flete_aprox_cop": 220000}) == (
+        cliente + "el flete, aprox. $220.000, lo pagas al recibir.")
+    assert texto_entrega({**base, "entrega_modo": "cliente"}) == cliente + "el flete lo pagas al recibir."
+
+
+def test_el_comprador_ve_el_valor_de_la_entrega_y_no_la_sigla(client, escenario):
+    _, dueño, _, cliente, cotizacion = escenario
+    assert _configurar_pago(client, dueño).status_code == 200
+    r = client.post("/propuestas", headers=auth_headers_for(dueño), json={
+        "cotizacion_id": cotizacion.id,
+        "formulario": {**FORMULARIO, "entrega_modo": "fijo", "entrega_valor_cop": 350000},
+    })
+    assert r.status_code == 201, r.text
+    vista = client.get(f"/cotizaciones/{cotizacion.id}/propuestas", headers=auth_headers_for(cliente))
+    assert "DDP" not in vista.text and vista.json()[0]["incoterm"] is None
+    assert json.loads(vista.json()[0]["condiciones_adicionales"])["formulario"]["entrega_valor_cop"] == 350000
+    elegida = client.post(f"/propuestas/{r.json()['id']}/pre-aceptar", json={"aceptar": True},
+                          headers=auth_headers_for(cliente))
+    assert elegida.status_code == 200 and "DDP" not in elegida.text
+
+
+def _vencer(db, propuesta_id, dias=1):
+    from services.tendencias_calculo import hoy_bogota
+
+    propuesta = db.query(Propuesta).filter(Propuesta.id == propuesta_id).one()
+    datos = json.loads(propuesta.condiciones_adicionales)
+    datos["vigencia_hasta"] = (hoy_bogota() - timedelta(days=dias)).isoformat()
+    propuesta.condiciones_adicionales = json.dumps(datos, ensure_ascii=False)
+    db.commit()
+
+
+def test_una_propuesta_vencida_no_se_elige(client, db_session, escenario):
+    _, dueño, _, cliente, cotizacion = escenario
+    assert _configurar_pago(client, dueño).status_code == 200
+    cuerpo = {"cotizacion_id": cotizacion.id, "formulario": FORMULARIO}
+    propuesta_id = client.post("/propuestas", headers=auth_headers_for(dueño), json=cuerpo).json()["id"]
+
+    def elegir(quien=cliente, aceptar=True):
+        return client.post(f"/propuestas/{propuesta_id}/pre-aceptar", json={"aceptar": aceptar},
+                           headers=auth_headers_for(quien))
+
+    _vencer(db_session, propuesta_id)
+    r = elegir()
+    assert r.status_code == 409 and "venció el" in r.json()["detail"], r.text
+    # El último día todavía sirve.
+    _vencer(db_session, propuesta_id, dias=0)
+    assert elegir().status_code == 200
+    assert elegir(aceptar=False).status_code == 200
+    # Una versión nueva vuelve a correr el plazo.
+    _vencer(db_session, propuesta_id)
+    assert client.put(f"/propuestas/{propuesta_id}", headers=auth_headers_for(dueño), json=cuerpo).status_code == 200
+    assert elegir().status_code == 200
+    # Elegida a tiempo, la empresa la puede confirmar aunque venza después.
+    _vencer(db_session, propuesta_id)
+    assert elegir(quien=dueño).status_code == 200
+
+
+def test_la_vigencia_cuenta_desde_el_envio_y_no_desde_el_borrador(client, db_session, escenario):
+    from services.tendencias_calculo import hoy_bogota
+
+    _, dueño, _, _, cotizacion = escenario
+    assert _configurar_pago(client, dueño).status_code == 200
+    headers = auth_headers_for(dueño)
+    borrador = client.post("/propuestas/borrador", headers=headers,
+                           json={"cotizacion_id": cotizacion.id, "formulario": FORMULARIO}).json()
+    _vencer(db_session, borrador["id"], dias=10)
+    r = client.post(f"/propuestas/{borrador['id']}/enviar", headers=headers)
+    assert r.status_code == 200, r.text
+    assert json.loads(r.json()["condiciones_adicionales"])["vigencia_hasta"] == (
+        hoy_bogota() + timedelta(days=15)).isoformat()
 
 
 def test_la_ciudad_de_entrega_viaja_con_la_cotizacion(client, db_session, escenario):

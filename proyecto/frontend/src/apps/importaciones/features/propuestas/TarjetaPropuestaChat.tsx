@@ -5,14 +5,15 @@ import { clsx } from "clsx";
 import {
   dolares,
   DOCUMENTOS_AL_CLIENTE,
-  ESTADOS_HITO_PAGO,
   fechaCorta,
   formaPago,
   incluyeYNo,
   lineasCondiciones,
+  pagosDe,
   pesos,
   resumenEmpaque,
   resumenEntrega,
+  textoRegistros,
   textoTiempo,
   type DatosPropuesta,
 } from "./calculo";
@@ -102,21 +103,15 @@ export function TarjetaPropuestaChat({ datos, esCliente, reemplazada, onElegir, 
             {empaque.total}. {empaque.caja}.{empaque.minimo && ` El proveedor vende desde ${empaque.minimo}.`}
           </Fila>
         )}
-        <Fila titulo="Entrega">{resumenEntrega(f, empresa)}</Fila>
+        <Fila titulo="Entrega">{resumenEntrega(f)}</Fila>
         <Fila titulo="Tiempo">{textoTiempo(f)}.</Fila>
         <Fila titulo="Pago">
-          {f.hitos_pago?.length
-            ? f.hitos_pago.map((hito) => {
-              const estado = ESTADOS_HITO_PAGO.find((item) => item.value === hito.estado_condicion)?.label || hito.estado_condicion;
-              return `${hito.nombre}: ${hito.porcentaje} % · ${estado} · ${hito.condicion}`;
-            }).join("; ")
-            : formaPago(d.condiciones.forma_pago)}
+          {pagosDe(d).map((pago) => `${pago.nombre}: ${pago.porcentaje} · ${pago.cuando} · ${pago.condicion}`).join("; ")
+            || formaPago(d.condiciones.forma_pago)}.
           {" "}Solo a la cuenta de {empresa} que ves en Zarpi.
         </Fila>
         <Fila titulo="Permisos">
-          {f.requiere_permisos
-            ? `Requiere ${f.permiso_cual}. ${f.permiso_gestiona === "importadora" ? `La gestiona ${empresa} y está incluida.` : "La gestionas tú, por tu cuenta."}`
-            : "No requiere registros ni permisos especiales."}
+          {textoRegistros(f)}
         </Fila>
         {f.descargue && <Fila titulo="Descargue">{f.descargue}</Fila>}
         {f.responsable_operativo && <Fila titulo="Responsable operativo">{f.responsable_operativo}</Fila>}

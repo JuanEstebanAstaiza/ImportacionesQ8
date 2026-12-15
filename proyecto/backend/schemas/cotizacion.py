@@ -512,7 +512,8 @@ class PropuestaResponse(BaseModel):
     importador_id: str
     precio_ofrecido_usd: float
     tiempo_estimado_entrega: str
-    incoterm: str
+    # Vacío para el comprador en las propuestas del formulario nuevo.
+    incoterm: Optional[str] = None
     condiciones_adicionales: Optional[str]
     estado: str  # "borrador", "pendiente", "aceptada", "rechazada"
     creado_por_usuario_id: Optional[str] = None

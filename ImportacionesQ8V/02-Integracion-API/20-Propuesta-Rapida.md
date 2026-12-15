@@ -63,7 +63,7 @@ Son los mismos endpoints de antes. Ahora aceptan `formulario`:
 **Lo que guarda el servidor:**
 - `precio_ofrecido_usd`: el total convertido a USD con la TRM de la propuesta. Lo que ya suma en USD (métricas, tier, panel) sigue funcionando.
 - `tiempo_estimado_entrega`: «De 40 a 50 días desde el anticipo, marítimo».
-- `incoterm`: `DDP`, porque el precio queda puesto en Colombia y nacionalizado.
+- `incoterm`: `DDP`, porque el precio queda puesto en Colombia y nacionalizado. Es un dato interno: al comprador la API le responde `null` y ninguna pantalla ni el PDF muestran la sigla.
 - `cantidad`.
 - `condiciones_adicionales`: JSON `{"schema": "propuesta-v2", formulario, totales, empaque, condiciones, vigencia_hasta, variacion_maxima_pct}`.
   - `condiciones` es una **copia** de las condiciones de la empresa en ese momento: si las cambia después, lo ya enviado no cambia.
@@ -84,6 +84,24 @@ Sección 2 del formulario (`SeccionEmpaque.tsx`). Va en el JSON, sin migración.
 - El comprador lo ve en la propuesta, en Comparar, en las versiones y en la operación (`resumenEmpaque`). Con `pide_minimo: false` no se muestra ningún mínimo.
 - Las propuestas anteriores no lo traen (`empaque` ausente): se abren igual y se completan al enviar una versión nueva.
 
+### Entrega, en palabras (desde 2026-12-15)
+
+Una sola frase en todas partes: `resumenEntrega` (`calculo.ts`) y `texto_entrega` (`formulario_propuesta.py`, para el PDF). En listas, `entregaCorta`.
+
+| `entrega_modo` | Frase | Corta |
+|---|---|---|
+| `incluida` | Entrega en tu dirección en {ciudad}, todo incluido. | Tu dirección |
+| `fijo` | Entrega en tu dirección en {ciudad} por ${valor}, que va en la factura. | Tu dirección |
+| `cliente` | Puesto en la bodega de la importadora en {ciudad bodega}. Hasta {ciudad} va por transportadora; el flete, aprox. ${valor}, lo pagas al recibir. | Bodega {ciudad bodega} |
+
+Con «Valor fijo» el comprador ve ahora `entrega_valor_cop`. Las propuestas del formato anterior muestran el significado del incoterm, no la sigla.
+
+### Vigencia (desde 2026-12-15)
+
+- `vigencia_hasta` es el último día para elegirla, en hora de Colombia; ese día todavía sirve.
+- Empieza a contar al enviarla: enviar un borrador o una versión nueva la renueva.
+- Vencida, `POST /propuestas/{id}/pre-aceptar` del comprador responde **409** («Esta propuesta venció el 30/12/2026…») y el botón dice «Propuesta vencida». Si se eligió a tiempo, la importadora puede confirmarla después.
+
 ### Propuesta antes y después de la Conexión
 
 La propuesta se muestra en el detalle de la cotización, no como mensaje en el
@@ -92,8 +110,12 @@ cliente puede elegirla desde ese detalle; la orden y el chat de Conexión aparec
 solo después de que ambas partes confirman. Las preguntas sobre una propuesta
 usan sus endpoints propios y no abren el chat de operación.
 
-El detalle muestra el total con IVA, valor por unidad, entrega, tiempo, pago,
-permisos, qué incluye y qué no, la nota y las condiciones completas. El desglose
+El detalle (`ResponseDetailScreen.tsx` + `DetallePropuesta.tsx`) muestra, en este
+orden: importadora y totales, resumen (entrega, plazo, vigencia y pagos), entrega
+y plazo, pagos por etapas con su valor, empaque, qué incluye y qué no, registros,
+nota y condiciones. «Comparar» y «Elegir esta propuesta» quedan fijos abajo en
+celular y a la derecha en computador. La elección es la misma desde la solicitud
+(`useEleccionPropuesta.tsx`). El desglose
 interno solo se proyecta según las reglas de privacidad vigentes. Los mensajes
 históricos de tipo `propuesta` se conservan para lectura, pero las propuestas
 nuevas no generan tarjetas en el chat.
@@ -159,4 +181,4 @@ La ciudad de entrega es la base de la sección «Entrega» del formulario de la 
 
 ## Pruebas
 
-`tests/test_formulario_propuesta.py`: cálculo del ejemplo, validaciones, condiciones por empresa y permisos, envío y edición sin mensajes ni tarjetas de chat, borrador del asesor, empaque obligatorio solo al enviar, cobro en pesos al cerrar la orden, ciudad de entrega y que la calculadora ya no existe.
+`tests/test_formulario_propuesta.py`: cálculo del ejemplo, validaciones, condiciones por empresa y permisos, envío y edición sin mensajes ni tarjetas de chat, borrador del asesor, empaque obligatorio solo al enviar, frases de entrega, vigencia, sin sigla para el comprador, cobro en pesos al cerrar la orden, ciudad de entrega y que la calculadora ya no existe.

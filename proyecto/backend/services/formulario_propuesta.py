@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import json
 import math
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import List, Literal, Optional
 from decimal import Decimal
 from uuid import uuid4
@@ -357,6 +357,56 @@ def texto_tiempo(f: FormularioPropuesta | dict) -> str:
     return f"De {d['dias_min']} a {d['dias_max']} días desde el anticipo, {VIAS.get(d['via'], d['via'])}"
 
 
+def texto_entrega(f: dict) -> str:
+    """Hasta dónde llega el precio, en las palabras que lee el comprador. Mismas
+    frases que `resumenEntrega` en `calculo.ts`."""
+    ciudad = f.get("ciudad_destino")
+    if f.get("entrega_modo") == "cliente":
+        aprox = f.get("flete_aprox_cop")
+        flete = f"el flete, aprox. {_pesos(aprox)}, lo pagas al recibir" if aprox else "el flete lo pagas al recibir"
+        return (f"Puesto en la bodega de la importadora en {f.get('bodega_ciudad')}. "
+                f"Hasta {ciudad} va por transportadora; {flete}.")
+    if f.get("entrega_modo") == "fijo":
+        valor = f.get("entrega_valor_cop")
+        return f"Entrega en tu dirección en {ciudad}{f' por {_pesos(valor)}' if valor else ''}, que va en la factura."
+    return f"Entrega en tu dirección en {ciudad}, todo incluido."
+
+
+def _vigencia(dias: int) -> str:
+    from services.tendencias_calculo import hoy_bogota
+
+    return (hoy_bogota() + timedelta(days=dias)).isoformat()
+
+
+def renovar_vigencia(texto: Optional[str]) -> Optional[str]:
+    """Los días de vigencia cuentan desde que el comprador recibe la propuesta,
+    no desde que se guardó el borrador."""
+    datos = leer(texto)
+    if not datos:
+        return texto
+    dias = (datos.get("condiciones") or {}).get("vigencia_dias") or CondicionesPropuesta().vigencia_dias
+    return json.dumps({**datos, "vigencia_hasta": _vigencia(int(dias))}, ensure_ascii=False)
+
+
+def vencio_el(texto: Optional[str]) -> Optional[date]:
+    """El último día en que se pudo elegir, si ya pasó (hora de Colombia); None si
+    sigue vigente o es de las anteriores, que no tienen vigencia."""
+    from services.tendencias_calculo import hoy_bogota
+
+    datos = leer(texto)
+    try:
+        hasta = date.fromisoformat(str(datos["vigencia_hasta"])[:10]) if datos else None
+    except (KeyError, ValueError):
+        return None
+    return hasta if hasta and hasta < hoy_bogota() else None
+
+
+def incoterm_para(propuesta, rol: Optional[str]) -> Optional[str]:
+    """El comprador lee qué incluye y dónde recibe, no la sigla. Las propuestas
+    del formato anterior la conservan porque es lo único que dice su alcance."""
+    return None if rol == "solicitante" and leer(propuesta.condiciones_adicionales) else propuesta.incoterm
+
+
 def armar(db: Session, f: FormularioPropuesta, importador_id: str) -> dict:
     """Lo que se guarda en `condiciones_adicionales` y los campos de la propuesta."""
     condiciones = condiciones_de(db, importador_id)
@@ -368,14 +418,13 @@ def armar(db: Session, f: FormularioPropuesta, importador_id: str) -> dict:
     formulario = f.model_dump(mode="json")
     for hito in formulario.get("hitos_pago", []):
         hito["porcentaje"] = float(hito["porcentaje"])
-    vigencia = date.today() + timedelta(days=condiciones.vigencia_dias)
     datos = {
         "schema": ESQUEMA,
         "formulario": formulario,
         "totales": totales,
         "empaque": calcular_empaque(f),
         "condiciones": condiciones.model_dump(),
-        "vigencia_hasta": vigencia.isoformat(),
+        "vigencia_hasta": _vigencia(condiciones.vigencia_dias),
         "variacion_maxima_pct": VARIACION_MAXIMA_PCT,
     }
     return {
@@ -426,7 +475,6 @@ def proyectar_datos_propuesta(datos: dict, rol: Optional[str]) -> dict:
             "logistica_valor",
             "logistica_moneda",
             "trm",
-            "entrega_valor_cop",
             "compartir_desglose_zarpi",
             "mostrar_desglose",
         ):

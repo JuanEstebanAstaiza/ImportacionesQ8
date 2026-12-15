@@ -134,7 +134,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                       <div className="flex-1 min-w-0">
                         <p className="font-medium truncate">{q.product}</p>
                         <p className="text-xs text-muted-foreground">
-                          {q.code} · {leerPropuesta(propuesta.condiciones_adicionales) ? `${pesosCop(leerPropuesta(propuesta.condiciones_adicionales)!.totales.total_cop)} con IVA` : `US$${propuesta.precio_ofrecido_usd}`} · {propuesta.tiempo_estimado_entrega} · {propuesta.incoterm}
+                          {q.code} · {leerPropuesta(propuesta.condiciones_adicionales) ? `${pesosCop(leerPropuesta(propuesta.condiciones_adicionales)!.totales.total_cop)} con IVA` : `US$${propuesta.precio_ofrecido_usd}`} · {propuesta.tiempo_estimado_entrega}
                         </p>
                         {propuesta.confirmar_hasta&&(
                           <p className="text-xs font-medium text-amber-800 dark:!text-accent">Confirma antes del {formatFechaColombia(propuesta.confirmar_hasta)}; si no, la elección se cancela sola.</p>

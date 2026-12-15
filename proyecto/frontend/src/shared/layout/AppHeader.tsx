@@ -115,7 +115,7 @@ export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { us
         )}
         {/* Los créditos son de Importaciones: en otro producto de la suite no aplican. */}
         {authUser?.rol === "solicitante" && (sb?.producto ?? "importaciones") === "importaciones" && sb?.cotizacionesGratisLanzamiento !== false && (
-          <span className="whitespace-nowrap rounded-full border border-border px-2 py-1 text-[11px] font-semibold sm:px-3 sm:text-xs">Cotizar es gratis</span>
+          <span className="hidden whitespace-nowrap rounded-full border border-border px-3 py-1 text-xs font-semibold sm:inline">Cotizar es gratis</span>
         )}
         {authUser?.rol === "solicitante" && (sb?.producto ?? "importaciones") === "importaciones" && sb?.cotizacionesGratisLanzamiento === false && (
           <div className="relative" ref={creditosRef}>
@@ -202,7 +202,7 @@ export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { us
             <p className="text-sm font-medium text-foreground leading-tight">{displayName}</p>
             <p className="text-xs text-muted-foreground leading-tight">{displayCompany}</p>
           </div>
-          <button onClick={profileHandler} title="Editar perfil">
+          <button onClick={profileHandler} title="Editar perfil" className="flex-shrink-0">
             <Avatar initials={displayInitials} size="md" src={displayPhotoUrl ? resolveApiUrl(displayPhotoUrl) : undefined}/>
           </button>
         </div>

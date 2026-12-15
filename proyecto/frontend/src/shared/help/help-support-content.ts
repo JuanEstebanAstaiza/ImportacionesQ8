@@ -19,7 +19,7 @@ export const HELP_SUPPORT_CONTENT: Record<HelpRole, HelpSupportRoleContent> = {
     faqs: [
       {
         q: "Como creo una cotizacion efectiva?",
-        a: "En Nueva cotizacion define producto, calidad, volumen e incoterm. Cuanto mas precisa sea la ficha, mas rapida y util sera la respuesta.",
+        a: "En Nueva cotizacion define producto, calidad, cantidad y ciudad de entrega. Cuanto mas precisa sea la ficha, mas rapida y util sera la respuesta.",
       },
       {
         q: "Cuando debo usar cotizacion abierta o dirigida?",
@@ -31,7 +31,7 @@ export const HELP_SUPPORT_CONTENT: Record<HelpRole, HelpSupportRoleContent> = {
       },
       {
         q: "Como comparo respuestas de distintas empresas?",
-        a: "Evalua precio, incoterm, tiempo de entrega y alcance de personalizacion. No compares solo costo: valida riesgo y trazabilidad.",
+        a: "Evalua precio, donde recibes, tiempo de entrega y que incluye cada una. No compares solo costo: valida riesgo y trazabilidad.",
       },
       {
         q: "Puedo retomar una negociacion mas tarde?",
@@ -43,7 +43,7 @@ export const HELP_SUPPORT_CONTENT: Record<HelpRole, HelpSupportRoleContent> = {
       },
     ],
     tips: [
-      "Completa siempre pais, incoterm y cantidad minima antes de publicar.",
+      "Completa siempre la cantidad y la ciudad de entrega antes de publicar.",
       "Usa el chat para pedir aclaraciones tecnicas sin perder el hilo de la cotizacion.",
       "Revisa respuestas y ordena por ajuste a precio objetivo y plazo.",
     ],
@@ -70,7 +70,7 @@ export const HELP_SUPPORT_CONTENT: Record<HelpRole, HelpSupportRoleContent> = {
       },
       {
         q: "Que informacion no debe faltar en una propuesta?",
-        a: "Incluye precio, entrega, incoterm, MOQ y condiciones adicionales para que el comprador pueda decidir sin friccion.",
+        a: "Incluye precio, entrega, empaque, cantidad minima del proveedor y registros para que el comprador pueda decidir sin friccion.",
       },
       {
         q: "Como medir rendimiento de asesores?",
@@ -93,7 +93,7 @@ export const HELP_SUPPORT_CONTENT: Record<HelpRole, HelpSupportRoleContent> = {
       },
       {
         q: "Como responder una cotizacion sin errores?",
-        a: "Completa precio, tiempo, incoterm y condiciones adicionales. Verifica consistencia con la solicitud antes de enviar.",
+        a: "Completa precio, empaque, entrega, tiempo y registros. Verifica consistencia con la solicitud antes de enviar.",
       },
       {
         q: "Que hago si una negociacion se enfria?",

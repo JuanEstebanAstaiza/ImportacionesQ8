@@ -88,7 +88,7 @@ ARTICULOS_POR_CATEGORIA = {
         "Revisa en este orden:\n\n"
         "1. **Línea de producto**: es lo que decide a qué empresas les llega. Si elegiste una categoría que ninguna empresa atiende, la cotización no le aparece a nadie.\n"
         "2. **Descripción**: necesita al menos 10 caracteres y conviene que diga volumen, calidad y plazo. Una ficha vaga se responde tarde o no se responde.\n"
-        "3. **País e incoterm**: sin ellos la empresa no puede cotizar y suele dejarla pasar.\n"
+        "3. **Cantidad y ciudad de entrega**: sin ellas la empresa no puede calcular el precio y suele dejarla pasar.\n"
         "4. **Modalidad**: si la creaste dirigida, solo la ve esa empresa.\n\n"
         "Si todo está completo y sigue sin respuesta, duplícala ajustando la línea de producto, o abre un ticket de soporte con el código de la cotización.",
         CLIENTE,

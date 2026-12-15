@@ -314,7 +314,8 @@ export interface BackendPropuesta {
   importador_id: string;
   precio_ofrecido_usd: number;
   tiempo_estimado_entrega: string;
-  incoterm: string;
+  /** null para el comprador en las propuestas del formulario nuevo. */
+  incoterm: string | null;
   condiciones_adicionales: string | null;
   estado: string;
   creado_por_usuario_id: string | null;

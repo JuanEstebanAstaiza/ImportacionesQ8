@@ -1821,7 +1821,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                 {conv.type==="cotizacion"&&refQuote&&(<>
                   <div>
                     <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-2">Cotización</p>
-                    <div className="space-y-1.5">{[["Código",refQuote.code],["Estado",BADGE_MAP[refQuote.status].label],["Incoterm",refQuote.incoterm],["Precio obj.",refQuote.targetPrice],["País",refQuote.country]].map(([k,v])=>(
+                    <div className="space-y-1.5">{[["Código",refQuote.code],["Estado",BADGE_MAP[refQuote.status].label],...(refQuote.deliveryCity?[["Entrega en",refQuote.deliveryCity]]:[]),["Precio obj.",refQuote.targetPrice],["País",refQuote.country]].map(([k,v])=>(
                       <div key={k} className="flex justify-between items-start gap-1"><span className="text-[10px] text-muted-foreground">{k}</span><span className="text-[10px] font-medium text-foreground text-right">{v}</span></div>
                     ))}</div>
                     <Button variant="secondary" size="sm" fullWidth className="mt-2 text-xs" onClick={()=>onViewQuote(refQuote.id)}>Ver cotización</Button>

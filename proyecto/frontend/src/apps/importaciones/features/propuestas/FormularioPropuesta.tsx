@@ -621,7 +621,7 @@ export function FormularioPropuesta({
           <div className="mt-4 space-y-1.5 border-t border-border pt-4 text-xs text-muted-foreground">
             {cuentaEmpaque && <p>Empaque: {textoEmpaque(cuentaEmpaque)}.</p>}
             {camposEmpaque.cantidad_minima && <p>Mínimo del proveedor: {numeroCorto(camposEmpaque.cantidad_minima)} unidades.</p>}
-            {formulario && destinoOk && <p>{resumenEntrega(formulario, empresa)}</p>}
+            {formulario && destinoOk && <p>{resumenEntrega(formulario)}</p>}
             <p>{tiempoOk ? `${textoTiempo({ dias_min: Math.round(n.min), dias_max: Math.round(n.max), via })}.` : "Falta el tiempo de entrega."}</p>
             <p>Válida {condiciones.vigencia_dias} días, hasta el {fechaCorta(sumarDias(condiciones.vigencia_dias))}.</p>
           </div>
