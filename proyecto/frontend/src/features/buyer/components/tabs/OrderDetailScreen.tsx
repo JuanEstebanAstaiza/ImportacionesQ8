@@ -159,7 +159,9 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
               <Card padding="md"><h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><Receipt className="w-4 h-4 text-primary dark:text-accent"/>Resumen comercial</h3>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3">{[["Producto",order.product],["Cantidad",order.quantity],["Precio por unidad",order.unitPrice],["Shipping mark",order.shippingMark||"Sin marca"],["Valor total",order.totalValue]].map(([k,v])=>(
                   <div key={k} className={k==="Producto"?"col-span-2 sm:col-span-1":""}><p className="text-xs text-muted-foreground">{k}</p><p className={clsx("text-sm font-medium mt-0.5",k==="Valor total"&&"text-primary dark:text-accent font-semibold")}>{v}</p></div>
-                ))}</div>
+                ))}
+                {order.empaque&&<div className="col-span-2 sm:col-span-3"><p className="text-xs text-muted-foreground">Empaque</p><p className="text-sm font-medium mt-0.5">{order.empaque.total}</p><p className="text-xs text-muted-foreground mt-0.5">{order.empaque.caja}{order.empaque.minimo&&` · El proveedor vende desde ${order.empaque.minimo}`}</p></div>}
+                </div>
                 <div className="mt-4 pt-3 border-t border-border flex items-center gap-2"><FileText className="w-3.5 h-3.5 text-muted-foreground"/><span className="text-xs text-muted-foreground">Solicitud de origen:</span><span className="text-xs font-mono font-medium">{order.quoteCode}</span></div>
               </Card>
               <RecepcionOperacion ordenId={order.id} estado={order.status} recepcion={order.recepcion} esCliente={esCliente} onCambio={async()=>{await onRefresh?.();}}/>

@@ -1,5 +1,5 @@
 /**
- * Propuesta rápida: dos precios, entrega, tiempo y permisos.
+ * Propuesta rápida: dos precios, empaque, entrega, tiempo y permisos.
  *
  * Mismo cálculo que `backend/services/formulario_propuesta.py`. El navegador lo
  * hace para mostrar el total mientras se escribe; al enviar, el servidor lo
@@ -53,7 +53,26 @@ export interface CondicionesPropuesta {
   supuestos: string;
 }
 
-export interface FormularioPropuesta {
+/** Sección «Empaque y volumen». Las propuestas de antes del 15 dic 2026 no la traen. */
+export interface CamposEmpaque {
+  pide_minimo?: boolean | null;
+  cantidad_minima?: number | null;
+  unidades_por_caja?: number | null;
+  caja_largo_cm?: number | null;
+  caja_ancho_cm?: number | null;
+  caja_alto_cm?: number | null;
+  caja_peso_kg?: number | null;
+}
+
+/** La cuenta del empaque para la cantidad cotizada. */
+export interface Empaque {
+  cajas: number;
+  m3_por_caja: number;
+  m3_total: number;
+  peso_total_kg: number | null;
+}
+
+export interface FormularioPropuesta extends CamposEmpaque {
   precio_unitario_usd: number;
   cantidad: number;
   logistica_valor: number;
@@ -121,6 +140,7 @@ export interface DatosPropuesta {
   schema: "propuesta-v2";
   formulario: FormularioPropuestaLeido;
   totales: TotalesPropuestaLeidos;
+  empaque?: Empaque | null;
   condiciones: CondicionesPropuesta;
   vigencia_hasta: string;
   variacion_maxima_pct: number;
@@ -194,6 +214,72 @@ export function dolares(n: number | null | undefined): string {
 export function numeroEnCampo(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return "";
   return miles(n, Math.abs(n - Math.round(n)) < 0.005 ? 0 : 2);
+}
+
+/** «1.080», «1,08», «60,5»: sin ceros de relleno. */
+export function numeroCorto(n: number, decimales = 0): string {
+  const [entera, frac = ""] = miles(n, decimales).split(",");
+  const resto = frac.replace(/0+$/, "");
+  return resto ? `${entera},${resto}` : entera;
+}
+
+/** Un entero mayor que cero escrito en un campo, o null. */
+export function enteroDeCampo(texto: string): number | null {
+  const n = leerNumero(texto);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/**
+ * Cajas, volumen y peso del pedido; null si faltan datos. Mismo cálculo que
+ * `calcular_empaque` del backend: las medidas tienen un decimal, así que el
+ * volumen se calcula con enteros.
+ */
+export function calcularEmpaque(f: CamposEmpaque & { cantidad: number }): Empaque | null {
+  if (!(f.cantidad > 0) || !f.unidades_por_caja || !f.caja_largo_cm || !f.caja_ancho_cm || !f.caja_alto_cm) return null;
+  const cajas = Math.ceil(f.cantidad / f.unidades_por_caja);
+  const volumen = [f.caja_largo_cm, f.caja_ancho_cm, f.caja_alto_cm].reduce((v, lado) => v * Math.round(lado * 10), 1);
+  return {
+    cajas,
+    m3_por_caja: Math.round(volumen / 1e6) / 1e3,
+    m3_total: Math.round((cajas * volumen) / 1e7) / 1e2,
+    peso_total_kg: f.caja_peso_kg ? Math.round(cajas * Math.round(f.caja_peso_kg * 10)) / 10 : null,
+  };
+}
+
+function metrosCubicos(m3: number, decimales: number): string {
+  // Una caja muy pequeña no ocupa «0 m³».
+  return m3 > 0 ? `${numeroCorto(m3, decimales)} m³` : `menos de ${numeroCorto(1 / 10 ** decimales, decimales)} m³`;
+}
+
+/** «10 cajas · 1,08 m³ · 180 kg». */
+export function textoEmpaque(e: Empaque): string {
+  return [
+    `${numeroCorto(e.cajas)} ${e.cajas === 1 ? "caja" : "cajas"}`,
+    metrosCubicos(e.m3_total, 2),
+    e.peso_total_kg ? `${numeroCorto(e.peso_total_kg, 1)} kg` : "",
+  ].filter(Boolean).join(" · ");
+}
+
+/** «50 unidades por caja · 60 × 40 × 45 cm · 0,108 m³ · 18 kg cada una». */
+export function textoCaja(f: CamposEmpaque, e: Empaque): string {
+  const medidas = [f.caja_largo_cm, f.caja_ancho_cm, f.caja_alto_cm].map((lado) => numeroCorto(lado ?? 0, 1)).join(" × ");
+  return [
+    `${numeroCorto(f.unidades_por_caja ?? 0)} ${f.unidades_por_caja === 1 ? "unidad" : "unidades"} por caja`,
+    `${medidas} cm`,
+    metrosCubicos(e.m3_por_caja, 3),
+    f.caja_peso_kg ? `${numeroCorto(f.caja_peso_kg, 1)} kg` : "",
+  ].filter(Boolean).join(" · ") + " cada una";
+}
+
+/** Lo que se le muestra al comprador, o null en las propuestas que no lo traen. */
+export function resumenEmpaque(d: DatosPropuesta): { total: string; caja: string; minimo: string | null } | null {
+  if (!d.empaque) return null;
+  const f = d.formulario;
+  return {
+    total: textoEmpaque(d.empaque),
+    caja: textoCaja(f, d.empaque),
+    minimo: f.pide_minimo && f.cantidad_minima ? `${numeroCorto(f.cantidad_minima)} unidades` : null,
+  };
 }
 
 export function calcular(f: FormularioPropuesta): TotalesPropuesta {

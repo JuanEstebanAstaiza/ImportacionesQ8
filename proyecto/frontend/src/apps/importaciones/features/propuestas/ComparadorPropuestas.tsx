@@ -1,5 +1,5 @@
 import {
-  leerPropuesta, formaPago, incluyeYNo, pesos, textoTiempo, fechaCorta,
+  leerPropuesta, formaPago, incluyeYNo, pesos, textoTiempo, fechaCorta, resumenEmpaque,
   DOCUMENTOS_AL_CLIENTE, ESTADOS_HITO_PAGO,
 } from "./calculo";
 import type { DatosPropuesta } from "./calculo";
@@ -13,6 +13,7 @@ type Aspecto =
   | "Subtotal"
   | "IVA"
   | "Total"
+  | "Empaque"
   | "Entrega"
   | "Tiempo"
   | "Pago"
@@ -40,6 +41,7 @@ const ASPECTOS: Aspecto[] = [
   "Subtotal",
   "IVA",
   "Total",
+  "Empaque",
   "Entrega",
   "Tiempo",
   "Pago",
@@ -77,6 +79,7 @@ function datosDe(propuesta: BackendPropuesta): Record<Aspecto, string> {
       "Subtotal": NO_REGISTRADO,
       "IVA": NO_REGISTRADO,
       "Total": montoHistorico(propuesta),
+      "Empaque": NO_REGISTRADO,
       "Entrega": INCOTERM_INCLUYE[propuesta.incoterm.toUpperCase()] ?? propuesta.incoterm,
       "Tiempo": propuesta.tiempo_estimado_entrega || NO_REGISTRADO,
       "Pago": NO_REGISTRADO,
@@ -104,6 +107,7 @@ function datosDe(propuesta: BackendPropuesta): Record<Aspecto, string> {
   const f = d.formulario;
   const t = d.totales;
   const { incluye, noIncluye } = incluyeYNo(d);
+  const empaque = resumenEmpaque(d);
   const pago = f.hitos_pago?.length
     ? f.hitos_pago.map((hito) => {
       const estado = ESTADOS_HITO_PAGO.find((item) => item.value === hito.estado_condicion)?.label || hito.estado_condicion;
@@ -118,6 +122,9 @@ function datosDe(propuesta: BackendPropuesta): Record<Aspecto, string> {
     // Propuestas anteriores al desglose: sin IVA registrado no se muestra «$0».
     "IVA": t.iva_cop == null || (t.iva_cop === 0 && t.unitario_sin_iva_cop == null) ? NO_REGISTRADO : `${pesos(t.iva_cop)} COP`,
     "Total": `${pesos(t.total_cop)} COP`,
+    "Empaque": empaque
+      ? `${empaque.total} (${empaque.caja})${empaque.minimo ? `. El proveedor vende desde ${empaque.minimo}` : ""}`
+      : NO_REGISTRADO,
     "Entrega": f.entrega_modo === "cliente"
       ? `En bodega ${f.bodega_ciudad}${f.bodega_direccion ? `, ${f.bodega_direccion}` : ""}; flete a ${f.ciudad_destino} por cuenta del cliente${f.flete_aprox_cop ? ` (aprox. ${pesos(f.flete_aprox_cop)} COP)` : ""}`
       : `Entregado en ${f.ciudad_destino}${f.entrega_modo === "fijo" ? ` (${pesos(f.entrega_valor_cop)} COP)` : ", incluido"}`,

@@ -2,7 +2,7 @@ import type { BackendOrder } from "@/services/business.service";
 import type { Quote } from "@/types/quote";
 import { cantidadConUnidad } from "@/utils/formatos";
 import { orderStateLabel } from "@apps/importaciones/features/ordenes/constants";
-import { leerPropuesta, pesos } from "@apps/importaciones/features/propuestas/calculo";
+import { leerPropuesta, pesos, resumenEmpaque } from "@apps/importaciones/features/propuestas/calculo";
 import type { Order } from "@apps/importaciones/features/ordenes/types";
 
 function formatShortDate(value: string): string {
@@ -56,6 +56,7 @@ export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Or
     totalValue: propuesta
       ? `${pesos(propuesta.totales.total_cop)} COP (IVA incluido)`
       : `${order.precio_acordado_usd} USD`,
+    empaque: propuesta ? resumenEmpaque(propuesta) : null,
     incoterm: quote?.incoterm || "N/D",
     originPort: "N/D",
     destPort: "N/D",

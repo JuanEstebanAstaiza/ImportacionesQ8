@@ -4,7 +4,7 @@
 > Frontend: `src/features/propuestas/` (`FormularioPropuesta`, `TarjetaPropuestaChat`, `CondicionesEmpresa`, `calculo.ts`).
 > **Sin migración.** Diseño de referencia: «Formulario de propuesta» (3 pantallas, 13 oct 2026).
 
-La importadora responde una cotización con dos precios, la entrega, el tiempo y los permisos. El resto sale de sus **Condiciones de tus propuestas**, que llena una vez. El cliente recibe en el chat un **precio cerrado en pesos, IVA incluido**, con todo a la vista.
+La importadora responde una cotización con dos precios, el empaque, la entrega, el tiempo y los permisos. El resto sale de sus **Condiciones de tus propuestas**, que llena una vez. El cliente recibe en el chat un **precio cerrado en pesos, IVA incluido**, con todo a la vista.
 
 La calculadora del chat (`/chat/calculadora/calcular`, `/chat/conversaciones/{id}/estimaciones`, `tipo: "estimacion"`) se retiró. Los mensajes viejos con ese tipo se siguen mostrando como texto.
 
@@ -41,6 +41,8 @@ Son los mismos endpoints de antes. Ahora aceptan `formulario`:
     "precio_unitario_usd": 4.8, "cantidad": 600,
     "logistica_valor": 1700, "logistica_moneda": "USD",
     "trm": 3920, "iva_pct": 19,
+    "pide_minimo": true, "cantidad_minima": 300, "unidades_por_caja": 50,
+    "caja_largo_cm": 60, "caja_ancho_cm": 40, "caja_alto_cm": 45, "caja_peso_kg": 18,
     "bodega_ciudad": "Cali", "bodega_direccion": "Calle 10 # 5-20",
     "ciudad_destino": "Medellín",
     "entrega_modo": "cliente", "entrega_valor_cop": null, "flete_aprox_cop": 220000,
@@ -55,20 +57,32 @@ Son los mismos endpoints de antes. Ahora aceptan `formulario`:
 - con `entrega_modo: "fijo"` hace falta el valor;
 - `dias_max` tiene que ser mayor o igual que `dias_min`;
 - si requiere permisos, hay que decir cuál;
-- el IVA solo puede ser 19, 5 o 0.
+- el IVA solo puede ser 19, 5 o 0;
+- el empaque completo, solo al enviar (ver abajo).
 
 **Lo que guarda el servidor:**
 - `precio_ofrecido_usd`: el total convertido a USD con la TRM de la propuesta. Lo que ya suma en USD (métricas, tier, panel) sigue funcionando.
 - `tiempo_estimado_entrega`: «De 40 a 50 días desde el anticipo, marítimo».
 - `incoterm`: `DDP`, porque el precio queda puesto en Colombia y nacionalizado.
 - `cantidad`.
-- `condiciones_adicionales`: JSON `{"schema": "propuesta-v2", formulario, totales, condiciones, vigencia_hasta, variacion_maxima_pct}`.
+- `condiciones_adicionales`: JSON `{"schema": "propuesta-v2", formulario, totales, empaque, condiciones, vigencia_hasta, variacion_maxima_pct}`.
   - `condiciones` es una **copia** de las condiciones de la empresa en ese momento: si las cambia después, lo ya enviado no cambia.
   - Al crearse la orden, este JSON se copia a `ordenes.condiciones_adicionales`.
 
 Sin `formulario`, los endpoints siguen aceptando el formato anterior (`precio_ofrecido_usd`, `tiempo_estimado_entrega` e `incoterm` obligatorios).
 
-**Quién envía:** no cambia. El asesor deja borrador y la cuenta dueña lo envía (`POST /propuestas/{id}/enviar`). Si la llena la dueña, sale directo.
+**Quién envía:** administradores y cotizadores ([[Permisos-del-Equipo]]). Cualquiera de los dos puede terminar un borrador de la empresa (`POST /propuestas/{id}/enviar`).
+
+### Empaque y volumen (desde 2026-12-15)
+
+Sección 2 del formulario (`SeccionEmpaque.tsx`). Va en el JSON, sin migración.
+
+- **Obligatorio al enviar:** `pide_minimo`, `cantidad_minima` (solo con `true`), `unidades_por_caja` y las tres medidas. Lo exigen `POST /propuestas`, `POST /propuestas/{id}/enviar` y `PUT` de una ya enviada (**422** con el texto de lo que falta). `POST /propuestas/borrador` y `PUT` de un borrador no.
+- **Límites:** enteros mayores que 0; cada lado hasta 300 cm y el peso (opcional) mayor que 0, los dos con un decimal.
+- **`empaque`** lo calcula el servidor: `{cajas, m3_por_caja, m3_total, peso_total_kg}`. `cajas` = cantidad ÷ unidades por caja, hacia arriba. El volumen total sale del volumen exacto, no del redondeado a tres decimales. 500 unidades en cajas de 50 de 60 × 40 × 45 cm y 18 kg: 10 cajas, 0,108 m³ cada una, 1,08 m³ y 180 kg. Mismo cálculo en `calcularEmpaque` (`calculo.ts`).
+- Si se cotiza menos que el mínimo del proveedor, el formulario avisa y ofrece cotizar el mínimo o explicarlo en la nota; no bloquea.
+- El comprador lo ve en la propuesta, en Comparar, en las versiones y en la operación (`resumenEmpaque`). Con `pide_minimo: false` no se muestra ningún mínimo.
+- Las propuestas anteriores no lo traen (`empaque` ausente): se abren igual y se completan al enviar una versión nueva.
 
 ### Propuesta antes y después de la Conexión
 
@@ -145,4 +159,4 @@ La ciudad de entrega es la base de la sección «Entrega» del formulario de la 
 
 ## Pruebas
 
-`tests/test_formulario_propuesta.py`: cálculo del ejemplo, validaciones, condiciones por empresa y permisos, envío y edición sin mensajes ni tarjetas de chat, borrador del asesor, cobro en pesos al cerrar la orden, ciudad de entrega y que la calculadora ya no existe.
+`tests/test_formulario_propuesta.py`: cálculo del ejemplo, validaciones, condiciones por empresa y permisos, envío y edición sin mensajes ni tarjetas de chat, borrador del asesor, empaque obligatorio solo al enviar, cobro en pesos al cerrar la orden, ciudad de entrega y que la calculadora ya no existe.

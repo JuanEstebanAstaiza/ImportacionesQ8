@@ -6,7 +6,7 @@ import { Button } from "@shared/ui/design-system";
 import { Modal } from "@shared/ui/kit/Modal";
 import { businessService, type PropuestaVersion } from "@/services/business.service";
 import { formatFechaColombia } from "@/utils/format";
-import { ESTADOS_HITO_PAGO, leerPropuesta, pesos } from "@apps/importaciones/features/propuestas/calculo";
+import { ESTADOS_HITO_PAGO, leerPropuesta, pesos, resumenEmpaque } from "@apps/importaciones/features/propuestas/calculo";
 
 /**
  * Historial de versiones de una propuesta: la actual y cada versión anterior a
@@ -22,6 +22,8 @@ interface Resumen {
   unitario: string;
   tiempo: string;
   cantidad: string;
+  empaque: string;
+  minimo: string;
   entrega: string;
   pagos: string;
   vigencia: string;
@@ -33,6 +35,8 @@ const ETIQUETAS: Record<Exclude<keyof Resumen, "v2">, string> = {
   unitario: "Precio por unidad",
   tiempo: "Tiempo de entrega",
   cantidad: "Cantidad",
+  empaque: "Empaque",
+  minimo: "Mínimo del proveedor",
   entrega: "Entrega",
   pagos: "Pagos",
   vigencia: "Válida hasta",
@@ -48,6 +52,8 @@ function resumir(v: PropuestaVersion): Resumen {
       unitario: "—",
       tiempo: v.tiempo_estimado_entrega || "—",
       cantidad: v.cantidad != null ? v.cantidad.toLocaleString("es-CO") : "—",
+      empaque: "—",
+      minimo: "—",
       entrega: "—",
       pagos: "—",
       vigencia: "—",
@@ -55,6 +61,7 @@ function resumir(v: PropuestaVersion): Resumen {
     };
   }
   const f = datos.formulario;
+  const empaque = resumenEmpaque(datos);
   const etapa = (valor: string) => ESTADOS_HITO_PAGO.find((e) => e.value === valor)?.label ?? valor;
   return {
     v2: true,
@@ -62,6 +69,8 @@ function resumir(v: PropuestaVersion): Resumen {
     unitario: pesos(datos.totales.unitario_cop),
     tiempo: v.tiempo_estimado_entrega || `${f.dias_min}–${f.dias_max} días`,
     cantidad: (v.cantidad ?? f.cantidad).toLocaleString("es-CO"),
+    empaque: empaque ? `${empaque.total} (${empaque.caja})` : "—",
+    minimo: empaque?.minimo ?? "—",
     entrega: f.entrega_modo === "cliente" ? `Puesto en ${f.bodega_ciudad}; flete a cargo del cliente` : `Entregado en ${f.ciudad_destino}`,
     pagos: (f.hitos_pago ?? []).map((h) => `${h.porcentaje} % ${etapa(h.estado_condicion).toLowerCase()}`).join(" · ") || "—",
     vigencia: new Date(`${datos.vigencia_hasta}T12:00:00`).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" }),

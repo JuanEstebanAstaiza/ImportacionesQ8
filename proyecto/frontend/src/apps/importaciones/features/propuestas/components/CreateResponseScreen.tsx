@@ -194,7 +194,9 @@ export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,exist
               <span>Esta propuesta está guardada como borrador. Revisa las cifras y pulsa <strong>Enviar propuesta</strong>: hasta entonces el comprador no la ve.</span>
             </div>
           )}
+          {/* La propuesta guardada puede llegar después de abrir la pantalla (al recargar): el formulario se rearma con ella. */}
           <FormularioPropuesta
+            key={existingProposal?.id ?? "nueva"}
             cotizacion={{
               codigo: quote.code,
               producto: quote.product,

@@ -1,4 +1,4 @@
-"""Propuesta rápida: dos precios, entrega, tiempo y permisos.
+"""Propuesta rápida: dos precios, empaque, entrega, tiempo y permisos.
 
 Reemplaza la calculadora del chat y el formulario de tres pasos. La empresa
 escribe el precio por unidad en China (USD) y el total de logística y
@@ -39,6 +39,14 @@ from sqlalchemy.orm import Session
 
 ESQUEMA = "propuesta-v2"
 CLAVE_CONDICIONES = "empresa.{importador_id}.condiciones_propuesta"
+# Topes de la caja y lo que se responde cuando falta un dato del empaque.
+LADO_MAXIMO_CM = 300
+PESO_MAXIMO_KG = 10_000
+MENSAJE_PIDE_MINIMO = "Indica si el proveedor pide cantidad mínima."
+MENSAJE_CANTIDAD_MINIMA = "Escribe la cantidad mínima del proveedor."
+MENSAJE_UNIDADES_CAJA = "Escribe cuántas unidades van en cada caja."
+MENSAJE_MEDIDAS = "Escribe las tres medidas de la caja en centímetros."
+MENSAJE_PESO = "El peso debe ser mayor que cero."
 # Lo que el diseño fija para todas las importadoras: no se configura.
 VARIACION_MAXIMA_PCT = 10
 
@@ -51,7 +59,7 @@ VIAS = {"maritimo": "marítimo", "aereo": "aéreo"}
 
 
 class CondicionesPropuestaIncompletas(ValueError):
-    """La empresa aún no declaró una condición de pago para sus propuestas."""
+    """Falta un dato para enviar la propuesta; el mensaje dice cuál."""
 
 
 def _texto(v: Optional[str], largo: int) -> Optional[str]:
@@ -183,7 +191,16 @@ class FormularioPropuesta(BaseModel):
     logistica_moneda: Literal["USD", "COP"] = "USD"
     trm: float = Field(..., gt=0, le=100_000)
     iva_pct: Literal[0, 5, 19] = 19
-    # 2 · Entrega
+    # 2 · Empaque y volumen. Opcional aquí para que un borrador se pueda guardar
+    # a medias; al enviar lo exige `exigir_empaque`.
+    pide_minimo: Optional[bool] = None
+    cantidad_minima: Optional[int] = Field(None, gt=0, le=100_000_000)
+    unidades_por_caja: Optional[int] = Field(None, gt=0, le=100_000_000)
+    caja_largo_cm: Optional[float] = None
+    caja_ancho_cm: Optional[float] = None
+    caja_alto_cm: Optional[float] = None
+    caja_peso_kg: Optional[float] = None
+    # 3 · Entrega
     bodega_ciudad: str = Field(..., min_length=2, max_length=100)
     bodega_direccion: Optional[str] = Field(None, max_length=200)
     ciudad_destino: str = Field(..., min_length=2, max_length=100)
@@ -193,11 +210,11 @@ class FormularioPropuesta(BaseModel):
     entrega_modo: Literal["incluida", "fijo", "cliente"]
     entrega_valor_cop: Optional[float] = Field(None, ge=0, le=10_000_000_000)
     flete_aprox_cop: Optional[float] = Field(None, ge=0, le=10_000_000_000)
-    # 3 · Tiempo
+    # 4 · Tiempo
     via: Literal["maritimo", "aereo"]
     dias_min: int = Field(..., ge=1, le=730)
     dias_max: int = Field(..., ge=1, le=730)
-    # 4 · Permisos
+    # 5 · Permisos
     requiere_permisos: bool
     permiso_cual: Optional[str] = Field(None, max_length=200)
     permiso_gestiona: Literal["importadora", "cliente"] = "importadora"
@@ -206,8 +223,20 @@ class FormularioPropuesta(BaseModel):
     compartir_desglose_zarpi: bool = False
     hitos_pago: List[HitoPagoPropuesta] = Field(default_factory=list, max_length=10)
 
+    @field_validator("caja_largo_cm", "caja_ancho_cm", "caja_alto_cm")
+    @classmethod
+    def medida_de_la_caja(cls, valor: Optional[float]) -> Optional[float]:
+        return _un_decimal(valor, LADO_MAXIMO_CM, MENSAJE_MEDIDAS)
+
+    @field_validator("caja_peso_kg")
+    @classmethod
+    def peso_de_la_caja(cls, valor: Optional[float]) -> Optional[float]:
+        return _un_decimal(valor, PESO_MAXIMO_KG, MENSAJE_PESO)
+
     @model_validator(mode="after")
     def coherente(self):
+        if self.pide_minimo is not True:
+            self.cantidad_minima = None
         if self.dias_max < self.dias_min:
             raise ValueError("El máximo tiene que ser igual o mayor que el mínimo")
         if self.entrega_modo == "fijo" and not (self.entrega_valor_cop or 0) > 0:
@@ -238,6 +267,56 @@ class FormularioPropuesta(BaseModel):
         if self.entrega_modo != "cliente":
             self.flete_aprox_cop = None
         return self
+
+
+def _un_decimal(valor: Optional[float], maximo: float, mensaje: str) -> Optional[float]:
+    if valor is None:
+        return None
+    redondeado = _redondear(valor * 10) / 10 if 0 < valor <= maximo else 0
+    if redondeado <= 0:
+        raise ValueError(mensaje)
+    return redondeado
+
+
+def falta_de_empaque(f: FormularioPropuesta | dict) -> Optional[str]:
+    """Lo primero que falta de la sección «Empaque y volumen», o None."""
+    d = f if isinstance(f, dict) else f.model_dump()
+    if not isinstance(d.get("pide_minimo"), bool):
+        return MENSAJE_PIDE_MINIMO
+    if d["pide_minimo"] and not d.get("cantidad_minima"):
+        return MENSAJE_CANTIDAD_MINIMA
+    if not d.get("unidades_por_caja"):
+        return MENSAJE_UNIDADES_CAJA
+    if not all(d.get(f"caja_{lado}_cm") for lado in ("largo", "ancho", "alto")):
+        return MENSAJE_MEDIDAS
+    return None
+
+
+def exigir_empaque(f: FormularioPropuesta | dict) -> None:
+    """El comprador siempre recibe cuántas cajas son y cuánto ocupan."""
+    falta = falta_de_empaque(f)
+    if falta:
+        raise CondicionesPropuestaIncompletas(falta)
+
+
+def calcular_empaque(f: FormularioPropuesta) -> Optional[dict]:
+    """Cajas, volumen y peso del pedido, o None si faltan datos. Mismo cálculo
+    que `calcularEmpaque` en `calculo.ts`: las medidas tienen un decimal, así
+    que el volumen se calcula con enteros (décimas de centímetro)."""
+    if not f.unidades_por_caja or not (f.caja_largo_cm and f.caja_ancho_cm and f.caja_alto_cm):
+        return None
+    cajas = math.ceil(f.cantidad / f.unidades_por_caja)
+    volumen = 1
+    for lado in (f.caja_largo_cm, f.caja_ancho_cm, f.caja_alto_cm):
+        volumen *= _redondear(lado * 10)
+    return {
+        "cajas": cajas,
+        "m3_por_caja": _redondear(volumen / 1e6) / 1e3,
+        "m3_total": _redondear(cajas * volumen / 1e7) / 1e2,
+        "peso_total_kg": (
+            _redondear(cajas * _redondear(f.caja_peso_kg * 10)) / 10 if f.caja_peso_kg else None
+        ),
+    }
 
 
 def calcular(f: FormularioPropuesta) -> dict:
@@ -294,6 +373,7 @@ def armar(db: Session, f: FormularioPropuesta, importador_id: str) -> dict:
         "schema": ESQUEMA,
         "formulario": formulario,
         "totales": totales,
+        "empaque": calcular_empaque(f),
         "condiciones": condiciones.model_dump(),
         "vigencia_hasta": vigencia.isoformat(),
         "variacion_maxima_pct": VARIACION_MAXIMA_PCT,

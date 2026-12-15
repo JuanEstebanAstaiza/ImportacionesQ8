@@ -11,6 +11,7 @@ import {
   incluyeYNo,
   lineasCondiciones,
   pesos,
+  resumenEmpaque,
   resumenEntrega,
   textoTiempo,
   type DatosPropuesta,
@@ -65,6 +66,7 @@ export function TarjetaPropuestaChat({ datos, esCliente, reemplazada, onElegir, 
   const f = d.formulario;
   const t = d.totales;
   const { incluye, noIncluye } = incluyeYNo(d);
+  const empaque = resumenEmpaque(d);
 
   return (
     <div className={clsx("w-full max-w-md overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-sm",
@@ -95,6 +97,11 @@ export function TarjetaPropuestaChat({ datos, esCliente, reemplazada, onElegir, 
           <div className="flex justify-between"><dt className="text-muted-foreground">IVA · {f.iva_pct} %</dt><dd>{pesos(t.iva_cop)}</dd></div>
         </dl>
 
+        {empaque && (
+          <Fila titulo="Empaque">
+            {empaque.total}. {empaque.caja}.{empaque.minimo && ` El proveedor vende desde ${empaque.minimo}.`}
+          </Fila>
+        )}
         <Fila titulo="Entrega">{resumenEntrega(f, empresa)}</Fila>
         <Fila titulo="Tiempo">{textoTiempo(f)}.</Fila>
         <Fila titulo="Pago">

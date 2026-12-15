@@ -1509,13 +1509,18 @@ def _con_ciudad_entrega(valores: Optional[dict], ciudad: Optional[str]) -> Optio
     return limpios or None
 
 
-def _campos_propuesta(db: Session, propuesta: PropuestaCreate, importador_id: str) -> dict:
+def _campos_propuesta(
+    db: Session, propuesta: PropuestaCreate, importador_id: str, *, para_enviar: bool = True,
+) -> dict:
     """Precio, tiempo, incoterm y condiciones de la propuesta. Con el formulario
-    nuevo los calcula el servidor (services/formulario_propuesta.py)."""
+    nuevo los calcula el servidor (services/formulario_propuesta.py). Un borrador
+    (`para_enviar=False`) se guarda sin el empaque completo."""
     if propuesta.formulario is not None:
-        from services.formulario_propuesta import CondicionesPropuestaIncompletas, armar
+        from services.formulario_propuesta import CondicionesPropuestaIncompletas, armar, exigir_empaque
 
         try:
+            if para_enviar:
+                exigir_empaque(propuesta.formulario)
             return armar(db, propuesta.formulario, importador_id)
         except CondicionesPropuestaIncompletas as exc:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
@@ -1839,7 +1844,7 @@ async def crear_borrador_propuesta(
         id=str(uuid4()),
         cotizacion_id=cotizacion_id_str,
         importador_id=importador_id_str,
-        **_campos_propuesta(db, propuesta, importador_id_str),
+        **_campos_propuesta(db, propuesta, importador_id_str, para_enviar=False),
         estado=EstadoPropuesta.borrador,
         creado_por_usuario_id=user_id_str
     )
@@ -1888,7 +1893,10 @@ async def editar_propuesta(
     if propuesta_db.preaceptada_por_solicitante:
         raise HTTPException(status_code=409, detail="No puedes editar una propuesta elegida mientras espera confirmación.")
 
-    campos = _campos_propuesta(db, propuesta, propuesta_db.importador_id)
+    campos = _campos_propuesta(
+        db, propuesta, propuesta_db.importador_id,
+        para_enviar=propuesta_db.estado != EstadoPropuesta.borrador.value,
+    )
     version_anterior = None
     if propuesta_db.estado == EstadoPropuesta.pendiente.value:
         version_anterior = {
@@ -2056,6 +2064,14 @@ async def enviar_borrador_propuesta(
     _validar_asignada(cotizacion, propuesta_db.importador_id, db)
     _validar_congruencia_categoria(cotizacion, propuesta_db.importador_id, db)
     _validar_cupo_propuestas(db, cotizacion)
+
+    # Un borrador se guarda a medias; al comprador no le llega sin el empaque.
+    from services.formulario_propuesta import falta_de_empaque, leer
+
+    datos_borrador = leer(propuesta_db.condiciones_adicionales)
+    falta = falta_de_empaque(datos_borrador.get("formulario") or {}) if datos_borrador else None
+    if falta:
+        raise HTTPException(status_code=422, detail=falta)
 
     propuesta_db.estado = EstadoPropuesta.pendiente
     # La fecha que cuenta es la del envío al cliente, no la del borrador.

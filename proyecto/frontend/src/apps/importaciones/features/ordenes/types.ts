@@ -13,4 +13,6 @@ export interface Order {
   factura?:BackendFacturaOperacion|null;
   cerradaEn?:string|null;
   cerradaPor?:string|null;
+  /** Cajas, volumen y mínimo del proveedor; null en las operaciones anteriores al 15 dic 2026. */
+  empaque?:{total:string;caja:string;minimo:string|null}|null;
 }

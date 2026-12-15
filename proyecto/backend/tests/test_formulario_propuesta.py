@@ -25,6 +25,7 @@ from services.formulario_propuesta import (
     CondicionesPropuesta,
     FormularioPropuesta,
     calcular,
+    calcular_empaque,
     proyectar_datos_propuesta,
 )
 from utils.security import hash_password
@@ -33,6 +34,8 @@ from utils.security import hash_password
 FORMULARIO = {
     "precio_unitario_usd": 4.8, "cantidad": 600, "logistica_valor": 1700, "logistica_moneda": "USD",
     "trm": 3920, "iva_pct": 19,
+    "pide_minimo": True, "cantidad_minima": 300, "unidades_por_caja": 50,
+    "caja_largo_cm": 60, "caja_ancho_cm": 40, "caja_alto_cm": 45, "caja_peso_kg": 18,
     "bodega_ciudad": "Cali", "bodega_direccion": "Calle 10 # 5-20", "ciudad_destino": "Medellín",
     "descargue": "Descargue coordinado en la dirección de entrega.",
     "entrega_modo": "cliente", "flete_aprox_cop": 220000,
@@ -104,6 +107,63 @@ def test_el_calculo_da_lo_mismo_que_el_diseño():
         "logistica_moneda": "COP", "logistica_valor": 0.5, "iva_pct": 0,
     }))
     assert empate["subtotal_cop"] == 2
+
+
+def test_empaque_cajas_volumen_y_peso():
+    def empaque(**cambios):
+        return calcular_empaque(FormularioPropuesta(**{**FORMULARIO, **cambios}))
+
+    # El ejemplo del informe: 500 unidades, cajas de 50 de 60 × 40 × 45 cm y 18 kg.
+    assert empaque(cantidad=500) == {"cajas": 10, "m3_por_caja": 0.108, "m3_total": 1.08, "peso_total_kg": 180}
+    # Una caja a medio llenar también viaja.
+    assert empaque(cantidad=501)["cajas"] == 11
+    # El total sale del volumen exacto, no del redondeado a tres decimales.
+    assert empaque(cantidad=1000, unidades_por_caja=1, caja_largo_cm=33, caja_ancho_cm=33, caja_alto_cm=33,
+                   caja_peso_kg=None) == {"cajas": 1000, "m3_por_caja": 0.036, "m3_total": 35.94, "peso_total_kg": None}
+    # Sin todas las medidas no hay cuenta; con «No», la cantidad mínima no se guarda.
+    assert empaque(caja_alto_cm=None) is None
+    assert FormularioPropuesta(**{**FORMULARIO, "pide_minimo": False}).cantidad_minima is None
+
+
+def test_el_empaque_es_obligatorio_al_enviar_y_no_en_el_borrador(client, db_session, escenario):
+    _, dueño, _, cliente, cotizacion = escenario
+    assert _configurar_pago(client, dueño).status_code == 200
+    headers = auth_headers_for(dueño)
+
+    def cuerpo(**cambios):
+        return {"cotizacion_id": cotizacion.id, "formulario": {**FORMULARIO, **cambios}}
+
+    for cambios, mensaje in [
+        ({"pide_minimo": None}, "Indica si el proveedor pide cantidad mínima."),
+        ({"cantidad_minima": None}, "Escribe la cantidad mínima del proveedor."),
+        ({"unidades_por_caja": None}, "Escribe cuántas unidades van en cada caja."),
+        ({"caja_ancho_cm": None}, "Escribe las tres medidas de la caja en centímetros."),
+    ]:
+        r = client.post("/propuestas", headers=headers, json=cuerpo(**cambios))
+        assert r.status_code == 422 and r.json()["detail"] == mensaje, r.text
+    for cambios in ({"caja_largo_cm": 300.1}, {"caja_largo_cm": 0}, {"caja_peso_kg": 0}, {"unidades_por_caja": 2.5}):
+        assert client.post("/propuestas", headers=headers, json=cuerpo(**cambios)).status_code == 422
+
+    # El borrador sí se guarda a medias, pero no se envía hasta completarlo.
+    vacio = {k: None for k in FORMULARIO if k.startswith("caja_")}
+    r = client.post("/propuestas/borrador", headers=headers,
+                    json=cuerpo(**vacio, pide_minimo=None, cantidad_minima=None, unidades_por_caja=None))
+    assert r.status_code == 201, r.text
+    ruta = f"/propuestas/{r.json()['id']}"
+    assert json.loads(r.json()["condiciones_adicionales"])["empaque"] is None
+    r = client.post(f"{ruta}/enviar", headers=headers)
+    assert r.status_code == 422 and r.json()["detail"] == "Indica si el proveedor pide cantidad mínima."
+    assert client.put(ruta, headers=headers, json=cuerpo()).status_code == 200
+    assert client.post(f"{ruta}/enviar", headers=headers).status_code == 200
+
+    # Al comprador le llega la cuenta del servidor.
+    datos = json.loads(client.get(f"/cotizaciones/{cotizacion.id}/propuestas",
+                                  headers=auth_headers_for(cliente)).json()[0]["condiciones_adicionales"])
+    assert datos["empaque"] == {"cajas": 12, "m3_por_caja": 0.108, "m3_total": 1.3, "peso_total_kg": 216}
+    assert datos["formulario"]["cantidad_minima"] == 300
+
+    # Una versión nueva tampoco puede quitarlo.
+    assert client.put(ruta, headers=headers, json=cuerpo(unidades_por_caja=None)).status_code == 422
 
 
 def test_las_formas_de_pago_historicas_se_leen_como_texto():
