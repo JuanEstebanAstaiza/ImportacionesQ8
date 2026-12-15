@@ -111,6 +111,7 @@ def aplicar_cambio(db: Session, orden: Orden, nuevo_estado: str, usuario: dict,
         estado_anterior=estado_actual,
         estado_nuevo=nuevo_estado,
         fecha_cambio=ahora,
+        usuario_id=actor_id if usuario.get("rol") != "sistema" else None,
     ))
     evento_pedido(db, orden, estado_anterior=estado_actual, estado_nuevo=nuevo_estado, usuario=usuario)
 

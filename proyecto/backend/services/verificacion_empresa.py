@@ -34,14 +34,11 @@ def construir_expediente(db: Session, importador) -> dict:
     from models.propuesta import Propuesta
     from models.resena import ResenaImportador
     from models.usuario import Usuario
+    from services.permisos_empresa import cuenta_duena
 
     perfil = importador.perfil_publico if isinstance(importador.perfil_publico, dict) else {}
 
-    dueño = (
-        db.query(Usuario)
-        .filter(Usuario.importador_id == importador.id, Usuario.rol == "importador")
-        .first()
-    )
+    dueño = cuenta_duena(db, importador.id)
     asesores_activos = (
         db.query(Usuario)
         .filter(

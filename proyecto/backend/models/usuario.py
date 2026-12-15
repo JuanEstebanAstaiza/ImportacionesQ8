@@ -6,10 +6,9 @@ from database import Base
 
 # Roles válidos del sistema:
 # - "solicitante": cliente final que pide cotizaciones (único rol auto-registrable vía /auth/register)
-# - "importador": cuenta "dueña" de una empresa importadora (creada solo por un admin, junto con su Importador)
-# - "asesor": empleado/asesor de una empresa importadora, creado por la cuenta dueña (Usuario.importador_id la
-#   vincula). Antes llamado "asesor" (Semana 3); renombrado en la Semana 4 para reflejar su rol real:
-#   reclama cotizaciones del pool de su empresa, redacta y negocia propuestas por chat.
+# - "importador": administrador de una empresa importadora (la cuenta que la registró o alguien de su equipo)
+# - "asesor": persona del equipo de una importadora que no es administradora. Lo que puede hacer sale de
+#   `roles_empresa` (cotizador, operaciones, lectura): ver services/permisos_empresa.py.
 # - "admin": equipo de la plataforma (creado solo por otro admin o por script de seed)
 # - "soporte": agente de atención al cliente de la plataforma, creado por un admin. Atiende los
 #   tickets de soporte y resuelve incidentes de órdenes, pero NO administra la plataforma: no da
@@ -130,6 +129,11 @@ class Usuario(Base):
     # por un admin a cualquier cuenta) sin borrar su historial. Una cuenta inactiva
     # no puede iniciar sesión.
     activo = Column(Boolean, default=True, nullable=False)
+    desactivado_en = Column(DateTime, nullable=True)
+    desactivado_por = Column(String(36), nullable=True)
+    # Roles dentro de la importadora de quien no es administrador («cotizador,operaciones»).
+    # Ver services/permisos_empresa.py.
+    roles_empresa = Column(String(60), nullable=True)
     # Auto-registro: False hasta OTP de verificación. Cuentas admin/asesor/importador: True.
     email_verificado = Column(Boolean, default=False, nullable=False)
     # Incrementar invalida todos los JWT emitidos antes de un cambio de contraseña
@@ -139,6 +143,18 @@ class Usuario(Base):
     ultimo_login_at = Column(DateTime, nullable=True)
     perfil_completo = Column(Boolean, default=False)
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
+
+    @property
+    def roles_equipo(self) -> list:
+        from services.permisos_empresa import roles_de
+
+        return roles_de(self)
+
+    @property
+    def permisos(self) -> list:
+        from services.permisos_empresa import permisos_de
+
+        return permisos_de(self)
 
     @property
     def plan_vigente(self) -> bool:

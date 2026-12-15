@@ -32,7 +32,7 @@ from schemas.resena import (
     ResumenResenasResponse,
 )
 from services.resena_service import promedio_de_campo, recalcular_calificacion, resumen_de
-from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in
+from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in, requiere
 
 logger = logging.getLogger("importacionesq8")
 
@@ -260,7 +260,7 @@ async def responder_resena(
     resena_id: str,
     datos: RespuestaEmpresaRequest,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol_in("importador", "asesor")),
+    current_user: dict = Depends(requiere("empresa")),
 ):
     """Derecho de réplica de la empresa reseñada.
 
@@ -346,16 +346,9 @@ def _avisar_a_la_empresa(db: Session, *, resena: ResenaImportador) -> None:
     try:
         from services.notificacion_service import notificar
 
-        cuentas = (
-            db.query(Usuario)
-            .filter(
-                Usuario.importador_id == resena.importador_id,
-                Usuario.rol.in_(("importador", "asesor")),
-                Usuario.activo.is_(True),
-            )
-            .all()
-        )
-        for cuenta in cuentas:
+        from services.permisos_empresa import administradores_de
+
+        for cuenta in administradores_de(db, resena.importador_id):
             notificar(
                 db,
                 usuario_id=str(cuenta.id),

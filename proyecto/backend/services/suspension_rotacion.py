@@ -6,10 +6,10 @@ from sqlalchemy.orm import Session
 
 from models.evento import Evento
 from models.importador import Importador
-from models.usuario import Usuario
 from services import parametros_importacion as parametros
 from services.eventos import registrar_evento
 from services.notificacion_service import crear_notificacion
+from services.permisos_empresa import administradores_de
 
 FALLOS = ("eleccion_vencida", "propuesta_no_confirmada")
 SUSPENSION = "suspension_rotacion"
@@ -89,9 +89,7 @@ def registrar_fallo(db: Session, importador_id: str, ahora: datetime) -> None:
         titulo = "Aviso sobre elecciones sin confirmar"
         mensaje = (f"Una elección más sin confirmar en {meses} meses suspenderá tu participación en la rotación "
                    f"durante {dias_fuera} días.")
-    for usuario in db.query(Usuario).filter(
-        Usuario.importador_id == str(importador_id), Usuario.rol == "importador", Usuario.activo.is_(True),
-    ).all():
+    for usuario in administradores_de(db, importador_id):
         crear_notificacion(
             db, usuario_id=str(usuario.id), tipo="propuesta", titulo=titulo, mensaje=mensaje,
             data={"suspendida_hasta": hasta.isoformat() if hasta else None},

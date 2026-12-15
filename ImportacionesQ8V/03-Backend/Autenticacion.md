@@ -327,7 +327,7 @@ async def listar_cotizaciones_abiertas(
 |-----|-------------|---------------------|
 | **solicitante** | Cliente final que solicita cotizaciones | Cotizaciones propias, Órdenes propias, Chat propio, Pagos propios, reportar disputas |
 | **importador** | Cuenta **dueña** de la empresa importadora | Envío de propuestas, gestión de asesores, perfil de empresa, formulario personalizado, pool de la empresa, chat asignado |
-| **asesor** | Cuenta de un empleado de la empresa importadora (Semana 3; renombrado de "trabajador" en Semana 4) | Reclamar cotizaciones del pool de su empresa, redactar borradores de propuestas, negociar por chat, ver sus cotizaciones asignadas, su propio perfil personal |
+| **asesor** | Persona del equipo de una importadora que no es administradora | Depende de sus roles (cotizador, operaciones, solo lectura): ver [[Permisos-del-Equipo]] |
 | **admin** | Miembro del equipo de la plataforma | Todos los endpoints + alta de empresas importadoras, monitoreo/activación de cualquier cuenta, disputas y métricas |
 
 > **Cierre de auto-registro (Semana 3):** `POST /auth/register` **solo** acepta `rol="solicitante"`. Las cuentas `importador` (dueño) las crea un admin con `POST /admin/importadores` (junto con la empresa), las cuentas `asesor` las crea el dueño con `POST /importadores/asesores`, y no existe ningún camino de auto-registro para `admin`. Esto cierra el hueco de seguridad donde cualquiera podía crearse una cuenta con rol elevado.

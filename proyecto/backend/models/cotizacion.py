@@ -339,10 +339,9 @@ class Cotizacion(Base):
                 Usuario.importador_id == propuesta.importador_id,
             ).first()
         if usuario is None:
-            usuario = session.query(Usuario).filter(
-                Usuario.importador_id == propuesta.importador_id,
-                Usuario.rol == "importador"
-            ).first()
+            from services.permisos_empresa import cuenta_duena
+
+            usuario = cuenta_duena(session, propuesta.importador_id)
 
         if usuario is None:
             return None

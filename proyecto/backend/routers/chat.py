@@ -24,10 +24,10 @@ from schemas.chat import (
     EscalarTicketRequest, CalificarSoporteRequest,
     AbrirCanalEquipoRequest, MiembroEquipoItem, ArchivarConversacionRequest,
 )
-from services import acceso_chat
+from services import acceso_chat, permisos_empresa
 from services.mesa_soporte import acotar_nivel, elegir_agente, nivel_inicial
 from schemas.features import TraducirRequest, TraducirResponse
-from utils.dependencies import get_db, get_current_user, require_rol_in
+from utils.dependencies import get_db, get_current_user, require_rol_in, requiere
 from utils.security import decode_access_token, JWTError
 from services.token_revocation import crear_ticket_ws, consumir_ticket_ws, jti_revocado
 from services.notificacion_service import crear_notificacion_best_effort
@@ -143,9 +143,9 @@ def _lado_de(conversacion: ConversacionChat, usuario_id: str) -> str:
 
 
 def _supervisada_por(conversacion: ConversacionChat, current_user: dict) -> Optional[str]:
-    """Id del asesor cuando la cuenta dueña mira el chat de uno de sus asesores."""
+    """Quién lleva el chat, cuando lo mira otra persona de la misma empresa."""
     if (
-        current_user.get("rol") != "importador"
+        current_user.get("rol") not in permisos_empresa.ROLES_USUARIO_EMPRESA
         or _tipo_de(conversacion) != TipoConversacion.negociacion.value
         or not conversacion.importador_usuario_id
         or str(conversacion.importador_usuario_id) == str(current_user.get("user_id"))
@@ -468,7 +468,7 @@ def _persistir_adjuntos_chat(
 async def iniciar_chat(
     datos: IniciarChatRequest,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol_in("importador", "asesor")),
+    current_user: dict = Depends(requiere("chat")),
 ):
     """
     Inicia (o reutiliza) la conversación de negociación desde el lado de la empresa
@@ -526,18 +526,11 @@ async def iniciar_chat(
     if propuesta.estado != EstadoPropuesta.aceptada.value or orden is None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="El chat se abre cuando ambas partes confirman la propuesta elegida.")
 
-    # Autorización: asesor solo si está asignado (o nadie asignado aún)
     user_id = current_user["user_id"]
     rol = current_user["rol"]
-    if rol == "asesor":
-        if cotizacion.asesor_asignado_id and cotizacion.asesor_asignado_id != user_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Solo la persona del equipo asignada puede iniciar esta negociación",
-            )
-        # Si nadie reclamó, el asesor que inicia queda como participante de empresa
-        if not cotizacion.asesor_asignado_id:
-            cotizacion.asesor_asignado_id = user_id
+    # Si nadie la lleva, queda a nombre de quien abre el chat.
+    if rol == "asesor" and not cotizacion.asesor_asignado_id:
+        cotizacion.asesor_asignado_id = user_id
 
     conversacion = db.query(ConversacionChat).filter(
         ConversacionChat.cotizacion_id == cotizacion.id
@@ -568,24 +561,7 @@ async def iniciar_chat(
             },
         )
 
-    # Solo el participante de empresa de la conversación (o el dueño al crear) puede
-    # adjuntar mensaje_inicial — evita inyección de mensajes por cuentas no participantes.
-    puede_escribir = (
-        conversacion.importador_usuario_id == user_id
-        or (rol == "importador" and current_user.get("importador_id") == importador_id)
-    )
-    # Si el dueño escribe y no es el participante, traspasa el hilo al dueño
-    # (mismo patrón de supervisión que el pre-aceptar).
-    if rol == "importador" and conversacion.importador_usuario_id != user_id:
-        conversacion.importador_usuario_id = user_id
-        puede_escribir = True
-
     if datos.mensaje_inicial and datos.mensaje_inicial.strip():
-        if not puede_escribir:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="No autorizado para escribir en esta conversación",
-            )
         db.flush()
         msg = MensajeChat(
             id=str(uuid4()),
@@ -1280,16 +1256,26 @@ async def listar_mis_conversaciones(
             # porque en ellos es quien pidió ayuda.
             query = query.filter(ConversacionChat.solicitante_id == user_id_str)
         elif rol == "asesor":
-            query = query.filter(
-                or_(
+            # Todas las de la empresa con compradores, si su rol incluye el chat;
+            # del canal interno y de soporte, solo lo suyo.
+            propias = [
+                and_(
+                    ConversacionChat.tipo == TipoConversacion.interna.value,
                     ConversacionChat.importador_usuario_id == user_id_str,
-                    # Sus propios tickets de soporte.
-                    and_(
-                        ConversacionChat.tipo == TipoConversacion.soporte.value,
-                        ConversacionChat.solicitante_id == user_id_str,
+                ),
+                and_(
+                    ConversacionChat.tipo == TipoConversacion.soporte.value,
+                    ConversacionChat.solicitante_id == user_id_str,
+                ),
+            ]
+            if permisos_empresa.puede(current_user, "chat"):
+                propias.append(and_(
+                    ConversacionChat.tipo == TipoConversacion.negociacion.value,
+                    ConversacionChat.importador_usuario_id.in_(
+                        db.query(Usuario.id).filter(Usuario.importador_id == current_user.get("importador_id"))
                     ),
-                )
-            )
+                ))
+            query = query.filter(or_(*propias))
         elif rol == "importador":
             # El dueño ve además las conversaciones de sus asesores: si un asesor
             # queda desactivado, su hilo seguía existiendo pero desaparecía de la
@@ -1458,10 +1444,7 @@ def _notificar_mensaje_chat(
     elif _es_interna(conversacion):
         if str(conversacion.importador_usuario_id) == str(remitente_id):
             # Escribe el asesor: contesta la cuenta dueña de la empresa.
-            dueño = db.query(Usuario).filter(
-                Usuario.importador_id == conversacion.importador_id,
-                Usuario.rol == "importador",
-            ).first()
+            dueño = permisos_empresa.cuenta_duena(db, conversacion.importador_id)
             destinatario_id = str(dueño.id) if dueño else None
         else:
             destinatario_id = conversacion.importador_usuario_id
@@ -1706,11 +1689,7 @@ async def websocket_chat(
         if not usuario:
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
             return
-        current_user = {
-            "user_id": str(usuario.id),
-            "rol": usuario.rol,
-            "importador_id": usuario.importador_id,
-        }
+        current_user = permisos_empresa.sesion_de(usuario)
     elif token:
         try:
             payload = decode_access_token(token)
@@ -1725,11 +1704,10 @@ async def websocket_chat(
             if not usuario:
                 await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
                 return
-            current_user = {
-                "user_id": str(usuario.id),
-                "rol": usuario.rol,
-                "importador_id": usuario.importador_id,
-            }
+            if int(payload.get("session_version", 0)) != usuario.session_version:
+                await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+                return
+            current_user = permisos_empresa.sesion_de(usuario)
         except (JWTError, Exception):
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
             return
@@ -1737,12 +1715,25 @@ async def websocket_chat(
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
+    usuario_id_ws = current_user["user_id"]
     conversacion = db.query(ConversacionChat).filter(ConversacionChat.id == conversacion_id).first()
     if not conversacion or not _verificar_acceso_conversacion(conversacion, current_user, db):
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
+    version_sesion = usuario.session_version
     await websocket.accept()
+
+    def sigue_autorizado() -> Optional[dict]:
+        """La sesión, releída: desactivar a alguien o quitarle el chat corta también
+        una conversación que ya tenía abierta. No hay nada pendiente en `db` aquí."""
+        db.rollback()
+        actual = db.query(Usuario).filter(Usuario.id == usuario_id_ws).first()
+        if actual is None or not actual.activo or actual.session_version != version_sesion:
+            return None
+        sesion = permisos_empresa.sesion_de(actual)
+        hilo = db.query(ConversacionChat).filter(ConversacionChat.id == conversacion_id).first()
+        return sesion if hilo and _verificar_acceso_conversacion(hilo, sesion, db) else None
 
     pubsub = None
     listener_task = None
@@ -1753,6 +1744,9 @@ async def websocket_chat(
         while True:
             mensaje = await loop.run_in_executor(None, pubsub.get_message, True, 1.0)
             if mensaje and mensaje.get("type") == "message":
+                if sigue_autorizado() is None:
+                    await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+                    return
                 await websocket.send_text(mensaje["data"])
             await asyncio.sleep(0.01)
 
@@ -1780,6 +1774,10 @@ async def websocket_chat(
 
             if not contenido:
                 continue
+            current_user = sigue_autorizado()
+            if current_user is None:
+                await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+                return
             # Mismos tipos que admite `MensajeChatCreate` por REST: "sistema" y
             # "propuesta" solo los genera el backend, y sin este filtro bastaba
             # un frame WS para colar una propuesta con cifras inventadas.

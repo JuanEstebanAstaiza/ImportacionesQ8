@@ -101,9 +101,10 @@ def test_sin_pago_confirmado_la_orden_no_pasa_a_produccion(client, db_session, e
     r = client.get(f"/ordenes/{orden.id}/pagos", headers=h_dueño)
     assert r.json()["puede_revisar"] is True and r.json()["carpeta_id"] is None
     from services import pagos_orden
+    from services.permisos_empresa import sesion_de
 
-    assert pagos_orden.puede_ver_archivo(db_session, archivo.id, dueño.id, "importador", dueño.importador_id)
-    assert not pagos_orden.puede_ver_archivo(db_session, archivo.id, str(uuid4()), "importador", str(uuid4()))
+    assert pagos_orden.puede_ver_archivo(db_session, archivo.id, sesion_de(dueño))
+    assert not pagos_orden.puede_ver_archivo(db_session, archivo.id, {**sesion_de(dueño), "importador_id": str(uuid4())})
 
     r = client.post(f"/ordenes/{orden.id}/pagos/{comprobante['id']}/confirmar", headers=h_dueño)
     assert r.status_code == 200 and r.json()["estado"] == "confirmado"
@@ -181,10 +182,13 @@ def test_solo_el_cliente_envia_y_solo_la_empresa_confirma(client, db_session, es
     assert client.post(f"/ordenes/{orden.id}/pagos/{c['id']}/confirmar",
                        headers=auth_headers_for(cliente)).status_code == 403
 
-    # Un asesor de la empresa que no lleva la orden no confirma; el asignado sí.
+    # Un cotizador no confirma pagos, aunque lleve la orden; operaciones sí.
+    asesor.roles_empresa = "cotizador"
+    orden.asesor_asignado_id = asesor.id
+    db_session.commit()
     assert client.post(f"/ordenes/{orden.id}/pagos/{c['id']}/confirmar",
                        headers=auth_headers_for(asesor)).status_code == 403
-    orden.asesor_asignado_id = asesor.id
+    asesor.roles_empresa = "operaciones"
     db_session.commit()
     assert client.post(f"/ordenes/{orden.id}/pagos/{c['id']}/confirmar",
                        headers=auth_headers_for(asesor)).status_code == 200
@@ -266,9 +270,10 @@ def test_pagos_por_hitos_validan_montos_y_soporte_antes_de_avanzar(client, db_se
     )
     assert respuesta.status_code == 201, respuesta.text
     from services.pagos_orden import puede_ver_archivo
+    from services.permisos_empresa import sesion_de
 
     assert puede_ver_archivo(
-        db_session, soporte_produccion.id, cliente.id, "solicitante", None,
+        db_session, soporte_produccion.id, sesion_de(cliente),
     )
     assert client.put(
         f"/ordenes/{orden.id}/estado",

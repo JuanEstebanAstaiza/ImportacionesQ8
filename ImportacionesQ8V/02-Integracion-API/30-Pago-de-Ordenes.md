@@ -12,9 +12,9 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
 2. **El cliente envía el comprobante del hito habilitado.**
    - Sube el archivo (imagen o PDF) a esa carpeta con la subida normal.
    - Lo envía con `POST /ordenes/{id}/pagos`, indicando el hito y el monto acordado.
-   - La cuenta dueña de la empresa y el asesor asignado reciben el aviso, y queda constancia en el chat.
+   - Los administradores y quien lleva la operación reciben el aviso, y queda constancia en el chat.
    - Solo se acepta el monto exacto de ese hito. Mientras haya un comprobante por confirmar, no se puede enviar otro.
-3. **La empresa lo revisa.** Pueden revisarlo la cuenta dueña y el asesor asignado, que son los mismos que mueven el estado.
+3. **La empresa lo revisa.** Pueden revisarlo los administradores y quien tiene el rol de operaciones, los mismos que mueven el estado ([[Permisos-del-Equipo]]).
    - **Confirmar:** el pago queda confirmado y se avisa al cliente.
    - **Rechazar con motivo:** el cliente recibe el motivo y puede enviar otro comprobante.
 4. **Etapas y soportes.** La empresa adjunta un archivo de respaldo para la siguiente etapa en la sección «Pago». En órdenes del nuevo flujo, cada transición exige el soporte de destino y que estén confirmados los hitos que vencen en la etapa actual. Sin alguna condición, `PUT /ordenes/{id}/estado` responde **409**.
@@ -71,11 +71,11 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
 
 | Método | Ruta | Quién | Qué hace |
 |---|---|---|---|
-| GET | `/ordenes/{id}/pagos` | Cliente, empresa (dueña o asesores) y admin | Devuelve total, pagado, saldo, `hitos_pago[]`, `soportes[]`, permisos y si se puede avanzar. Al cliente le devuelve también `carpeta_id` |
+| GET | `/ordenes/{id}/pagos` | Cliente, empresa (administrador, operaciones o lectura) y admin | Devuelve total, pagado, saldo, `hitos_pago[]`, `soportes[]`, permisos y si se puede avanzar. Al cliente le devuelve también `carpeta_id` |
 | POST | `/ordenes/{id}/pagos` | Cliente | Body: `{archivo_id, hito_pago_id?, monto_cop?, nota?}`. El archivo debe ser suyo y una imagen o PDF. Para un hito, el monto debe coincidir exactamente con el acordado |
-| POST | `/ordenes/{id}/pagos/{comprobante_id}/confirmar` | Cuenta dueña o asesor asignado | Confirma el pago |
-| POST | `/ordenes/{id}/pagos/{comprobante_id}/rechazar` | Cuenta dueña o asesor asignado | Body: `{motivo}` (5 a 300 caracteres) |
-| POST | `/ordenes/{id}/soportes` | Cuenta dueña o asesor asignado | Body: `{archivo_id, estado}`; adjunta un archivo propio para la siguiente etapa. Con `estado: "cerrada"` es la factura electrónica: si el comprador ya confirmó el recibido, cierra la operación (`operacion_cerrada: true`) |
+| POST | `/ordenes/{id}/pagos/{comprobante_id}/confirmar` | Administrador u operaciones | Confirma el pago |
+| POST | `/ordenes/{id}/pagos/{comprobante_id}/rechazar` | Administrador u operaciones | Body: `{motivo}` (5 a 300 caracteres) |
+| POST | `/ordenes/{id}/soportes` | Administrador u operaciones | Body: `{archivo_id, estado}`; adjunta un archivo propio para la siguiente etapa. Con `estado: "cerrada"` es la factura electrónica: si el comprador ya confirmó el recibido, cierra la operación (`operacion_cerrada: true`) |
 | POST | `/ordenes/{id}/recibido` | Comprador de la operación | Confirma que recibió el pedido completo (solo en «Entregado»). Devuelve `{cerrada}` |
 | POST | `/ordenes/{id}/novedad` | Comprador de la operación | Body: `{motivo}`. Reporta una novedad en la entrega y abre una disputa |
 

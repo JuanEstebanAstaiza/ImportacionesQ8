@@ -1107,10 +1107,7 @@ async def descargar_archivo(
         # Comprobante del pago de una orden: el cliente, la empresa y el admin.
         from services import pagos_orden
 
-        allowed = pagos_orden.puede_ver_archivo(
-            db, archivo_id, _current_user_id(current_user), current_user.get("rol", ""),
-            current_user.get("importador_id"),
-        )
+        allowed = pagos_orden.puede_ver_archivo(db, archivo_id, current_user)
 
     if not allowed and current_user is not None:
         user_id = _current_user_id(current_user)

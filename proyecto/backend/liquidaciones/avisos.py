@@ -20,8 +20,9 @@ logger = logging.getLogger("importacionesq8")
 def usuarios_de_cuenta(sql: Session, cuenta: str) -> List[str]:
     tipo, _, ident = cuenta.partition(":")
     if tipo == "empresa":
-        filas = sql.query(Usuario.id).filter(Usuario.importador_id == ident, Usuario.activo.is_(True)).all()
-        return [str(f.id) for f in filas]
+        from services.permisos_empresa import cuentas_con
+
+        return [str(u.id) for u in cuentas_con(sql, ident, "operar")]
     return [ident] if ident else []
 
 

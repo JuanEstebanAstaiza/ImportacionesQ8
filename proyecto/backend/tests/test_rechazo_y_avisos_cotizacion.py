@@ -113,7 +113,9 @@ def test_quien_puede_rechazar(client, db_session, escenario):
     ajena, _ = crear_empresa_importadora(db_session, nombre_empresa="Otra SAS", email_dueño=f"otra_{uuid4().hex[:6]}@example.com")
     c = _cotizacion(db_session, solicitante, importador_id=importador.id, asesor_id=otro_asesor.id)
 
-    # Motivo obligatorio; el cotizante no rechaza; un asesor no rechaza lo que atiende otro.
+    # Motivo obligatorio; ni el comprador ni quien solo tiene operaciones rechazan.
+    asesor.roles_empresa = "operaciones"
+    db_session.commit()
     assert client.post(f"/cotizaciones/{c.id}/rechazar", json={"motivo": "corto"},
                        headers=auth_headers_for(dueño)).status_code == 422
     assert client.post(f"/cotizaciones/{c.id}/rechazar", json={"motivo": MOTIVO},

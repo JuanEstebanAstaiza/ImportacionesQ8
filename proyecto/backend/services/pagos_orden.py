@@ -32,6 +32,7 @@ from models.orden import (
     Orden, SoporteEtapaOrden,
 )
 from models.usuario import Usuario
+from services import permisos_empresa
 from services.documental_service import ensure_folder_path
 
 logger = logging.getLogger("importacionesq8")
@@ -211,16 +212,25 @@ def orden_visible(db: Session, orden_id: str, current_user: dict) -> Orden:
 
 def puede_revisar(orden: Orden, current_user: dict) -> bool:
     """Confirman o rechazan el pago los mismos que mueven el estado de la orden:
-    la cuenta dueña de la empresa y el asesor asignado."""
-    if orden.importador_id != current_user.get("importador_id"):
-        return False
-    if current_user.get("rol") == "importador":
-        return True
-    return current_user.get("rol") == "asesor" and str(orden.asesor_asignado_id or "") == str(current_user.get("user_id"))
+    los administradores y quien tiene el rol de operaciones."""
+    return orden.importador_id == current_user.get("importador_id") and permisos_empresa.puede(current_user, "operar")
 
 
-def puede_ver_archivo(db: Session, archivo_id: str, user_id: str, rol: str, importador_id: Optional[str]) -> bool:
-    """El comprobante lo ven el cliente, la empresa de la orden y el admin."""
+def puede_subir_soporte(orden: Orden, current_user: dict, etapa: Optional[str]) -> bool:
+    """El soporte de una etapa lo sube operaciones; la factura, solo un administrador."""
+    accion = "cerrar" if etapa == EstadoOrden.cerrada.value else "operar"
+    return (
+        etapa is not None
+        and orden.importador_id == current_user.get("importador_id")
+        and permisos_empresa.puede(current_user, accion)
+    )
+
+
+def puede_ver_archivo(db: Session, archivo_id: str, current_user: dict) -> bool:
+    """El comprobante lo ven el cliente, el admin y quien ve los pagos en la empresa
+    de la orden. El soporte de una etapa, cualquiera de la empresa."""
+    rol, importador_id = current_user.get("rol"), current_user.get("importador_id")
+    es_comprobante = True
     fila = (
         db.query(Orden.solicitante_id, Orden.importador_id)
         .join(ComprobantePagoOrden, ComprobantePagoOrden.orden_id == Orden.id)
@@ -228,6 +238,7 @@ def puede_ver_archivo(db: Session, archivo_id: str, user_id: str, rol: str, impo
         .first()
     )
     if fila is None:
+        es_comprobante = False
         fila = (
             db.query(Orden.solicitante_id, Orden.importador_id)
             .join(SoporteEtapaOrden, SoporteEtapaOrden.orden_id == Orden.id)
@@ -239,8 +250,10 @@ def puede_ver_archivo(db: Session, archivo_id: str, user_id: str, rol: str, impo
     if rol == "admin":
         return True
     if rol == "solicitante":
-        return fila.solicitante_id == user_id
-    return rol in ("importador", "asesor") and bool(importador_id) and fila.importador_id == importador_id
+        return fila.solicitante_id == str(current_user.get("user_id"))
+    if rol not in ("importador", "asesor") or not importador_id or fila.importador_id != importador_id:
+        return False
+    return not es_comprobante or permisos_empresa.puede(current_user, "ver_pagos")
 
 
 # ── Serialización ────────────────────────────────────────────────────────────
@@ -301,6 +314,10 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
     )
     pendiente = any(c.estado == EstadoComprobanteOrden.pendiente.value for c in comprobantes)
     es_cliente = current_user.get("rol") == "solicitante"
+    if current_user.get("rol") in permisos_empresa.ROLES_USUARIO_EMPRESA:
+        permisos_empresa.exigir(current_user, "ver_pagos")
+    # Del lado de la empresa, los datos de la cuenta solo los ve un administrador.
+    ve_cuenta = es_cliente or current_user.get("rol") == "admin" or permisos_empresa.es_administrador(current_user)
     propuesta = leer(orden.condiciones_adicionales)
     total_cop = propuesta["totales"].get("total_cop") if propuesta else None
     estado_actual = _estado(orden)
@@ -429,8 +446,7 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
         "flujo_operativo_v2": orden.flujo_operativo_v2,
         "puede_subir_soporte": (
             (orden.flujo_operativo_v2 or siguiente == EstadoOrden.cerrada.value)
-            and puede_revisar(orden, current_user)
-            and siguiente is not None
+            and puede_subir_soporte(orden, current_user, siguiente)
         ),
         "precio_acordado_usd": orden.precio_acordado_usd,
         "carpeta_id": carpeta_id,
@@ -438,7 +454,8 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
         "puede_revisar": puede_revisar(orden, current_user) and pendiente,
         "comprobantes": [a_dict(db, c) for c in comprobantes],
         # «Paga solo a esta cuenta»: la Cuenta Registrada de la importadora.
-        "cuenta_registrada": cuenta,
+        "cuenta_registrada": cuenta if ve_cuenta else None,
+        "tiene_cuenta_registrada": cuenta is not None,
     }
 
 
@@ -565,15 +582,14 @@ def soporte_de_etapa_presente(db: Session, orden_id: str, estado: str) -> bool:
 # ── Avisos ───────────────────────────────────────────────────────────────────
 
 def _empresa(db: Session, orden: Orden) -> List[str]:
-    """Quienes se enteran del lado de la empresa: la cuenta dueña y el asesor asignado."""
-    ids = [
-        str(fila[0]) for fila in db.query(Usuario.id).filter(
-            Usuario.importador_id == orden.importador_id, Usuario.rol == "importador",
-        ).all()
-    ]
-    if orden.asesor_asignado_id and str(orden.asesor_asignado_id) not in ids:
-        ids.append(str(orden.asesor_asignado_id))
-    return ids
+    """Quienes se enteran del lado de la empresa: los administradores y quien lleva la
+    operación. Si quien la lleva no tiene el rol de operaciones (cotizó la solicitud,
+    por ejemplo), se enteran todos los de operaciones."""
+    cuentas = permisos_empresa.cuentas_con(db, orden.importador_id, "operar")
+    asignado = str(orden.asesor_asignado_id or "")
+    if any(str(u.id) == asignado for u in cuentas):
+        cuentas = [u for u in cuentas if u.rol == "importador" or str(u.id) == asignado]
+    return [str(u.id) for u in cuentas]
 
 
 def _nota_en_chat(db: Session, orden: Orden, remitente_id: str, texto: str, evento: str, datos: Dict) -> None:
@@ -710,12 +726,8 @@ def agregar_soporte(
     archivo_id: str,
     estado: str,
 ) -> SoporteEtapaOrden:
-    if not puede_revisar(orden, {
-        "importador_id": usuario.importador_id,
-        "rol": usuario.rol,
-        "user_id": usuario.id,
-    }):
-        raise _error(status.HTTP_403_FORBIDDEN, "Solo la empresa de la operación o la persona de su equipo asignada puede subir soportes.")
+    if not puede_subir_soporte(orden, permisos_empresa.sesion_de(usuario), estado):
+        raise _error(status.HTTP_403_FORBIDDEN, permisos_empresa.MENSAJE_SIN_PERMISO)
     estado_actual = _estado(orden)
     if SIGUIENTE_ESTADO.get(estado_actual) != estado:
         raise _error(status.HTTP_409_CONFLICT, "El soporte debe corresponder a la siguiente etapa de la operación.")
@@ -801,10 +813,7 @@ def _total_acordado_cop(db: Session, orden: Orden) -> Optional[int]:
 
 def _por_revisar(db: Session, orden: Orden, comprobante_id: str, current_user: dict) -> ComprobantePagoOrden:
     if not puede_revisar(orden, current_user):
-        raise _error(
-            status.HTTP_403_FORBIDDEN,
-            "Confirman el pago la cuenta de la empresa o el asesor asignado a la operación",
-        )
+        raise _error(status.HTTP_403_FORBIDDEN, permisos_empresa.MENSAJE_SIN_PERMISO)
     c = db.query(ComprobantePagoOrden).filter(
         ComprobantePagoOrden.id == comprobante_id, ComprobantePagoOrden.orden_id == orden.id,
     ).with_for_update().first()

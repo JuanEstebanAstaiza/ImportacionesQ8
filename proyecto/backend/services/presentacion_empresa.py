@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from models.evidencia import EstadoEvidenciaImportador, EvidenciaImportador
 from models.importador import Importador
 from models.usuario import Usuario
+from services.permisos_empresa import administradores_de
 
 ENLACE_ADMIN = "/admin/presentaciones"
 ENLACE_EMPRESA = "/empresa/perfil"
@@ -128,12 +129,7 @@ def _avisar_empresa(db: Session, ev: EvidenciaImportador) -> None:
         titulo = "Tu material no fue aprobado"
         mensaje = f"El equipo de Zarpi no aprobó tu {_nombre_tipo(ev.tipo)} «{ev.titulo}». Motivo: {ev.nota_revision}"
 
-    duenos = (
-        db.query(Usuario)
-        .filter(Usuario.importador_id == ev.importador_id, Usuario.rol == "importador", Usuario.activo.is_(True))
-        .all()
-    )
-    for dueno in duenos:
+    for dueno in administradores_de(db, ev.importador_id):
         notificar(
             db,
             usuario_id=dueno.id,

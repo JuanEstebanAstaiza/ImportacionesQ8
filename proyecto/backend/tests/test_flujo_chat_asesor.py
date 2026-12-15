@@ -225,7 +225,7 @@ class TestSeguimientoTrasLaOrden:
         # El cliente lee "en producción", no "en_produccion".
         assert any("en producción" in m.contenido for m in mensajes)
 
-    def test_un_asesor_ajeno_a_la_orden_no_la_mueve(self, client, db_session, solicitante, empresa, asesor, otro_asesor):
+    def test_la_mueve_operaciones_aunque_no_la_lleve_y_el_cotizador_no(self, client, db_session, solicitante, empresa, asesor, otro_asesor):
         importador, dueño = empresa
         cotizacion = _crear_cotizacion(db_session, solicitante, importador.id)
         client.post(f"/cotizaciones/{cotizacion.id}/reclamar", headers=auth_headers_for(asesor))
@@ -236,6 +236,17 @@ class TestSeguimientoTrasLaOrden:
         orden = db_session.query(Orden).filter(Orden.cotizacion_id == cotizacion.id).first()
         confirmar_pago_orden(db_session, orden)
 
+        response = client.put(
+            f"/ordenes/{orden.id}/estado",
+            json={"estado": EstadoOrden.en_produccion.value},
+            headers=auth_headers_for(otro_asesor),
+        )
+        # La asignación solo informa: la mueve cualquiera con el rol de operaciones.
+        # Falta el soporte de la etapa, no el permiso.
+        assert response.status_code == 409
+
+        otro_asesor.roles_empresa = "cotizador"
+        db_session.commit()
         response = client.put(
             f"/ordenes/{orden.id}/estado",
             json={"estado": EstadoOrden.en_produccion.value},

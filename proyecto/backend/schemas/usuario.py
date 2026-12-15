@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from typing import Optional
+from typing import List, Optional
 from datetime import datetime
 
 class UsuarioMeResponse(BaseModel):
@@ -33,6 +33,9 @@ class UsuarioMeResponse(BaseModel):
     solicitudes_plan_vigentes: int = 0
     # Registro público apagado: la cuenta entra pero no publica hasta la apertura.
     en_lista_espera: bool = False
+    # Equipo de una importadora: sus roles y lo que puede hacer (services/permisos_empresa.py).
+    roles_equipo: List[str] = []
+    permisos: List[str] = []
 
     model_config = {"from_attributes": True}
 
@@ -64,11 +67,19 @@ class AsesorResponse(BaseModel):
     telefono: Optional[str] = None
     activo: bool
     fecha_creacion: datetime
+    # administrador, cotizador, operaciones, lectura
+    roles_equipo: List[str] = []
+    ultimo_login_at: Optional[datetime] = None
+    desactivado_en: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
 
 class AsesorEstadoUpdate(BaseModel):
     activo: bool
+
+class RolesMiembroUpdate(BaseModel):
+    """Roles en la empresa: administrador, cotizador, operaciones, lectura."""
+    roles: List[str] = Field(..., max_length=4)
 
 class AsignarAsesorRequest(BaseModel):
     """Reasignación explícita del responsable de una cotización.

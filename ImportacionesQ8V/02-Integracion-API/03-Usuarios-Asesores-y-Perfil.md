@@ -6,7 +6,8 @@
 ## «Equipo de la importadora», antes «asesor» (desde 2026-12-08)
 
 Lo que la plataforma llamaba asesor se muestra ahora como **persona del equipo
-de la importadora**. Es un cambio de nombre, no de modelo:
+de la importadora**. Desde el 15 dic 2026 cada una tiene además sus roles
+(cotizador, operaciones, solo lectura): ver [[Permisos-del-Equipo]].
 
 - El rol sigue siendo `asesor` en usuarios, tokens, permisos y respuestas
   (`rol`, `asesor_asignado_id`, `contacto_asesor`…): no cambia ningún contrato.

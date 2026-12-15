@@ -60,6 +60,8 @@ class InvitacionEquipoImportador(Base):
     email = Column(String(255), nullable=False, index=True)
     nombre = Column(String(255), nullable=True)
     token_hash = Column(String(64), nullable=False, unique=True)
+    # «cotizador,operaciones»; puede incluir «administrador».
+    roles = Column(String(80), nullable=True)
     estado = Column(String(20), nullable=False, default="pendiente")
     creada_por_usuario_id = Column(String(36), ForeignKey("usuarios.id"), nullable=False)
     usuario_aceptacion_id = Column(String(36), ForeignKey("usuarios.id"), nullable=True)

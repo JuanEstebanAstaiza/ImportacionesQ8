@@ -20,9 +20,9 @@ from models.orden import (
 from services import pagos_orden
 from models.usuario import Usuario
 from models.usuario import ROLES_PLATAFORMA
-from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in
+from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in, requiere
 from services.formulario_propuesta import proyectar_condiciones_adicionales
-from services import operacion_estado, recepcion_operacion
+from services import operacion_estado, permisos_empresa, recepcion_operacion
 from services.operacion_estado import ETIQUETAS_ESTADO, MENSAJE_FALTA_FACTURA  # noqa: F401 (las pruebas las leen de aquí)
 
 logger = logging.getLogger("importacionesq8")
@@ -157,7 +157,7 @@ async def listar_ordenes(
 async def listar_ordenes_activas_importador(
     importador_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol("importador"))
+    current_user: dict = Depends(require_rol_in("importador", "asesor"))
 ):
     """
     Listar órdenes activas asignadas al importador. Solo el importador puede verlas.
@@ -322,23 +322,21 @@ async def obtener_orden(
 async def actualizar_estado_orden(
     orden_id: str,
     nuevo_estado: EstadoOrdenUpdate,
-    current_user: dict = Depends(require_rol_in("importador", "asesor")),
+    current_user: dict = Depends(requiere("operar")),
     db: Session = Depends(get_db)
 ):
     """
     Actualizar el estado de una orden.
 
-    Lo mueve la empresa dueña o el **asesor asignado** a esa orden: es quien
-    hace el seguimiento del embarque y quien recibe por el canal interno la
-    indicación de cuándo marcarlo (despachado, en aduana...).
+    Lo mueve un administrador o alguien con el rol de operaciones, sobre
+    cualquier operación de su empresa. Cerrarla es solo del administrador.
 
     - **orden_id**: ID de la orden (UUID)
     - **nuevo_estado**: Nuevo estado de la orden
 
     Validaciones:
     1. La orden debe existir y ser de la empresa del usuario autenticado
-    2. Si quien la mueve es un asesor, debe ser el asignado a esa orden
-    3. El nuevo estado debe ser una transición válida según el ciclo de vida del pedido
+    2. El nuevo estado debe ser una transición válida según el ciclo de vida del pedido
     """
     try:
         orden_id_str = str(PyUUID(orden_id))  # Validar UUID
@@ -360,11 +358,8 @@ async def actualizar_estado_orden(
             detail="Operación no encontrada o no asignada a este importador"
         )
 
-    if current_user["rol"] == "asesor" and str(orden.asesor_asignado_id or "") != str(current_user["user_id"]):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Solo la persona del equipo asignada a esta operación puede actualizar su estado"
-        )
+    if nuevo_estado.estado == EstadoOrden.cerrada.value:
+        permisos_empresa.exigir(current_user, "cerrar")
 
     # Verificar que el nuevo estado es válido (transición permitida)
     estado_actual = orden.estado.value if isinstance(orden.estado, EstadoOrden) else orden.estado
@@ -414,11 +409,11 @@ async def actualizar_estado_orden(
 async def agregar_documento_orden(
     orden_id: str,
     documento: DocumentoOrdenCreate,
-    current_user: dict = Depends(require_rol("importador")),
+    current_user: dict = Depends(requiere("operar")),
     db: Session = Depends(get_db)
 ):
     """
-    Agregar un documento a una orden. Solo los importadores asignados pueden agregar documentos.
+    Agregar un documento a una orden: administradores y operaciones de la empresa.
     
     - **orden_id**: ID de la orden (UUID)
     - **documento**: Datos del documento (nombre, url, tipo)
@@ -449,7 +444,8 @@ async def agregar_documento_orden(
         orden_id=orden_id_str,
         nombre=documento.nombre,
         url=documento.url,
-        tipo=documento.tipo
+        tipo=documento.tipo,
+        subido_por=str(current_user["user_id"]),
     )
     db.add(nuevo_documento)
     db.commit()
@@ -469,7 +465,7 @@ def agregar_soporte_etapa_orden(
     orden_id: str,
     datos: SoporteEtapaOrdenCreate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol_in("importador", "asesor")),
+    current_user: dict = Depends(requiere("operar")),
 ):
     """Adjunta un archivo propio de la empresa a la siguiente etapa de la operación."""
     from services import pagos_orden
@@ -536,7 +532,7 @@ def confirmar_pago_orden(
     orden_id: str,
     comprobante_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol_in("importador", "asesor")),
+    current_user: dict = Depends(requiere("operar")),
 ):
     """La empresa confirma que recibió el pago: desde aquí la orden puede pasar a producción."""
     from services import pagos_orden
@@ -553,7 +549,7 @@ def rechazar_pago_orden(
     comprobante_id: str,
     datos: RechazoComprobanteOrden,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol_in("importador", "asesor")),
+    current_user: dict = Depends(requiere("operar")),
 ):
     """La empresa no reconoce el pago (no llegó, monto distinto...): el cliente
     recibe el motivo y puede enviar otro comprobante."""

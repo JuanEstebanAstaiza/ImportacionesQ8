@@ -44,6 +44,8 @@ class Propuesta(Base):
     # --- Redacción por asesor / envío por dueño (Semana 4) ---
     # Cuenta (asesor o dueño) que redactó/editó por última vez esta propuesta.
     creado_por_usuario_id = Column(String(36), ForeignKey("usuarios.id"), nullable=True)
+    # Quién la envió al comprador.
+    enviada_por_usuario_id = Column(String(36), nullable=True)
 
     # --- Doble aceptación mutua (Semana 4) ---
     # Ambos flags deben quedar en True (en cualquier orden) para que la propuesta
@@ -79,10 +81,9 @@ class Propuesta(Base):
         if self.creado_por_usuario_id:
             usuario = session.query(Usuario).filter(Usuario.id == self.creado_por_usuario_id).first()
         if usuario is None:
-            usuario = session.query(Usuario).filter(
-                Usuario.importador_id == self.importador_id,
-                Usuario.rol == "importador"
-            ).first()
+            from services.permisos_empresa import cuenta_duena
+
+            usuario = cuenta_duena(session, self.importador_id)
 
         if usuario is None:
             return None
@@ -107,3 +108,4 @@ class PreguntaPropuesta(Base):
     fecha_pregunta = Column(DateTime, nullable=False, default=datetime.utcnow)
     respuesta = Column(Text, nullable=True)
     fecha_respuesta = Column(DateTime, nullable=True)
+    respondida_por = Column(String(36), nullable=True)

@@ -108,6 +108,7 @@ class HistorialEstadosOrden(Base):
     estado_anterior = Column(String(30), nullable=True)  # None si es el primer estado
     estado_nuevo = Column(String(30), nullable=False)
     fecha_cambio = Column(DateTime, default=datetime.utcnow)
+    usuario_id = Column(String(36), nullable=True)  # quién la movió
 
     # Relaciones
     orden = relationship("Orden", back_populates="historial_estados")
@@ -123,6 +124,8 @@ class DocumentoOrden(Base):
     nombre = Column(String(255), nullable=False)
     url = Column(String(500), nullable=False)
     tipo = Column(String(30), nullable=False)  # "factura_proforma", "factura_comercial", "packing_list", "comprobante_pago"
+    subido_por = Column(String(36), nullable=True)
+    fecha_creacion = Column(DateTime, nullable=True, default=datetime.utcnow)
 
     # Relaciones
     orden = relationship("Orden", back_populates="documentos_adjuntos")

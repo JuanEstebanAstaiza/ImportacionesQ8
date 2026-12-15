@@ -31,7 +31,7 @@ from maquilas.identidad import (
     ROLES_CLIENTE, ROLES_DISENO, ROLES_EQUIPO, ROLES_MAQUILADORA, ROLES_MODULO, es_disenador, es_maquiladora, maquiladora_id_de,
 )
 from schemas.auth import RegistroPendienteResponse
-from utils.dependencies import get_db, get_optional_current_user, require_rol, require_rol_in
+from utils.dependencies import get_db, get_optional_current_user, require_rol, require_rol_in, solo_operan
 from utils.limiter import RATE_LIMIT_CHAT_MESSAGE, RATE_LIMIT_PUBLIC_READ, RATE_LIMIT_PUBLIC_WRITE, limiter
 
 
@@ -44,7 +44,7 @@ def _modulo_activo(db: Session = Depends(get_db)) -> None:
                             detail="Zarpi Maquilas no está habilitado en esta instalación")
 
 
-router = APIRouter(prefix="/maquilas", tags=["Maquilas"], dependencies=[Depends(_modulo_activo)])
+router = APIRouter(prefix="/maquilas", tags=["Maquilas"], dependencies=[Depends(_modulo_activo), Depends(solo_operan)])
 
 require_maquiladora = require_rol_in(*ROLES_MAQUILADORA)
 require_cliente = require_rol_in(*ROLES_CLIENTE)
