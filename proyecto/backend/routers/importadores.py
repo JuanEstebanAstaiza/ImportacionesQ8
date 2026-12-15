@@ -29,6 +29,7 @@ from schemas.features import (
 from schemas.metricas_empresa import MetricasImportadorResponse, PanelEmpresaResponse
 from schemas.altas import (
     CuentaRegistradaRequest, CuentaRegistradaResponse,
+    EquipoResponse,
     ExpedienteDocumentoCreate,
     ExpedienteImportadorResponse,
     InvitacionEquipoResponse,
@@ -50,8 +51,7 @@ from services.altas_importadores import (
     guardar_documento,
     notificar_reverificacion_si_corresponde,
 )
-from services.invitaciones_importador import crear_invitacion
-from services import equipo_importadora
+from services import equipo_importadora, invitaciones_importador
 from utils.dependencies import get_db, require_rol, require_rol_in, get_current_user, get_optional_current_user, requiere
 from utils.limiter import limiter, RATE_LIMIT_PUBLIC_READ
 from utils.query_safety import clamp_str
@@ -249,13 +249,8 @@ async def listar_invitaciones_equipo(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_rol("importador")),
 ):
-    from models.registro import InvitacionEquipoImportador
-
-    importador = _importador_actual(db, current_user)
-    return db.query(InvitacionEquipoImportador).filter(
-        InvitacionEquipoImportador.importador_id == importador.id,
-        InvitacionEquipoImportador.estado.in_(("pendiente", "aceptada", "vencida", "error_envio")),
-    ).order_by(InvitacionEquipoImportador.fecha_creacion.desc()).limit(100).all()
+    """Las que siguen abiertas: enviadas, vencidas o con el correo rechazado."""
+    return invitaciones_importador.listar(db, str(current_user["importador_id"]))
 
 
 @router.post("/invitaciones", response_model=InvitacionEquipoResponse, status_code=status.HTTP_201_CREATED)
@@ -265,13 +260,49 @@ async def invitar_miembro_equipo(
     current_user: dict = Depends(require_rol("importador")),
 ):
     importador = _importador_actual(db, current_user)
-    return crear_invitacion(
+    return invitaciones_importador.crear_invitacion(
         db,
         importador_id=str(importador.id),
-        creador_id=str(current_user["user_id"]),
+        actor=current_user,
         email=str(datos.email),
         nombre=datos.nombre,
+        roles=datos.roles,
     )
+
+
+@router.post("/invitaciones/{invitacion_id}/reenviar", response_model=InvitacionEquipoResponse)
+async def reenviar_invitacion_equipo(
+    invitacion_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(requiere("empresa")),
+):
+    """Manda otro enlace, con 72 horas nuevas. El anterior deja de servir."""
+    return invitaciones_importador.reenviar(db, str(current_user["importador_id"]), invitacion_id, current_user)
+
+
+@router.delete("/invitaciones/{invitacion_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def cancelar_invitacion_equipo(
+    invitacion_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(requiere("empresa")),
+):
+    invitaciones_importador.cancelar(db, str(current_user["importador_id"]), invitacion_id, current_user)
+
+
+@router.get("/equipo", response_model=EquipoResponse)
+async def ver_equipo(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(requiere("empresa")),
+):
+    """Personas (con los administradores), invitaciones abiertas y actividad del equipo."""
+    importador = _importador_actual(db, current_user)
+    empresa_id = str(importador.id)
+    return {
+        "empresa": importador.nombre_empresa,
+        "personas": equipo_importadora.personas(db, empresa_id),
+        "invitaciones": invitaciones_importador.listar(db, empresa_id),
+        "actividad": equipo_importadora.actividad(db, empresa_id),
+    }
 
 
 @router.post("/asesores", response_model=AsesorResponse, status_code=status.HTTP_201_CREATED)

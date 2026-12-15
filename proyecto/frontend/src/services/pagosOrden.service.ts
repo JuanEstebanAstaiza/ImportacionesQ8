@@ -40,6 +40,8 @@ export interface SoporteEtapaOrden {
   nombre: string | null;
   archivo: { id: string; url: string };
   fecha: string | null;
+  /** Quién del equipo lo subió; solo lo ve la empresa. */
+  por?: string | null;
 }
 
 export interface PagosOrden {
@@ -88,6 +90,8 @@ export interface PagosOrden {
   comprobantes: ComprobanteOrden[];
   /** «Paga solo a esta cuenta»: la Cuenta Registrada de la importadora (null si no la ha registrado). */
   cuenta_registrada?: CuentaRegistrada | null;
+  /** La empresa sí tiene cuenta, aunque no se le muestre a quien mira. */
+  tiene_cuenta_registrada?: boolean;
 }
 
 export const pagosOrdenService = {

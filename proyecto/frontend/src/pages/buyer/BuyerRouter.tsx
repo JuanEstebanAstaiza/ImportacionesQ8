@@ -13,6 +13,7 @@ import { OrderDetailScreen } from "@/features/buyer/components/tabs/OrderDetailS
 import { NewQuoteScreen, type QuoteFormState, type OrigenSolicitud } from "@/features/buyer/components/tabs/NewQuoteScreen";
 import { PantallaPortal } from "@shared/layout/PantallaPortal";
 import { CatalogosComprador } from "@apps/importaciones/features/catalogos/CatalogosComprador";
+import { usePuede } from "@shared/permisos/permisos";
 import { useBuyerPortal } from "@/app/contexts/BuyerPortalContext";
 
 export type BuyerRouterProps = {
@@ -36,7 +37,8 @@ export type BuyerRouterProps = {
 export function BuyerRouter({ screen, sb }: Pick<BuyerRouterProps, "screen" | "sb">) {
   const portal = useBuyerPortal();
   const p = { ...portal, screen, sb };
-  const orders = p.userRole === "importadora" || p.userRole === "asesor" ? p.orders : p.orders;
+  const puede = usePuede();
+  const orders = p.orders;
   const views: Record<string, ReactNode> = {
     "importer-profile": <ImporterProfileScreen importerId={p.selectedImporterId} importers={p.importers} quotes={p.quotes} chats={p.chats} orders={p.orders} onBack={() => p.onGo("dashboard")} onCreateQuote={p.openNewQuote} onOpenChat={p.openChat} sb={p.sb} onAbrirTendencia={p.abrirTendencia} />,
     quotes: <QuotesScreen quotes={p.quotes} responses={p.responses} creditos={Number(p.currentUserProfile?.puntos_cotizacion ?? 0)} onNewQuote={() => p.openNewQuote()} onViewDetail={id => { p.onSelectQuote(id); p.onGo("quote-detail"); }} onRefreshQuotes={async () => { await p.refreshQuoteLists(); await p.refrescarSaldoYTier(); }} sb={p.sb} enListaEspera={p.userRole === "solicitante" && !!p.currentUserProfile?.en_lista_espera} />,
@@ -45,7 +47,7 @@ export function BuyerRouter({ screen, sb }: Pick<BuyerRouterProps, "screen" | "s
     responses: <ResponsesScreen onViewDetail={p.openResponse} sb={p.sb} responses={p.responses} importers={p.importers} quotes={p.quotes} onViewQuote={id => { p.onSelectQuote(id); p.onGo("quote-detail"); }} />,
     "response-detail": <ResponseDetailScreen responseId={p.selectedResponseId} from={p.responseFrom} fromQuoteId={p.responseFromQuoteId} onBack={() => p.onGo("responses")} onBackToQuote={id => { p.onSelectQuote(id); p.onGo("quote-detail"); }} onOpenChat={p.openChat} sb={p.sb} responses={p.responses} quotes={p.quotes} chats={p.chats} importers={p.importers} orders={p.orders} onRefreshData={p.refreshQuoteLists} />,
     orders: <OrdersScreen onViewOrder={id => { p.onSelectOrder(id); p.onGo("order-detail"); }} sb={p.sb} orders={orders} importers={p.importers} />,
-    "order-detail": <OrderDetailScreen order={p.selectedOrder} isLoading={p.isOrderDetailLoading} onBack={() => p.onGo("orders")} onOpenChat={p.openChat} sb={p.sb} importers={p.importers} advisorName={p.advisorName} onViewImporterProfile={p.onViewProfile} canManageOrder={p.userRole === "importadora" || p.userRole === "asesor"} esCliente={p.userRole === "solicitante"} onUpdateOrderStatus={p.onUpdateOrderStatus} onRefresh={p.onRefreshOrder} />,
+    "order-detail": <OrderDetailScreen order={p.selectedOrder} isLoading={p.isOrderDetailLoading} onBack={() => p.onGo("orders")} onOpenChat={p.openChat} sb={p.sb} importers={p.importers} advisorName={p.advisorName} onViewImporterProfile={p.onViewProfile} canManageOrder={puede("operar")} esCliente={p.userRole === "solicitante"} onUpdateOrderStatus={p.onUpdateOrderStatus} onRefresh={p.onRefreshOrder} />,
     catalogos: <PantallaPortal sb={p.sb} active="catalogos" titulo="Catálogos"><CatalogosComprador onPedirPropuesta={p.pedirPropuestasDesde} /></PantallaPortal>,
   };
   return <DashboardScreen screen={p.screen} sb={p.sb} onViewProfile={p.onViewProfile} onCreateQuote={p.openNewQuote} views={views} />;

@@ -30,15 +30,6 @@ logger = logging.getLogger("importacionesq8")
 router = APIRouter(prefix="/ordenes", tags=["Órdenes"])
 
 
-def _nombre_asesor(db: Session, asesor_id: str | None) -> str | None:
-    if not asesor_id:
-        return None
-    asesor = db.query(Usuario).filter(Usuario.id == str(asesor_id)).first()
-    if not asesor:
-        return None
-    return " ".join(parte for parte in (asesor.nombre, asesor.apellido) if parte).strip() or asesor.email
-
-
 def _cliente(db: Session, orden: Orden, rol: Optional[str]) -> Optional[dict]:
     """El comprador para la importadora: ya hubo Conexión, así que ve sus datos de contacto."""
     if rol == "solicitante":
@@ -55,6 +46,60 @@ def _cliente(db: Session, orden: Orden, rol: Optional[str]) -> Optional[dict]:
         "telefono": " ".join(p for p in (comprador.indicativo_pais_telefono, comprador.telefono) if p) or None,
         "whatsapp": comprador.whatsapp,
     }
+
+def _a_respuesta(db: Session, orden: Orden, current_user: dict, *, detalle: bool = False) -> OrdenResponse:
+    """La operación tal como la ve quien la pide. `detalle` suma el recibido y los datos del comprador."""
+    rol = current_user.get("rol")
+    asignado = db.query(Usuario).filter(Usuario.id == orden.asesor_asignado_id).first() if orden.asesor_asignado_id else None
+    # «por {nombre}»: solo para la importadora y el equipo de Zarpi.
+    quienes = {} if rol == "solicitante" else permisos_empresa.nombres_de(
+        db, orden.importador_id,
+        [h.usuario_id for h in orden.historial_estados] + [d.subido_por for d in orden.documentos_adjuntos],
+    )
+    return OrdenResponse(
+        id=str(orden.id),
+        cotizacion_id=orden.cotizacion_id,
+        importador_id=orden.importador_id,
+        solicitante_id=orden.solicitante_id,
+        asesor_asignado_id=orden.asesor_asignado_id,
+        asesor_nombre=permisos_empresa.nombre_visible(asignado),
+        estado=orden.estado.value if isinstance(orden.estado, EstadoOrden) else orden.estado,
+        precio_acordado_usd=orden.precio_acordado_usd,
+        tiempo_estimado_entrega=orden.tiempo_estimado_entrega,
+        condiciones_adicionales=proyectar_condiciones_adicionales(orden.condiciones_adicionales, rol),
+        shipping_mark=orden.shipping_mark,
+        codigo=pagos_orden.codigo(orden),
+        etapa=pagos_orden.etiqueta_etapa(orden),
+        en_disputa=orden.en_disputa,
+        motivo_disputa=orden.motivo_disputa,
+        conversacion_id=orden.conversacion_id,
+        recepcion=recepcion_operacion.a_dict(db, orden, rol, current_user.get("user_id")) if detalle else None,
+        cliente=_cliente(db, orden, rol) if detalle else None,
+        historial_estados=[
+            {
+                "id": str(h.id),
+                "orden_id": h.orden_id,
+                "estado_anterior": h.estado_anterior,
+                "estado_nuevo": h.estado_nuevo.value if isinstance(h.estado_nuevo, EstadoOrden) else h.estado_nuevo,
+                "fecha_cambio": h.fecha_cambio,
+                "por": quienes.get(str(h.usuario_id)),
+            }
+            for h in orden.historial_estados
+        ],
+        documentos_adjuntos=[
+            {
+                "id": str(d.id),
+                "orden_id": d.orden_id,
+                "nombre": d.nombre,
+                "url": d.url,
+                "tipo": d.tipo.value if isinstance(d.tipo, TipoDocumentoOrden) else d.tipo,
+                "por": quienes.get(str(d.subido_por)),
+                "fecha": d.fecha_creacion,
+            }
+            for d in orden.documentos_adjuntos
+        ],
+    )
+
 
 # Transiciones de estado válidas para órdenes
 ESTADOS_VALIDOS = {
@@ -111,47 +156,7 @@ async def listar_ordenes(
         # en la rama del admin y veía las de todos.
         ordenes = []
     
-    return [
-        OrdenResponse(
-            id=str(o.id),
-            cotizacion_id=o.cotizacion_id,
-            importador_id=o.importador_id,
-            solicitante_id=o.solicitante_id,
-            asesor_asignado_id=o.asesor_asignado_id,
-            asesor_nombre=_nombre_asesor(db, o.asesor_asignado_id),
-            estado=o.estado.value if isinstance(o.estado, EstadoOrden) else o.estado,
-            precio_acordado_usd=o.precio_acordado_usd,
-            tiempo_estimado_entrega=o.tiempo_estimado_entrega,
-            condiciones_adicionales=proyectar_condiciones_adicionales(o.condiciones_adicionales, rol),
-            shipping_mark=o.shipping_mark,
-            codigo=pagos_orden.codigo(o),
-            etapa=pagos_orden.etiqueta_etapa(o),
-            en_disputa=o.en_disputa,
-            motivo_disputa=o.motivo_disputa,
-            conversacion_id=o.conversacion_id,
-            historial_estados=[
-                {
-                    "id": str(h.id),
-                    "orden_id": h.orden_id,
-                    "estado_anterior": h.estado_anterior,
-                    "estado_nuevo": h.estado_nuevo.value if isinstance(h.estado_nuevo, EstadoOrden) else h.estado_nuevo,
-                    "fecha_cambio": h.fecha_cambio
-                }
-                for h in o.historial_estados
-            ],
-            documentos_adjuntos=[
-                {
-                    "id": str(d.id),
-                    "orden_id": d.orden_id,
-                    "nombre": d.nombre,
-                    "url": d.url,
-                    "tipo": d.tipo.value if isinstance(d.tipo, TipoDocumentoOrden) else d.tipo
-                }
-                for d in o.documentos_adjuntos
-            ]
-        )
-        for o in ordenes
-    ]
+    return [_a_respuesta(db, o, current_user) for o in ordenes]
 
 @router.get("/importador/{importador_id}/activas", response_model=List[OrdenResponse])
 async def listar_ordenes_activas_importador(
@@ -186,49 +191,7 @@ async def listar_ordenes_activas_importador(
         Orden.estado.in_(estados_activos)
     ).order_by(Orden.fecha_creacion.desc()).all()
     
-    return [
-        OrdenResponse(
-            id=str(o.id),
-            cotizacion_id=o.cotizacion_id,
-            importador_id=o.importador_id,
-            solicitante_id=o.solicitante_id,
-            asesor_asignado_id=o.asesor_asignado_id,
-            asesor_nombre=_nombre_asesor(db, o.asesor_asignado_id),
-            estado=o.estado.value if isinstance(o.estado, EstadoOrden) else o.estado,
-            precio_acordado_usd=o.precio_acordado_usd,
-            tiempo_estimado_entrega=o.tiempo_estimado_entrega,
-            condiciones_adicionales=proyectar_condiciones_adicionales(
-                o.condiciones_adicionales, current_user.get("rol")
-            ),
-            shipping_mark=o.shipping_mark,
-            codigo=pagos_orden.codigo(o),
-            etapa=pagos_orden.etiqueta_etapa(o),
-            en_disputa=o.en_disputa,
-            motivo_disputa=o.motivo_disputa,
-            conversacion_id=o.conversacion_id,
-            historial_estados=[
-                {
-                    "id": str(h.id),
-                    "orden_id": h.orden_id,
-                    "estado_anterior": h.estado_anterior,
-                    "estado_nuevo": h.estado_nuevo.value if isinstance(h.estado_nuevo, EstadoOrden) else h.estado_nuevo,
-                    "fecha_cambio": h.fecha_cambio
-                }
-                for h in o.historial_estados
-            ],
-            documentos_adjuntos=[
-                {
-                    "id": str(d.id),
-                    "orden_id": d.orden_id,
-                    "nombre": d.nombre,
-                    "url": d.url,
-                    "tipo": d.tipo.value if isinstance(d.tipo, TipoDocumentoOrden) else d.tipo
-                }
-                for d in o.documentos_adjuntos
-            ]
-        )
-        for o in ordenes
-    ]
+    return [_a_respuesta(db, o, current_user) for o in ordenes]
 
 @router.get("/{orden_id}", response_model=OrdenResponse)
 async def obtener_orden(
@@ -277,46 +240,7 @@ async def obtener_orden(
     if rol not in ("solicitante", "importador", "asesor", *ROLES_PLATAFORMA):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No tienes acceso a esta operación")
     
-    return OrdenResponse(
-        id=str(orden.id),
-        cotizacion_id=orden.cotizacion_id,
-        importador_id=orden.importador_id,
-        solicitante_id=orden.solicitante_id,
-        asesor_asignado_id=orden.asesor_asignado_id,
-        asesor_nombre=_nombre_asesor(db, orden.asesor_asignado_id),
-        estado=orden.estado.value if isinstance(orden.estado, EstadoOrden) else orden.estado,
-        precio_acordado_usd=orden.precio_acordado_usd,
-        tiempo_estimado_entrega=orden.tiempo_estimado_entrega,
-        condiciones_adicionales=proyectar_condiciones_adicionales(orden.condiciones_adicionales, rol),
-        shipping_mark=orden.shipping_mark,
-        codigo=pagos_orden.codigo(orden),
-        etapa=pagos_orden.etiqueta_etapa(orden),
-        en_disputa=orden.en_disputa,
-        motivo_disputa=orden.motivo_disputa,
-        conversacion_id=orden.conversacion_id,
-        recepcion=recepcion_operacion.a_dict(db, orden, rol, current_user.get("user_id")),
-        cliente=_cliente(db, orden, rol),
-        historial_estados=[
-            {
-                "id": str(h.id),
-                "orden_id": h.orden_id,
-                "estado_anterior": h.estado_anterior,
-                "estado_nuevo": h.estado_nuevo.value if isinstance(h.estado_nuevo, EstadoOrden) else h.estado_nuevo,
-                "fecha_cambio": h.fecha_cambio
-            }
-            for h in orden.historial_estados
-        ],
-        documentos_adjuntos=[
-            {
-                "id": str(d.id),
-                "orden_id": d.orden_id,
-                "nombre": d.nombre,
-                "url": d.url,
-                "tipo": d.tipo.value if isinstance(d.tipo, TipoDocumentoOrden) else d.tipo
-            }
-            for d in orden.documentos_adjuntos
-        ]
-    )
+    return _a_respuesta(db, orden, current_user, detalle=True)
 
 @router.put("/{orden_id}/estado", response_model=dict)
 async def actualizar_estado_orden(
@@ -615,46 +539,7 @@ async def obtener_orden_por_cotizacion(
     if rol not in ("solicitante", "importador", "asesor", *ROLES_PLATAFORMA):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No tienes acceso a esta operación")
     
-    return OrdenResponse(
-        id=str(orden.id),
-        cotizacion_id=orden.cotizacion_id,
-        importador_id=orden.importador_id,
-        solicitante_id=orden.solicitante_id,
-        asesor_asignado_id=orden.asesor_asignado_id,
-        asesor_nombre=_nombre_asesor(db, orden.asesor_asignado_id),
-        estado=orden.estado.value if isinstance(orden.estado, EstadoOrden) else orden.estado,
-        precio_acordado_usd=orden.precio_acordado_usd,
-        tiempo_estimado_entrega=orden.tiempo_estimado_entrega,
-        condiciones_adicionales=proyectar_condiciones_adicionales(orden.condiciones_adicionales, rol),
-        shipping_mark=orden.shipping_mark,
-        codigo=pagos_orden.codigo(orden),
-        etapa=pagos_orden.etiqueta_etapa(orden),
-        en_disputa=orden.en_disputa,
-        motivo_disputa=orden.motivo_disputa,
-        conversacion_id=orden.conversacion_id,
-        recepcion=recepcion_operacion.a_dict(db, orden, rol, current_user.get("user_id")),
-        cliente=_cliente(db, orden, rol),
-        historial_estados=[
-            {
-                "id": str(h.id),
-                "orden_id": h.orden_id,
-                "estado_anterior": h.estado_anterior,
-                "estado_nuevo": h.estado_nuevo.value if isinstance(h.estado_nuevo, EstadoOrden) else h.estado_nuevo,
-                "fecha_cambio": h.fecha_cambio
-            }
-            for h in orden.historial_estados
-        ],
-        documentos_adjuntos=[
-            {
-                "id": str(d.id),
-                "orden_id": d.orden_id,
-                "nombre": d.nombre,
-                "url": d.url,
-                "tipo": d.tipo.value if isinstance(d.tipo, TipoDocumentoOrden) else d.tipo
-            }
-            for d in orden.documentos_adjuntos
-        ]
-    )
+    return _a_respuesta(db, orden, current_user, detalle=True)
 
 # ==================== Recepción: «¿lo recibiste bien?» ====================
 

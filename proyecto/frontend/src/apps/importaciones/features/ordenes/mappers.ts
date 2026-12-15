@@ -25,12 +25,13 @@ export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Or
       fecha: item.fecha_cambio,
       // De dónde venía, para poder leer el salto en el seguimiento.
       nota: item.estado_anterior ? `Desde ${orderStateLabel(item.estado_anterior)}` : null,
+      por: item.por ?? null,
     }));
   const documents = (order.documentos_adjuntos ?? []).map((doc) => ({
     name: doc.nombre,
-    // El backend no fecha los documentos de la orden; mostrar una fecha
-    // inventada sería peor que no mostrar ninguna.
-    date: "",
+    // Los de antes del 15 dic 2026 no tienen fecha guardada.
+    date: doc.fecha ? formatShortDate(doc.fecha) : "",
+    por: doc.por ?? null,
     status: doc.url ? "Disponible" : "Pendiente",
     url: doc.url,
     type: doc.tipo,

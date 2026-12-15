@@ -395,6 +395,8 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
     soportes = db.query(SoporteEtapaOrden).filter(
         SoporteEtapaOrden.orden_id == orden.id,
     ).order_by(SoporteEtapaOrden.fecha_creacion).all()
+    quienes = {} if es_cliente else permisos_empresa.nombres_de(
+        db, orden.importador_id, [s.subido_por for s in soportes])
     soportes_json = []
     for soporte in soportes:
         archivo = db.query(Archivo).filter(Archivo.id == soporte.archivo_id).first()
@@ -408,6 +410,7 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
                     "url": f"/documentos/archivos/{archivo.id}/descargar",
                 },
                 "fecha": _iso(soporte.fecha_creacion),
+                "por": quienes.get(str(soporte.subido_por)),
             })
     cuenta = _cuenta_registrada(db, orden)
     # Sin Cuenta Registrada no hay a dónde pagar: el formulario no se ofrece.

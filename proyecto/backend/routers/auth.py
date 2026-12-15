@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from schemas.auth import (
     RegistroRequest, LoginRequest, TokenResponse, LoginResponse,
-    RegistroImportadorRequest, AceptarInvitacionRequest,
+    RegistroImportadorRequest, AceptarInvitacionRequest, ConsultarInvitacionRequest, InvitacionPublicaResponse,
     ForgotPasswordRequest, ForgotPasswordResponse, ResetPasswordRequest,
     RegistroPendienteResponse, VerificarEmailRequest, ReenviarOtpRequest,
     ReenviarOtpResponse, LoginOtpRequest,
@@ -14,7 +14,7 @@ from services.auth_service import (
     register_user, register_importador, login_user, forgot_password, reset_password,
     verificar_email, reenviar_otp, verificar_login_otp,
 )
-from services.invitaciones_importador import aceptar_invitacion
+from services.invitaciones_importador import aceptar_invitacion, consultar
 from services.token_revocation import revocar_jti
 from utils.dependencies import get_db, get_current_user
 from utils.security import create_access_token_for_session
@@ -55,6 +55,17 @@ async def registrar_importador(
     )
 
 
+@router.post("/invitacion", response_model=InvitacionPublicaResponse)
+@limiter.limit(RATE_LIMIT_OTP)
+async def consultar_invitacion_equipo(
+    request: Request,
+    solicitud: ConsultarInvitacionRequest,
+    db: Session = Depends(get_db),
+):
+    """Quién invita y a qué empresa. 400 si el enlace ya no sirve."""
+    return consultar(db, solicitud.token)
+
+
 @router.post("/aceptar-invitacion")
 @limiter.limit(RATE_LIMIT_REGISTER)
 async def aceptar_invitacion_equipo(
@@ -67,6 +78,9 @@ async def aceptar_invitacion_equipo(
         token=solicitud.token,
         password=solicitud.password,
         nombre=solicitud.nombre,
+        acepta_terminos=solicitud.acepta_terminos,
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
     )
 
 

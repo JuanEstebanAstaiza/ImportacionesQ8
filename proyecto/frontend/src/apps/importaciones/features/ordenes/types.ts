@@ -1,5 +1,5 @@
-export interface OrderHistoryItem {estado:string;fecha:string;nota:string|null;}
-export interface OrderDocumentItem {name:string;date:string;status:string;url:string;type:string;}
+export interface OrderHistoryItem {estado:string;fecha:string;nota:string|null;/** Solo del lado de la empresa. */por?:string|null;}
+export interface OrderDocumentItem {name:string;date:string;status:string;url:string;type:string;por?:string|null;}
 export interface LifecycleDocItem {label:string;name:string;status:string;url:string|null;source:string;}
 import type { BackendClienteOrden, BackendRecepcionOrden } from "@/services/business.service";
 

@@ -233,6 +233,17 @@ export interface BackendAsesor {
   telefono: string | null;
   activo: boolean;
   fecha_creacion: string;
+  roles_equipo: string[];
+  ultimo_login_at: string | null;
+  desactivado_en: string | null;
+}
+
+/** Pantalla Equipo. */
+export interface EquipoEmpresa {
+  empresa: string;
+  personas: BackendAsesor[];
+  invitaciones: BackendInvitacionEquipo[];
+  actividad: { id: string; persona: string; texto: string; fecha: string }[];
 }
 
 /** Qué se movió al reasignar trabajo entre cuentas de la empresa. */
@@ -248,16 +259,18 @@ export interface UpdateAsesorEstadoPayload {
   activo: boolean;
 }
 
-export interface CreateAsesorPayload {
+export interface InvitarEquipoPayload {
   email: string;
-  nombre?: string;
+  nombre: string;
+  roles: string[];
 }
 
 export interface BackendInvitacionEquipo {
   id: string;
   email: string;
   nombre: string | null;
-  estado: string;
+  roles: string[];
+  estado: "pendiente" | "vencida" | "error_envio";
   fecha_creacion: string;
   expira_en: string;
   correo_enviado?: boolean | null;
@@ -287,20 +300,6 @@ export interface BackendExpedienteImportador {
   documentos: BackendExpedienteDocumento[];
 }
 
-export interface BackendAsesorCotizacion {
-  id: string;
-  solicitante_id: string;
-  modalidad: "dirigida" | "abierta";
-  nombre_producto: string;
-  descripcion_cliente: string;
-  cantidad_minima: number;
-  precio_objetivo_usd: number | null;
-  incoterm: string;
-  estado: string;
-  fecha_creacion: string;
-  asesor_asignado_id: string | null;
-}
-
 export interface BackendContactoAsesor {
   usuario_id: string;
   nombre: string | null;
@@ -309,6 +308,8 @@ export interface BackendContactoAsesor {
 
 export interface BackendPropuesta {
   id: string;
+  /** Quién del equipo la envió; solo lo ve la empresa. */
+  enviada_por?: string | null;
   cotizacion_id: string;
   importador_id: string;
   precio_ofrecido_usd: number;
@@ -481,6 +482,9 @@ export interface BackendUserProfile {
   puntos_cotizacion?: number;
   /** Curador de Tendencias (capacidad aparte del rol). */
   es_curador?: boolean;
+  /** Equipo de una importadora: sus roles y lo que puede hacer (shared/permisos). */
+  roles_equipo?: string[];
+  permisos?: string[];
   /** Cotizaciones gratis ganadas en el reto: se gastan antes que los tokens. */
   cotizaciones_gratis?: number;
   /** Plan de acceso vigente y las solicitudes que le quedan (se gastan antes que los tokens). */
@@ -546,6 +550,8 @@ export interface BackendEstadoOrdenItem {
   estado_anterior: string | null;
   estado_nuevo: string;
   fecha_cambio: string;
+  /** Quién del equipo lo hizo; solo lo ve la empresa. */
+  por?: string | null;
 }
 
 export interface BackendDocumentoOrdenItem {
@@ -554,6 +560,8 @@ export interface BackendDocumentoOrdenItem {
   nombre: string;
   url: string;
   tipo: string;
+  fecha?: string | null;
+  por?: string | null;
 }
 
 /* ------------------------------------------------------------------
@@ -976,15 +984,24 @@ export const businessService = {
     return apiRequest<BackendAsesor[]>("/importadores/asesores", { method: "GET" });
   },
 
-  createCompanyAdvisor(payload: CreateAsesorPayload): Promise<BackendInvitacionEquipo> {
-    return apiRequest<BackendInvitacionEquipo>("/importadores/invitaciones", {
-      method: "POST",
-      body: payload,
-    });
+  getTeam(): Promise<EquipoEmpresa> {
+    return apiRequest<EquipoEmpresa>("/importadores/equipo", { method: "GET" });
   },
 
-  listCompanyInvitations(): Promise<BackendInvitacionEquipo[]> {
-    return apiRequest<BackendInvitacionEquipo[]>("/importadores/invitaciones", { method: "GET" });
+  inviteTeamMember(payload: InvitarEquipoPayload): Promise<BackendInvitacionEquipo> {
+    return apiRequest<BackendInvitacionEquipo>("/importadores/invitaciones", { method: "POST", body: payload });
+  },
+
+  resendTeamInvitation(invitacionId: string): Promise<BackendInvitacionEquipo> {
+    return apiRequest<BackendInvitacionEquipo>(`/importadores/invitaciones/${invitacionId}/reenviar`, { method: "POST" });
+  },
+
+  cancelTeamInvitation(invitacionId: string): Promise<void> {
+    return apiRequest<void>(`/importadores/invitaciones/${invitacionId}`, { method: "DELETE" });
+  },
+
+  updateTeamMemberRoles(personaId: string, roles: string[]): Promise<BackendAsesor> {
+    return apiRequest<BackendAsesor>(`/importadores/asesores/${personaId}/roles`, { method: "PUT", body: { roles } });
   },
 
   getImporterExpediente(): Promise<BackendExpedienteImportador> {
@@ -1297,17 +1314,7 @@ export const businessService = {
     });
   },
 
-  listMyAssignedQuotes(): Promise<BackendAsesorCotizacion[]> {
-    return apiRequest<BackendAsesorCotizacion[]>("/asesores/me/cotizaciones", {
-      method: "GET",
-    });
-  },
   
-  listAdvisorAvailableQuotes(): Promise<BackendCotizacion[]> {
-    return apiRequest<BackendCotizacion[]>("/cotizaciones/pool-empresa", {
-      method: "GET",
-    });
-  },
   
   /** La empresa no toma la cotización; el motivo le llega al cotizante por correo. */
   rechazarCotizacion(cotizacionId: string, motivo: string): Promise<BackendCotizacion> {
@@ -1317,11 +1324,6 @@ export const businessService = {
     });
   },
 
-  claimAdvisorQuote(cotizacionId: string): Promise<BackendCotizacion> {
-    return apiRequest<BackendCotizacion>(`/cotizaciones/${cotizacionId}/reclamar`, {
-      method: "POST",
-    });
-  },
 
   /** La actual y las anteriores a cada edición, de la más nueva a la más vieja. */
   listProposalVersions(propuestaId: string): Promise<PropuestaVersion[]> {

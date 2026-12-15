@@ -22,6 +22,7 @@ from services.session_service import invalidar_sesiones_usuario
 
 MENSAJE_ULTIMO_ADMIN = "Debe quedar al menos un administrador en la empresa."
 MENSAJE_SIN_ROL = "Elige al menos un rol."
+MENSAJE_DESACTIVADA_POR_ZARPI = "El equipo de Zarpi desactivó esta cuenta. Escríbenos por Ayuda para revisarla."
 
 
 def miembro(db: Session, importador_id: str, usuario_id: str) -> Usuario:
@@ -42,6 +43,14 @@ def _exigir_otro_administrador(db: Session, usuario: Usuario) -> None:
         return
     if not any(u.id != usuario.id for u in permisos.administradores_de(db, usuario.importador_id)):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=MENSAJE_ULTIMO_ADMIN)
+
+
+def exigir_reactivable(db: Session, usuario: Usuario) -> None:
+    """Lo que desactivó el equipo de Zarpi no lo deshace la empresa."""
+    if usuario.desactivado_por and db.query(Usuario.id).filter(
+        Usuario.id == usuario.desactivado_por, Usuario.rol == "admin",
+    ).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=MENSAJE_DESACTIVADA_POR_ZARPI)
 
 
 def validar_roles(roles: Iterable[str]) -> list[str]:
@@ -101,11 +110,88 @@ def desactivar(db: Session, importador_id: str, usuario_id: str, actor: dict) ->
 def reactivar(db: Session, importador_id: str, usuario_id: str, actor: dict) -> Usuario:
     usuario = miembro(db, importador_id, usuario_id)
     if not usuario.activo:
+        exigir_reactivable(db, usuario)
         usuario.activo = True
         usuario.desactivado_en = None
         usuario.desactivado_por = None
         _evento(db, "equipo_reactivado", usuario, actor)
     return usuario
+
+
+# ── Pantalla Equipo ──────────────────────────────────────────────────────────
+
+ACTIVIDADES = 20
+
+
+def personas(db: Session, importador_id: str) -> list[Usuario]:
+    """Todas las personas de la empresa: activas primero, administradores arriba."""
+    return db.query(Usuario).filter(
+        Usuario.importador_id == str(importador_id),
+        Usuario.rol.in_(permisos.ROLES_USUARIO_EMPRESA),
+    ).order_by(Usuario.activo.desc(), Usuario.rol.desc(), Usuario.fecha_creacion.asc()).all()
+
+
+def _roles_en_texto(roles: Iterable[str]) -> str:
+    return " y ".join(permisos.ETIQUETAS_ROL.get(r, r) for r in roles or [])
+
+
+def _frase(evento, producto: Optional[str], codigo: Optional[str]) -> Optional[str]:
+    from services.eventos import TiposEvento as T
+    from services.operacion_estado import ETIQUETAS_ESTADO
+
+    datos = evento.datos or {}
+    miembro = datos.get("miembro") or "una persona"
+    de = f" de {producto}" if producto else ""
+    if evento.tipo == T.PEDIDO_HITO:
+        if evento.estado_nuevo == "cerrada":
+            return f"cerró la operación {codigo or ''}".strip()
+        etapa = ETIQUETAS_ESTADO.get(evento.estado_nuevo, evento.estado_nuevo)
+        return f"pasó la operación {codigo or ''} a «{etapa}»" if evento.estado_anterior else None
+    return {
+        T.PROPUESTA_ENVIADA: f"envió la propuesta{de}",
+        T.PROPUESTA_EDITADA: f"cambió la propuesta{de}",
+        T.PROPUESTA_ACEPTADA: f"confirmó la propuesta{de}",
+        T.ACLARACION_SOLICITADA: f"pidió una aclaración de la solicitud{de}",
+        "equipo_invitado": f"invitó a {miembro}",
+        "equipo_reinvitado": f"reenvió la invitación de {miembro}",
+        "equipo_invitacion_cancelada": f"canceló la invitación de {miembro}",
+        "equipo_unido": "aceptó la invitación",
+        "equipo_roles": f"cambió los roles de {miembro}: {_roles_en_texto(datos.get('despues'))}",
+        "equipo_desactivado": f"desactivó a {miembro}",
+        "equipo_reactivado": f"reactivó a {miembro}",
+    }.get(evento.tipo)
+
+
+TIPOS_ACTIVIDAD = (
+    "propuesta_enviada", "propuesta_editada", "propuesta_aceptada", "aclaracion_solicitada", "pedido_hito",
+    "equipo_invitado", "equipo_reinvitado", "equipo_invitacion_cancelada", "equipo_unido", "equipo_roles",
+    "equipo_desactivado", "equipo_reactivado",
+)
+
+
+def actividad(db: Session, importador_id: str, limite: int = ACTIVIDADES) -> list[dict]:
+    """«Ana Li envió la propuesta de…»: lo último que hizo cada persona del equipo."""
+    from models.evento import Evento
+    from services import pagos_orden
+
+    nombres = {str(u.id): permisos.nombre_visible(u) for u in personas(db, importador_id)}
+    if not nombres:
+        return []
+    eventos = db.query(Evento).filter(
+        Evento.importador_id == str(importador_id),
+        Evento.usuario_id.in_(nombres),
+        Evento.tipo.in_(TIPOS_ACTIVIDAD),
+    ).order_by(Evento.fecha.desc()).limit(limite).all()
+    productos = dict(db.query(Cotizacion.id, Cotizacion.nombre_producto).filter(
+        Cotizacion.id.in_({e.cotizacion_id for e in eventos if e.cotizacion_id})))
+    ordenes = {str(o.id): pagos_orden.codigo(o) for o in db.query(Orden).filter(
+        Orden.id.in_({e.orden_id for e in eventos if e.orden_id}))}
+    filas = []
+    for e in eventos:
+        frase = _frase(e, productos.get(e.cotizacion_id), ordenes.get(e.orden_id))
+        if frase:
+            filas.append({"id": e.id, "persona": nombres[e.usuario_id], "texto": frase, "fecha": e.fecha})
+    return filas
 
 
 def _evento(db: Session, tipo: str, usuario: Usuario, actor: dict, datos: Optional[dict] = None) -> None:

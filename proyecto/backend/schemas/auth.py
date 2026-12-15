@@ -109,7 +109,9 @@ class RegistroImportadorRequest(ConsentimientosRegistro):
 class AceptarInvitacionRequest(BaseModel):
     token: str = Field(..., min_length=32, max_length=128)
     password: str = Field(..., min_length=8)
-    nombre: str = Field(..., min_length=2, max_length=255)
+    # Solo hace falta si la invitación no lo traía.
+    nombre: Optional[str] = Field(None, max_length=80)
+    acepta_terminos: bool = False
 
     @field_validator("password")
     @classmethod
@@ -117,6 +119,19 @@ class AceptarInvitacionRequest(BaseModel):
         if not password_cumple_politica(v):
             raise ValueError("La contraseña debe tener al menos 8 caracteres, una letra y un dígito")
         return v
+
+
+class ConsultarInvitacionRequest(BaseModel):
+    token: str = Field(..., min_length=1, max_length=128)
+
+
+class InvitacionPublicaResponse(BaseModel):
+    """Lo que ve quien abre el enlace de su invitación."""
+    empresa: str
+    invitador: str
+    nombre: Optional[str] = None
+    email: str
+    roles: list[str]
 
 
 class LoginRequest(BaseModel):

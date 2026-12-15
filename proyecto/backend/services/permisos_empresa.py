@@ -128,6 +128,25 @@ def sesion_de(usuario: Usuario) -> dict:
 
 # ── Personas de la empresa ───────────────────────────────────────────────────
 
+def nombre_visible(usuario: Optional[Usuario]) -> Optional[str]:
+    if usuario is None:
+        return None
+    return " ".join(p for p in (usuario.nombre, usuario.apellido) if p).strip() or usuario.email
+
+
+def nombres_de(db: Session, importador_id: Optional[str], ids: Iterable[Optional[str]]) -> dict:
+    """{id: nombre} de las personas de la empresa, para «Enviada por…» y «Subido por…».
+
+    Solo del lado de la empresa: al comprador no se le dice quién hizo qué."""
+    buscados = {str(i) for i in ids if i}
+    if not buscados or not importador_id:
+        return {}
+    return {
+        str(u.id): nombre_visible(u)
+        for u in db.query(Usuario).filter(Usuario.id.in_(buscados), Usuario.importador_id == str(importador_id))
+    }
+
+
 def miembros_activos(db: Session, importador_id: Optional[str]) -> List[Usuario]:
     if not importador_id:
         return []

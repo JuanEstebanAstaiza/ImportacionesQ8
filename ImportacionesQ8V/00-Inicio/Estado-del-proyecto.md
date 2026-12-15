@@ -8,7 +8,7 @@
 ## Resumen
 
 Zarpi conecta a quienes quieren importar (solicitantes) con empresas importadoras. El diferenciador es la **doble modalidad de cotización**: dirigida a una empresa, o abierta y repartida a la red por país y categoría. El sitio está en producción con backend, frontend y operación completos:
-- **Roles:** solicitante, importadora (cuenta dueña), asesor, admin y soporte.
+- **Roles:** solicitante, equipo de la importadora (administrador, cotizador, operaciones y solo lectura), admin y soporte.
 - **Operación:** backups y restauración desde el panel.
 
 | Área | Estado |
@@ -31,11 +31,11 @@ Zarpi conecta a quienes quieren importar (solicitantes) con empresas importadora
 | **Bitácora de eventos** con montos en COP (TRM oficial) y **panel de la empresa** | ✅ | ✅ | 2026-10-03 | [[24-Eventos-y-Panel-Empresa]] |
 | Multimoneda en precio objetivo, DDP por defecto, shipping mark | ✅ | ✅ | ago 2026 | [[05-Cotizaciones-y-Propuestas]] |
 | **Límite diario de cotizaciones por empresa** | ✅ | ✅ | 2026-09-30 | [[19-Limite-Diario-Cotizaciones]] |
-| Propuestas: borrador del asesor, envío del dueño, doble aceptación, orden automática | ✅ | ✅ | jul 2026 | [[05-Cotizaciones-y-Propuestas]] |
+| Propuestas: borrador y envío del equipo, confirma un administrador, orden automática | ✅ | ✅ | jul 2026 | [[05-Cotizaciones-y-Propuestas]] |
 | Órdenes y seguimiento del embarque | ✅ | ✅ | jul 2026 | [[06-Ordenes]] |
 | Chat en tiempo real: negociación, interno empresa–asesor y soporte | ✅ | ✅ | jul–ago 2026 | [[08-Chat-y-WebSocket]] · [[Chat-WebSocket]] |
 | **Propuesta rápida** (reemplaza la calculadora del chat): precio cerrado en pesos, tarjeta en el chat y condiciones de la empresa | ✅ | ✅ | 2026-10-15 | [[20-Propuesta-Rapida]] |
-| Asesores y reparto de cotizaciones | ✅ | ✅ | jul 2026 | [[03-Usuarios-Asesores-y-Perfil]] |
+| Equipo de la importadora: roles, invitaciones, actividad y reparto de solicitudes | ✅ | ✅ | dic 2026 | [[Permisos-del-Equipo]] |
 | Tiers del cotizante y desbloqueo con puntos | ✅ | ✅ | sep 2026 | [[18-Tiers-y-Perfil-Cotizante]] |
 | Reseñas y certificaciones de empresas | ✅ | ✅ | ago 2026 | [[04-Importadores]] |
 | Módulo documental (tipo Drive) | ✅ | ✅ | ago 2026 | [[17-Documentos-y-Multimedia]] |

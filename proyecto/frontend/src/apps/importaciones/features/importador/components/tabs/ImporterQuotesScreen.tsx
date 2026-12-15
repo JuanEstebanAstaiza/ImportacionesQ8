@@ -34,10 +34,12 @@ import type { ChatConv } from "@/types/chat";
 import { cupoDe } from "@apps/importaciones/features/propuestas/cupo";
 import { textoResumenComprador } from "@apps/importaciones/features/importador/resumenComprador";
 import { useConfirmacion } from "@shared/ui/ConfirmDialog";
+import { usePuede } from "@shared/permisos/permisos";
 import { formatFechaColombia } from "@/utils/format";
 import { CONFIRMAR_CREAR_OPERACION } from "@apps/importaciones/features/ordenes/confirmaciones";
 
 export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenChat,onAssignAdvisor,proposalsByQuoteId,onConfirmProposal,onRechazada}:{sb:SidebarCtrl;onRespond:(id:string)=>void;quotes:Quote[];advisors:CompanyAdvisor[];chats:ChatConv[];onOpenChat:(conversationId:string)=>void;onAssignAdvisor:(quoteId:string,advisorId:string|null)=>Promise<void>;proposalsByQuoteId:Record<string,BackendPropuesta>;onConfirmProposal:(propuestaId:string)=>Promise<void>;onRechazada:()=>Promise<void>}) {
+  const puede=usePuede();
   const [filter,setFilter]=useState("todas");
   const [rechazando,setRechazando]=useState<Quote|null>(null);
   const [search,setSearch]=useState("");
@@ -74,9 +76,9 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
   async function asignar(quote:Quote,advisorId:string|null){
     try{
       await onAssignAdvisor(quote.id,advisorId);
-      setMensaje(advisorId?"Asesor asignado a la cotizacion.":"La cotizacion volvio al pool de la empresa.");
+      setMensaje(advisorId?"Listo: le avisamos a quien lleva la solicitud.":"La solicitud quedó sin una persona a cargo.");
     }catch(err){
-      setMensaje(err instanceof Error?err.message:"No se pudo reasignar la cotizacion.");
+      setMensaje(err instanceof Error?err.message:"No se pudo asignar la solicitud.");
     }finally{
       setAsignando(null);
     }
@@ -121,7 +123,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
               <div className="px-5 py-3 border-b border-amber-200 bg-amber-50 dark:!bg-accent/10">
                 <p className="font-semibold text-sm text-amber-900 dark:!text-accent">Esperan tu confirmación</p>
                 <p className="text-xs text-amber-800 dark:!text-accent mt-0.5">
-                  El comprador eligió tu propuesta. Revísala y confirma para abrir la conexión.
+                  {puede("confirmar_eleccion")?"El comprador eligió tu propuesta. Revísala y confirma para abrir la conexión.":"El comprador eligió tu propuesta. Falta que un administrador de tu empresa la confirme."}
                 </p>
               </div>
               <div className="divide-y divide-border">
@@ -139,11 +141,11 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                         )}
                       </div>
                       <Button variant="secondary" size="sm" onClick={()=>setDetalle(q)}>Ver propuesta y preguntas</Button>
-                      <Button variant="primary" size="sm" icon={<CheckCircle2 className="w-3.5 h-3.5"/>}
+                      {puede("confirmar_eleccion")&&<Button variant="primary" size="sm" icon={<CheckCircle2 className="w-3.5 h-3.5"/>}
                         loading={confirmando===propuesta.id}
                         onClick={()=>{void confirmar(q);}}>
                         Confirmar y crear operación
-                      </Button>
+                      </Button>}
                     </div>
                   );
                 })}
@@ -191,9 +193,9 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                     <td className="px-5 py-3">
                       <div className="flex items-center justify-end gap-1">
                         <Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<Eye className="w-3.5 h-3.5"/>} title="Ver detalle" onClick={()=>setDetalle(q)}/>
-                        <Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<Users className="w-3.5 h-3.5"/>} title="Asignar a alguien del equipo" onClick={()=>setAsignando(q)}/>
-                        {(q.status === "created" || q.status === "directed" || q.status === "open")&&<Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<X className="w-3.5 h-3.5"/>} title="No voy a cotizar" onClick={()=>setRechazando(q)}/>}
-                        {(()=>{
+                        {puede("empresa")&&<Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<Users className="w-3.5 h-3.5"/>} title="Asignar a alguien del equipo" onClick={()=>setAsignando(q)}/>}
+                        {puede("propuestas")&&(q.status === "created" || q.status === "directed" || q.status === "open")&&<Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<X className="w-3.5 h-3.5"/>} title="No voy a cotizar" onClick={()=>setRechazando(q)}/>}
+                        {puede("propuestas")&&(()=>{
                           // Con el cupo lleno ya no se envía: solo puede seguir quien ya envió la suya.
                           const cupo=cupoDe(q);
                           const propia=proposalsByQuoteId[q.id];
@@ -220,10 +222,9 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
         onConfirmProposal={onConfirmProposal}
         onProposalDeclined={onRechazada}
       />
-      <Modal open={Boolean(asignando)} onClose={()=>setAsignando(null)} title="Asignar asesor">
+      <Modal open={Boolean(asignando)} onClose={()=>setAsignando(null)} title="Asignar a alguien del equipo">
         <p className="text-sm text-muted-foreground mb-4">
-          Elige quien de tu equipo se hace cargo de esta cotizacion. Devolverla al pool permite que
-          cualquier asesor la reclame.
+          Es quien la lleva y recibe los avisos. El resto del equipo la sigue viendo según su rol.
         </p>
         <div className="space-y-2">
           {advisors.filter((a)=>a.status==="activo").map((a)=>(
@@ -234,12 +235,12 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
             </button>
           ))}
           {advisors.filter((a)=>a.status==="activo").length===0&&(
-            <p className="text-sm text-muted-foreground">No hay asesores activos en tu empresa.</p>
+            <p className="text-sm text-muted-foreground">No hay más personas activas en tu equipo.</p>
           )}
         </div>
         <div className="mt-4 pt-3 border-t border-border">
           <Button variant="secondary" size="sm" fullWidth onClick={()=>{if(asignando) void asignar(asignando,null);}}>
-            Devolver al pool de la empresa
+            Dejar sin persona a cargo
           </Button>
         </div>
       </Modal>

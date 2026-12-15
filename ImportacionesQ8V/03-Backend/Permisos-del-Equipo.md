@@ -35,5 +35,21 @@ Una ruta nueva de la importadora usa `requiere(...)`, no `require_rol_in("import
 
 - `PUT /importadores/asesores/{id}/roles` con `{"roles": ["cotizador", "operaciones"]}`.
 - `PUT /importadores/asesores/{id}/estado` con `{"activo": false}`.
+- `GET /importadores/equipo` → `{empresa, personas[], invitaciones[], actividad[]}`: todo lo de la pantalla Equipo. La actividad son las últimas 20 acciones, leídas de `eventos`.
+- `POST /importadores/invitaciones` `{nombre, email, roles}`, `POST …/{id}/reenviar` y `DELETE …/{id}`.
+- `POST /auth/invitacion` `{token}`: lo que ve quien abre el enlace. `POST /auth/aceptar-invitacion` `{token, password, acepta_terminos, nombre?}`: crea la cuenta y guarda la aceptación de Términos y datos.
 
-Pruebas: `tests/test_permisos_equipo.py` llama a cada ruta con los cuatro roles.
+## Invitaciones
+
+- Vencen a las 72 horas y sirven una vez. Reenviar crea un enlace nuevo y el anterior deja de funcionar.
+- Un correo de otra empresa o de una cuenta de comprador se rechaza. Quien ya fue de la misma empresa se reactiva al aceptar.
+- A quien desactivó el admin de Zarpi, la empresa no lo puede reactivar.
+
+## Frontend
+
+- El rol `asesor` del backend entra al portal de la importadora. No hay portal de asesor; `/asesor…` y `/empresa/asesores` llevan a la pantalla de hoy.
+- `src/shared/permisos/permisos.ts`: `usePuede()("accion")` para esconder botones y `PERMISO_DE_PANTALLA` para menús y direcciones. Solo esconde: quien decide es el backend.
+- Pantalla: `src/apps/importaciones/features/equipo/EquipoScreen.tsx` (`/empresa/equipo`).
+- Quién lo hizo: `por` en historial, documentos y soportes de la operación, y `enviada_por` en la propuesta. Solo se envía a la empresa.
+
+Pruebas: `tests/test_permisos_equipo.py` llama a cada ruta con los cuatro roles; `tests/test_invitaciones_equipo.py` cubre las invitaciones.

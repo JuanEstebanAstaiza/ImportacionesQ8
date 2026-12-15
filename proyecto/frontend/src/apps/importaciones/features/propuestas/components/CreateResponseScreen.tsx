@@ -11,7 +11,7 @@ import { businessService, type BackendPropuesta, type CreatePropuestaPayload } f
 import { FormularioPropuesta } from "@apps/importaciones/features/propuestas/FormularioPropuesta";
 import { leerPropuesta, type FormularioPropuesta as FormularioPropuestaDatos } from "@apps/importaciones/features/propuestas/calculo";
 import { cantidadConUnidad } from "@/utils/formatos";
-import type { UserRole } from "@/types/roles";
+import { usePuede } from "@shared/permisos/permisos";
 import { VersionesPropuesta } from "@apps/importaciones/features/propuestas/VersionesPropuesta";
 
 function extractFirstNumber(value: string | null | undefined): number {
@@ -28,7 +28,7 @@ function extractFirstNumber(value: string | null | undefined): number {
   return Math.round(parsed);
 }
 
-export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmitted,existingProposal,headerUser,companyName,clientName,onEditConditions}:{quoteId:string;onBack:()=>void;sb:SidebarCtrl;userRole:UserRole;quotes:Quote[];onSubmitted?:()=>Promise<void>;existingProposal?:BackendPropuesta|null;headerUser:{name:string;company:string;initials:string};companyName:string;clientName?:string;onEditConditions?:()=>void}) {
+export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,existingProposal,headerUser,companyName,clientName,onEditConditions}:{quoteId:string;onBack:()=>void;sb:SidebarCtrl;quotes:Quote[];onSubmitted?:()=>Promise<void>;existingProposal?:BackendPropuesta|null;headerUser:{name:string;company:string;initials:string};companyName:string;clientName?:string;onEditConditions?:()=>void}) {
   const quote=quotes.find(q=>q.id===quoteId) ?? null;
 
   // Abrir la solicitud es el "vista" de la bitácora; el backend solo cuenta la primera.
@@ -41,8 +41,9 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState("");
 
-  // Solo la cuenta dueña envía; el asesor guarda y deja el borrador listo.
-  const esBorradorPendienteDeEnvio = userRole==="importadora" && existingProposal?.estado==="borrador";
+  // Administradores y cotizadores envían; un borrador lo puede terminar cualquiera de los dos.
+  const puede = usePuede();
+  const esBorradorPendienteDeEnvio = existingProposal?.estado==="borrador";
 
   // No es lo mismo responder por primera vez que reescribir algo que el
   // comprador ya tiene delante: la pantalla se llamaba "Responder cotización"
@@ -54,10 +55,10 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
   // anterior (precio en USD y texto libre) se rehace con el formulario.
   const inicial = leerPropuesta(existingProposal?.condiciones_adicionales);
   const esFormatoAnterior = Boolean(existingProposal) && !inicial;
-  const textoEnviar = userRole==="asesor" ? "Guardar borrador" : esPropuestaYaVista ? "Enviar versión nueva" : "Enviar propuesta";
+  const textoEnviar = esPropuestaYaVista ? "Enviar versión nueva" : "Enviar propuesta";
 
-  // La cuenta dueña también guarda borradores (revisión 9 dic, 39): nueva o su borrador sin enviar.
-  const puedeGuardarBorrador = userRole==="importadora" && (!existingProposal || esBorradorPendienteDeEnvio);
+  // Se guarda borrador de una propuesta nueva o de un borrador sin enviar (revisión 9 dic, 39).
+  const puedeGuardarBorrador = !existingProposal || esBorradorPendienteDeEnvio;
 
   async function guardarBorrador(formulario:FormularioPropuestaDatos){
     if(!quote)return;
@@ -92,19 +93,14 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
       setError("");
       const payload:CreatePropuestaPayload = {cotizacion_id: quote.id, formulario};
 
-      // El borrador lo redacta el asesor y lo envía la cuenta dueña
-      // (POST /propuestas/{id}/enviar).
       if(existingProposal?.id){
         await businessService.updateProposal(existingProposal.id, payload);
         if(esBorradorPendienteDeEnvio){
           await businessService.sendProposal(existingProposal.id);
           setSubmittedTitle("Propuesta enviada al comprador");
         }else{
-          setSubmittedTitle(userRole==="asesor"?"Borrador actualizado":"Versión nueva enviada");
+          setSubmittedTitle("Versión nueva enviada");
         }
-      }else if(userRole==="asesor"){
-        await businessService.createProposalDraft(payload);
-        setSubmittedTitle("Borrador guardado");
       }else{
         await businessService.createProposal(payload);
         setSubmittedTitle("Propuesta enviada");
@@ -120,7 +116,7 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
       setSaving(false);
     }
   }
-  const activeNav=userRole==="importadora"?"imp-quotes":"adv-my-quotes";
+  const activeNav="imp-quotes";
   if(!quote){
     return (
       <div className="flex h-screen bg-background overflow-hidden">
@@ -148,9 +144,9 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
           <div>
             <h2 className="text-lg font-semibold">{submittedTitle}</h2>
             <p className="text-sm text-muted-foreground mt-1">
-              {userRole==="asesor"
-                ? `Tu borrador para ${quote.product} quedó guardado. La cuenta de la empresa lo revisa y lo envía.`
-                : `El comprador verá tu propuesta en su solicitud. El chat se habilita cuando ambas partes confirman la propuesta elegida.`}
+              {submittedTitle==="Borrador guardado"
+                ? "El comprador todavía no la ve. Cualquiera de tu equipo que cotice puede terminarla y enviarla."
+                : "El comprador verá tu propuesta en su solicitud. El chat se habilita cuando ambas partes confirman la propuesta elegida."}
             </p>
           </div>
           <div className="flex gap-2 flex-wrap justify-center">
@@ -180,6 +176,7 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
                 No estás respondiendo de nuevo: estás <strong>enviando una versión nueva de tu propuesta</strong>.
                 El comprador la ve como una nueva versión en la comparación y la anterior queda marcada como reemplazada.
                 {revisionesPrevias>0&&<> Ya la has cambiado {revisionesPrevias===1?"una vez":`${revisionesPrevias} veces`}.</>}
+                {existingProposal?.enviada_por&&<> Enviada por {existingProposal.enviada_por}.</>}
                 {" "}Guardar también anula la aceptación que hubiera de cualquiera de las dos partes.
                 {existingProposal && <VersionesPropuesta propuestaId={existingProposal.id} version={revisionesPrevias+1} className="mt-1 -ml-2"/>}
               </span>
@@ -194,13 +191,7 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
           {esBorradorPendienteDeEnvio&&(
             <div className="mb-4 p-3 rounded-lg border border-amber-200 bg-amber-50 text-sm text-amber-900 dark:text-accent dark:!bg-accent/15 flex items-start gap-2">
               <FileText className="w-4 h-4 mt-0.5 flex-shrink-0"/>
-              <span>Un asesor de tu empresa ya redactó esta propuesta. Revisa las cifras y pulsa <strong>Enviar propuesta</strong>: hasta entonces el comprador no la ve.</span>
-            </div>
-          )}
-          {userRole==="asesor"&&(
-            <div className="mb-4 p-3 rounded-lg border border-border bg-muted/40 text-sm text-muted-foreground flex items-start gap-2">
-              <FileText className="w-4 h-4 mt-0.5 flex-shrink-0"/>
-              <span>Tu respuesta se guarda como borrador. La cuenta de la empresa es quien la revisa y la envía al comprador.</span>
+              <span>Esta propuesta está guardada como borrador. Revisa las cifras y pulsa <strong>Enviar propuesta</strong>: hasta entonces el comprador no la ve.</span>
             </div>
           )}
           <FormularioPropuesta
@@ -215,12 +206,11 @@ export function CreateResponseScreen({quoteId,onBack,sb,userRole,quotes,onSubmit
             empresa={companyName}
             inicial={inicial}
             textoEnviar={textoEnviar}
-            esBorrador={userRole==="asesor"}
             guardando={saving}
             error={error}
             onEnviar={(f)=>{void submit(f);}}
             onCancelar={onBack}
-            onEditarCondiciones={userRole==="importadora"?onEditConditions:undefined}
+            onEditarCondiciones={puede("empresa")?onEditConditions:undefined}
             onGuardarBorrador={puedeGuardarBorrador?(f)=>{void guardarBorrador(f);}:undefined}
           />
           </div>

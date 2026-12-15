@@ -5,7 +5,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 
 import type { Screen } from "@/app/rutas";
-import { NAV_ASESOR, NAV_IMPORTADORA, NAV_ITEMS } from "@/config/navigation";
+import { NAV_IMPORTADORA, NAV_ITEMS } from "@/config/navigation";
 import type { PlatformConfig } from "@/hooks/usePlatformConfig";
 import type { NavItem } from "@/types/navigation";
 import type { UserRole } from "@/types/roles";
@@ -70,10 +70,10 @@ export const IMPORTACIONES: ModuloSuite = {
   nombre: "Importaciones",
   descripcion: "Cotiza y compra importado con empresas verificadas",
   flag: null,
-  roles: ["solicitante", "importadora", "asesor"],
+  roles: ["solicitante", "importadora"],
   esPantalla: (screen) => !esPantallaLiquidaciones(screen) && !esPantallaMaquilas(screen),
-  inicio: (rol) => (rol === "importadora" ? "imp-dashboard" : rol === "asesor" ? "adv-dashboard" : "dashboard"),
-  nav: { solicitante: NAV_ITEMS, importadora: NAV_IMPORTADORA, asesor: NAV_ASESOR },
+  inicio: (rol) => (rol === "importadora" ? "imp-dashboard" : "dashboard"),
+  nav: { solicitante: NAV_ITEMS, importadora: NAV_IMPORTADORA },
 };
 
 export const LIQUIDACIONES: ModuloSuite = {
@@ -82,10 +82,10 @@ export const LIQUIDACIONES: ModuloSuite = {
   descripcion: "Lotes completos a precio fijo, por tiempo limitado",
   tituloPestana: "Zarpi Liquidaciones | Lotes completos a precio de oportunidad",
   flag: "modulo_liquidaciones_habilitado",
-  roles: ["solicitante", "importadora", "asesor"],
+  roles: ["solicitante", "importadora"],
   esPantalla: esPantallaLiquidaciones,
   inicio: () => "liq-catalogo",
-  nav: { solicitante: LIQ_COMPRADOR, importadora: LIQ_EMPRESA, asesor: LIQ_EMPRESA },
+  nav: { solicitante: LIQ_COMPRADOR, importadora: LIQ_EMPRESA },
   admin: {
     grupo: { key: "liquidaciones", label: "Liquidaciones", icon: Store },
     items: [
@@ -129,10 +129,10 @@ export const MAQUILAS: ModuloSuite = {
   descripcion: "Fabrica tu marca con maquilas verificadas",
   tituloPestana: "Zarpi Maquilas | Fabrica tu marca con maquilas verificadas",
   flag: "modulo_maquilas_habilitado",
-  roles: ["solicitante", "importadora", "asesor", "maquiladora"],
+  roles: ["solicitante", "importadora", "maquiladora"],
   esPantalla: esPantallaMaquilas,
   inicio: (rol) => (rol === "maquiladora" ? "maq-panel" : "maq-directorio"),
-  nav: { maquiladora: MAQ_MAQUILADORA, solicitante: MAQ_CLIENTE, importadora: MAQ_CLIENTE, asesor: MAQ_CLIENTE },
+  nav: { maquiladora: MAQ_MAQUILADORA, solicitante: MAQ_CLIENTE, importadora: MAQ_CLIENTE },
   admin: {
     grupo: { key: "maquilas", label: "Maquilas", icon: Factory },
     items: [

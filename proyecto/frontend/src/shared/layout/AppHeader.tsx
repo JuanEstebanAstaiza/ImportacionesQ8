@@ -213,7 +213,6 @@ export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { us
 
 export const USER={name:"Ana García",company:"Importaciones del Norte S.A.",initials:"AG"};
 export const USER_IMPORTADORA={name:"María López",company:"Grupo Nexus S.A.",initials:"ML"};
-export const USER_ASESOR={name:"Carlos Mendoza",company:"Grupo Nexus S.A. · Asesor",initials:"CM"};
 
 // ----------------------------------------------------------------------------------------------------
 // IMPORTER CARD · used in Dashboard and profile screens

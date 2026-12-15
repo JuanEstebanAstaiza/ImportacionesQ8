@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
+import { lazy, Suspense, useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
@@ -18,10 +18,8 @@ import { SoporteModal } from "@shared/help/SoporteModal";
 import type { LegalPage } from "@shared/legal/types";
 import { BuyerRouter } from "@/pages/buyer/BuyerRouter";
 import { ImporterRouter } from "@/pages/importer/ImporterRouter";
-import { AdvisorRouter } from "@/pages/advisor/AdvisorRouter";
 import { BuyerPortalProvider } from "@/app/contexts/BuyerPortalContext";
 import { ImporterPortalProvider } from "@/app/contexts/ImporterPortalContext";
-import { AdvisorPortalProvider } from "@/app/contexts/AdvisorPortalContext";
 import { isAdminScreen } from "@/pages/admin/adminSections";
 import type { QuoteFormState, OrigenSolicitud } from "@/features/buyer/components/tabs/NewQuoteScreen";
 import { ResetPasswordScreen } from "@shared/auth/ResetPasswordScreen";
@@ -56,13 +54,15 @@ import { mapBackendChatMessage } from "@shared/chat/mappers";
 import { mapBackendImporterToUi } from "@apps/importaciones/features/importador/mappers";
 import { mapBackendQuoteToUi, parseTargetPriceCurrency } from "@apps/importaciones/features/quotes/mappers";
 import { mapBackendAdvisorToUi } from "@/features/advisors/mappers";
+import { ACCIONES_EMPRESA, nombreRol, pantallaPermitida, PermisosContext } from "@shared/permisos/permisos";
+import { SinPermiso } from "@shared/permisos/SinPermiso";
 import { mapBackendProposalToUiResponse } from "@apps/importaciones/features/propuestas/mappers";
 import { mapBackendOrderToUiOrder } from "@apps/importaciones/features/ordenes/mappers";
 export type { Order, OrderHistoryItem, OrderDocumentItem, LifecycleDocItem } from "@apps/importaciones/features/ordenes/types";
 export { orderDocumentTypeLabel, orderStateLabel, nextOrderState, inferLifecycleStageIndex, buildLifecycleTimeline } from "@apps/importaciones/features/ordenes/constants";
 
 import { Sidebar } from "@shared/layout/Sidebar";
-import { AppHeader, USER, USER_IMPORTADORA, USER_ASESOR } from "@shared/layout/AppHeader";
+import { AppHeader, USER, USER_IMPORTADORA } from "@shared/layout/AppHeader";
 import { PantallaPortal } from "@shared/layout/PantallaPortal";
 import { Modal } from "@shared/ui/kit/Modal";
 import { PaginaNoEncontrada } from "@/pages/public/PaginaNoEncontrada";
@@ -91,7 +91,6 @@ import type {
   BackendPropuesta,
   UnidadCantidad,
   BackendUserProfile,
-  CreateAsesorPayload,
   CreateCotizacionPayload,
   CreatePropuestaPayload,
 } from "@/services/business.service";
@@ -106,14 +105,12 @@ import { formatShortDate } from "@/utils/format";
 import { initialsFromName, importerColorFromId } from "@/utils/profile";
 import {
   applyQuoteStatusOverride,
-  loadHiddenOpenQuotesByCompany,
   loadQuoteStatusOverrides,
 } from "@apps/importaciones/features/quotes/storage";
 import { MAX_FOTOS_PRODUCTO, SYSTEM_ROOT_FOLDER_NAMES } from "@/config/business";
 import {
   NAV_ITEMS,
   NAV_IMPORTADORA,
-  NAV_ASESOR,
   NAV_ADMIN,
   NAV_SOPORTE,
   NAV_DISENO,
@@ -148,7 +145,7 @@ const RegistroMaquila = lazy(() => import("@apps/maquilas/features/pantallas/Reg
 
 // Compatibilidad para las vistas de dominio que todavía consumen los contratos
 // públicos históricos de App.tsx; la implementación vive en sus módulos.
-export { Sidebar, AppHeader, PantallaPortal, Modal, USER, USER_IMPORTADORA, USER_ASESOR };
+export { Sidebar, AppHeader, PantallaPortal, Modal, USER, USER_IMPORTADORA };
 
 /** Pantalla (y por tanto URL) de cada documento legal. */
 const PANTALLA_LEGAL: Record<LegalPage, Screen> = {
@@ -184,7 +181,8 @@ function normalizeStoredRole(role: string | null): UserRole | "admin" | null {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 
-  if (normalizedRole === "importador" || normalizedRole === "importadora") {
+  if (normalizedRole === "importador" || normalizedRole === "importadora" || normalizedRole === "asesor") {
+    // El equipo usa las pantallas de la importadora; lo que ve cada quien sale de sus permisos.
     return "importadora";
   }
 
@@ -197,7 +195,7 @@ function normalizeStoredRole(role: string | null): UserRole | "admin" | null {
     return "admin";
   }
 
-  if (normalizedRole === "solicitante" || normalizedRole === "asesor" || normalizedRole === "soporte" || normalizedRole === "designer" || normalizedRole === "maquiladora") {
+  if (normalizedRole === "solicitante" || normalizedRole === "soporte" || normalizedRole === "designer" || normalizedRole === "maquiladora") {
     return normalizedRole;
   }
 
@@ -207,9 +205,6 @@ function normalizeStoredRole(role: string | null): UserRole | "admin" | null {
 function getHomeScreenForRole(role: UserRole | "admin"): Screen {
   if (role === "importadora") {
     return "imp-dashboard";
-  }
-  if (role === "asesor") {
-    return "adv-dashboard";
   }
   if (role === "admin") {
     return "admin-dashboard";
@@ -332,7 +327,6 @@ export function getQuoteAttachmentLinks(quote: Quote): string[] {
 
 // ----------------------------------------------------------------------------------------------------
 const IMPORTER_ROUTES: Screen[] = ["imp-dashboard", "imp-profile", "imp-expediente", "imp-advisors", "imp-quotes", "imp-catalogos", "imp-zarpi-account"];
-const ADVISOR_ROUTES: Screen[] = ["adv-dashboard", "adv-available", "adv-my-quotes"];
 const BUYER_ROUTES: Screen[] = ["dashboard", "importer-profile", "quotes", "new-quote", "quote-detail", "responses", "response-detail", "orders", "order-detail", "catalogos"];
 
 // ----------------------------------------------------------------------------------------------------
@@ -345,7 +339,7 @@ export default function App() {
   const storedRole = normalizeStoredRole(getStoredRole() as StoredRole | null);
   const hasStoredSession = Boolean(getStoredToken() && storedRole);
 
-  const { isAuthenticated, isInitializing, appRole, signOut, signOutEverywhere, token, refreshUser } = useAuth();
+  const { isAuthenticated, isInitializing, appRole, signOut, signOutEverywhere, token, refreshUser, user: authUser } = useAuth();
 
   // La dirección manda al entrar: es lo que hace que un enlace a una cotización
   // abra esa cotización, y que recargar no devuelva al inicio. Solo la raíz se
@@ -381,7 +375,7 @@ export default function App() {
   const volverALiquidaciones = useRef(false);
   useEffect(() => { if (screen === "landing") volverALiquidaciones.current = false; }, [screen]);
   const [loginPrefillEmail,setLoginPrefillEmail]=useState("");
-  const [loginPrefillRol,setLoginPrefillRol]=useState<"maquiladora"|"importadora"|"asesor"|undefined>(undefined);
+  const [loginPrefillRol,setLoginPrefillRol]=useState<"solicitante"|"maquiladora"|"importadora"|undefined>(undefined);
   const [resetToken,setResetToken]=useState<string>(() =>
     new URLSearchParams(window.location.search).get("token") ?? "",
   );
@@ -424,17 +418,13 @@ export default function App() {
   // viene y, si se pidió desde algo concreto, sobre qué.
   const [soporteContexto,setSoporteContexto]=useState<{modulo:string;referencia?:string}>({modulo:"importaciones"});
   const [notifications,setNotifications]=useState<AppNotification[]>(INIT_NOTIFICATIONS);
-  const [hiddenOpenQuotesByCompany,setHiddenOpenQuotesByCompany]=useState<Record<string, string[]>>(() => loadHiddenOpenQuotesByCompany());
   const [quoteStatusOverrides,setQuoteStatusOverrides]=useState<Record<string, Quote["status"]>>(() => loadQuoteStatusOverrides());
-  const [availableQuotes,setAvailableQuotes]=useState<Quote[]>([]);
   const [marketplaceImporters,setMarketplaceImporters]=useState<Importer[]>([]);
   const [requesterQuotes,setRequesterQuotes]=useState<Quote[]>([]);
   const [importerQuotes,setImporterQuotes]=useState<Quote[]>([]);
   const [companyAdvisors,setCompanyAdvisors]=useState<CompanyAdvisor[]>([]);
-  const [advisorAssignedQuotes,setAdvisorAssignedQuotes]=useState<Quote[]>([]);
-  const [advisorProposalsByQuoteId,setAdvisorProposalsByQuoteId]=useState<Record<string, BackendPropuesta>>({});
-  // Propuestas de la empresa vistas desde la cuenta dueña: de aquí sale la
-  // bandeja de "esperan tu confirmación".
+  // La propuesta de la empresa en cada solicitud (incluye borradores): de aquí salen
+  // «Esperan tu confirmación», «Ver propuesta» y los borradores que dejó alguien del equipo.
   const [companyProposalsByQuoteId,setCompanyProposalsByQuoteId]=useState<Record<string, BackendPropuesta>>({});
   const [currentUserProfile,setCurrentUserProfile]=useState<BackendUserProfile|null>(null);
   const [companyProfile,setCompanyProfile]=useState<BackendImporter|null>(null);
@@ -595,15 +585,16 @@ export default function App() {
     setCompanyProposalsByQuoteId(byQuote);
   }, [marketplaceImporters, quoteStatusOverrides, currentUserProfile?.importador_id]);
 
+  const administraEmpresa = Boolean(currentUserProfile?.permisos?.includes("empresa"));
   const reloadCompanyAdvisors = useCallback(async () => {
-    // `/importadores/asesores` es exclusivo de la cuenta dueña de una empresa.
-    if (!currentUserProfile?.importador_id) {
+    // `/importadores/asesores` es solo para administradores de la empresa.
+    if (!administraEmpresa) {
       setCompanyAdvisors([]);
       return;
     }
     const rows = await domainService.listCompanyAdvisors();
     setCompanyAdvisors(rows.map(mapBackendAdvisorToUi));
-  }, [currentUserProfile?.importador_id]);
+  }, [administraEmpresa]);
 
   const reloadCurrentUserProfile = useCallback(async () => {
     const profile = await domainService.getMyUserProfile();
@@ -854,113 +845,6 @@ export default function App() {
     }
   }, [ensureSystemRootFolders]);
 
-  const reloadAdvisorAssignedQuotes = useCallback(async () => {
-    // `/asesores/me/cotizaciones` exige rol importador o asesor. Sin empresa
-    // asociada no hay nada que pedir y la llamada solo produce un 403 que
-    // acababa mostrandose como "Rol insuficiente" al crear una cotizacion.
-    if (!currentUserProfile?.importador_id) {
-      setAdvisorAssignedQuotes([]);
-      return;
-    }
-    const rows = await domainService.listMyAssignedQuotes();
-    const detailedRows = await Promise.all(
-      rows.map(async (row) => {
-        try {
-          return await domainService.getQuoteById(row.id);
-        } catch {
-          return {
-            id: row.id,
-            solicitante_id: row.solicitante_id,
-            importador_id: null,
-            modalidad: row.modalidad,
-            foto_producto: null,
-            pais_importacion: "N/A",
-            nivel_personalizacion: null,
-            nombre_producto: row.nombre_producto,
-            descripcion_cliente: row.descripcion_cliente,
-            link_referencia: null,
-            linea_producto: "General",
-            tipo_calidad: "estandar",
-            modalidad_importacion: null,
-            cantidad_minima: row.cantidad_minima,
-            precio_objetivo_usd: row.precio_objetivo_usd,
-            incoterm: row.incoterm,
-            notas_adicionales: null,
-            campos_personalizados_valores: null,
-            asesor_asignado_id: row.asesor_asignado_id,
-            estado: row.estado,
-            fecha_creacion: row.fecha_creacion,
-            fecha_actualizacion: row.fecha_creacion,
-          } satisfies BackendCotizacion;
-        }
-      }),
-    );
-
-    setAdvisorAssignedQuotes(
-      detailedRows
-        .map((row) => mapBackendQuoteToUi(row, marketplaceImporters))
-        .map((quote) => applyQuoteStatusOverride(quote, quoteStatusOverrides)),
-    );
-  }, [marketplaceImporters, quoteStatusOverrides]);
-
-  const reloadAdvisorAvailableQuotes = useCallback(async () => {
-    // `/cotizaciones/pool-empresa` tambien es exclusivo de las cuentas de empresa.
-    if (!currentUserProfile?.importador_id) {
-      setAvailableQuotes([]);
-      return;
-    }
-    const rows = await domainService.listAdvisorAvailableQuotes();
-    setAvailableQuotes(
-      rows
-        .map((row) => mapBackendQuoteToUi(row, marketplaceImporters))
-        .map((quote) => applyQuoteStatusOverride(quote, quoteStatusOverrides)),
-    );
-  }, [marketplaceImporters, quoteStatusOverrides, currentUserProfile?.importador_id]);
-
-  /**
-   * Índice "cotización → propuesta de mi empresa" (incluye borradores).
-   *
-   * Lo usa tanto el asesor como la cuenta dueña: sin él, la empresa no sabía
-   * que un asesor ya había redactado un borrador, pulsaba "Responder" y el
-   * backend la rechazaba con un 400. Por eso se recorren también las
-   * cotizaciones de la bandeja de la empresa, no solo las del asesor.
-   */
-  const reloadAdvisorProposalIndex = useCallback(async () => {
-    if (!currentUserProfile?.importador_id) {
-      setAdvisorProposalsByQuoteId({});
-      return;
-    }
-
-    const quoteIds = Array.from(
-      new Set([...advisorAssignedQuotes, ...availableQuotes, ...importerQuotes].map((quote) => quote.id)),
-    );
-    if (quoteIds.length === 0) {
-      setAdvisorProposalsByQuoteId({});
-      return;
-    }
-
-    const proposalRows = await Promise.all(
-      quoteIds.map(async (quoteId) => {
-        try {
-          return await domainService.listQuoteProposals(quoteId);
-        } catch {
-          return [] as BackendPropuesta[];
-        }
-      }),
-    );
-
-    const proposalByQuote: Record<string, BackendPropuesta> = {};
-    proposalRows.forEach((rows) => {
-      rows.forEach((proposal) => {
-        if (proposal.importador_id === currentUserProfile.importador_id) {
-          proposalByQuote[proposal.cotizacion_id] = proposal;
-        }
-      });
-    });
-
-    setAdvisorProposalsByQuoteId(proposalByQuote);
-  }, [advisorAssignedQuotes, availableQuotes, importerQuotes, currentUserProfile?.importador_id]);
-
   // Al cerrar sesión (o al vencer) se vacían los avisos de la cuenta que salió.
   useEffect(() => {
     if (!isAuthenticated) setNotifications(INIT_NOTIFICATIONS);
@@ -1095,11 +979,6 @@ export default function App() {
       void reloadImporterOrders();
       return;
     }
-
-    if (userRole === "asesor") {
-      void reloadAdvisorAssignedQuotes();
-      void reloadAdvisorAvailableQuotes();
-    }
   }, [
     isAuthenticated,
     token,
@@ -1111,19 +990,7 @@ export default function App() {
     reloadImporterQuotes,
     reloadCompanyAdvisors,
     reloadImporterOrders,
-    reloadAdvisorAssignedQuotes,
-    reloadAdvisorAvailableQuotes,
   ]);
-
-  useEffect(() => {
-    if (!isAuthenticated || !token || isInitializing) {
-      return;
-    }
-    if (userRole !== "asesor" && userRole !== "importadora") {
-      return;
-    }
-    void reloadAdvisorProposalIndex();
-  }, [isAuthenticated, token, isInitializing, userRole, reloadAdvisorProposalIndex]);
 
   useEffect(() => {
     if (!isAuthenticated || !token || isInitializing || screen !== "order-detail" || !selectedOrderId) {
@@ -1142,8 +1009,6 @@ export default function App() {
     token,
     isInitializing,
     userRole,
-    advisorAssignedQuotes,
-    availableQuotes,
     importerQuotes,
     requesterQuotes,
     requesterOrders,
@@ -1185,9 +1050,7 @@ export default function App() {
     if (userRole === "solicitante") {
       tareas.push(reloadRequesterQuotes(), reloadRequesterResponses(), reloadRequesterOrders());
     } else if (userRole === "importadora") {
-      tareas.push(reloadImporterQuotes(), reloadCompanyAdvisors(), reloadImporterOrders(), reloadAdvisorProposalIndex());
-    } else if (userRole === "asesor") {
-      tareas.push(reloadAdvisorAssignedQuotes(), reloadAdvisorAvailableQuotes(), reloadAdvisorProposalIndex());
+      tareas.push(reloadImporterQuotes(), reloadCompanyAdvisors(), reloadImporterOrders());
     }
 
     // `allSettled`: que falle una lista no debe impedir refrescar las demás.
@@ -1207,9 +1070,6 @@ export default function App() {
     reloadImporterQuotes,
     reloadCompanyAdvisors,
     reloadImporterOrders,
-    reloadAdvisorAssignedQuotes,
-    reloadAdvisorAvailableQuotes,
-    reloadAdvisorProposalIndex,
   ]);
 
   useAutoRefresh(refreshAllData, {
@@ -1228,33 +1088,12 @@ export default function App() {
     Boolean(isAuthenticated && token && !isInitializing),
   );
 
-  const advisorHeaderUser = {
-    name: currentUserProfile?.nombre?.trim() || currentUserProfile?.email || USER_ASESOR.name,
-    company: companyProfile?.nombre_empresa
-      ? `${companyProfile.nombre_empresa} (Empresa Importadora Madre)`
-      : USER_ASESOR.company,
-    initials: initialsFromName(currentUserProfile?.nombre?.trim() || currentUserProfile?.email || USER_ASESOR.name),
-    photoUrl: currentUserProfile?.foto_url || undefined,
-  };
-
   const importerHeaderUser = {
     name: currentUserProfile?.nombre?.trim() || currentUserProfile?.email || USER_IMPORTADORA.name,
     company: companyProfile?.nombre_empresa || USER_IMPORTADORA.company,
     initials: initialsFromName(currentUserProfile?.nombre?.trim() || currentUserProfile?.email || USER_IMPORTADORA.name),
     photoUrl: currentUserProfile?.foto_url || undefined,
   };
-
-  const companyIdForAdvisor = currentUserProfile?.importador_id || "unknown-company";
-  const hiddenOpenQuoteIds = new Set(hiddenOpenQuotesByCompany[companyIdForAdvisor] || []);
-  const visibleAvailableQuotes = availableQuotes.filter((quote) => {
-    if (quote.mode === "Abierta" && hiddenOpenQuoteIds.has(quote.id)) {
-      return false;
-    }
-    if (quoteStatusOverrides[quote.id] === "rejected-importer") {
-      return false;
-    }
-    return true;
-  });
 
   // Sin sesión la rueda no muestra avisos: los de la cuenta anterior pueden seguir en memoria.
   const suiteNotificationCounts=notifications.reduce<Record<string,number>>((counts,notification)=>{
@@ -1267,12 +1106,17 @@ export default function App() {
   const chatUnreadCount=chatConversations
     .filter((conversation)=>conversation.type!=="equipo"&&!conversation.closed)
     .reduce((acc,conversation)=>acc+(conversation.unread||0),0);
-  const activeChatCount = chatConversations.filter((conversation)=>conversation.status==="activa").length;
+  // Lo que puede hacer esta persona en su importadora; null si la cuenta no es de una.
+  // Mientras carga el perfil, el administrador ya tiene su menú completo.
+  const permisosEmpresa = useMemo<readonly string[] | null>(() => {
+    if (userRole !== "importadora") return null;
+    return currentUserProfile?.permisos ?? (String(authUser?.rol ?? getStoredRole()) === "asesor" ? [] : ACCIONES_EMPRESA);
+  }, [userRole, currentUserProfile?.permisos, authUser?.rol]);
   const headerSubtitle = resolveHeaderSubtitle({
     role: userRole,
     importerCompanyName: companyProfile?.nombre_empresa,
     importerFallbackCompany: importerHeaderUser.company,
-    advisorFallbackCompany: "Empresa asignada",
+    rolesEquipo: currentUserProfile?.roles_equipo?.map(nombreRol).join(", "),
   });
 
   function goTo(s:Screen){setPrevScreen(screen);setScreen(s);setRutaDesconocida(false);if(s!=="lista-espera")setProductoListaEspera(undefined);}
@@ -1341,7 +1185,6 @@ export default function App() {
       : userRole==="maquiladora" ? (moduloDe("maquilas").nav.maquiladora ?? [])
       : menuProducto ? menuProducto
       : userRole==="importadora" ? NAV_IMPORTADORA
-      : userRole==="asesor" ? NAV_ASESOR
       : NAV_ITEMS;
     // Con el módulo educativo apagado en el backend, "Cursos" desaparece del
     // menú: dejarlo visible llevaría a una pantalla cuya API responde 404.
@@ -1353,6 +1196,7 @@ export default function App() {
     if(currentUserProfile?.es_curador&&!items.some(item=>item.key==="tendencias-aprobacion")){
       items=[...items,{icon:Sparkles,label:"Aprobación",key:"tendencias-aprobacion"}];
     }
+    if(permisosEmpresa)items=items.filter(item=>!esPantalla(item.key)||pantallaPermitida(item.key,permisosEmpresa));
     return items as NavItem[];
   }
 
@@ -1388,7 +1232,7 @@ export default function App() {
     userRole, currentUserProfile, chatConversations, companyAdvisors, selectedOrderId,
     setInitialChatConvId, setSoporteAbierto, openChat, goTo, setChatMessagesByConversation,
     setActiveChatId, markConversationRead,
-    setMiembrosEquipo, reloadChatData, reloadAdvisorAvailableQuotes, reloadAdvisorAssignedQuotes,
+    setMiembrosEquipo, reloadChatData,
     reloadRequesterQuotes, reloadRequesterResponses, reloadRequesterOrders, reloadImporterQuotes,
     reloadImporterOrders, reloadCompanyAdvisors, reloadCurrentUserProfile, reloadImporters,
     loadOrderDetail, reloadDocumentExplorer, documentCurrentFolderRef, refreshUser,
@@ -1409,7 +1253,7 @@ export default function App() {
   } = chatActions;
   const { handleCreateQuote } = quoteActions;
   const {
-    claimQuote, handleCreateAdvisor, handleSetAdvisorActive, handleSaveCompanyProfile,
+    handleSaveCompanyProfile,
     handleTransferConversation, handleAssignAdvisorToQuote, handleConfirmProposalAsCompany,
   } = advisorActions;
   const { handleUpdateOrderStatus, handleAttachOrderDocument } = orderActions;
@@ -1429,7 +1273,7 @@ export default function App() {
     onNotif:()=>goTo("notifications"),
     notifCount:suiteNotificationCounts[productoActivo]??0,
     suiteNotificationCounts,
-    onChat:productoActivo === "importaciones" ? ()=>goTo("chats") : undefined,
+    onChat:productoActivo === "importaciones" && (!permisosEmpresa || pantallaPermitida("chats", permisosEmpresa)) ? ()=>goTo("chats") : undefined,
     chatCount:chatUnreadCount,
     onHelp:handleHelpClick,
     showHelp:userRole!=="admin",
@@ -1635,8 +1479,6 @@ export default function App() {
       reloadRequesterOrders(),
       reloadImporterQuotes(),
       reloadImporterOrders(),
-      reloadAdvisorAssignedQuotes(),
-      reloadAdvisorAvailableQuotes(),
       reloadChatData(),
     ]);
   }
@@ -1650,13 +1492,10 @@ export default function App() {
     "imp-advisors": ["importadora"],
     "imp-quotes": ["importadora"],
     "imp-zarpi-account": ["importadora"],
-    "adv-dashboard": ["asesor"],
-    "adv-available": ["asesor"],
-    "adv-my-quotes": ["asesor"],
     // Perfil personal: cualquier cuenta con sesión.
-    "user-profile": ["solicitante", "asesor", "importadora", "admin", "soporte", "designer", "maquiladora"],
-    "help-support": ["solicitante", "importadora", "asesor"],
-    "notifications": ["solicitante", "importadora", "asesor", "admin", "soporte", "designer", "maquiladora"],
+    "user-profile": ["solicitante", "importadora", "admin", "soporte", "designer", "maquiladora"],
+    "help-support": ["solicitante", "importadora"],
+    "notifications": ["solicitante", "importadora", "admin", "soporte", "designer", "maquiladora"],
     "admin-reto": ["admin"],
     "admin-tendencias": ["admin"],
     "admin-tendencias-aprobacion": ["admin"],
@@ -1668,7 +1507,7 @@ export default function App() {
     "admin-planes": ["admin"],
     "admin-cursos": ["admin"],
     "catalogos": ["solicitante"],
-    "imp-catalogos": ["importadora", "asesor"],
+    "imp-catalogos": ["importadora"],
     // Canal interno de la plataforma. Sin esta entrada, un cliente o una
     // empresa que escribiera /equipo veía el armazón de la pantalla (título y
     // selector), aunque vacío y con el backend negándole los datos.
@@ -1690,13 +1529,13 @@ export default function App() {
     "admin-tipografia": ["admin"],
     // Zarpi Liquidaciones: la misma cuenta de cotizante o empresa entra al módulo.
     // Cada pantalla va explícita: sin entrada, una pantalla quedaría abierta a todos.
-    "liq-catalogo": ["solicitante", "importadora", "asesor", "admin", "soporte"],
-    "liq-lote": ["solicitante", "importadora", "asesor", "admin", "soporte"],
-    "liq-activar": ["solicitante", "importadora", "asesor"],
-    "liq-reservas": ["solicitante", "importadora", "asesor"],
-    "liq-mis-lotes": ["importadora", "asesor"],
-    "liq-publicar": ["importadora", "asesor"],
-    "liq-operaciones": ["importadora", "asesor"],
+    "liq-catalogo": ["solicitante", "importadora", "admin", "soporte"],
+    "liq-lote": ["solicitante", "importadora", "admin", "soporte"],
+    "liq-activar": ["solicitante", "importadora"],
+    "liq-reservas": ["solicitante", "importadora"],
+    "liq-mis-lotes": ["importadora"],
+    "liq-publicar": ["importadora"],
+    "liq-operaciones": ["importadora"],
     "liq-revision": ["admin", "soporte"],
     "liq-admin-lotes": ["admin", "soporte"],
     "liq-admin-operaciones": ["admin", "soporte"],
@@ -1711,15 +1550,15 @@ export default function App() {
     "maq-catalogo": ["maquiladora"],
     "maq-resenas": ["maquiladora"],
     "maq-equipo": ["maquiladora"],
-    "maq-directorio": ["solicitante", "importadora", "asesor"],
-    "maq-maquiladora": ["solicitante", "importadora", "asesor"],
-    "maq-solicitar": ["solicitante", "importadora", "asesor"],
-    "maq-solicitudes": ["solicitante", "importadora", "asesor"],
-    "maq-pedidos": ["solicitante", "importadora", "asesor"],
-    "maq-marca-blanca": ["solicitante", "importadora", "asesor"],
-    "maq-calculadora": ["solicitante", "importadora", "asesor"],
-    "maq-marca": ["solicitante", "importadora", "asesor"],
-    "maq-encargo": ["solicitante", "importadora", "asesor", "designer", "admin", "soporte"],
+    "maq-directorio": ["solicitante", "importadora"],
+    "maq-maquiladora": ["solicitante", "importadora"],
+    "maq-solicitar": ["solicitante", "importadora"],
+    "maq-solicitudes": ["solicitante", "importadora"],
+    "maq-pedidos": ["solicitante", "importadora"],
+    "maq-marca-blanca": ["solicitante", "importadora"],
+    "maq-calculadora": ["solicitante", "importadora"],
+    "maq-marca": ["solicitante", "importadora"],
+    "maq-encargo": ["solicitante", "importadora", "designer", "admin", "soporte"],
     "maq-encargos": ["designer", "admin", "soporte"],
     "maq-admin-verificacion": ["admin", "soporte"],
     "maq-admin-moderacion": ["admin", "soporte"],
@@ -1821,10 +1660,6 @@ export default function App() {
               goTo("imp-dashboard");
               return;
             }
-            if (userRole === "asesor") {
-              goTo("adv-dashboard");
-              return;
-            }
             if (userRole === "admin") {
               goTo("admin-dashboard");
               return;
@@ -1898,7 +1733,7 @@ export default function App() {
     prefill={isAuthenticated&&currentUserProfile?{email:currentUserProfile.email,nombre:currentUserProfile.nombre??undefined,telefono:currentUserProfile.telefono??undefined}:undefined}
   />;
   if(screen==="register")return <RegisterScreen onBack={()=>goTo("login")} onSuccess={(email,role)=>{setLoginPrefillEmail(email);setLoginPrefillRol(role);goTo("login");}} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}/>;
-  if(screen==="accept-invitation")return <AcceptInvitationScreen token={new URLSearchParams(window.location.search).get("token")??""} onBack={()=>goTo("login")} onAccepted={(email)=>{setLoginPrefillEmail(email);setLoginPrefillRol("asesor");goTo("login");}}/>;
+  if(screen==="accept-invitation")return <AcceptInvitationScreen token={new URLSearchParams(window.location.search).get("token")??""} onBack={()=>goTo("login")} onAccepted={(email)=>{setLoginPrefillEmail(email);setLoginPrefillRol("importadora");goTo("login");}}/>;
   if(screen==="reset-password")return <ResetPasswordScreen token={resetToken} onBackToLogin={()=>goTo("login")}/>;
   // Pasar de un documento legal a otro no toca `prevScreen`, para que «Volver»
   // regrese a donde estaba el usuario antes de abrir el primero.
@@ -1907,18 +1742,21 @@ export default function App() {
   if(screen==="login")return <LoginScreen onLogin={handleLogin} onRegister={()=>goTo("register")} onLanding={()=>goTo(volverALiquidaciones.current?"liq-landing":"landing")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])} initialEmail={loginPrefillEmail} initialRole={loginPrefillRol}/>;
 
   const renderPrivateScreen = () => {
+    if (permisosEmpresa && !pantallaPermitida(screen, permisosEmpresa)) {
+      if (!currentUserProfile) return loadingFallback;
+      return <PantallaPortal sb={sb} active={screen} titulo="Sin acceso"><SinPermiso onInicio={()=>goTo("imp-dashboard")}/></PantallaPortal>;
+    }
     // Zarpi Liquidaciones resuelve sus pantallas (las del producto y las de su panel admin) en su propio router.
     // Zarpi Maquilas, igual: la maquiladora y su verificación en el panel admin.
     if (screen.startsWith("maq-")) return <MaquilasRouter screen={screen} sb={sb} idRuta={idModulo} navegar={navegarModulo} rol={userRole} onSoporte={(referencia) => abrirSoporte(referencia, "maquilas")} />;
     if (screen.startsWith("liq-")) return <LiquidacionesRouter screen={screen} sb={sb} idRuta={idModulo} navegar={navegarModulo} rol={userRole as UserRole} empresa={companyProfile?.nombre_empresa || ""} onSoporte={(referencia) => abrirSoporte(referencia, "liquidaciones")} />;
-    if (IMPORTER_ROUTES.includes(screen)) return <ImporterPortalProvider value={{ quotes: importerQuotes, advisors: companyAdvisors, chats: chatConversations, companyProfile, companyName: companyProfile?.nombre_empresa || "", userRole, onSave: handleSaveCompanyProfile, onCreateAdvisor: handleCreateAdvisor, onSetAdvisorActive: handleSetAdvisorActive, openInternalChat, onRespond: id => { setSelectedQuoteId(id); goTo("create-response"); }, openChat, onAssignAdvisor: handleAssignAdvisorToQuote, proposalsByQuoteId: companyProposalsByQuoteId, onConfirmProposal: handleConfirmProposalAsCompany, onRechazada: refreshQuoteLists }}><ImporterRouter screen={screen} sb={sb} /></ImporterPortalProvider>;
-    if (ADVISOR_ROUTES.includes(screen)) return <AdvisorPortalProvider value={{ available: visibleAvailableQuotes, quotes: advisorAssignedQuotes, headerUser: advisorHeaderUser, proposals: advisorProposalsByQuoteId, chats: chatConversations, availableCount: visibleAvailableQuotes.length, activeChatsCount: activeChatCount, onClaim: claimQuote, refresh: refreshQuoteLists, onRespond: id => { setSelectedQuoteId(id); goTo("create-response"); }, openChat, onOpenInternalChat: () => openInternalChat(), onRechazada: refreshQuoteLists }}><AdvisorRouter screen={screen} sb={sb} /></AdvisorPortalProvider>;
+    if (IMPORTER_ROUTES.includes(screen)) return <ImporterPortalProvider value={{ quotes: importerQuotes, advisors: companyAdvisors, chats: chatConversations, companyProfile, companyName: companyProfile?.nombre_empresa || "", userRole, miId: currentUserProfile?.id ?? "", onSave: handleSaveCompanyProfile, onEquipoCambio: async () => { await Promise.allSettled([reloadCompanyAdvisors(), reloadCurrentUserProfile(), reloadChatData(), reloadImporterQuotes()]); }, openInternalChat, onRespond: id => { setSelectedQuoteId(id); goTo("create-response"); }, openChat, onAssignAdvisor: handleAssignAdvisorToQuote, proposalsByQuoteId: companyProposalsByQuoteId, onConfirmProposal: handleConfirmProposalAsCompany, onRechazada: refreshQuoteLists }}><ImporterRouter screen={screen} sb={sb} /></ImporterPortalProvider>;
     if (screen === "create-response") {
-      return <CreateResponseScreen quoteId={selectedQuoteId} onBack={()=>goTo(prevScreen)} sb={sb} userRole={userRole} quotes={userRole==="importadora"?importerQuotes:advisorAssignedQuotes} onSubmitted={async()=>{await refreshQuoteLists();await reloadChatData().catch(()=>undefined);}} existingProposal={advisorProposalsByQuoteId[selectedQuoteId] ?? null} headerUser={userRole==="asesor"?advisorHeaderUser:importerHeaderUser} companyName={companyProfile?.nombre_empresa || "Tu empresa"} clientName={chatConversations.find((conversation)=>conversation.type==="cotizacion"&&conversation.refId===selectedQuoteId)?.counterpartName} onEditConditions={()=>{goTo("imp-profile");window.setTimeout(()=>document.getElementById("condiciones-propuesta")?.scrollIntoView({behavior:"smooth"}),300);}}/>;
+      return <CreateResponseScreen quoteId={selectedQuoteId} onBack={()=>goTo(prevScreen)} sb={sb} quotes={importerQuotes} onSubmitted={async()=>{await refreshQuoteLists();await reloadChatData().catch(()=>undefined);}} existingProposal={companyProposalsByQuoteId[selectedQuoteId] ?? null} headerUser={importerHeaderUser} companyName={companyProfile?.nombre_empresa || "Tu empresa"} clientName={chatConversations.find((conversation)=>conversation.type==="cotizacion"&&conversation.refId===selectedQuoteId)?.counterpartName} onEditConditions={()=>{goTo("imp-profile");window.setTimeout(()=>document.getElementById("condiciones-propuesta")?.scrollIntoView({behavior:"smooth"}),300);}}/>;
     }
     if (screen === "admin-solicitudes") return <SolicitudesRevision sb={sb} />;
     if (isAdminScreen(screen)) return <AdminRouter screen={screen} sb={sb} onRefreshGlobal={refreshQuoteLists} />;
-    if (screen === "help-support" && (userRole === "solicitante" || userRole === "importadora" || userRole === "asesor")) {
+    if (screen === "help-support" && (userRole === "solicitante" || userRole === "importadora")) {
       return <HelpSupportScreen sb={sb} role={userRole} onPedirSoporte={() => abrirSoporte()} />;
     }
     if (screen === "notifications") {
@@ -1942,7 +1780,7 @@ export default function App() {
         />
       );
     }
-    if (BUYER_ROUTES.includes(screen)) return <BuyerPortalProvider value={{ importers: marketplaceImporters, quotes: requesterQuotes, responses: requesterResponses, orders: userRole === "importadora" || userRole === "asesor" ? importerOrders : requesterOrders, chats: chatConversations, selectedImporterId, selectedQuoteId, selectedResponseId, selectedOrder: selectedOrderDetail, isOrderDetailLoading, responseFrom, responseFromQuoteId, currentUserProfile, platformConfig, preselectedImporterId, quotePrefill, origenSolicitud, userRole, onGo: goTo, onViewProfile: id => { setSelectedImporterId(id); goTo("importer-profile"); }, onCreateQuote: openNewQuote, openNewQuote, onSubmitQuote: handleCreateQuote, openChat, refreshQuoteLists, refrescarSaldoYTier, duplicateQuote, openResponse, onSelectQuote: id => setSelectedQuoteId(id), onSelectOrder: id => { setSelectedOrderDetail(null); setSelectedOrderId(id); }, onRefreshOrder: async () => { if (selectedOrderId) await Promise.all([loadOrderDetail(selectedOrderId), userRole === "solicitante" ? reloadRequesterOrders() : reloadImporterOrders()]); }, advisorName: selectedOrderDetail ? chatConversations.find(conversation => conversation.refId === selectedOrderDetail.id)?.counterpartName : undefined, onUpdateOrderStatus: handleUpdateOrderStatus, pedirPropuestasDesde, abrirTendencia, irAPagos: () => goTo("pagos"), irAPlanesDelInicio }}><BuyerRouter screen={screen} sb={sb} /></BuyerPortalProvider>;    if(screen==="tendencias")return <PantallaPortal sb={sb} active="tendencias" titulo="Tendencias"><TendenciasConDemanda rol={rolPortal}><TendenciasFeed rol={rolPortal} onAbrir={abrirTendencia} onPedirPropuestas={pedirPropuestasDesde} onEnviarEnlace={()=>goTo("tendencias-enviar")} onIrAPagos={pagarSuscripcionTendencias}/></TendenciasConDemanda></PantallaPortal>;
+    if (BUYER_ROUTES.includes(screen)) return <BuyerPortalProvider value={{ importers: marketplaceImporters, quotes: requesterQuotes, responses: requesterResponses, orders: userRole === "importadora" ? importerOrders : requesterOrders, chats: chatConversations, selectedImporterId, selectedQuoteId, selectedResponseId, selectedOrder: selectedOrderDetail, isOrderDetailLoading, responseFrom, responseFromQuoteId, currentUserProfile, platformConfig, preselectedImporterId, quotePrefill, origenSolicitud, userRole, onGo: goTo, onViewProfile: id => { setSelectedImporterId(id); goTo("importer-profile"); }, onCreateQuote: openNewQuote, openNewQuote, onSubmitQuote: handleCreateQuote, openChat, refreshQuoteLists, refrescarSaldoYTier, duplicateQuote, openResponse, onSelectQuote: id => setSelectedQuoteId(id), onSelectOrder: id => { setSelectedOrderDetail(null); setSelectedOrderId(id); }, onRefreshOrder: async () => { if (selectedOrderId) await Promise.all([loadOrderDetail(selectedOrderId), userRole === "solicitante" ? reloadRequesterOrders() : reloadImporterOrders()]); }, advisorName: selectedOrderDetail ? chatConversations.find(conversation => conversation.refId === selectedOrderDetail.id)?.counterpartName : undefined, onUpdateOrderStatus: handleUpdateOrderStatus, pedirPropuestasDesde, abrirTendencia, irAPagos: () => goTo("pagos"), irAPlanesDelInicio }}><BuyerRouter screen={screen} sb={sb} /></BuyerPortalProvider>;    if(screen==="tendencias")return <PantallaPortal sb={sb} active="tendencias" titulo="Tendencias"><TendenciasConDemanda rol={rolPortal}><TendenciasFeed rol={rolPortal} onAbrir={abrirTendencia} onPedirPropuestas={pedirPropuestasDesde} onEnviarEnlace={()=>goTo("tendencias-enviar")} onIrAPagos={pagarSuscripcionTendencias}/></TendenciasConDemanda></PantallaPortal>;
     if(screen==="tendencia-detalle")return <PantallaPortal sb={sb} active="tendencias" titulo="Tendencias"><TendenciaFicha id={selectedTendenciaId} rol={rolPortal} onVolver={()=>goTo("tendencias")} onPedirPropuestas={pedirPropuestasDesde} onIrAPagos={pagarSuscripcionTendencias}/></PantallaPortal>;
     if(screen==="tendencias-enviar")return <PantallaPortal sb={sb} active="tendencias" titulo="Subir un producto viral"><EnviarEnlace rol={rolPortal ?? "solicitante"}/></PantallaPortal>;
     if(screen==="reto")return <PantallaPortal sb={sb} active="reto" titulo="Reto"><RetoPagina autenticado onIrARegistro={()=>goTo("register")} onEnviarEnlace={()=>goTo("tendencias-enviar")}/></PantallaPortal>;
@@ -1961,15 +1799,15 @@ export default function App() {
       if(userRole!=="admin"&&!currentUserProfile?.es_curador)return unauthorizedFallback;
       return <PantallaPortal sb={sb} active="tendencias-aprobacion" titulo="Tendencias · Aprobación"><PanelAprobacion esAdmin={userRole==="admin"}/></PantallaPortal>;
     }
-    if(screen==="chats")return <ChatsScreen onArchiveChanged={actualizarArchivoChat} onViewQuote={verCotizacionDeChat} onViewOrder={verOrdenDeChat} maquilasEnabled={platformConfig.modulo_maquilas_habilitado} sb={sb} initialConvId={initialChatConvId} conversations={conversacionesDeChats} messagesByConversation={chatMessagesByConversation} onSendMessage={handleSendChatMessage} onOpenProposalForm={openProposalForm} proposalStateByQuoteId={Object.fromEntries(Object.entries(advisorProposalsByQuoteId).map(([id,propuesta])=>[id,propuesta.estado]))} onShareLocalAttachment={handleShareLocalAttachment} onShareExistingResource={handleShareExistingResource} onTransferConversation={handleTransferConversation} onUpdateOrderStatus={handleUpdateOrderStatus} onAttachOrderDocument={handleAttachOrderDocument} onActiveConversationChange={handleActiveConversationChange} onCloseTicket={handleCloseTicket} onReopenTicket={handleReopenTicket} onEscalateTicket={handleEscalateTicket} onRateTicket={handleRateTicket} companyAdvisors={companyAdvisors} currentUserRole={userRole} chatAttachmentsByConversation={chatAttachmentsByConversation} orders={userRole==="importadora"?importerOrders:requesterOrders} quotes={userRole==="importadora"?importerQuotes:requesterQuotes} importers={marketplaceImporters} onLoadResourceFolder={reloadDocumentExplorer} userPhotoUrl={currentUserProfile?.foto_url || undefined}/>;
-    if(screen==="team-channel")return <ChatsScreen onArchiveChanged={actualizarArchivoChat} modoEquipo miembrosEquipo={miembrosEquipo} onAbrirHiloEquipo={abrirHiloEquipo} onViewQuote={verCotizacionDeChat} onViewOrder={verOrdenDeChat} sb={sb} initialConvId={initialChatConvId} conversations={conversacionesDelEquipo} messagesByConversation={chatMessagesByConversation} onSendMessage={handleSendChatMessage} onOpenProposalForm={openProposalForm} proposalStateByQuoteId={Object.fromEntries(Object.entries(advisorProposalsByQuoteId).map(([id,propuesta])=>[id,propuesta.estado]))} onShareLocalAttachment={handleShareLocalAttachment} onShareExistingResource={handleShareExistingResource} onTransferConversation={handleTransferConversation} onUpdateOrderStatus={handleUpdateOrderStatus} onAttachOrderDocument={handleAttachOrderDocument} onActiveConversationChange={handleActiveConversationChange} onCloseTicket={handleCloseTicket} onReopenTicket={handleReopenTicket} onEscalateTicket={handleEscalateTicket} onRateTicket={handleRateTicket} companyAdvisors={companyAdvisors} currentUserRole={userRole} chatAttachmentsByConversation={chatAttachmentsByConversation} orders={userRole==="importadora"?importerOrders:requesterOrders} quotes={userRole==="importadora"?importerQuotes:requesterQuotes} importers={marketplaceImporters} onLoadResourceFolder={reloadDocumentExplorer} userPhotoUrl={currentUserProfile?.foto_url || undefined}/>;
+    if(screen==="chats")return <ChatsScreen onArchiveChanged={actualizarArchivoChat} onViewQuote={verCotizacionDeChat} onViewOrder={verOrdenDeChat} maquilasEnabled={platformConfig.modulo_maquilas_habilitado} sb={sb} initialConvId={initialChatConvId} conversations={conversacionesDeChats} messagesByConversation={chatMessagesByConversation} onSendMessage={handleSendChatMessage} onOpenProposalForm={openProposalForm} proposalStateByQuoteId={Object.fromEntries(Object.entries(companyProposalsByQuoteId).map(([id,propuesta])=>[id,propuesta.estado]))} onShareLocalAttachment={handleShareLocalAttachment} onShareExistingResource={handleShareExistingResource} onTransferConversation={handleTransferConversation} onUpdateOrderStatus={handleUpdateOrderStatus} onAttachOrderDocument={handleAttachOrderDocument} onActiveConversationChange={handleActiveConversationChange} onCloseTicket={handleCloseTicket} onReopenTicket={handleReopenTicket} onEscalateTicket={handleEscalateTicket} onRateTicket={handleRateTicket} companyAdvisors={companyAdvisors} currentUserRole={userRole} chatAttachmentsByConversation={chatAttachmentsByConversation} orders={userRole==="importadora"?importerOrders:requesterOrders} quotes={userRole==="importadora"?importerQuotes:requesterQuotes} importers={marketplaceImporters} onLoadResourceFolder={reloadDocumentExplorer} userPhotoUrl={currentUserProfile?.foto_url || undefined}/>;
+    if(screen==="team-channel")return <ChatsScreen onArchiveChanged={actualizarArchivoChat} modoEquipo miembrosEquipo={miembrosEquipo} onAbrirHiloEquipo={abrirHiloEquipo} onViewQuote={verCotizacionDeChat} onViewOrder={verOrdenDeChat} sb={sb} initialConvId={initialChatConvId} conversations={conversacionesDelEquipo} messagesByConversation={chatMessagesByConversation} onSendMessage={handleSendChatMessage} onOpenProposalForm={openProposalForm} proposalStateByQuoteId={Object.fromEntries(Object.entries(companyProposalsByQuoteId).map(([id,propuesta])=>[id,propuesta.estado]))} onShareLocalAttachment={handleShareLocalAttachment} onShareExistingResource={handleShareExistingResource} onTransferConversation={handleTransferConversation} onUpdateOrderStatus={handleUpdateOrderStatus} onAttachOrderDocument={handleAttachOrderDocument} onActiveConversationChange={handleActiveConversationChange} onCloseTicket={handleCloseTicket} onReopenTicket={handleReopenTicket} onEscalateTicket={handleEscalateTicket} onRateTicket={handleRateTicket} companyAdvisors={companyAdvisors} currentUserRole={userRole} chatAttachmentsByConversation={chatAttachmentsByConversation} orders={userRole==="importadora"?importerOrders:requesterOrders} quotes={userRole==="importadora"?importerQuotes:requesterQuotes} importers={marketplaceImporters} onLoadResourceFolder={reloadDocumentExplorer} userPhotoUrl={currentUserProfile?.foto_url || undefined}/>;
     if(screen==="documentos")return <DocumentosScreen sb={sb} explorer={documentExplorer} isLoading={isDocumentExplorerLoading} currentFolderId={documentCurrentFolderId} onLoadFolder={async(parentId)=>{await reloadDocumentExplorer(parentId);}} onCreateFolder={handleCreateDocumentFolder} onRegisterFile={handleRegisterLocalDocument} onSearch={handleSearchDocuments} onMoveFile={handleMoveDocumentFile} onMoveFolder={handleMoveDocumentFolder} onRenameFile={handleRenameDocumentFile} onRenameFolder={handleRenameDocumentFolder} onDeleteFile={handleDeleteDocumentFile} onDeleteFolder={handleDeleteDocumentFolder} protectedFolders={protectedRootFolders}/>;
     if(screen==="pagos")return <PantallaPortal sb={sb} active="pagos" titulo="Pagos"><CargueDescarguePagos rol={userRole} cursoInicial={cursoAPagar} onCursoInicialUsado={()=>setCursoAPagar(null)} carpetaInicial={carpetaPagos} cotizacionesGratis={platformConfig.cotizaciones_gratis_lanzamiento}/></PantallaPortal>;
     if(screen==="user-profile")return (
       <PantallaPortal sb={sb} active="user-profile" titulo="Mi perfil">
         <PerfilUsuario
           onActualizado={async()=>{await Promise.allSettled([reloadCurrentUserProfile(),refreshUser()]);}}
-          onIrAEmpresa={userRole==="importadora"?()=>goTo("imp-profile"):undefined}
+          onIrAEmpresa={permisosEmpresa?.includes("empresa")?()=>goTo("imp-profile"):undefined}
           // Solo aparece para el cotizante: el componente se oculta si el backend no le devuelve código.
           extra={userRole==="solicitante"&&!platformConfig.cotizaciones_gratis_lanzamiento?<TarjetaReferidos/>:undefined}
         />
@@ -1998,7 +1836,7 @@ export default function App() {
       unauthenticatedFallback={unauthenticatedFallback}
       unauthorizedFallback={unauthorizedFallback}
     >
-      {renderPrivateScreen()}
+      <PermisosContext.Provider value={permisosEmpresa}>{renderPrivateScreen()}</PermisosContext.Provider>
       {/* Fuera del conmutador de pantallas: se puede pedir soporte desde
           cualquiera de ellas sin perder dónde estabas. */}
       <SoporteModal

@@ -4,6 +4,7 @@ import { AppHeader, USER_IMPORTADORA } from "@shared/layout/AppHeader";
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { Badge, Button, Card } from "@shared/ui/design-system";
 import { PanelEmpresa } from "@apps/importaciones/features/importador/PanelEmpresa";
+import { usePuede } from "@shared/permisos/permisos";
 import type { SidebarCtrl } from "@/types/portal";
 import type { BadgeVariant } from "@/types/design-system";
 import type { ChatConv } from "@/types/chat";
@@ -13,6 +14,7 @@ import type { Quote } from "@/types/quote";
 /** Panel de la empresa. Los datos los carga App y llegan por el portal: pedirlos aquí
  * otra vez duplicaba decenas de peticiones (mensajes y adjuntos de cada chat). */
 export function ImporterDashboardScreen({sb,companyName,quotes,advisors,chats}:{sb:SidebarCtrl;companyName:string;quotes:Quote[];advisors:CompanyAdvisor[];chats:ChatConv[]}) {
+  const puede = usePuede();
   const activeChatsCount = chats.filter(c=>c.status==="activa").length;
   const activeAdvisors = advisors.filter(a=>a.status==="activo").length;
   return (
@@ -27,7 +29,7 @@ export function ImporterDashboardScreen({sb,companyName,quotes,advisors,chats}:{
             <p className="text-sm text-muted-foreground mt-0.5">{companyName ? `${companyName} - Resumen de actividad` : "Resumen de actividad"}</p>
           </div>
           <PanelEmpresa
-            asesoresConectados={activeAdvisors}
+            asesoresConectados={puede("empresa")?activeAdvisors:null}
             chatsActivos={activeChatsCount}
             onAbrirSolicitudes={()=>sb.onNav("imp-quotes")}
             onAbrirPedidos={()=>sb.onNav("orders")}
@@ -57,9 +59,9 @@ export function ImporterDashboardScreen({sb,companyName,quotes,advisors,chats}:{
               <Card padding="md">
                 <p className="text-sm font-semibold mb-3">Accesos rápidos</p>
                 <div className="space-y-2">
-                  <Button variant="secondary" size="sm" fullWidth icon={<Users className="w-3.5 h-3.5"/>} onClick={()=>sb.onNav("imp-advisors")}>Gestionar asesores</Button>
+                  {puede("empresa")&&<Button variant="secondary" size="sm" fullWidth icon={<Users className="w-3.5 h-3.5"/>} onClick={()=>sb.onNav("imp-advisors")}>Gestionar el equipo</Button>}
                   <Button variant="secondary" size="sm" fullWidth icon={<FileText className="w-3.5 h-3.5"/>} onClick={()=>sb.onNav("imp-quotes")}>Ver solicitudes</Button>
-                  <Button variant="secondary" size="sm" fullWidth icon={<Building2 className="w-3.5 h-3.5"/>} onClick={()=>sb.onNav("imp-profile")}>Editar perfil</Button>
+                  {puede("empresa")&&<Button variant="secondary" size="sm" fullWidth icon={<Building2 className="w-3.5 h-3.5"/>} onClick={()=>sb.onNav("imp-profile")}>Editar perfil</Button>}
                 </div>
               </Card>
             </div>

@@ -2193,6 +2193,10 @@ async def listar_propuestas(
     # lo que incluye y el cumplimiento al mismo nivel.
     propuestas = consulta.order_by(Propuesta.fecha_envio.asc()).all()
     empresas = _resumen_empresas(db, [p.importador_id for p in propuestas]) if rol == "solicitante" else {}
+    quienes = {}
+    if rol in ("importador", "asesor"):
+        quienes = permisos_empresa.nombres_de(
+            db, current_user.get("importador_id"), [p.enviada_por_usuario_id for p in propuestas])
 
     return [
         PropuestaResponse(
@@ -2217,7 +2221,8 @@ async def listar_propuestas(
             motivo_descarte=p.motivo_descarte,
             motivo_descarte_detalle=p.motivo_descarte_detalle,
             empresa=empresas.get(p.importador_id),
-            contacto_asesor=p.contacto_asesor
+            contacto_asesor=p.contacto_asesor,
+            enviada_por=quienes.get(str(p.enviada_por_usuario_id)),
         )
         for p in propuestas
     ]

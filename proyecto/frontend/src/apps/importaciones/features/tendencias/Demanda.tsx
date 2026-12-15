@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Loader2, MapPin, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { tendenciasService, type DemandaTendencias, type GrupoDemanda } from "@/services/tendencias.service";
+import { usePuede } from "@shared/permisos/permisos";
 import { ImagenPublica, type RolTendencias } from "./piezas";
 
 const MES = new Intl.DateTimeFormat("es-CO", { month: "long", timeZone: "America/Bogota" });
@@ -108,8 +109,9 @@ export function DemandaTendencias({ puedeAgregarLineas }: { puedeAgregarLineas: 
 
 /** Pestañas «Productos | Demanda» para importadoras; los demás ven solo el feed. */
 export function TendenciasConDemanda({ rol, children }: { rol: RolTendencias; children: ReactNode }) {
+  const puede = usePuede();
   const [vista, setVista] = useState<"productos" | "demanda">("productos");
-  if (rol !== "importadora" && rol !== "asesor" && rol !== "admin") return <>{children}</>;
+  if (rol !== "importadora" && rol !== "admin") return <>{children}</>;
   const pestaña = (clave: typeof vista, texto: string) => (
     <button type="button" role="tab" aria-selected={vista === clave} onClick={() => setVista(clave)}
       className={`rounded-lg px-3 py-1.5 text-sm font-medium ${vista === clave ? "bg-primary text-white dark:bg-accent dark:text-accent-foreground" : "hover:bg-muted"}`}>
@@ -122,7 +124,7 @@ export function TendenciasConDemanda({ rol, children }: { rol: RolTendencias; ch
         {pestaña("productos", "Productos")}
         {pestaña("demanda", "Demanda")}
       </div>
-      {vista === "productos" ? children : <DemandaTendencias puedeAgregarLineas={rol === "importadora"} />}
+      {vista === "productos" ? children : <DemandaTendencias puedeAgregarLineas={puede("empresa")} />}
     </div>
   );
 }

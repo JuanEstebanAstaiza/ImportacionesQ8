@@ -55,7 +55,6 @@ type Props = {
   /** Propuesta del formato nuevo ya guardada (borrador o enviada), para editarla. */
   inicial: DatosPropuesta | null;
   textoEnviar: string;
-  esBorrador: boolean;
   guardando: boolean;
   error?: string;
   onEnviar: (formulario: Formulario) => void;
@@ -137,7 +136,7 @@ const FUENTES_TRM: Record<string, string> = {
 };
 
 export function FormularioPropuesta({
-  cotizacion, empresa, inicial, textoEnviar, esBorrador, guardando, error, onEnviar, onCancelar, onEditarCondiciones, onGuardarBorrador,
+  cotizacion, empresa, inicial, textoEnviar, guardando, error, onEnviar, onCancelar, onEditarCondiciones, onGuardarBorrador,
 }: Props) {
   const [condiciones, setCondiciones] = useState<CondicionesPropuesta | null>(null);
   const [sinCondiciones, setSinCondiciones] = useState(false);
@@ -691,7 +690,7 @@ export function FormularioPropuesta({
               onClick={() => formulario && onEnviar(formulario)}
               className="inline-flex h-10 flex-[2] items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-white transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-accent dark:text-accent-foreground"
             >
-              {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : esBorrador ? <Save className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+              {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               {textoEnviar}
             </button>
           </div>

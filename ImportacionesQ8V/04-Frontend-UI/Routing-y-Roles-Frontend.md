@@ -6,7 +6,7 @@ Reglas de navegación por rol del frontend de Zarpi.
 
 ## Roles
 
-`solicitante`, `importadora` (cuenta dueña de la empresa, `importador` en el backend), `asesor`, `admin` y `soporte`.
+`solicitante`, `importadora` (todo el equipo de la empresa: `importador` y `asesor` en el backend, con permisos por rol en [[Permisos-del-Equipo]]), `admin` y `soporte`.
 
 ## Cómo funciona la navegación
 
@@ -25,8 +25,7 @@ Reglas de navegación por rol del frontend de Zarpi.
 | Rol | Entradas del menú (en orden) |
 |-----|------------------------------|
 | Solicitante | Dashboard · Cotizaciones · Respuestas · Chats · Órdenes · Cursos · Documentos · Pagos |
-| Importadora (dueño) | Dashboard · **Solicitudes** · Asesores · **Mi empresa** · Órdenes · Chats · Cursos · Documentos |
-| Asesor | Dashboard · Disponibles · Mis cotizaciones · Chats |
+| Importadora (administrador; el resto ve lo que permite su rol) | Dashboard · **Solicitudes** · Equipo · **Mi empresa** · Órdenes · Chats · Cursos · Documentos |
 | Admin | Resumen · Empresas · **Asignación** · Usuarios · Cotizantes · Correos · Soporte · Certificaciones · **Respaldos** · Landing · Chats · Documentos |
 | Soporte | Bandeja · Tickets · Documentos |
 
@@ -60,9 +59,8 @@ Además, en el header: notificaciones, chats, ayuda (no-admin) y perfil.
 | `pagos` | `/pagos` | Solicitante |
 | `courses` | `/cursos` | Según `MODULO_EDUCATIVO_HABILITADO` |
 | `notifications`, `user-profile`, `help-support` | `/notificaciones`, `/perfil`, `/ayuda` | Usuarios con sesión |
-| `imp-dashboard`, `imp-quotes`, `imp-advisors`, `imp-profile` | `/empresa`, `/empresa/cotizaciones`, `/empresa/asesores`, `/empresa/perfil` | Importadora |
-| `adv-dashboard`, `adv-available`, `adv-my-quotes` | `/asesor`, `/asesor/disponibles`, `/asesor/cotizaciones` | Asesor |
-| `create-response` | `/asesor/responder/:cotizacion` | Importadora y asesor (responder o convertir una estimación en propuesta) |
+| `imp-dashboard`, `imp-quotes`, `imp-advisors`, `imp-profile` | `/empresa`, `/empresa/cotizaciones`, `/empresa/equipo`, `/empresa/perfil` | Importadora |
+| `create-response` | `/empresa/responder/:cotizacion` | Importadora con permiso de propuestas (responder o convertir una estimación en propuesta) |
 | `admin-dashboard` … `admin-correos` | `/admin`, `/admin/empresas`, `/admin/asignacion`, `/admin/usuarios`, `/admin/cotizantes`, `/admin/soporte`, `/admin/certificaciones`, `/admin/respaldos`, `/admin/landing`, `/admin/correos` | Admin (`/admin/soporte` también soporte) |
 
 ---
@@ -75,7 +73,7 @@ Centralizado en `header-profile-subtitle.ts`:
 |-----|-----------|
 | solicitante | "Solicitante" |
 | importadora | "<empresa> · Empresa importadora" |
-| asesor | "<empresa> · Asesor" |
+| equipo de la importadora | "<empresa> · Cotizador, Operaciones" (sus roles) |
 | admin | "Administrador del sistema" |
 
 ## Checklist al cambiar rutas

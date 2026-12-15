@@ -17,12 +17,12 @@ Documentación de las pantallas P0 y P1 para el importador (empresa importadora 
 | Pantalla | URL | Qué permite |
 |----------|-----|-------------|
 | Dashboard | `/empresa` | **Panel de la empresa** en pesos (`GET /importadores/panel`, `features/importador/PanelEmpresa.tsx`). Ver tabla de abajo |
-| Solicitudes | `/empresa/cotizaciones` | Bandeja de dirigidas y de abiertas **asignadas** a la empresa; asignar asesor, confirmar propuestas. En el menú se llamaba "Cotizaciones" |
-| Asesores | `/empresa/asesores` | Crear, activar y desactivar asesores; chat interno con cada uno |
+| Solicitudes | `/empresa/cotizaciones` | Bandeja de dirigidas y de abiertas **asignadas** a la empresa; asignar a alguien del equipo, confirmar propuestas. En el menú se llamaba "Cotizaciones" |
+| Equipo | `/empresa/equipo` | Personas con sus roles, estado y último ingreso; invitar, editar roles, desactivar, reenviar o cancelar invitaciones; actividad del equipo. Solo administradores. Ver [[Permisos-del-Equipo]] |
 | **Mi empresa** | `/empresa/perfil` | Ver tabla de abajo. Se guarda solo (autoguardado) |
 | Órdenes | `/ordenes` | Seguimiento y avance del estado de cada embarque |
-| Chats | `/chats` | Negociación con clientes (con **Nueva propuesta**: precio cerrado en pesos que le llega al cliente como tarjeta), chat interno con asesores |
-| Responder | `/asesor/responder/:id` | Propuesta formal en 3 pasos; se prellena al **convertir una estimación** del chat |
+| Chats | `/chats` | Negociación con clientes (con **Nueva propuesta**: precio cerrado en pesos que le llega al cliente como tarjeta), chat interno con el equipo |
+| Responder | `/empresa/responder/:id` | Propuesta formal en 3 pasos; se prellena al **convertir una estimación** del chat |
 
 Secciones de **Mi empresa**:
 
@@ -45,7 +45,7 @@ Secciones de **Mi empresa**:
 | Tasa de respuesta | Propuestas enviadas ÷ solicitudes recibidas |
 | Valor promedio de los negocios cerrados | En COP, con el total cerrado |
 | Propuestas esperando respuesta del comprador | Valor en COP y número de propuestas |
-| Tiempo promedio de respuesta, asesores conectados | — |
+| Tiempo promedio de respuesta, personas activas del equipo (solo administradores) | — |
 | Pendientes de responder | Lista con color según la espera: verde < 24 h, amarillo 24–48 h, rojo > 48 h |
 | Pedidos en proceso | Por etapa: compra, embarque, tránsito, nacionalización, entrega |
 | Por qué no te eligen | Motivos de pérdida: precio, tiempo de entrega, condiciones, otro |
@@ -58,14 +58,9 @@ Todos los montos van en pesos con la moneda escrita ("$4.250.000 COP"), converti
 - Desde la tarjeta, **"Convertir en propuesta"** lleva a la propuesta formal prellenada. Si ya hay una propuesta en borrador o pendiente, el botón dice "Actualizar propuesta con esta estimación".
 - Ver [[20-Propuesta-Rapida]].
 
-**Asesor**
+**Equipo de la empresa**
 
-| Pantalla | URL | Qué permite |
-|----------|-----|-------------|
-| Dashboard | `/asesor` | Sus cotizaciones, respuestas enviadas y chats activos |
-| Disponibles | `/asesor/disponibles` | Pool de la empresa: reclamar cotizaciones (abre el chat con el cliente). El detalle muestra el perfil público y el tier del cotizante |
-| Mis cotizaciones | `/asesor/cotizaciones` | Redactar borradores de propuesta (los envía la cuenta dueña) |
-| Chats | `/chats` | Negociación (también con «Nueva propuesta», que queda como borrador) y chat interno con su empresa |
+Usa estas mismas pantallas, con el menú filtrado por sus roles (cotizador, operaciones, solo lectura). El portal de asesor se retiró el 15 dic 2026; sus direcciones llevan a Dashboard y Solicitudes.
 
 ---
 

@@ -96,7 +96,8 @@ export function PanelEmpresa({
   onAbrirSolicitudes,
   onAbrirPedidos,
 }: {
-  asesoresConectados: number;
+  /** null: quien mira no administra el equipo. */
+  asesoresConectados: number | null;
   chatsActivos: number;
   onAbrirSolicitudes: () => void;
   onAbrirPedidos: () => void;
@@ -185,7 +186,7 @@ export function PanelEmpresa({
           valor={panel.tiempo_promedio_respuesta_horas === null ? "—" : panel.tiempo_promedio_respuesta_horas < 1 ? "< 1 h" : `${panel.tiempo_promedio_respuesta_horas.toLocaleString("es-CO", { maximumFractionDigits: 1 })} h`} detalle={`${chatsActivos} chats activos`} />
         <Metrica icono={<CheckCircle2 className="h-5 w-5" />} color="bg-amber-50 text-amber-700" etiqueta="Elegidas, por confirmar"
           valor={String(panel.propuestas_elegidas_por_confirmar ?? 0)} detalle={elegidas.length ? "El comprador te eligió: confirma antes del plazo" : undefined} />
-        <Metrica icono={<Users className="h-5 w-5" />} color="bg-lime-50 text-lime-600" etiqueta="Equipo conectado" valor={String(asesoresConectados)} />
+        {asesoresConectados !== null && <Metrica icono={<Users className="h-5 w-5" />} color="bg-lime-50 text-lime-600" etiqueta="Personas activas en tu equipo" valor={String(asesoresConectados)} />}
       </div>
 
       {elegidas.length ? (

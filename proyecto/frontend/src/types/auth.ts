@@ -68,7 +68,8 @@ export interface RegisterResponse {
 export interface AcceptInvitationRequest {
 	token: string;
 	password: string;
-	nombre: string;
+	nombre?: string;
+	acepta_terminos: boolean;
 }
 
 export interface VerifyEmailRequest {
@@ -120,6 +121,9 @@ export interface CurrentUserResponse {
 	fecha_creacion: string;
 	tier?: string;
 	puntos_cotizacion?: number;
+	/** Equipo de una importadora: qué puede hacer (shared/permisos). */
+	roles_equipo?: string[];
+	permisos?: string[];
 }
 
 export interface AuthErrorResponse {

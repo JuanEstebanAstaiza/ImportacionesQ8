@@ -535,6 +535,8 @@ class PropuestaResponse(BaseModel):
     empresa: Optional[EmpresaPropuestaResumen] = None
     # --- Navegación cruzada (Fase 7): contacto de quien redactó/envió la propuesta ---
     contacto_asesor: Optional[ContactoAsignadoResponse] = None
+    # Quién la envió; solo del lado de la importadora.
+    enviada_por: Optional[str] = None
 
     model_config = {"from_attributes": True}
 

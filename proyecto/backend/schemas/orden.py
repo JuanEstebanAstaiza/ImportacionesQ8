@@ -8,6 +8,8 @@ class EstadoOrdenItem(BaseModel):
     estado_anterior: Optional[str]
     estado_nuevo: str
     fecha_cambio: datetime
+    # Quién lo hizo; solo del lado de la importadora.
+    por: Optional[str] = None
 
     model_config = {"from_attributes": True}
 
@@ -17,6 +19,8 @@ class DocumentoOrdenItem(BaseModel):
     nombre: str
     url: str
     tipo: str  # "factura_proforma", "factura_comercial", "packing_list", "comprobante_pago"
+    por: Optional[str] = None
+    fecha: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
 
