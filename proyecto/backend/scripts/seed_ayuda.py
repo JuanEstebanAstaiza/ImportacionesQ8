@@ -13,6 +13,10 @@ soporte tenga a qué remitir.
 Es idempotente: se identifica cada artículo por su título, así que reejecutarlo
 actualiza el texto en lugar de duplicarlo. Lo que el equipo haya escrito o
 editado desde el panel no se toca, salvo que coincida el título.
+
+Es solo para la carga inicial. Para corregir un artículo en una base que ya los
+tiene, se cambia aquí y en una migración (ejemplo: `20261215_0071`), que corre
+sola al arrancar.
 """
 from __future__ import annotations
 
