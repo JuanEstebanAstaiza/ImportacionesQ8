@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
@@ -14,6 +14,7 @@ except Exception:
 from utils.security import decode_access_token, JWTError
 from services.token_revocation import jti_revocado
 from models.usuario import ROLES_EQUIPO
+from services import permisos_empresa
 import config
 
 security = HTTPBearer(auto_error=False)
@@ -120,6 +121,7 @@ async def get_current_user(
         "user_id": str(usuario.id),
         "rol": usuario.rol,
         "importador_id": usuario.importador_id,
+        "roles_empresa": permisos_empresa.sesion_de(usuario)["roles_empresa"],
         "jti": jti,
         "exp": payload.get("exp"),
         "auth_time": auth_time,
@@ -183,6 +185,36 @@ def require_rol_in(*roles: str):
         return current_user
 
     return verificar_rol
+
+
+def requiere(accion: str):
+    """Deja pasar a quien puede `accion` en su importadora (services/permisos_empresa.py)."""
+    if accion not in permisos_empresa.PERMISOS:
+        raise ValueError(f"Acción desconocida: {accion}")
+
+    async def verificar(current_user: dict = Depends(get_current_user)) -> dict:
+        if current_user["rol"] not in permisos_empresa.ROLES_USUARIO_EMPRESA:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=_detalle_rol_insuficiente(current_user["rol"], permisos_empresa.ROLES_USUARIO_EMPRESA),
+            )
+        permisos_empresa.exigir(current_user, accion)
+        return current_user
+
+    return verificar
+
+
+async def solo_operan(
+    request: Request,
+    current_user: Optional[dict] = Depends(get_optional_current_user),
+) -> None:
+    """En Liquidaciones y Maquilas actúan los administradores y operaciones; el resto
+    del equipo de la importadora solo mira. Va en el router entero para que una ruta
+    nueva que cambie algo quede cubierta sin acordarse. No afecta a otras cuentas."""
+    if request.method in ("GET", "HEAD", "OPTIONS") or request.url.path.endswith("/leida"):
+        return
+    if current_user and current_user["rol"] in permisos_empresa.ROLES_USUARIO_EMPRESA:
+        permisos_empresa.exigir(current_user, "operar")
 
 
 def get_current_solicitante(current_user: dict = Depends(get_current_user)) -> dict:

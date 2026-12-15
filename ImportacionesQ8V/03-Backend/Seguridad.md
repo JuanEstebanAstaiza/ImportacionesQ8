@@ -90,7 +90,7 @@ Ver [[Autenticacion]] para el detalle completo del flujo y los claims del JWT.
 
 - **`require_rol(rol)`:** exige un rol exacto (ej. `require_rol("admin")` en todos los endpoints de `/admin/*`).
 - **`require_rol_in(*roles)` (Semana 3):** exige que el rol esté en un conjunto permitido, usado para endpoints compartidos entre la cuenta dueña y sus asesores (ej. `GET /cotizaciones/pool-empresa`).
-- **Principio de roles en la empresa importadora:** el **dueño** es representante legal y jefe de operadores: puede reclamar del pool, enviar propuestas, gestionar asesores, órdenes y chat post-aceptación. El **asesor** reclama, redacta borradores y negocia hasta el traspaso; no crea otros asesores ni edita el perfil de empresa.
+- **Roles en la empresa importadora:** administrador, cotizador, operaciones y solo lectura, comprobados en el backend en cada petición. Tabla y reglas en [[Permisos-del-Equipo]].
 - **Separación estricta admin vs. operación de negocio:** un admin no reemplaza a un dueño de empresa (no puede editar el perfil de una empresa ni enviar propuestas), y viceversa — reduce la superficie de una cuenta admin comprometida.
 
 ---

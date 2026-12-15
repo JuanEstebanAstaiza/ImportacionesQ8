@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Float, Boolean, DateTime, Text, ForeignKey, Integer, UniqueConstraint, false
+from sqlalchemy import BigInteger, Column, Date, String, Float, Boolean, DateTime, Text, ForeignKey, Integer, UniqueConstraint, false
 from sqlalchemy.orm import relationship, object_session
 from uuid import uuid4
 from datetime import datetime
@@ -16,7 +16,7 @@ class EstadoOrden(str, enum.Enum):
     bodega_local = "bodega_local"
     # «Entregado · por facturar»: la mercancía llegó, falta la factura electrónica.
     entregado = "entregado"
-    # Estado final: la importadora envió la factura (soporte de etapa «cerrada»).
+    # Estado final: un administrador de la importadora cerró con la factura (FacturaOrden).
     cerrada = "cerrada"
     # Anulada al aprobarse una recreación de la solicitud (admin). No es una
     # etapa: no se llega a ella avanzando y de ella no se sale.
@@ -33,8 +33,8 @@ class TipoDocumentoOrden(str, enum.Enum):
     factura_comercial = "factura_comercial"
     packing_list = "packing_list"
     comprobante_pago = "comprobante_pago"
-    # Lo que se adjunta desde el chat: no es la factura de cierre (esa es el
-    # soporte de la etapa «cerrada»), así que no se le pone un tipo fiscal.
+    # Lo que se adjunta desde el chat: no es la factura de cierre (esa es
+    # `FacturaOrden`), así que no se le pone un tipo fiscal.
     otro = "otro"
 
 class Orden(Base):
@@ -64,13 +64,15 @@ class Orden(Base):
     operacion_desde = Column(DateTime, nullable=True)
     # Recepción (punto 51 de la revisión del 9 dic): al marcar «Entregado» el comprador
     # tiene `importacion.dias_confirmar_recibido` días hábiles para confirmar que lo
-    # recibió completo o reportar una novedad; sin respuesta se confirma solo. La
-    # operación se cierra con el recibido confirmado y la factura electrónica.
+    # recibió completo o reportar una novedad; sin respuesta se confirma solo. Con el
+    # recibido, un administrador sube la factura y cierra (services/factura_orden.py).
     entregado_en = Column(DateTime, nullable=True)
     recibido_confirmado_en = Column(DateTime, nullable=True)
     recibido_automatico = Column(Boolean, default=False, server_default=false(), nullable=False)
     novedad_recepcion = Column(Text, nullable=True)
     novedad_reportada_en = Column(DateTime, nullable=True)
+    cerrada_en = Column(DateTime, nullable=True)
+    cerrada_por = Column(String(36), nullable=True)
     # Copia congelada de la marca de embarque en el momento de crear la orden
     # ("ctl-prendascontrol"). Se guarda y no se recalcula: si la empresa cambia
     # su prefijo más adelante, las cajas ya rotuladas y los documentos emitidos
@@ -108,6 +110,7 @@ class HistorialEstadosOrden(Base):
     estado_anterior = Column(String(30), nullable=True)  # None si es el primer estado
     estado_nuevo = Column(String(30), nullable=False)
     fecha_cambio = Column(DateTime, default=datetime.utcnow)
+    usuario_id = Column(String(36), nullable=True)  # quién la movió
 
     # Relaciones
     orden = relationship("Orden", back_populates="historial_estados")
@@ -123,6 +126,8 @@ class DocumentoOrden(Base):
     nombre = Column(String(255), nullable=False)
     url = Column(String(500), nullable=False)
     tipo = Column(String(30), nullable=False)  # "factura_proforma", "factura_comercial", "packing_list", "comprobante_pago"
+    subido_por = Column(String(36), nullable=True)
+    fecha_creacion = Column(DateTime, nullable=True, default=datetime.utcnow)
 
     # Relaciones
     orden = relationship("Orden", back_populates="documentos_adjuntos")
@@ -192,4 +197,21 @@ class SoporteEtapaOrden(Base):
     estado = Column(String(30), nullable=False)
     archivo_id = Column(String(36), ForeignKey("archivos.id"), nullable=False, index=True)
     subido_por = Column(String(36), ForeignKey("usuarios.id"), nullable=False)
+    fecha_creacion = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class FacturaOrden(Base):
+    """Factura electrónica de la operación: una por orden. Ver services/factura_orden.py.
+
+    Número, valor y fecha se guardan al cerrar; están vacíos mientras solo hay archivo.
+    """
+    __tablename__ = "facturas_orden"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    orden_id = Column(String(36), ForeignKey("ordenes.id"), nullable=False, unique=True)
+    archivo_id = Column(String(36), ForeignKey("archivos.id"), nullable=False, index=True)
+    numero = Column(String(30), nullable=True)
+    valor_cop = Column(BigInteger, nullable=True)
+    fecha_emision = Column(Date, nullable=True)
+    subida_por = Column(String(36), ForeignKey("usuarios.id"), nullable=False)
     fecha_creacion = Column(DateTime, nullable=False, default=datetime.utcnow)

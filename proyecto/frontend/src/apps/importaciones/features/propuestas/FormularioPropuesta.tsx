@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Loader2, Save, Send } from "lucide-react";
 import { clsx } from "clsx";
 
@@ -11,15 +11,18 @@ import {
   ESTADOS_HITO_PAGO,
   VARIACION_MAXIMA_PCT,
   calcular,
+  calcularEmpaque,
   dolares,
   fechaCorta,
   formaPago,
   leerNumero,
   lineasCondiciones,
+  numeroCorto,
   numeroEnCampo,
   pesos,
   resumenEntrega,
   sumarDias,
+  textoEmpaque,
   textoTiempo,
   type CondicionesPropuesta,
   type DatosPropuesta,
@@ -29,13 +32,15 @@ import {
   type ModoEntrega,
   type Via,
 } from "./calculo";
+import { CLASE_INPUT, ConPrefijo, Etiqueta, Opcion, Seccion } from "./campos";
+import { SeccionEmpaque, empaqueInicial, leerEmpaque } from "./SeccionEmpaque";
 
 /**
  * «Nueva propuesta»: lo que llena la importadora para responder una cotización.
  * Reemplaza la calculadora del chat y el formulario de tres pasos.
  *
- * Dos precios (producto en USD y logística), la entrega, el tiempo y los
- * permisos. Lo demás (bodega, tiempos por vía, IVA, vigencia, pago,
+ * Dos precios (producto en USD y logística), el empaque, la entrega, el tiempo
+ * y los permisos. Lo demás (bodega, tiempos por vía, IVA, vigencia, pago,
  * cancelación…) sale de «Mi empresa › Condiciones de tus propuestas». A la
  * derecha, lo que recibe el cliente: un precio cerrado en pesos, IVA incluido.
  */
@@ -55,7 +60,6 @@ type Props = {
   /** Propuesta del formato nuevo ya guardada (borrador o enviada), para editarla. */
   inicial: DatosPropuesta | null;
   textoEnviar: string;
-  esBorrador: boolean;
   guardando: boolean;
   error?: string;
   onEnviar: (formulario: Formulario) => void;
@@ -65,62 +69,6 @@ type Props = {
   /** La cuenta dueña también guarda borradores sin enviarlos (revisión 9 dic, 39). */
   onGuardarBorrador?: (formulario: Formulario) => void;
 };
-
-const CLASE_INPUT =
-  "h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 dark:focus:border-accent dark:focus:ring-accent/20";
-
-function Seccion({ numero, titulo, children }: { numero: number; titulo: string; children: ReactNode }) {
-  return (
-    <section className="rounded-xl border border-border bg-card p-5">
-      <h2 className="mb-4 flex items-center gap-2.5 text-sm font-semibold">
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary dark:bg-accent/15 dark:text-accent">
-          {numero}
-        </span>
-        {titulo}
-      </h2>
-      <div className="space-y-4">{children}</div>
-    </section>
-  );
-}
-
-function Opcion({ activa, onClick, titulo, detalle }: { activa: boolean; onClick: () => void; titulo: string; detalle?: string }) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={activa}
-      onClick={onClick}
-      className={clsx(
-        "flex-1 rounded-lg border px-3 py-2.5 text-left transition-colors",
-        activa
-          ? "border-primary bg-primary/5 ring-1 ring-primary/30 dark:border-accent dark:bg-accent/10 dark:ring-accent/30"
-          : "border-border hover:bg-muted/50",
-      )}
-    >
-      <span className={clsx("block text-sm font-medium", activa && "text-primary dark:text-accent")}>{titulo}</span>
-      {detalle && <span className="mt-0.5 block text-xs text-muted-foreground">{detalle}</span>}
-    </button>
-  );
-}
-
-function Etiqueta({ texto, children, ayuda }: { texto: string; children: ReactNode; ayuda?: ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-xs font-medium text-muted-foreground">{texto}</span>
-      {children}
-      {ayuda && <span className="mt-1 block text-xs text-muted-foreground">{ayuda}</span>}
-    </label>
-  );
-}
-
-function ConPrefijo({ prefijo, children }: { prefijo: string; children: ReactNode }) {
-  return (
-    <div className="relative">
-      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{prefijo}</span>
-      <div className="[&_input]:pl-11">{children}</div>
-    </div>
-  );
-}
 
 function entregaPorDefecto(c: CondicionesPropuesta, ciudad: string): ModoEntrega {
   const destino = ciudad.trim().toLowerCase();
@@ -137,7 +85,7 @@ const FUENTES_TRM: Record<string, string> = {
 };
 
 export function FormularioPropuesta({
-  cotizacion, empresa, inicial, textoEnviar, esBorrador, guardando, error, onEnviar, onCancelar, onEditarCondiciones, onGuardarBorrador,
+  cotizacion, empresa, inicial, textoEnviar, guardando, error, onEnviar, onCancelar, onEditarCondiciones, onGuardarBorrador,
 }: Props) {
   const [condiciones, setCondiciones] = useState<CondicionesPropuesta | null>(null);
   const [sinCondiciones, setSinCondiciones] = useState(false);
@@ -159,6 +107,7 @@ export function FormularioPropuesta({
   const [descargue, setDescargue] = useState("");
   const [responsableOperativo, setResponsableOperativo] = useState("");
   const [agencia, setAgencia] = useState("");
+  const [empaque, setEmpaque] = useState(() => empaqueInicial(inicial?.formulario));
   const [entrega, setEntrega] = useState<ModoEntrega>("cliente");
   const [entregaValor, setEntregaValor] = useState("");
   const [fleteAprox, setFleteAprox] = useState("");
@@ -171,6 +120,7 @@ export function FormularioPropuesta({
   const [verCondiciones, setVerCondiciones] = useState(false);
   const [conNota, setConNota] = useState(false);
   const [nota, setNota] = useState("");
+  const notaRef = useRef<HTMLTextAreaElement>(null);
   const [compartirDesgloseZarpi, setCompartirDesgloseZarpi] = useState(false);
   const [hitosPago, setHitosPago] = useState<Array<{
     nombre: string; porcentaje: string; estado_condicion: EstadoHitoPago; condicion: string;
@@ -262,6 +212,8 @@ export function FormularioPropuesta({
     })
   );
 
+  const { campos: camposEmpaque, falta: faltaEmpaque } = leerEmpaque(empaque);
+
   const formulario: Formulario | null = precioOk && entregaOk
     ? {
         precio_unitario_usd: n.precio,
@@ -270,6 +222,7 @@ export function FormularioPropuesta({
         logistica_moneda: logisticaMoneda,
         trm: n.trm,
         iva_pct: iva,
+        ...camposEmpaque,
         bodega_ciudad: bodegaCiudad.trim(),
         bodega_direccion: bodegaDireccion.trim() || null,
         ciudad_destino: destino.trim(),
@@ -296,6 +249,7 @@ export function FormularioPropuesta({
       }
     : null;
   const totales = formulario ? calcular(formulario) : null;
+  const cuentaEmpaque = calcularEmpaque({ ...camposEmpaque, cantidad: n.cantidad });
 
   const falta: string[] = [];
   if (!precioOk) falta.push("precio");
@@ -307,6 +261,9 @@ export function FormularioPropuesta({
   if (permisos === null) falta.push("registros y permisos");
   else if (permisos === "si" && permisoCual.trim().length < 2) falta.push("cuál permiso");
   if (!porcentajesHitosValidos) falta.push("hitos de pago completos y porcentajes que sumen 100 %");
+  // Un borrador se guarda sin el empaque; para enviarla hace falta todo.
+  const guardable = falta.length === 0 && formulario !== null;
+  falta.splice(precioOk ? 0 : 1, 0, ...faltaEmpaque);
   const completa = falta.length === 0 && formulario !== null;
 
   if (!condiciones) {
@@ -399,7 +356,15 @@ export function FormularioPropuesta({
           </Etiqueta>
         </Seccion>
 
-        <Seccion numero={2} titulo="Entrega">
+        <SeccionEmpaque
+          valor={empaque}
+          onCambio={setEmpaque}
+          cantidad={n.cantidad}
+          onCotizarMinimo={(minimo) => setCantidad(numeroEnCampo(minimo))}
+          onExplicar={() => { setConNota(true); setTimeout(() => notaRef.current?.focus(), 0); }}
+        />
+
+        <Seccion numero={3} titulo="Entrega">
           <div className="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2.5 text-sm">
             {cambiandoBodega ? (
               <div className="grid w-full gap-3 sm:grid-cols-2">
@@ -458,15 +423,15 @@ export function FormularioPropuesta({
           </div>
         </Seccion>
 
-        <Seccion numero={3} titulo="Tiempo de entrega">
+        <Seccion numero={4} titulo="Tiempo de entrega">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex gap-2 sm:w-64" role="radiogroup" aria-label="Vía">
               <Opcion activa={via === "maritimo"} onClick={() => elegirVia("maritimo")} titulo="Marítimo" />
               <Opcion activa={via === "aereo"} onClick={() => elegirVia("aereo")} titulo="Aéreo" />
             </div>
             <div className="flex items-center gap-2 text-sm">
-              De <input className={`${CLASE_INPUT} w-20`} inputMode="numeric" value={diasMin} onChange={(e) => setDiasMin(e.target.value)} aria-label="Días mínimos" />
-              a <input className={`${CLASE_INPUT} w-20`} inputMode="numeric" value={diasMax} onChange={(e) => setDiasMax(e.target.value)} aria-label="Días máximos" />
+              De <input className={`${CLASE_INPUT} !w-20`} inputMode="numeric" value={diasMin} onChange={(e) => setDiasMin(e.target.value)} aria-label="Días mínimos" />
+              a <input className={`${CLASE_INPUT} !w-20`} inputMode="numeric" value={diasMax} onChange={(e) => setDiasMax(e.target.value)} aria-label="Días máximos" />
               <span className="text-muted-foreground">días desde el anticipo</span>
             </div>
           </div>
@@ -476,7 +441,7 @@ export function FormularioPropuesta({
           </p>
         </Seccion>
 
-        <Seccion numero={4} titulo="Registros y permisos">
+        <Seccion numero={5} titulo="Registros y permisos">
           <p className="text-sm">¿El producto necesita registros, permisos o vistos buenos (INVIMA, ICA, reglamentos técnicos)?</p>
           <div className="flex gap-2 sm:w-64" role="radiogroup" aria-label="Requiere permisos">
             <Opcion activa={permisos === "no"} onClick={() => setPermisos("no")} titulo="No" />
@@ -498,7 +463,7 @@ export function FormularioPropuesta({
           <p className="text-xs text-muted-foreground">Lo que no se declare aquí no se le puede cobrar después al cliente.</p>
         </Seccion>
 
-        <Seccion numero={5} titulo="Pagos por etapas (opcional)">
+        <Seccion numero={6} titulo="Pagos por etapas (opcional)">
           <p className="text-sm text-muted-foreground">
             Define solo las etapas y porcentajes acordados para esta propuesta. No hay porcentajes preestablecidos.
             Si no agregas etapas, se conserva el pago total acordado como hasta ahora.
@@ -590,7 +555,7 @@ export function FormularioPropuesta({
 
         {conNota ? (
           <Etiqueta texto="Nota para el cliente (opcional)">
-            <textarea className={`${CLASE_INPUT} h-auto min-h-[80px] py-2`} value={nota} onChange={(e) => setNota(e.target.value)} maxLength={1000} />
+            <textarea ref={notaRef} className={`${CLASE_INPUT} h-auto min-h-[80px] py-2`} value={nota} onChange={(e) => setNota(e.target.value)} maxLength={1000} />
           </Etiqueta>
         ) : (
           <button type="button" onClick={() => setConNota(true)} className="text-sm font-medium text-primary hover:underline dark:text-accent">
@@ -614,7 +579,7 @@ export function FormularioPropuesta({
           </p>
           {!completa && (
             <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-              Falta: {falta.join(", ")}. Sin eso la propuesta no se puede enviar.
+              Falta: {falta.join(", ")}. Sin eso la propuesta no se puede enviar{guardable && onGuardarBorrador ? ", pero puedes guardarla como borrador" : ""}.
             </p>
           )}
 
@@ -654,7 +619,9 @@ export function FormularioPropuesta({
           </dl>
 
           <div className="mt-4 space-y-1.5 border-t border-border pt-4 text-xs text-muted-foreground">
-            {formulario && destinoOk && <p>{resumenEntrega(formulario, empresa)}</p>}
+            {cuentaEmpaque && <p>Empaque: {textoEmpaque(cuentaEmpaque)}.</p>}
+            {camposEmpaque.cantidad_minima && <p>Mínimo del proveedor: {numeroCorto(camposEmpaque.cantidad_minima)} unidades.</p>}
+            {formulario && destinoOk && <p>{resumenEntrega(formulario)}</p>}
             <p>{tiempoOk ? `${textoTiempo({ dias_min: Math.round(n.min), dias_max: Math.round(n.max), via })}.` : "Falta el tiempo de entrega."}</p>
             <p>Válida {condiciones.vigencia_dias} días, hasta el {fechaCorta(sumarDias(condiciones.vigencia_dias))}.</p>
           </div>
@@ -678,9 +645,9 @@ export function FormularioPropuesta({
             {onGuardarBorrador && (
               <button
                 type="button"
-                disabled={!completa || guardando}
+                disabled={!guardable || guardando}
                 onClick={() => formulario && onGuardarBorrador(formulario)}
-                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-border text-sm font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-border text-sm font-medium whitespace-nowrap hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Save className="h-4 w-4" />Guardar borrador
               </button>
@@ -689,9 +656,9 @@ export function FormularioPropuesta({
               type="button"
               disabled={!completa || guardando}
               onClick={() => formulario && onEnviar(formulario)}
-              className="inline-flex h-10 flex-[2] items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-white transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-accent dark:text-accent-foreground"
+              className="inline-flex h-10 basis-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-white transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-accent dark:text-accent-foreground"
             >
-              {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : esBorrador ? <Save className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+              {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               {textoEnviar}
             </button>
           </div>

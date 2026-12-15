@@ -1,3 +1,4 @@
+import { AvisoPrivacidad } from "@shared/legal/components/InformacionLegal";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Check, CheckCircle2, FileUp, Loader2 } from "lucide-react";
 
@@ -274,6 +275,8 @@ export function InscripcionPlan({ claveInicial, onVolver, onVerPlanes, onCondici
                   <span>Autorizo el tratamiento de mis datos personales según la <button type="button" onClick={onPoliticaDatos} className="font-medium text-primary underline-offset-2 hover:underline dark:text-accent">Política de Tratamiento de Datos</button>.</span>
                 </label>
               </div>
+
+              <AvisoPrivacidad finalidad="revisar tu inscripción y activar el plan" onPolicy={onPoliticaDatos} />
 
               {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
               <button type="submit" disabled={enviando}

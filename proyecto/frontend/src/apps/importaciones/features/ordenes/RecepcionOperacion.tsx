@@ -18,8 +18,8 @@ import { pagosOrdenService } from "@/services/pagosOrden.service";
 /**
  * «¿Lo recibiste bien?» (punto 51 de la revisión del 9 dic). Desde «Entregado» el
  * comprador confirma que recibió el pedido completo o reporta una novedad, dentro
- * del plazo que fija Admin › Parámetros; sin respuesta se da por recibido. La
- * operación se cierra sola con el recibido y la factura electrónica.
+ * del plazo que fija Admin › Parámetros; sin respuesta se da por recibido. Con el
+ * recibido, la importadora sube la factura y cierra (FacturaOperacion.tsx).
  *
  * La importadora ve en qué va: esperando al comprador, novedad abierta o recibido.
  */
@@ -40,10 +40,8 @@ export function RecepcionOperacion({ ordenId, estado, recepcion, esCliente, onCa
   const confirmar = async () => {
     setTrabajando(true);
     try {
-      const r = await pagosOrdenService.confirmarRecibido(ordenId);
-      toast.success(r.cerrada
-        ? "Gracias por confirmar. La operación quedó cerrada con su factura."
-        : "Gracias por confirmar. La importadora te enviará la factura electrónica para cerrar la operación.");
+      await pagosOrdenService.confirmarRecibido(ordenId);
+      toast.success("Gracias por confirmar. La importadora te enviará la factura al cerrar la operación.");
       setModo("nada");
       await onCambio();
     } catch (err) {
@@ -80,6 +78,7 @@ export function RecepcionOperacion({ ordenId, estado, recepcion, esCliente, onCa
     texto = recepcion.recibido_automatico
       ? `Pasó el plazo sin novedades y se dio por recibido el ${fechaCorta(confirmado)}.`
       : `${esCliente ? "Confirmaste" : "El comprador confirmó"} el recibido el ${fechaCorta(confirmado)}.`;
+    if (esCliente && estado === "entregado") texto += " La importadora te enviará la factura al cerrar la operación.";
   } else if (recepcion.novedad_abierta) {
     titulo = "Novedad en revisión";
     texto = esCliente

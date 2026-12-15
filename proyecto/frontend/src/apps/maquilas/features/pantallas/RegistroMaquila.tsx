@@ -1,3 +1,4 @@
+import { AvisoPrivacidad } from "@shared/legal/components/InformacionLegal";
 import { useState } from "react";
 import { ArrowLeft, Building2, Check, CheckCircle2, Factory, Loader2, Moon, Sun, UserRound } from "lucide-react";
 import { clsx } from "clsx";
@@ -26,7 +27,7 @@ type Formulario = {
   nombre: string; apellido: string; tipo_documento: TipoDocumento; numero_documento: string; indicativo: string; telefono: string;
   email: string; password: string; confirmar: string;
   categorias: string[]; procesos: string[]; pedido_minimo: string; capacidad_mensual: string; dias_muestra: string; dias_produccion: string;
-  acepto: boolean;
+  aceptoTerminos: boolean; aceptoDatos: boolean; aceptoPromociones: boolean;
 };
 
 const VACIO: Formulario = {
@@ -34,7 +35,7 @@ const VACIO: Formulario = {
   nombre: "", apellido: "", tipo_documento: "CC", numero_documento: "", indicativo: "+57", telefono: "",
   email: "", password: "", confirmar: "",
   categorias: [], procesos: [], pedido_minimo: "", capacidad_mensual: "", dias_muestra: "", dias_produccion: "",
-  acepto: false,
+  aceptoTerminos: false, aceptoDatos: false, aceptoPromociones: false,
 };
 
 const entero = (valor: string) => (valor.trim() ? Number.parseInt(valor, 10) : null);
@@ -54,8 +55,8 @@ function erroresDelPaso(paso: number, f: Formulario): Partial<Record<keyof Formu
     if (f.numero_documento.trim().length < 4) e.numero_documento = "Escribe el número de documento";
     if (f.telefono.replace(/\D/g, "").length < 6) e.telefono = "Escribe un teléfono válido";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) e.email = "Escribe un correo válido";
-    if (f.password.length < 9 || !/[A-Za-z]/.test(f.password) || !/\d/.test(f.password)) {
-      e.password = "Mínimo 9 caracteres, con al menos una letra y un número";
+    if (f.password.length < 8 || !/[A-Za-z]/.test(f.password) || !/\d/.test(f.password)) {
+      e.password = "Mínimo 8 caracteres, con al menos una letra y un número";
     }
     if (f.confirmar !== f.password) e.confirmar = "Las contraseñas no coinciden";
   }
@@ -64,7 +65,7 @@ function erroresDelPaso(paso: number, f: Formulario): Partial<Record<keyof Formu
     if (!f.procesos.length) e.procesos = "Elige al menos un proceso";
     const minimo = entero(f.pedido_minimo);
     if (!minimo || minimo < 1) e.pedido_minimo = "¿Cuántas unidades produces como mínimo por pedido?";
-    if (!f.acepto) e.acepto = "Debes aceptar la política de tratamiento de datos";
+    if (!f.aceptoTerminos || !f.aceptoDatos) e.aceptoTerminos = "Para crear la cuenta, acepta los términos y autoriza el tratamiento de tus datos";
   }
   return e;
 }
@@ -147,7 +148,9 @@ export function RegistroMaquila({ onVolver, onLogin, onRegistrada, onPolicy }: {
         categorias: f.categorias, procesos: f.procesos, pedido_minimo: entero(f.pedido_minimo) ?? 1,
         capacidad_mensual: entero(f.capacidad_mensual), dias_muestra: entero(f.dias_muestra), dias_produccion: entero(f.dias_produccion),
       },
-      acepto_politica_datos: f.acepto,
+      acepto_terminos: f.aceptoTerminos,
+      acepto_politica_datos: f.aceptoDatos,
+      acepto_promociones: f.aceptoPromociones,
     };
     setEnviando(true);
     setErrorEnvio("");
@@ -286,7 +289,7 @@ export function RegistroMaquila({ onVolver, onLogin, onRegistrada, onPolicy }: {
                       <Input label="Correo (con él inicias sesión)" type="email" value={f.email} onChange={(e) => poner("email", e.target.value)} error={errores.email} />
                     </div>
                     <Input label="Contraseña" type="password" value={f.password} onChange={(e) => poner("password", e.target.value)} error={errores.password}
-                      hint="Mínimo 9 caracteres, con una letra y un número" autoComplete="new-password" />
+                      hint="Mínimo 8 caracteres, con una letra y un número" autoComplete="new-password" />
                     <Input label="Repite la contraseña" type="password" value={f.confirmar} onChange={(e) => poner("confirmar", e.target.value)} error={errores.confirmar} autoComplete="new-password" />
                   </div>
                 )}
@@ -315,16 +318,22 @@ export function RegistroMaquila({ onVolver, onLogin, onRegistrada, onPolicy }: {
                       <Input label="Días para una muestra (opcional)" type="number" min={1} value={f.dias_muestra} onChange={(e) => poner("dias_muestra", e.target.value)} />
                       <Input label="Días de producción (opcional)" type="number" min={1} value={f.dias_produccion} onChange={(e) => poner("dias_produccion", e.target.value)} />
                     </div>
-                    <label className="flex items-start gap-2 text-sm">
-                      <input type="checkbox" checked={f.acepto} onChange={(e) => poner("acepto", e.target.checked)} className="mt-1" />
-                      <span>
-                        Acepto la{" "}
-                        <button type="button" className="text-primary underline dark:text-accent" onClick={() => onPolicy("data")}>política de tratamiento de datos</button>
-                        {" "}y los{" "}
-                        <button type="button" className="text-primary underline dark:text-accent" onClick={() => onPolicy("terms")}>términos</button> de Zarpi.
-                      </span>
-                    </label>
-                    {errores.acepto && <p className="text-xs text-destructive">{errores.acepto}</p>}
+                    <div className="space-y-3 text-sm">
+                      <label className="flex items-start gap-2">
+                        <input type="checkbox" checked={f.aceptoTerminos} onChange={(e) => poner("aceptoTerminos", e.target.checked)} className="mt-1" />
+                        <span>Acepto los <button type="button" className="text-primary underline dark:text-accent" onClick={() => onPolicy("terms")}>Términos y Condiciones</button>.</span>
+                      </label>
+                      <label className="flex items-start gap-2">
+                        <input type="checkbox" checked={f.aceptoDatos} onChange={(e) => poner("aceptoDatos", e.target.checked)} className="mt-1" />
+                        <span>Autorizo el tratamiento de mis datos según la <button type="button" className="text-primary underline dark:text-accent" onClick={() => onPolicy("data")}>Política de Tratamiento de Datos</button>.</span>
+                      </label>
+                      <label className="flex items-start gap-2">
+                        <input type="checkbox" checked={f.aceptoPromociones} onChange={(e) => poner("aceptoPromociones", e.target.checked)} className="mt-1" />
+                        <span>Quiero recibir novedades y comunicaciones promocionales (opcional).</span>
+                      </label>
+                      {errores.aceptoTerminos && <p className="text-xs text-destructive">{errores.aceptoTerminos}</p>}
+                      <AvisoPrivacidad finalidad="crear tu cuenta, verificar la maquila y conectarla con marcas" onPolicy={() => onPolicy("data")} />
+                    </div>
                   </div>
                 )}
 

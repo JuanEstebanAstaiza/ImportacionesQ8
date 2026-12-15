@@ -103,6 +103,7 @@ class PanelEmpresaResponse(BaseModel):
     # compra, embarque, transito, nacionalizacion, entrega
     pedidos_por_etapa: Dict[str, int]
     pedidos_entregados: int
+    operaciones_cerradas: int = 0
     # Las etapas y nombres de la operación (Anticipo pendiente, En producción…).
     operaciones_por_etapa: List[OperacionesEtapa] = []
     # El comprador la eligió y falta que la empresa confirme.

@@ -2,7 +2,7 @@ import type { BackendOrder } from "@/services/business.service";
 import type { Quote } from "@/types/quote";
 import { cantidadConUnidad } from "@/utils/formatos";
 import { orderStateLabel } from "@apps/importaciones/features/ordenes/constants";
-import { leerPropuesta, pesos } from "@apps/importaciones/features/propuestas/calculo";
+import { leerPropuesta, pesos, resumenEmpaque } from "@apps/importaciones/features/propuestas/calculo";
 import type { Order } from "@apps/importaciones/features/ordenes/types";
 
 function formatShortDate(value: string): string {
@@ -25,12 +25,13 @@ export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Or
       fecha: item.fecha_cambio,
       // De dónde venía, para poder leer el salto en el seguimiento.
       nota: item.estado_anterior ? `Desde ${orderStateLabel(item.estado_anterior)}` : null,
+      por: item.por ?? null,
     }));
   const documents = (order.documentos_adjuntos ?? []).map((doc) => ({
     name: doc.nombre,
-    // El backend no fecha los documentos de la orden; mostrar una fecha
-    // inventada sería peor que no mostrar ninguna.
-    date: "",
+    // Los de antes del 15 dic 2026 no tienen fecha guardada.
+    date: doc.fecha ? formatShortDate(doc.fecha) : "",
+    por: doc.por ?? null,
     status: doc.url ? "Disponible" : "Pendiente",
     url: doc.url,
     type: doc.tipo,
@@ -55,6 +56,7 @@ export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Or
     totalValue: propuesta
       ? `${pesos(propuesta.totales.total_cop)} COP (IVA incluido)`
       : `${order.precio_acordado_usd} USD`,
+    empaque: propuesta ? resumenEmpaque(propuesta) : null,
     incoterm: quote?.incoterm || "N/D",
     originPort: "N/D",
     destPort: "N/D",
@@ -66,5 +68,8 @@ export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Or
     conversationId: order.conversacion_id || undefined,
     recepcion: order.recepcion ?? null,
     cliente: order.cliente ?? null,
+    factura: order.factura ?? null,
+    cerradaEn: order.cerrada_en ?? null,
+    cerradaPor: order.cerrada_por ?? null,
   };
 }

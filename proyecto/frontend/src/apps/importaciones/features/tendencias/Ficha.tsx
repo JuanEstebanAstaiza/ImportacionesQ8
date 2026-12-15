@@ -12,6 +12,7 @@ import {
   Images,
   Loader2,
   PackageX,
+  Play,
   RefreshCw,
   Send,
   ShieldAlert,
@@ -81,8 +82,34 @@ function BotonVolver({ onVolver }: { onVolver: () => void }) {
   );
 }
 
+/**
+ * El video es de otra plataforma: al cargarlo, ella recibe la IP y el navegador de
+ * quien mira. Por eso se carga solo cuando la persona lo pide (Política de
+ * cookies, numeral 10).
+ */
 function Reproductor({ ficha }: { ficha: FichaTendencia }) {
   const vertical = ficha.plataforma !== "youtube";
+  const [cargar, setCargar] = useState(false);
+  if (ficha.embed_url && !cargar) {
+    return (
+      <button
+        type="button"
+        onClick={() => setCargar(true)}
+        className="group relative mx-auto block w-full overflow-hidden rounded-2xl bg-neutral-900 text-white shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        style={vertical ? { aspectRatio: "9 / 16", maxHeight: "80vh", maxWidth: "min(100%, calc(80vh * 9 / 16))" } : { aspectRatio: "16 / 9" }}
+      >
+        <ImagenPublica src={ficha.portada_url} alt="" className="h-full w-full" />
+        <span className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/50 px-6">
+          <span className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition-transform group-hover:scale-105">
+            <Play className="h-4 w-4 fill-current" /> Ver en {ficha.plataforma_nombre}
+          </span>
+          <span className="max-w-xs text-xs leading-relaxed text-white/80">
+            El contenido es de {ficha.plataforma_nombre}. Al abrirlo, esa plataforma recibe tu dirección IP y datos de tu navegador, y puede usar sus cookies.
+          </span>
+        </span>
+      </button>
+    );
+  }
   if (ficha.embed_url && ficha.plataforma === "pinterest") {
     return (
       <MarcoPin
@@ -442,7 +469,7 @@ export function TendenciaFicha({ id, rol, onVolver, onPedirPropuestas, onRegistr
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start">
         <div className="space-y-3 lg:sticky lg:top-4">
-          <Reproductor ficha={ficha} />
+          <Reproductor key={ficha.id} ficha={ficha} />
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm">
             <a href={ficha.url_video} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-primary hover:underline dark:text-violet-300">
               Abrir en {plataforma} <ExternalLink className="h-3.5 w-3.5" />

@@ -17,6 +17,15 @@ import type {
 import { apiRequest } from "@/services/api-client";
 import { getDeviceToken } from "@/services/device-id";
 
+/** Lo que ve quien abre el enlace de su invitación. */
+export interface InvitacionEquipo {
+  empresa: string;
+  invitador: string;
+  nombre: string | null;
+  email: string;
+  roles: string[];
+}
+
 export const authService = {
   register(payload: RegisterRequest): Promise<RegisterResponse> {
     return apiRequest<RegisterResponse>("/auth/register", {
@@ -30,6 +39,10 @@ export const authService = {
       method: "POST",
       body: payload,
     });
+  },
+
+  getInvitation(token: string): Promise<InvitacionEquipo> {
+    return apiRequest<InvitacionEquipo>("/auth/invitacion", { method: "POST", body: { token } });
   },
 
   acceptInvitation(payload: AcceptInvitationRequest): Promise<{ mensaje: string; email: string }> {

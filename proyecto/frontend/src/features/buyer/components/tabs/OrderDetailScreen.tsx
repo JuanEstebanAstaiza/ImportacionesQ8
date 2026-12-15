@@ -6,8 +6,10 @@ import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 
 import { PagoOrden } from "@apps/importaciones/features/ordenes/PagoOrden";
 import { RecepcionOperacion } from "@apps/importaciones/features/ordenes/RecepcionOperacion";
+import { FacturaOperacion } from "@apps/importaciones/features/ordenes/FacturaOperacion";
+import { EstadoOperacion } from "@apps/importaciones/features/ordenes/EstadoOperacion";
 
-import { Avatar, Badge, Button, Card, ContactBtn, openSmartContact, Timeline } from "@shared/ui/design-system";
+import { Avatar, Button, Card, ContactBtn, openSmartContact, Timeline } from "@shared/ui/design-system";
 
 // De este archivo ya solo se usan las buenas prácticas por rol: la FAQ vive
 // ahora en la base de datos, mantenida por el equipo de soporte.
@@ -19,18 +21,11 @@ import { RUTA_RESTABLECER } from "@/app/rutas";
 const RESET_PASSWORD_PATH = RUTA_RESTABLECER;
 /** Producto de Tendencias que un visitante quiso cotizar antes de registrarse. */
 const CLAVE_PREFILL_PENDIENTE = "zarpi:prefill-pendiente";
-/** Pantalla (y por tanto URL) de cada documento legal. */
-const PANTALLA_LEGAL: Record<LegalPage, Screen> = {
-  data: "policy-data",
-  terms: "policy-terms",
-  payments: "policy-payments",
-  planes: "policy-planes",
-};
-
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
 import { formatShortDate } from "@/utils/format";
 import { initialsFromName } from "@/utils/profile";
+import { usePuede } from "@shared/permisos/permisos";
 import { useConfirmacion } from "@shared/ui/ConfirmDialog";
 import { confirmarEtapa } from "@apps/importaciones/features/ordenes/confirmaciones";
 import { orderDocumentTypeLabel, orderEventLabel, orderStateLabel, nextOrderState, inferLifecycleStageIndex, buildLifecycleTimeline } from "@apps/importaciones/features/ordenes/constants";
@@ -48,6 +43,7 @@ function enlaceWhatsApp(numero:string|null|undefined):string|null{
  * el siguiente paso, los pagos por revisar y el cierre con la factura.
  */
 export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importers,advisorName,onViewImporterProfile,canManageOrder,esCliente=false,onUpdateOrderStatus,onRefresh}:{order:Order|null;onBack:()=>void;onOpenChat:(id:string)=>void;sb:SidebarCtrl;isLoading:boolean;importers:Importer[];advisorName?:string;onViewImporterProfile:(id:string)=>void;canManageOrder:boolean;esCliente?:boolean;onUpdateOrderStatus:(orderId:string,estado:string)=>Promise<void>;onRefresh?:()=>Promise<void>|void}) {
+  const puede=usePuede();
   const [isAdvancing,setIsAdvancing]=useState(false);
   // Lo informa la tarjeta «Pago de la orden»: sin pago confirmado no hay producción.
   const [puedeAvanzarEstado,setPuedeAvanzarEstado]=useState(false);
@@ -89,7 +85,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
   const advisor=resolvedAdvisorName
     ? {...(imp?.advisor || {initials: initialsFromName(resolvedAdvisorName), color: "bg-slate-500", role: "Equipo de la importadora", email: ""}), name: resolvedAdvisorName}
     : imp?.advisor;
-  const relChatId = order.conversationId;
+  const relChatId = esCliente || puede("chat") ? order.conversationId : undefined;
   const history = order.history;
   const documents = order.documents;
 
@@ -110,7 +106,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
   );
 
   const siguienteEstadoOrden = nextOrderState(order.status);
-  // El cierre no se marca a mano: llega solo con la factura y el recibido del comprador.
+  // El cierre no se marca aquí: va con la factura, en su tarjeta.
   const siguienteEsCierre = siguienteEstadoOrden?.key === "cerrada";
   const esperaPago = siguienteEstadoOrden !== null && !puedeAvanzarEstado;
   const cliente = order.cliente;
@@ -148,7 +144,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
           <Card padding="md" className="mt-4 mb-5">
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
               <div className="flex flex-col gap-3">
-                <div className="flex items-center gap-3 flex-wrap"><span className="font-mono text-lg font-semibold">{order.code}</span><Badge variant="active-order"/></div>
+                <div className="flex items-center gap-3 flex-wrap"><span className="font-mono text-lg font-semibold">{order.code}</span><EstadoOperacion order={order}/></div>
                 <div className="flex gap-6 flex-wrap">{datosCabecera.map(([k,v])=><div key={k}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-medium">{v}</p></div>)}</div>
               </div>
               <div className="flex gap-2 flex-wrap">
@@ -163,11 +159,14 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
               <Card padding="md"><h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><Receipt className="w-4 h-4 text-primary dark:text-accent"/>Resumen comercial</h3>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3">{[["Producto",order.product],["Cantidad",order.quantity],["Precio por unidad",order.unitPrice],["Shipping mark",order.shippingMark||"Sin marca"],["Valor total",order.totalValue]].map(([k,v])=>(
                   <div key={k} className={k==="Producto"?"col-span-2 sm:col-span-1":""}><p className="text-xs text-muted-foreground">{k}</p><p className={clsx("text-sm font-medium mt-0.5",k==="Valor total"&&"text-primary dark:text-accent font-semibold")}>{v}</p></div>
-                ))}</div>
+                ))}
+                {order.empaque&&<div className="col-span-2 sm:col-span-3"><p className="text-xs text-muted-foreground">Empaque</p><p className="text-sm font-medium mt-0.5">{order.empaque.total}</p><p className="text-xs text-muted-foreground mt-0.5">{order.empaque.caja}{order.empaque.minimo&&` · El proveedor vende desde ${order.empaque.minimo}`}</p></div>}
+                </div>
                 <div className="mt-4 pt-3 border-t border-border flex items-center gap-2"><FileText className="w-3.5 h-3.5 text-muted-foreground"/><span className="text-xs text-muted-foreground">Solicitud de origen:</span><span className="text-xs font-mono font-medium">{order.quoteCode}</span></div>
               </Card>
               <RecepcionOperacion ordenId={order.id} estado={order.status} recepcion={order.recepcion} esCliente={esCliente} onCambio={async()=>{await onRefresh?.();}}/>
-              <PagoOrden ordenId={order.id} estadoOrden={order.status} esCliente={esCliente} onPagoConfirmado={setPuedeAvanzarEstado} onOrdenActualizada={onRefresh}/>
+              <FacturaOperacion ordenId={order.id} codigo={order.code} estado={order.status} recibido={!!order.recepcion?.recibido_confirmado_en} factura={order.factura} cerradaEn={order.cerradaEn} cerradaPor={order.cerradaPor} esCliente={esCliente} onCambio={async()=>{await onRefresh?.();}}/>
+              {(esCliente||puede("ver_pagos"))&&<PagoOrden ordenId={order.id} estadoOrden={order.status} esCliente={esCliente} onPagoConfirmado={setPuedeAvanzarEstado} onOrdenActualizada={onRefresh}/>}
               <div ref={seguimientoRef}>
                 <Card padding="md">
                   <div className="flex items-center justify-between gap-3 flex-wrap mb-5">
@@ -175,14 +174,12 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                     <span className="text-xs font-medium px-2 py-0.5 rounded bg-primary/10 dark:bg-accent/10 text-primary dark:text-accent">{order.stage || orderStateLabel(order.status)}</span>
                   </div>
                   <Timeline stages={timelineStages}/>
-                  {/* La empresa y el asesor asignado mueven el embarque desde
-                      aquí; antes solo se podía desde el panel del chat. */}
                   {canManageOrder&&(
                     <div className="mt-5 pt-4 border-t border-border">
                       {siguienteEsCierre?(
                         <p className="text-xs text-muted-foreground">
                           <span className="font-medium text-foreground">Siguiente paso: cierre.</span>{" "}
-                          {order.recepcion?.falta_para_cerrar || "La operación se cierra sola con la factura electrónica y el recibido del comprador."}
+                          {order.recepcion?.falta_para_cerrar}
                         </p>
                       ):siguienteEstadoOrden?(
                         <div className="flex items-center gap-3 flex-wrap">
@@ -198,7 +195,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                         </div>
                       ):(
                         <p className="text-xs text-muted-foreground">
-                          {order.status==="cerrada"?"La operación está cerrada: la factura quedó adjunta.":"Sin siguiente estado disponible."}
+                          {order.status==="cerrada"?"La operación está cerrada.":"Sin siguiente estado disponible."}
                         </p>
                       )}
                       {advanceMessage&&<p className="text-xs text-emerald-600 mt-2">{advanceMessage}</p>}
@@ -211,7 +208,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                 <div ref={documentosRef} className="px-5 py-3.5 border-b border-border flex items-center justify-between"><h3 className="text-sm font-semibold flex items-center gap-2"><FolderOpen className="w-4 h-4 text-primary dark:text-accent"/>Documentos</h3><span className="text-xs text-muted-foreground">{documents.filter(d=>d.status==="Disponible").length} disponibles</span></div>
                 <div className="divide-y divide-border/60">{documents.map(doc=>(
                   <div key={doc.name} className="flex items-center justify-between px-5 py-3 hover:bg-muted/30 transition-colors">
-                    <div className="flex items-center gap-3"><FileCheck className={clsx("w-4 h-4 flex-shrink-0",doc.status==="Disponible"?"text-primary":"text-muted-foreground/40")}/><div><p className="text-sm font-medium">{doc.name}</p><p className="text-xs text-muted-foreground">{doc.date||orderDocumentTypeLabel(doc.type)}</p></div></div>
+                    <div className="flex items-center gap-3"><FileCheck className={clsx("w-4 h-4 flex-shrink-0",doc.status==="Disponible"?"text-primary":"text-muted-foreground/40")}/><div><p className="text-sm font-medium">{doc.name}</p><p className="text-xs text-muted-foreground">{[doc.por?`Subido por ${doc.por}`:orderDocumentTypeLabel(doc.type),doc.date].filter(Boolean).join(" · ")}</p></div></div>
                     <div className="flex items-center gap-2">
                       <span className={clsx("text-xs font-medium px-2 py-0.5 rounded",doc.status==="Disponible"?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-500")}>{doc.status}</span>
                       {doc.status==="Disponible"&&<><Button variant="ghost" size="sm" icon={<Eye className="w-3.5 h-3.5"/>} className="text-xs" onClick={()=>{void abrirArchivoEnPestana(doc.url);}}>Ver</Button><Button variant="ghost" size="sm" icon={<Download className="w-3.5 h-3.5"/>} className="text-xs" onClick={()=>{void descargarArchivo(doc.url, doc.name);}}>Descargar</Button></>}
@@ -227,7 +224,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                     // (`en_produccion`), no las claves de la línea comercial.
                     const label=orderEventLabel(ev.estado);
                     return (
-                    <div key={`${ev.estado}-${ev.fecha}-${i}`} className="flex items-start gap-3"><div className="w-6 h-6 rounded-full bg-primary/10 border-2 border-primary/20 flex items-center justify-center flex-shrink-0 z-10 text-primary">{mapOrderStateIcon(ev.estado)}</div><div className="pb-4 flex-1"><div className="flex items-center justify-between"><p className="text-sm">{label}</p><p className="text-xs text-muted-foreground">{formatShortDate(ev.fecha)}</p></div>{ev.nota&&<p className="text-xs text-muted-foreground mt-1">{ev.nota}</p>}</div></div>
+                    <div key={`${ev.estado}-${ev.fecha}-${i}`} className="flex items-start gap-3"><div className="w-6 h-6 rounded-full bg-primary/10 border-2 border-primary/20 flex items-center justify-center flex-shrink-0 z-10 text-primary">{mapOrderStateIcon(ev.estado)}</div><div className="pb-4 flex-1"><div className="flex items-center justify-between"><p className="text-sm">{label}</p><p className="text-xs text-muted-foreground">{ev.por?`por ${ev.por} · `:""}{formatShortDate(ev.fecha)}</p></div>{ev.nota&&<p className="text-xs text-muted-foreground mt-1">{ev.nota}</p>}</div></div>
                     );
                   })}</div>
                   {historyEvents.length===0&&<p className="relative py-3 pl-9 text-sm text-muted-foreground">Aún no hay cambios de estado registrados.</p>}

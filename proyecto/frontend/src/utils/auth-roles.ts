@@ -1,4 +1,4 @@
-export type AppUserRole = "solicitante" | "importadora" | "asesor" | "admin" | "soporte" | "designer" | "maquiladora";
+export type AppUserRole = "solicitante" | "importadora" | "admin" | "soporte" | "designer" | "maquiladora";
 
 function normalizeRole(role: string): string {
   return role
@@ -15,7 +15,8 @@ export function mapBackendRoleToAppRole(role: string | null | undefined): AppUse
 
   const normalizedRole = normalizeRole(role);
 
-  if (normalizedRole === "importador" || normalizedRole === "importadora") {
+  if (normalizedRole === "importador" || normalizedRole === "importadora" || normalizedRole === "asesor") {
+    // El equipo de la importadora usa sus mismas pantallas, filtradas por permisos (shared/permisos).
     return "importadora";
   }
 
@@ -30,7 +31,6 @@ export function mapBackendRoleToAppRole(role: string | null | undefined): AppUse
 
   if (
     normalizedRole === "solicitante"
-    || normalizedRole === "asesor"
     // Equipo de atención al cliente: personal de la plataforma, pero sin las
     // facultades de administración.
     || normalizedRole === "soporte"

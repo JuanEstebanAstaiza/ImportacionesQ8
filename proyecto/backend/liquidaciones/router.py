@@ -22,7 +22,7 @@ from liquidaciones.esquemas import (
 )
 from liquidaciones.identidad import ROLES_CLIENTE, ROLES_EMPRESA, ROLES_EQUIPO, ROLES_MODULO, cuenta_de
 from utils import gridfs_archivos
-from utils.dependencies import get_db, get_optional_current_user, require_rol, require_rol_in
+from utils.dependencies import get_db, get_optional_current_user, require_rol, require_rol_in, solo_operan
 from utils.limiter import RATE_LIMIT_PUBLIC_READ, limiter
 
 
@@ -35,7 +35,7 @@ def _modulo_activo(db: Session = Depends(get_db)) -> None:
                             detail="Zarpi Liquidaciones no está habilitado en esta instalación")
 
 
-router = APIRouter(prefix="/liquidaciones", tags=["Liquidaciones"], dependencies=[Depends(_modulo_activo)])
+router = APIRouter(prefix="/liquidaciones", tags=["Liquidaciones"], dependencies=[Depends(_modulo_activo), Depends(solo_operan)])
 
 # Cualquier sesión de un rol que usa el módulo (no basta con tener sesión).
 require_modulo = require_rol_in(*ROLES_MODULO)

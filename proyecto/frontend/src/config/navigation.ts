@@ -2,7 +2,7 @@ import {
   Award, BookOpen, Building2, ClipboardList, CreditCard, DatabaseBackup, Film,
   FileText, FolderOpen, Flame, GitCompare, GraduationCap, Layers, LayoutGrid,
   LibraryBig, LifeBuoy, Mail, MessageSquare, Palette, ShoppingCart, Sparkles,
-  PenTool, SlidersHorizontal, ToggleRight, Trophy, Type, Users, WalletCards, Zap,
+  PenTool, SlidersHorizontal, ToggleRight, Trophy, Type, Users, WalletCards,
 } from "lucide-react";
 import type { Screen } from "@/app/rutas";
 import type { NavItem } from "@/types/navigation";
@@ -23,11 +23,6 @@ export const NAV_IMPORTADORA: NavItem[] = [
   { icon: LibraryBig, label: "Catálogos", key: "imp-catalogos" }, { icon: Sparkles, label: "Tendencias", key: "tendencias" },
   { icon: ShoppingCart, label: "Operaciones", key: "orders" }, { icon: MessageSquare, label: "Chats", key: "chats" },
   { icon: BookOpen, label: "Cursos", key: "courses" }, { icon: FolderOpen, label: "Documentos", key: "documentos" },
-];
-export const NAV_ASESOR: NavItem[] = [
-  { icon: LayoutGrid, label: "Dashboard", key: "adv-dashboard" }, { icon: Zap, label: "Solicitudes disponibles", key: "adv-available" },
-  { icon: ClipboardList, label: "Mis propuestas", key: "adv-my-quotes" }, { icon: LibraryBig, label: "Catálogos", key: "imp-catalogos" },
-  { icon: Sparkles, label: "Tendencias", key: "tendencias" }, { icon: MessageSquare, label: "Chats", key: "chats" },
 ];
 export const NAV_ADMIN: NavItem[] = [
   { icon: LayoutGrid, label: "Resumen", key: "admin-dashboard" }, { icon: Building2, label: "Empresas", key: "admin-empresas" },

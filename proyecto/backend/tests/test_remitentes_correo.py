@@ -106,6 +106,23 @@ def test_contacto_llega_a_contacto_y_se_responde_al_visitante(client, monkeypatc
     assert llamadas == [("contacto@zarpi.co", {"responder_a": "ana@example.com"})]
 
 
+def test_pqr_recibe_radicado_y_constancia(client, monkeypatch):
+    import routers.landing as landing
+
+    llamadas = []
+    monkeypatch.setattr(landing, "enviar_correo", lambda d, a, c, h=None, **kw: llamadas.append((d, a, c)) or True)
+    r = client.post("/landing/contacto", json={"nombre": "Ana", "email": "ana@example.com", "perfil": "pqr",
+                                               "mensaje": "La mercancía llegó incompleta"})
+    assert r.status_code == 200, r.text
+    radicado = r.json()["radicado"]
+    assert radicado.startswith("PQR-")
+    (al_equipo, asunto, _), (al_usuario, _, constancia) = llamadas
+    assert al_equipo == "contacto@zarpi.co" and radicado in asunto
+    assert al_usuario == "ana@example.com" and radicado in constancia
+    # El formulario es público: la constancia no reenvía el texto escrito a un tercero.
+    assert "incompleta" not in constancia
+
+
 # ── Admin › Correos ──────────────────────────────────────────────────────────
 
 def test_admin_elige_el_buzon_de_la_campana(client, db_session, monkeypatch):

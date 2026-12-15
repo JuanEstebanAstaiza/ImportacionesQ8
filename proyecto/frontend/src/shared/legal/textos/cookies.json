@@ -1,0 +1,276 @@
+[
+ {
+  "titulo": "Objeto",
+  "bloques": [
+   "Este apartado informa a los visitantes y usuarios sobre el uso de cookies, almacenamiento local, identificadores de sesión, píxeles, etiquetas, contenidos incrustados y demás tecnologías similares que pueden ser utilizadas en el sitio web, la plataforma y los diferentes módulos que integran el ecosistema ZARPI.",
+   "Estas tecnologías permiten almacenar o consultar información en el navegador o dispositivo del usuario para hacer funcionar la plataforma, proteger las cuentas, mantener sesiones, recordar preferencias y, cuando exista autorización, medir el uso de los servicios o desarrollar actividades de comunicación comercial.",
+   "Cuando la información recopilada mediante estas tecnologías permita identificar directa o indirectamente a una persona natural, será tratada como dato personal y quedará sometida a la presente Política, a la Ley 1581 de 2012 y a las demás normas aplicables."
+  ]
+ },
+ {
+  "titulo": "Definiciones",
+  "bloques": [
+   "Para efectos de este apartado se aplicarán las siguientes definiciones:",
+   [
+    "Cookies: pequeños archivos que un sitio web almacena en el navegador o dispositivo del usuario para recordar información durante una sesión o entre diferentes visitas.",
+    "Almacenamiento local: funcionalidad del navegador que permite guardar datos relacionados con la sesión, configuración o preferencias del usuario.",
+    "Identificador de sesión: código temporal que permite reconocer una sesión autenticada, mantener al usuario conectado y proteger el acceso a su cuenta.",
+    "Píxeles o etiquetas: fragmentos tecnológicos que permiten registrar la carga de una página, la apertura de un mensaje o la realización de una acción determinada.",
+    "Contenido incrustado: videos, mapas, publicaciones, formularios u otros elementos cargados desde plataformas externas, como YouTube, TikTok u otros proveedores.",
+    "Cookies propias: aquellas instaladas o administradas directamente por ZARPI.",
+    "Cookies de terceros: aquellas instaladas o administradas por proveedores externos cuyos servicios se integran con el sitio o la plataforma."
+   ]
+  ]
+ },
+ {
+  "titulo": "Información que puede recolectarse",
+  "bloques": [
+   "Dependiendo de la tecnología utilizada y de las preferencias del usuario, ZARPI o sus proveedores autorizados podrán recolectar:",
+   [
+    "Dirección IP.",
+    "Tipo y versión del navegador.",
+    "Tipo de dispositivo y sistema operativo.",
+    "Fecha y hora de acceso.",
+    "Identificador de sesión.",
+    "Estado de autenticación.",
+    "Páginas o secciones visitadas.",
+    "Funciones utilizadas dentro de la plataforma.",
+    "Errores técnicos y eventos de seguridad.",
+    "Preferencias de idioma, tema, visualización o menú.",
+    "Fuente desde la cual el usuario llegó al sitio.",
+    "Interacciones con contenidos, formularios o comunicaciones.",
+    "Decisiones adoptadas en el panel de preferencias de cookies.",
+    "Identificadores publicitarios o información sobre campañas, únicamente cuando estas tecnologías sean habilitadas y el usuario haya otorgado la autorización correspondiente."
+   ],
+   "ZARPI aplicará el principio de minimización y no recopilará mediante estas tecnologías información que no resulte adecuada, pertinente y necesaria para las finalidades informadas."
+  ]
+ },
+ {
+  "titulo": "Categorías de cookies y tecnologías utilizadas",
+  "bloques": [
+   "ZARPI podrá utilizar diferentes categorías de cookies, almacenamiento local y tecnologías similares, dependiendo de las funcionalidades que se encuentren habilitadas en el sitio web, la plataforma y los demás módulos que integran su ecosistema.",
+   {
+    "subtitulo": "Cookies necesarias o esenciales"
+   },
+   "Son aquellas indispensables para el funcionamiento del sitio y de la plataforma. Permiten autenticar al usuario, mantener la sesión iniciada, proteger la cuenta, procesar solicitudes, prevenir accesos no autorizados, conservar temporalmente información de formularios y ejecutar las funcionalidades solicitadas.",
+   "Estas tecnologías no pueden desactivarse desde el panel de preferencias cuando su funcionamiento sea indispensable. El usuario podrá bloquearlas desde la configuración de su navegador, pero esta decisión puede impedir el inicio de sesión o afectar algunas funcionalidades.",
+   "Las cookies necesarias no podrán utilizarse para enviar publicidad, crear perfiles comerciales ni realizar seguimiento del usuario en sitios de terceros.",
+   {
+    "subtitulo": "Cookies de preferencias o funcionales"
+   },
+   "Permiten recordar las elecciones realizadas por el usuario, como el tema claro u oscuro, el idioma, el estado del menú lateral, las opciones de visualización y otras configuraciones semejantes.",
+   "Actualmente, ZARPI puede utilizar almacenamiento local para recordar el tema visual y el estado del menú. Estas preferencias podrán eliminarse o restablecerse desde el navegador o desde las opciones habilitadas en la plataforma.",
+   "Si el usuario elimina esta información, la plataforma deberá continuar funcionando con sus configuraciones predeterminadas, aunque algunas preferencias personales deban seleccionarse nuevamente.",
+   {
+    "subtitulo": "Cookies de medición o analítica"
+   },
+   "Permiten contabilizar visitas, conocer de manera general cómo se utiliza el sitio, identificar dificultades de navegación, evaluar el desempeño de las funcionalidades y obtener información para mejorar la plataforma.",
+   "De acuerdo con la información actualmente disponible, ZARPI no utiliza herramientas de analítica que permitan hacer seguimiento individual de sus usuarios. Esta afirmación deberá coincidir permanentemente con el inventario técnico de la plataforma.",
+   "Si posteriormente se incorporan herramientas de medición o analítica que permitan identificar al usuario o su dispositivo, estas permanecerán desactivadas hasta que se informe su finalidad y se obtenga la autorización correspondiente.",
+   "Siempre que sea posible, ZARPI aplicará medidas de anonimización, agregación, minimización o reducción de la dirección IP.",
+   {
+    "subtitulo": "Cookies de publicidad o seguimiento"
+   },
+   "Son aquellas que permiten crear audiencias, medir campañas publicitarias, conocer el comportamiento del usuario en diferentes sitios, presentar anuncios personalizados o establecer si una persona interactuó con una comunicación comercial.",
+   "ZARPI declara que actualmente no utiliza cookies de publicidad ni tecnologías de seguimiento de terceros para crear perfiles publicitarios.",
+   "Si en el futuro se incorporan píxeles, identificadores publicitarios o herramientas semejantes, se informará previamente al usuario y se solicitará una autorización expresa y facultativa. Estas tecnologías permanecerán desactivadas mientras el usuario no las acepte.",
+   "La negativa a aceptar publicidad o seguimiento no podrá impedir la creación de una cuenta, la presentación de una solicitud, la recepción de propuestas ni el acceso a las funcionalidades esenciales.",
+   {
+    "subtitulo": "Cookies y tecnologías de contenidos de terceros"
+   },
+   "Los módulos Tendencias, Reto, cursos, Programa VIP y otras funcionalidades de ZARPI podrán incorporar videos, publicaciones, mapas, formularios u otros contenidos suministrados por plataformas externas.",
+   "Cuando el usuario carga uno de estos contenidos, el proveedor externo puede recibir información como la dirección IP, el navegador, el dispositivo, la fecha, la hora y la página desde la cual se realizó la solicitud. También puede instalar sus propias cookies o tecnologías de seguimiento.",
+   "ZARPI podrá utilizar una imagen, enlace o marcador previo que solo cargue el contenido externo cuando el usuario decida visualizarlo. Antes de su activación deberá informarse que el contenido pertenece a un tercero y que su carga puede implicar la transmisión de información a dicho proveedor.",
+   "Cuando el proveedor utilice la información para finalidades propias, actuará como responsable independiente y aplicará su política de privacidad.",
+   {
+    "subtitulo": "Cookies y tecnologías de seguridad"
+   },
+   "ZARPI podrá utilizar identificadores, registros y tecnologías necesarias para detectar comportamientos anómalos, limitar intentos de acceso, prevenir fraude, proteger credenciales, investigar incidentes y garantizar la integridad de la plataforma.",
+   "Cuando estas tecnologías sean estrictamente necesarias para proteger el servicio o cumplir una obligación de seguridad, se considerarán esenciales. Su uso deberá limitarse a finalidades de autenticación, prevención, protección e investigación, y no podrá extenderse a publicidad o elaboración de perfiles comerciales."
+  ]
+ },
+ {
+  "titulo": "Tecnologías actualmente identificadas",
+  "bloques": [
+   "De acuerdo con la información disponible, ZARPI puede utilizar:",
+   [
+    "Un identificador o token de sesión para mantener al usuario autenticado.",
+    "Almacenamiento local para recordar el tema claro u oscuro.",
+    "Almacenamiento local para recordar el estado del menú lateral.",
+    "Registros técnicos necesarios para proteger la plataforma, verificar accesos y detectar errores."
+   ],
+   "La denominación técnica, proveedor, dominio, duración y finalidad exacta de cada cookie o clave de almacenamiento deberán mantenerse en un inventario interno actualizado por el equipo responsable de la plataforma.",
+   "La presente Política no autoriza automáticamente el uso de herramientas de analítica, publicidad, píxeles, mapas, traducción automática, inteligencia artificial, videoconferencia o seguimiento que no se encuentren previamente evaluadas e incorporadas al inventario técnico."
+  ]
+ },
+ {
+  "titulo": "Cookies necesarias",
+  "bloques": [
+   "Las cookies o tecnologías estrictamente necesarias podrán utilizarse sin una autorización adicional cuando resulten indispensables para:",
+   [
+    "Crear o mantener una sesión.",
+    "Autenticar al usuario.",
+    "Proteger las credenciales y la cuenta.",
+    "Procesar las solicitudes realizadas por el usuario.",
+    "Recordar temporalmente el avance de un formulario.",
+    "Prevenir fraude, suplantación o accesos no autorizados.",
+    "Distribuir correctamente el tráfico de la plataforma.",
+    "Conservar las decisiones adoptadas por el usuario sobre cookies.",
+    "Cumplir obligaciones de seguridad o demostrar una aceptación."
+   ],
+   "Estas tecnologías no podrán utilizarse para publicidad, elaboración de perfiles comerciales o seguimiento en sitios de terceros."
+  ]
+ },
+ {
+  "titulo": "Cookies de preferencias",
+  "bloques": [
+   "Las tecnologías de preferencias permiten recordar decisiones adoptadas por el usuario, como el tema visual, idioma, menú o configuraciones similares.",
+   "Cuando la preferencia se guarde como consecuencia directa de una acción del usuario —por ejemplo, seleccionar el modo oscuro— dicha acción podrá ser utilizada como manifestación de su elección respecto de esa funcionalidad.",
+   "El usuario podrá eliminar estas preferencias desde el navegador o desde el panel habilitado por ZARPI. Su eliminación no deberá impedir el acceso general a la plataforma, aunque podrá restablecer las configuraciones predeterminadas."
+  ]
+ },
+ {
+  "titulo": "Cookies de analítica y medición",
+  "bloques": [
+   "Si ZARPI incorpora herramientas de medición o analítica, deberá informar previamente:",
+   [
+    "El nombre o categoría de la herramienta.",
+    "El proveedor que la administra.",
+    "Los datos que recopila.",
+    "La finalidad del tratamiento.",
+    "El tiempo de conservación.",
+    "Los países en los que puede procesarse la información.",
+    "La existencia de subencargados.",
+    "La forma de retirar la autorización."
+   ],
+   "Cuando estas tecnologías permitan identificar al usuario o su dispositivo, permanecerán desactivadas hasta obtener la autorización correspondiente.",
+   "Siempre que sea posible, ZARPI aplicará medidas de minimización, agregación, anonimización o reducción de la dirección IP."
+  ]
+ },
+ {
+  "titulo": "Cookies de publicidad y seguimiento",
+  "bloques": [
+   "ZARPI no utilizará cookies de publicidad, píxeles, identificadores de campañas o tecnologías de seguimiento entre sitios sin informar previamente al usuario y obtener su autorización.",
+   "La autorización para publicidad deberá ser:",
+   [
+    "Previa.",
+    "Expresa.",
+    "Informada.",
+    "Facultativa.",
+    "Independiente de las cookies necesarias.",
+    "Revocable en cualquier momento."
+   ],
+   "La negativa a aceptar publicidad o seguimiento no podrá impedir la creación de una cuenta, la solicitud de una cotización ni el acceso a las funcionalidades que no dependan de estas tecnologías."
+  ]
+ },
+ {
+  "titulo": "Contenidos y tecnologías de terceros",
+  "bloques": [
+   "Los módulos Tendencias, Reto, cursos, Programa VIP y otras funcionalidades presentes o futuras podrán incorporar videos, publicaciones, formularios, mapas o contenidos suministrados por terceros.",
+   "Cuando se carga un contenido externo, su proveedor puede recibir información como la dirección IP, navegador, dispositivo, fecha, hora y página desde la cual se realizó la solicitud. También puede instalar sus propias cookies o tecnologías de seguimiento.",
+   "Para reducir esta circulación, ZARPI podrá utilizar una imagen o marcador previo que solo cargue el contenido externo cuando el usuario lo seleccione. Antes de la activación deberá informarse que el contenido pertenece a un tercero y que su carga puede implicar el envío de información a dicho proveedor.",
+   "Cuando el tercero trate los datos para sus propios fines, actuará como responsable independiente y aplicará su propia política de privacidad. ZARPI facilitará el acceso a dicha política cuando resulte posible."
+  ]
+ },
+ {
+  "titulo": "Gestión del consentimiento",
+  "bloques": [
+   "Cuando se utilicen cookies o tecnologías no necesarias, ZARPI habilitará un aviso o panel que permita al usuario:",
+   [
+    "Aceptar todas las tecnologías opcionales.",
+    "Rechazar todas las tecnologías opcionales.",
+    "Seleccionar categorías específicas.",
+    "Consultar información sobre sus finalidades y proveedores.",
+    "Modificar o retirar posteriormente su elección."
+   ],
+   "Las opciones de aceptar y rechazar deberán presentarse con visibilidad, lenguaje y facilidad equivalentes. No se utilizarán casillas previamente seleccionadas, silencios, inactividad, diseños engañosos ni mecanismos que dificulten el rechazo.",
+   "Las tecnologías opcionales permanecerán desactivadas hasta que el usuario manifieste su elección. El rechazo no afectará el acceso a las funcionalidades esenciales.",
+   "ZARPI podrá conservar prueba de la elección, incluyendo la fecha, hora, versión del aviso, categorías aceptadas o rechazadas e identificador técnico estrictamente necesario para recordar la preferencia."
+  ]
+ },
+ {
+  "titulo": "Retiro o modificación del consentimiento",
+  "bloques": [
+   "El usuario podrá cambiar su decisión en cualquier momento mediante el enlace denominado “Preferencias de cookies” o una opción equivalente disponible en el sitio o la plataforma.",
+   "El retiro producirá efectos hacia el futuro. Las operaciones realizadas legítimamente antes del retiro conservarán su validez.",
+   "Cuando el usuario retire su autorización, ZARPI dejará de activar las tecnologías correspondientes y solicitará a sus encargados que apliquen la modificación, en la medida técnica y jurídicamente procedente."
+  ]
+ },
+ {
+  "titulo": "Duración y conservación",
+  "bloques": [
+   "Las cookies de sesión permanecerán únicamente durante la sesión o hasta que se produzca el cierre, vencimiento o eliminación técnica correspondiente.",
+   "Las cookies persistentes y claves de almacenamiento conservarán la información durante el plazo indicado en el inventario técnico y nunca por más tiempo del necesario para cumplir su finalidad.",
+   "La prueba de las preferencias del usuario podrá conservarse durante el tiempo necesario para demostrar el cumplimiento de la normativa, respetar su decisión y evitar solicitar repetidamente una autorización vigente.",
+   "Cuando cambien sustancialmente las finalidades, proveedores o categorías utilizadas, ZARPI deberá solicitar nuevamente la elección del usuario cuando corresponda."
+  ]
+ },
+ {
+  "titulo": "Transferencias y transmisiones internacionales",
+  "bloques": [
+   "Algunos proveedores de infraestructura, correo, contenidos, analítica o comunicaciones pueden almacenar o procesar información fuera de Colombia.",
+   "Cuando una cookie o tecnología implique una transmisión o transferencia internacional de datos personales, ZARPI deberá aplicar las reglas previstas en el numeral correspondiente de esta Política y verificar:",
+   [
+    "La identidad y ubicación del proveedor.",
+    "La finalidad y categorías de datos enviadas.",
+    "Las medidas de seguridad aplicables.",
+    "La existencia de subencargados.",
+    "Los mecanismos jurídicos que habilitan la operación."
+   ],
+   "La aceptación de cookies no reemplaza los contratos, evaluaciones ni demás requisitos aplicables a las transmisiones o transferencias internacionales."
+  ]
+ },
+ {
+  "titulo": "Administración desde el navegador",
+  "bloques": [
+   "El usuario puede eliminar, bloquear o restringir las cookies desde la configuración de navegadores como Chrome, Safari, Firefox, Edge u otros.",
+   "La eliminación o bloqueo de cookies necesarias puede ocasionar:",
+   [
+    "Cierre de la sesión.",
+    "Pérdida de preferencias.",
+    "Necesidad de autenticarse nuevamente.",
+    "Imposibilidad de utilizar determinadas funciones.",
+    "Errores en formularios, procesos de verificación o mecanismos de seguridad."
+   ],
+   "La configuración del navegador no siempre elimina la información almacenada previamente por terceros. En esos casos, el usuario deberá acudir a los mecanismos dispuestos por el respectivo proveedor."
+  ]
+ },
+ {
+  "titulo": "Seguridad",
+  "bloques": [
+   "ZARPI aplicará medidas razonables para impedir el acceso, modificación, extracción o utilización no autorizada de la información recolectada mediante cookies o tecnologías similares.",
+   "Los identificadores de sesión no deberán exponerse públicamente ni utilizarse para finalidades diferentes de autenticación, operación y seguridad. Cuando sea técnicamente procedente, se aplicarán atributos de seguridad, vencimiento, acceso restringido y protección durante la transmisión."
+  ]
+ },
+ {
+  "titulo": "Inventario y revisión periódica",
+  "bloques": [
+   "ZARPI mantendrá un inventario actualizado que incluya, como mínimo:",
+   [
+    "Nombre técnico de la cookie o clave.",
+    "Dominio o proveedor responsable.",
+    "Categoría.",
+    "Datos recolectados.",
+    "Finalidad.",
+    "Duración.",
+    "Calidad del proveedor como encargado o responsable independiente.",
+    "Países de procesamiento.",
+    "Necesidad de consentimiento.",
+    "Fecha de incorporación y última revisión."
+   ],
+   "El inventario deberá revisarse cuando se modifique la página, se habilite un módulo, se incorpore un proveedor o se instale una nueva librería, integración, video, mapa, píxel, herramienta de analítica o tecnología semejante."
+  ]
+ },
+ {
+  "titulo": "Actualizaciones y contacto",
+  "bloques": [
+   "ZARPI actualizará este apartado cuando cambien las categorías, proveedores, finalidades o tecnologías utilizadas. Si el cambio requiere una nueva autorización, las tecnologías correspondientes permanecerán desactivadas hasta obtenerla.",
+   "Las consultas o solicitudes relacionadas con cookies podrán presentarse a:",
+   [
+    "Correo electrónico: contacto@zarpi.co",
+    "Teléfono y WhatsApp: +57 302 373 5025",
+    "Sitio web: https://zarpi.co/"
+   ]
+  ]
+ }
+]

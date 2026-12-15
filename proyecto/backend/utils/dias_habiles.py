@@ -5,6 +5,10 @@ from functools import lru_cache
 _COLOMBIA = timezone(timedelta(hours=-5))
 
 
+def ahora_colombia() -> datetime:
+    return datetime.now(_COLOMBIA)
+
+
 def _pascua(ano: int) -> date:
     a = ano % 19
     b, c = divmod(ano, 100)

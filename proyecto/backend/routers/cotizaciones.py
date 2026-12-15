@@ -25,10 +25,11 @@ from models.usuario import ROLES_PLATAFORMA
 from models.propuesta import Propuesta, EstadoPropuesta, PreguntaPropuesta
 from models.aclaracion_cotizacion import AclaracionCotizacion
 from models.importador import Importador
-from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in
+from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in, requiere
 from utils.categorias import categoria_en
-from services.formulario_propuesta import proyectar_condiciones_adicionales
+from services.formulario_propuesta import incoterm_para, proyectar_condiciones_adicionales
 from services.altas_importadores import filtro_verificacion_vigente
+from services import permisos_empresa
 
 logger = logging.getLogger("importacionesq8")
 
@@ -96,6 +97,7 @@ def responder_pregunta_propuesta(propuesta_id: str, pregunta_id: str, datos: Tex
     propuesta = _propuesta_para_preguntas(db, propuesta_id, current_user)
     if current_user["rol"] not in ("importador", "asesor"):
         raise HTTPException(status_code=403, detail="Solo la importadora puede responder.")
+    permisos_empresa.exigir(current_user, "propuestas")
     if propuesta.estado != EstadoPropuesta.pendiente.value:
         raise HTTPException(status_code=409, detail="Solo se puede responder sobre propuestas pendientes.")
     pregunta = db.query(PreguntaPropuesta).filter(
@@ -105,7 +107,8 @@ def responder_pregunta_propuesta(propuesta_id: str, pregunta_id: str, datos: Tex
         raise HTTPException(status_code=404, detail="Pregunta no encontrada")
     actualizadas = db.query(PreguntaPropuesta).filter(
         PreguntaPropuesta.id == pregunta_id, PreguntaPropuesta.respuesta.is_(None)
-    ).update({"respuesta": datos.texto, "fecha_respuesta": datetime.utcnow()}, synchronize_session=False)
+    ).update({"respuesta": datos.texto, "fecha_respuesta": datetime.utcnow(),
+               "respondida_por": str(current_user["user_id"])}, synchronize_session=False)
     if not actualizadas:
         raise HTTPException(status_code=409, detail="La pregunta ya fue respondida.")
     from services.notificacion_service import crear_notificacion
@@ -173,6 +176,7 @@ def crear_aclaracion_cotizacion(
         raise HTTPException(status_code=409, detail="Las aclaraciones previas todavía no están habilitadas.")
     if current_user.get("rol") not in ("importador", "asesor") or not current_user.get("importador_id"):
         raise HTTPException(status_code=403, detail="Solo una importadora asignada puede solicitar una aclaración.")
+    permisos_empresa.exigir(current_user, "propuestas")
 
     cotizacion = db.query(Cotizacion).filter(
         Cotizacion.id == cotizacion_id
@@ -642,9 +646,9 @@ async def listar_pool_empresa(
 ):
     """
     Pool de cotizaciones de la empresa (dirigidas a ella, o abiertas que tiene
-    asignadas) que todavía nadie ha reclamado. La cuenta dueña (representante
-    legal) y los asesores pueden verlo; cualquiera de ellos puede reclamar
-    (`POST /reclamar`) — el primero se la queda.
+    asignadas) que todavía nadie ha reclamado. Lo ve todo el equipo; la reclama
+    (`POST /reclamar`) quien puede enviar propuestas. Reclamar solo indica quién
+    la lleva: no le quita el acceso a los demás.
     """
     importador_id_str = current_user.get("importador_id")
     if not importador_id_str:
@@ -683,12 +687,11 @@ async def listar_pool_empresa(
 async def reclamar_cotizacion(
     cotizacion_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol_in("importador", "asesor"))
+    current_user: dict = Depends(requiere("propuestas"))
 ):
     """
     Reclamo atómico de una cotización del pool de la empresa: "el primero que hace
-    clic se la queda". Pueden reclamar el **dueño** (representante legal / jefe de
-    operadores) o un **asesor**. La atomicidad real la da el UPDATE condicional
+    clic se la queda". Reclama quien puede enviar propuestas. La atomicidad real la da el UPDATE condicional
     (no un check-then-set en Python).
     """
     importador_id_str = current_user.get("importador_id")
@@ -1485,16 +1488,8 @@ def _validar_congruencia_categoria(cotizacion: Cotizacion, importador_id_str: st
 # ==================== Notificaciones de negocio (in-app + WhatsApp + correo) ====================
 
 def _cuentas_de_empresa(db: Session, importador_id: Optional[str]) -> List:
-    """Dueño y asesores activos de una empresa: los destinatarios de sus avisos."""
-    from models.usuario import Usuario as UsuarioModel
-
-    if not importador_id:
-        return []
-    return db.query(UsuarioModel).filter(
-        UsuarioModel.importador_id == importador_id,
-        UsuarioModel.rol.in_(("importador", "asesor")),
-        UsuarioModel.activo.is_(True),
-    ).all()
+    """A quién se le avisa de solicitudes y propuestas: administradores y cotizadores."""
+    return permisos_empresa.cuentas_con(db, importador_id, "propuestas")
 
 
 def _nombre_empresa(db: Session, importador_id: Optional[str]) -> str:
@@ -1514,13 +1509,18 @@ def _con_ciudad_entrega(valores: Optional[dict], ciudad: Optional[str]) -> Optio
     return limpios or None
 
 
-def _campos_propuesta(db: Session, propuesta: PropuestaCreate, importador_id: str) -> dict:
+def _campos_propuesta(
+    db: Session, propuesta: PropuestaCreate, importador_id: str, *, para_enviar: bool = True,
+) -> dict:
     """Precio, tiempo, incoterm y condiciones de la propuesta. Con el formulario
-    nuevo los calcula el servidor (services/formulario_propuesta.py)."""
+    nuevo los calcula el servidor (services/formulario_propuesta.py). Un borrador
+    (`para_enviar=False`) se guarda sin el empaque completo."""
     if propuesta.formulario is not None:
-        from services.formulario_propuesta import CondicionesPropuestaIncompletas, armar
+        from services.formulario_propuesta import CondicionesPropuestaIncompletas, armar, exigir_empaque
 
         try:
+            if para_enviar:
+                exigir_empaque(propuesta.formulario)
             return armar(db, propuesta.formulario, importador_id)
         except CondicionesPropuestaIncompletas as exc:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
@@ -1617,14 +1617,12 @@ def _notificar_cotizacion_en_pool(db: Session, *, cotizacion: Cotizacion, import
 @propuestas_router.post("", response_model=PropuestaResponse, status_code=status.HTTP_201_CREATED)
 async def enviar_propuesta(
     propuesta: PropuestaCreate,
-    current_user: dict = Depends(require_rol("importador")),
+    current_user: dict = Depends(requiere("propuestas")),
     db: Session = Depends(get_db)
 ):
     """
-    Enviar una propuesta directamente (sin pasar por borrador). Solo la cuenta
-    dueña de la empresa puede enviar propuestas directamente; un asesor debe
-    redactarla primero como borrador (`POST /propuestas/borrador`) y esta misma
-    cuenta dueña la envía después (`POST /propuestas/{id}/enviar`).
+    Enviar una propuesta directamente (sin pasar por borrador). La envían los
+    administradores y los cotizadores de la empresa.
     
     - **cotizacion_id**: ID de la cotización a la que responde
     - **precio_ofrecido_usd**: Precio ofrecido por el importador
@@ -1714,10 +1712,10 @@ async def enviar_propuesta(
             detail="Ya has enviado una propuesta a esta cotización"
         )
 
-    # 3.5. El dueño queda como responsable de la cotización que acaba de responder.
+    # 3.5. Quien la envía queda como responsable de la cotización que acaba de responder.
     # Sin esto la cotización seguía con `asesor_asignado_id` NULL y por tanto
-    # visible en `GET /cotizaciones/pool-empresa`: cualquier asesor podía
-    # reclamarla después y quedarse con el chat de una propuesta que no escribió.
+    # visible en `GET /cotizaciones/pool-empresa`, y los avisos del comprador
+    # llegaban a alguien que no escribió la propuesta.
     if not cotizacion.asesor_asignado_id:
         cotizacion.asesor_asignado_id = user_id_str
 
@@ -1728,7 +1726,8 @@ async def enviar_propuesta(
         importador_id=importador_id_str,
         **_campos_propuesta(db, propuesta, importador_id_str),
         estado=EstadoPropuesta.pendiente,
-        creado_por_usuario_id=user_id_str
+        creado_por_usuario_id=user_id_str,
+        enviada_por_usuario_id=user_id_str,
     )
     db.add(nueva_propuesta)
 
@@ -1792,24 +1791,20 @@ async def enviar_propuesta(
         contacto_asesor=nueva_propuesta.contacto_asesor
     )
 
-# ==================== Borrador (asesor) / envío (dueño) de propuestas (Fase 4) ====================
+# ==================== Borrador y envío de propuestas ====================
 
 @propuestas_router.post("/borrador", response_model=PropuestaResponse, status_code=status.HTTP_201_CREATED)
 async def crear_borrador_propuesta(
     propuesta: PropuestaCreate,
-    current_user: dict = Depends(require_rol_in("importador", "asesor")),
+    current_user: dict = Depends(requiere("propuestas")),
     db: Session = Depends(get_db)
 ):
     """
     Redacta un borrador de propuesta para una cotización de la empresa.
 
-    Un **asesor** solo puede redactar sobre lo que reclamó
-    (`POST /cotizaciones/{id}/reclamar`). El **dueño** puede redactar sobre
-    cualquier cotización de su empresa: también reclama cotizaciones, y limitar
-    este endpoint al rol "asesor" lo dejaba con un 403 sobre su propio trabajo.
-
-    El borrador no es visible para el solicitante hasta que la cuenta dueña lo
-    envíe (`POST /propuestas/{id}/enviar`).
+    Lo redacta un administrador o un cotizador, sobre cualquier solicitud de la
+    empresa. No es visible para el comprador hasta que se envíe
+    (`POST /propuestas/{id}/enviar`).
     """
     from uuid import UUID as PyUUID, uuid4
 
@@ -1827,25 +1822,14 @@ async def crear_borrador_propuesta(
     if not cotizacion:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cotización no encontrada")
 
-    if current_user["rol"] == "asesor":
-        # El asesor solo redacta sobre lo que reclamó.
-        if cotizacion.asesor_asignado_id != user_id_str:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Solo puedes redactar propuestas de cotizaciones que hayas reclamado"
-            )
-    else:
-        # El dueño redacta sobre cualquier cotización de su empresa; en dirigidas
-        # se comprueba que efectivamente vaya destinada a ella.
-        if cotizacion.modalidad == "dirigida" and cotizacion.importador_id != importador_id_str:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Esta cotización no está dirigida a tu empresa"
-            )
-        # Si nadie la había reclamado, el dueño queda como responsable: así sale
-        # del pool y ningún asesor puede reclamarla por encima de su borrador.
-        if not cotizacion.asesor_asignado_id:
-            cotizacion.asesor_asignado_id = user_id_str
+    if cotizacion.modalidad == "dirigida" and cotizacion.importador_id != importador_id_str:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Esta cotización no está dirigida a tu empresa"
+        )
+    # Si nadie la llevaba, quien redacta queda como responsable y sale del pool.
+    if not cotizacion.asesor_asignado_id:
+        cotizacion.asesor_asignado_id = user_id_str
 
     _validar_asignada(cotizacion, importador_id_str, db)
 
@@ -1860,7 +1844,7 @@ async def crear_borrador_propuesta(
         id=str(uuid4()),
         cotizacion_id=cotizacion_id_str,
         importador_id=importador_id_str,
-        **_campos_propuesta(db, propuesta, importador_id_str),
+        **_campos_propuesta(db, propuesta, importador_id_str, para_enviar=False),
         estado=EstadoPropuesta.borrador,
         creado_por_usuario_id=user_id_str
     )
@@ -1879,7 +1863,7 @@ async def crear_borrador_propuesta(
 async def editar_propuesta(
     propuesta_id: str,
     propuesta: PropuestaCreate,
-    current_user: dict = Depends(require_rol_in("asesor", "importador")),
+    current_user: dict = Depends(requiere("propuestas")),
     db: Session = Depends(get_db)
 ):
     """
@@ -1909,7 +1893,10 @@ async def editar_propuesta(
     if propuesta_db.preaceptada_por_solicitante:
         raise HTTPException(status_code=409, detail="No puedes editar una propuesta elegida mientras espera confirmación.")
 
-    campos = _campos_propuesta(db, propuesta, propuesta_db.importador_id)
+    campos = _campos_propuesta(
+        db, propuesta, propuesta_db.importador_id,
+        para_enviar=propuesta_db.estado != EstadoPropuesta.borrador.value,
+    )
     version_anterior = None
     if propuesta_db.estado == EstadoPropuesta.pendiente.value:
         version_anterior = {
@@ -2038,13 +2025,13 @@ def versiones_propuesta(
 @propuestas_router.post("/{propuesta_id}/enviar", response_model=PropuestaResponse)
 async def enviar_borrador_propuesta(
     propuesta_id: str,
-    current_user: dict = Depends(require_rol("importador")),
+    current_user: dict = Depends(requiere("propuestas")),
     db: Session = Depends(get_db)
 ):
     """
-    La cuenta dueña envía un borrador redactado por un asesor (o por ella misma)
-    al solicitante, previa validación de congruencia de categoría. A partir de
-    aquí la propuesta es visible para el solicitante.
+    Envía al comprador un borrador de la empresa, lo haya redactado quien lo
+    haya redactado, previa validación de congruencia de categoría. A partir de
+    aquí la propuesta es visible para el comprador.
     """
     from uuid import UUID as PyUUID
 
@@ -2078,9 +2065,19 @@ async def enviar_borrador_propuesta(
     _validar_congruencia_categoria(cotizacion, propuesta_db.importador_id, db)
     _validar_cupo_propuestas(db, cotizacion)
 
+    # Un borrador se guarda a medias; al comprador no le llega sin el empaque.
+    from services.formulario_propuesta import falta_de_empaque, leer, renovar_vigencia
+
+    datos_borrador = leer(propuesta_db.condiciones_adicionales)
+    falta = falta_de_empaque(datos_borrador.get("formulario") or {}) if datos_borrador else None
+    if falta:
+        raise HTTPException(status_code=422, detail=falta)
+    propuesta_db.condiciones_adicionales = renovar_vigencia(propuesta_db.condiciones_adicionales)
+
     propuesta_db.estado = EstadoPropuesta.pendiente
     # La fecha que cuenta es la del envío al cliente, no la del borrador.
     propuesta_db.fecha_envio = datetime.utcnow()
+    propuesta_db.enviada_por_usuario_id = str(current_user["user_id"])
     if cotizacion.estado in ("abierta", "dirigida", EstadoCotizacion.abierta.value, EstadoCotizacion.dirigida.value):
         cotizacion.estado = EstadoCotizacion.propuestas_recibidas
 
@@ -2213,6 +2210,10 @@ async def listar_propuestas(
     # lo que incluye y el cumplimiento al mismo nivel.
     propuestas = consulta.order_by(Propuesta.fecha_envio.asc()).all()
     empresas = _resumen_empresas(db, [p.importador_id for p in propuestas]) if rol == "solicitante" else {}
+    quienes = {}
+    if rol in ("importador", "asesor"):
+        quienes = permisos_empresa.nombres_de(
+            db, current_user.get("importador_id"), [p.enviada_por_usuario_id for p in propuestas])
 
     return [
         PropuestaResponse(
@@ -2221,7 +2222,7 @@ async def listar_propuestas(
             importador_id=p.importador_id,
             precio_ofrecido_usd=p.precio_ofrecido_usd,
             tiempo_estimado_entrega=p.tiempo_estimado_entrega,
-            incoterm=p.incoterm,
+            incoterm=incoterm_para(p, rol),
             condiciones_adicionales=proyectar_condiciones_adicionales(p.condiciones_adicionales, rol),
             estado=p.estado.value if isinstance(p.estado, EstadoPropuesta) else p.estado,
             creado_por_usuario_id=p.creado_por_usuario_id,
@@ -2237,7 +2238,8 @@ async def listar_propuestas(
             motivo_descarte=p.motivo_descarte,
             motivo_descarte_detalle=p.motivo_descarte_detalle,
             empresa=empresas.get(p.importador_id),
-            contacto_asesor=p.contacto_asesor
+            contacto_asesor=p.contacto_asesor,
+            enviada_por=quienes.get(str(p.enviada_por_usuario_id)),
         )
         for p in propuestas
     ]
@@ -2367,7 +2369,7 @@ async def desbloquear_cotizacion_por_punto(
 async def no_confirmar_propuesta(
     propuesta_id: str,
     solicitud: NoConfirmarPropuestaRequest,
-    current_user: dict = Depends(require_rol("importador")),
+    current_user: dict = Depends(requiere("confirmar_eleccion")),
     db: Session = Depends(get_db),
 ):
     propuesta = db.query(Propuesta).filter(Propuesta.id == propuesta_id).first()
@@ -2415,6 +2417,7 @@ async def no_confirmar_propuesta(
     db.commit()
     db.refresh(propuesta)
     respuesta = PropuestaResponse.model_validate(propuesta)
+    respuesta.incoterm = incoterm_para(propuesta, current_user.get("rol"))
     respuesta.condiciones_adicionales = proyectar_condiciones_adicionales(
         propuesta.condiciones_adicionales, current_user.get("rol")
     )
@@ -2433,9 +2436,8 @@ async def pre_aceptar_propuesta(
     (doble aceptación mutua, Semana 4).
 
     - El **solicitante** dueño de la cotización marca/revierte el lado "solicitante".
-    - Solo la cuenta **dueña** (rol `importador`) marca/revierte el lado
-      "empresa": el asesor puede preparar la propuesta, pero la confirmación
-      que abre la Conexión corresponde a su representante.
+    - Solo un **administrador** de la empresa marca/revierte el lado "empresa":
+      el cotizador prepara y envía la propuesta, pero no confirma la Conexión.
 
     Cuando ambos lados quedan en `True` (sin importar el orden), la propuesta
     se finaliza automáticamente en la misma transacción:
@@ -2488,13 +2490,13 @@ async def pre_aceptar_propuesta(
     if rol == "solicitante" and cotizacion.solicitante_id == user_id_str:
         lado = "solicitante"
     elif rol == "importador" and current_user.get("importador_id") == propuesta.importador_id:
-        # La confirmación de la empresa la da la cuenta dueña, no el asesor.
+        # La confirmación de la empresa la da un administrador.
         lado = "empresa"
     elif rol == "asesor" and current_user.get("importador_id") == propuesta.importador_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=(
-                "La aceptación final la confirma la cuenta dueña de la empresa. "
+                "La elección la confirma un administrador de tu empresa. "
                 "El chat se habilita cuando ambas partes confirman."
             )
         )
@@ -2536,6 +2538,19 @@ async def pre_aceptar_propuesta(
         if otra_elegida:
             raise HTTPException(status_code=409, detail="Ya elegiste otra propuesta. Retira esa elección antes de elegir una distinta.")
 
+    if lado == "solicitante" and solicitud.aceptar and not propuesta.preaceptada_por_solicitante:
+        from services.formulario_propuesta import vencio_el
+
+        vencida = vencio_el(propuesta.condiciones_adicionales)
+        if vencida:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"Esta propuesta venció el {vencida.day}/{vencida.month}/{vencida.year}. "
+                    "Pregúntale a la importadora si puede enviarte una versión nueva."
+                ),
+            )
+
     if lado == "empresa" and (solicitud.motivo_eleccion or solicitud.motivo_detalle):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -2571,9 +2586,7 @@ async def pre_aceptar_propuesta(
             cotizacion.motivo_eleccion_detalle = None
         # La empresa se entera de que el cliente movió ficha, aunque todavía
         # falte su propia confirmación.
-        # Aquí la pelota pasa a la cuenta dueña, que es la única que puede
-        # confirmar: el aviso va a toda la empresa (dueño incluido) en vez de
-        # solo al asesor, que ya no tiene nada que firmar.
+        # Confirma un administrador, pero el aviso también va a quien cotiza.
         _notificar_empresa(
             db,
             importador_id=propuesta.importador_id,
@@ -2582,7 +2595,7 @@ async def pre_aceptar_propuesta(
             mensaje=(
                 f"Cotización de {cotizacion.nombre_producto}. "
                 + (
-                    ("Confirma la propuesta desde la cuenta de la empresa para abrir la Conexión."
+                    ("Un administrador de la empresa debe confirmarla para abrir la Conexión."
                      + (f" Plazo: {(propuesta.confirmar_hasta - timedelta(hours=5)):%d/%m/%Y} al final del día (hora de Colombia)." if propuesta.confirmar_hasta else ""))
                     if solicitud.aceptar
                     else "La elección quedó retirada. Puedes elegir otra propuesta disponible."
@@ -2692,7 +2705,8 @@ async def pre_aceptar_propuesta(
             db.add(HistorialEstadosOrden(
                 orden_id=nueva_orden.id,
                 estado_anterior=None,
-                estado_nuevo=EstadoOrden.cotizacion_aceptada.value
+                estado_nuevo=EstadoOrden.cotizacion_aceptada.value,
+                usuario_id=user_id_str,
             ))
             from services.eventos import evento_pedido
 
@@ -2733,10 +2747,7 @@ async def pre_aceptar_propuesta(
             logger.warning("No se pudieron generar documentos PDF automáticos para la orden %s", nueva_orden.id)
 
         # La conversación de la Conexión se crea solo después de ambas confirmaciones.
-        dueño = db.query(UsuarioModel).filter(
-            UsuarioModel.importador_id == propuesta.importador_id,
-            UsuarioModel.rol == "importador"
-        ).first()
+        dueño = permisos_empresa.cuenta_duena(db, propuesta.importador_id)
         dueño_id = str(dueño.id) if dueño else None
         asesor_ganador = db.query(UsuarioModel).filter(
             UsuarioModel.id == cotizacion.asesor_asignado_id,
@@ -2853,6 +2864,7 @@ async def pre_aceptar_propuesta(
     db.refresh(propuesta)
 
     respuesta = PropuestaResponse.model_validate(propuesta)
+    respuesta.incoterm = incoterm_para(propuesta, current_user.get("rol"))
     respuesta.condiciones_adicionales = proyectar_condiciones_adicionales(
         propuesta.condiciones_adicionales, current_user.get("rol")
     )
@@ -2903,17 +2915,16 @@ async def cerrar_sin_elegir(
 async def rechazar_cotizacion(
     cotizacion_id: str,
     datos: RechazoCotizacionRequest,
-    current_user: dict = Depends(require_rol_in("importador", "asesor")),
+    current_user: dict = Depends(requiere("propuestas")),
     db: Session = Depends(get_db),
 ):
-    """La empresa (dueño o asesor) no toma la cotización y explica por qué. El
+    """La empresa (administrador o cotizador) no toma la cotización y explica por qué. El
     motivo le llega al cotizante por correo (notificaciones@) y en la campana.
 
     - Dirigida: pasa a `rechazada` y el motivo queda en la cotización.
     - Abierta: sale de la bandeja de esta empresa y sigue para las demás.
 
-    Un asesor solo rechaza las que no tienen responsable o tiene él. Con orden
-    creada ya no se puede; un borrador o una propuesta pendiente de la empresa
+    Con orden creada ya no se puede; un borrador o una propuesta pendiente de la empresa
     se retira.
     """
     from models.recepcion_cotizacion import RecepcionCotizacion
@@ -2945,9 +2956,6 @@ async def rechazar_cotizacion(
                             detail="Esta cotización ya no se puede rechazar (ya tiene operación o se cerró)")
 
     responsable = cotizacion.asesor_asignado_id
-    if current_user["rol"] == "asesor" and responsable and responsable != user_id_str:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
-                            detail="Esta cotización la atiende otro asesor de tu empresa")
 
     ahora = datetime.utcnow()
     motivo = datos.motivo.strip()
@@ -3035,6 +3043,7 @@ async def solicitar_recreacion(
     es_solicitante_dueño = rol == "solicitante" and cotizacion.solicitante_id == user_id_str
     es_empresa_involucrada = False
     if rol in ("importador", "asesor") and empresa_id:
+        permisos_empresa.exigir(current_user, "aceptar_cambios")
         if cotizacion.importador_id == empresa_id:
             es_empresa_involucrada = True
         else:

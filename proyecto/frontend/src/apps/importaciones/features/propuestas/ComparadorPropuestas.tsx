@@ -1,10 +1,10 @@
 import {
-  leerPropuesta, formaPago, incluyeYNo, pesos, textoTiempo, fechaCorta,
-  DOCUMENTOS_AL_CLIENTE, ESTADOS_HITO_PAGO,
+  leerPropuesta, formaPago, incluyeYNo, pagosDe, pesos, textoTiempo, fechaCorta, resumenEmpaque,
+  resumenEntrega, textoRegistros, estaVencida, DOCUMENTOS_AL_CLIENTE,
 } from "./calculo";
 import type { DatosPropuesta } from "./calculo";
 import type { BackendPropuesta } from "@/services/business.service";
-import { INCOTERM_INCLUYE } from "@/config/business";
+import { entregaDePropuesta } from "./presentacion";
 
 type Aspecto =
   | "Versión"
@@ -13,6 +13,7 @@ type Aspecto =
   | "Subtotal"
   | "IVA"
   | "Total"
+  | "Empaque"
   | "Entrega"
   | "Tiempo"
   | "Pago"
@@ -40,6 +41,7 @@ const ASPECTOS: Aspecto[] = [
   "Subtotal",
   "IVA",
   "Total",
+  "Empaque",
   "Entrega",
   "Tiempo",
   "Pago",
@@ -77,10 +79,11 @@ function datosDe(propuesta: BackendPropuesta): Record<Aspecto, string> {
       "Subtotal": NO_REGISTRADO,
       "IVA": NO_REGISTRADO,
       "Total": montoHistorico(propuesta),
-      "Entrega": INCOTERM_INCLUYE[propuesta.incoterm.toUpperCase()] ?? propuesta.incoterm,
+      "Empaque": NO_REGISTRADO,
+      "Entrega": entregaDePropuesta(propuesta).larga,
       "Tiempo": propuesta.tiempo_estimado_entrega || NO_REGISTRADO,
       "Pago": NO_REGISTRADO,
-      "Incluye": INCOTERM_INCLUYE[propuesta.incoterm.toUpperCase()] ?? NO_REGISTRADO,
+      "Incluye": NO_REGISTRADO,
       "No incluye": NO_REGISTRADO,
       "Permisos": NO_REGISTRADO,
       "Supuestos": NO_REGISTRADO,
@@ -104,12 +107,9 @@ function datosDe(propuesta: BackendPropuesta): Record<Aspecto, string> {
   const f = d.formulario;
   const t = d.totales;
   const { incluye, noIncluye } = incluyeYNo(d);
-  const pago = f.hitos_pago?.length
-    ? f.hitos_pago.map((hito) => {
-      const estado = ESTADOS_HITO_PAGO.find((item) => item.value === hito.estado_condicion)?.label || hito.estado_condicion;
-      return `${hito.nombre}: ${hito.porcentaje} % · ${estado} · ${hito.condicion}`;
-    }).join("; ")
-    : formaPago(d.condiciones.forma_pago);
+  const empaque = resumenEmpaque(d);
+  const pago = pagosDe(d).map((x) => `${x.nombre}: ${x.porcentaje} (${pesos(x.monto)}) · ${x.cuando} · ${x.condicion}`).join("; ")
+    || formaPago(d.condiciones.forma_pago);
   return {
     "Versión": `Versión ${(propuesta.revisiones ?? 0) + 1}${propuesta.version_elegida ? ` · elegida: ${propuesta.version_elegida}` : ""}`,
     "Precio por unidad sin IVA": t.unitario_sin_iva_cop == null ? NO_REGISTRADO : `${pesos(t.unitario_sin_iva_cop)} COP`,
@@ -118,16 +118,15 @@ function datosDe(propuesta: BackendPropuesta): Record<Aspecto, string> {
     // Propuestas anteriores al desglose: sin IVA registrado no se muestra «$0».
     "IVA": t.iva_cop == null || (t.iva_cop === 0 && t.unitario_sin_iva_cop == null) ? NO_REGISTRADO : `${pesos(t.iva_cop)} COP`,
     "Total": `${pesos(t.total_cop)} COP`,
-    "Entrega": f.entrega_modo === "cliente"
-      ? `En bodega ${f.bodega_ciudad}${f.bodega_direccion ? `, ${f.bodega_direccion}` : ""}; flete a ${f.ciudad_destino} por cuenta del cliente${f.flete_aprox_cop ? ` (aprox. ${pesos(f.flete_aprox_cop)} COP)` : ""}`
-      : `Entregado en ${f.ciudad_destino}${f.entrega_modo === "fijo" ? ` (${pesos(f.entrega_valor_cop)} COP)` : ", incluido"}`,
+    "Empaque": empaque
+      ? `${empaque.total} (${empaque.caja})${empaque.minimo ? `. El proveedor vende desde ${empaque.minimo}` : ""}`
+      : NO_REGISTRADO,
+    "Entrega": resumenEntrega(f),
     "Tiempo": textoTiempo(f),
     "Pago": pago,
     "Incluye": incluye.join(", ") || NO_REGISTRADO,
     "No incluye": noIncluye.join(", ") || "No declara exclusiones",
-    "Permisos": f.requiere_permisos
-      ? `${f.permiso_cual || "Permiso no detallado"}; ${f.permiso_gestiona === "importadora" ? "lo gestiona la importadora" : "lo gestiona el cliente"}`
-      : "No requiere permisos especiales",
+    "Permisos": textoRegistros(f),
     "Supuestos": d.condiciones.supuestos || NO_REGISTRADO,
     "Tolerancia": `±${d.condiciones.tolerancia_pct} %`,
     "Seguro": d.condiciones.seguro_incluido ? "Incluido" : "No incluido",
@@ -135,7 +134,7 @@ function datosDe(propuesta: BackendPropuesta): Record<Aspecto, string> {
     "Faltantes o daños": `${d.condiciones.dias_reclamo} días hábiles`,
     "Documentos": DOCUMENTOS_AL_CLIENTE,
     "Descargue": f.descargue || NO_REGISTRADO,
-    "Vigencia": d.vigencia_hasta ? `Hasta el ${fechaCorta(d.vigencia_hasta)}` : NO_REGISTRADO,
+    "Vigencia": d.vigencia_hasta ? `${estaVencida(d) ? "Venció el" : "Hasta el"} ${fechaCorta(d.vigencia_hasta)}` : NO_REGISTRADO,
     "Responsable operativo": f.responsable_operativo || NO_REGISTRADO,
     "Agencia": f.agencia || NO_REGISTRADO,
     "Verificación": propuesta.empresa ? (propuesta.empresa.verificado ? "Verificada" : "Sin verificar") : NO_REGISTRADO,

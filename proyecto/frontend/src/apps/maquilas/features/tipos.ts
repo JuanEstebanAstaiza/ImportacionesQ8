@@ -100,7 +100,9 @@ export interface RegistroMaquilaEntrada {
   empresa: EmpresaEntrada;
   representante: RepresentanteEntrada;
   fabricacion: FabricacionEntrada;
+  acepto_terminos: boolean;
   acepto_politica_datos: boolean;
+  acepto_promociones: boolean;
 }
 
 export type PerfilEntrada = Partial<Omit<EmpresaEntrada, "nit" | "razon_social">> & Partial<FabricacionEntrada> & {

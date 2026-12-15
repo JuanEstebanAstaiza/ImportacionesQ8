@@ -1,6 +1,7 @@
 import type { BackendPropuesta } from "@/services/business.service";
 import type { QuoteResponse, ResponseStatus } from "@/types/response";
-import { leerPropuesta, pesos as pesosCop, textoLibre } from "@apps/importaciones/features/propuestas/calculo";
+import { estaVencida, fechaCorta, leerPropuesta, pesos as pesosCop, textoLibre } from "@apps/importaciones/features/propuestas/calculo";
+import { entregaDePropuesta } from "@apps/importaciones/features/propuestas/presentacion";
 
 function formatShortDate(value: string): string {
   const date = new Date(value);
@@ -23,7 +24,10 @@ export function mapBackendProposalToUiResponse(p: BackendPropuesta): QuoteRespon
     quoteId: p.cotizacion_id,
     price: datos ? `${pesosCop(datos.totales.total_cop)} COP con IVA` : `${p.precio_ofrecido_usd} USD`,
     deliveryTime: p.tiempo_estimado_entrega,
-    incoterm: p.incoterm,
+    entrega: entregaDePropuesta(p).corta,
+    validaHasta: datos ? fechaCorta(datos.vigencia_hasta) : "",
+    vencida: datos ? estaVencida(datos) : false,
+    propuesta: p,
     date: p.fecha_envio ? formatShortDate(p.fecha_envio) : "Fecha no disponible",
     status: mapProposalEstadoToResponseStatus(p.estado),
     moq: p.cantidad != null ? String(p.cantidad) : "No indicada",

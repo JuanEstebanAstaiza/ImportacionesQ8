@@ -1,8 +1,8 @@
 """Recepción y cierre de la operación (revisión del 9 dic, puntos 50 y 51).
 
 Al marcar «Entregado» el comprador confirma que lo recibió completo o reporta una
-novedad; sin respuesta en el plazo se confirma solo. La operación se cierra sola
-con el recibido y la factura electrónica, llegue primero cualquiera de los dos.
+novedad; sin respuesta en el plazo se confirma solo. Después un administrador de la
+importadora sube la factura y cierra (tests/test_factura_orden.py).
 """
 from datetime import datetime, timedelta
 from uuid import uuid4
@@ -12,7 +12,7 @@ from models.notificacion import Notificacion
 from models.orden import EstadoOrden
 from models.usuario import Usuario
 from services import recepcion_operacion
-from tests.test_pagos_orden import _archivo, escenario  # noqa: F401 (fixture)
+from tests.test_pagos_orden import escenario  # noqa: F401 (fixture)
 from utils.security import hash_password
 
 
@@ -24,19 +24,11 @@ def _entregada(db_session, escenario):
     return orden
 
 
-def _subir_factura(client, db_session, orden, dueño):
-    factura = _archivo(db_session, dueño.id, "factura-electronica.pdf")
-    r = client.post(f"/ordenes/{orden.id}/soportes", json={"archivo_id": factura.id, "estado": "cerrada"},
-                    headers=auth_headers_for(dueño))
-    assert r.status_code == 201, r.text
-    return r.json()
-
-
 def _titulos(db_session, usuario_id):
     return [n.titulo for n in db_session.query(Notificacion).filter_by(usuario_id=usuario_id).all()]
 
 
-def test_la_factura_espera_el_recibido_y_confirmarlo_cierra(client, db_session, escenario):
+def test_confirmar_el_recibido_no_cierra_y_abre_la_factura(client, db_session, escenario):
     orden, cliente, dueño = _entregada(db_session, escenario), escenario["cliente"], escenario["dueño"]
     h_cliente = auth_headers_for(cliente)
 
@@ -44,38 +36,24 @@ def test_la_factura_espera_el_recibido_y_confirmarlo_cierra(client, db_session, 
     assert recepcion["puede_confirmar"] is True and recepcion["puede_reportar"] is True
     assert recepcion["confirmar_hasta"] is not None
 
-    # La factura llega antes que el recibido: queda adjunta, pero no cierra.
-    assert _subir_factura(client, db_session, orden, dueño)["operacion_cerrada"] is False
     detalle = client.get(f"/ordenes/{orden.id}", headers=auth_headers_for(dueño)).json()
     assert detalle["estado"] == "entregado" and "comprador" in detalle["recepcion"]["falta_para_cerrar"]
-    r = client.put(f"/ordenes/{orden.id}/estado", json={"estado": "cerrada"}, headers=auth_headers_for(dueño))
-    assert r.status_code == 409 and "comprador" in r.json()["detail"]
+    assert detalle["factura"]["puede_cerrar"] is False
     # Sin recibido no se pide la valoración.
     assert client.get("/resenas/pendientes", headers=h_cliente).json() == []
 
     r = client.post(f"/ordenes/{orden.id}/recibido", headers=h_cliente)
-    assert r.status_code == 200 and r.json()["cerrada"] is True
+    assert r.status_code == 200
     detalle = client.get(f"/ordenes/{orden.id}", headers=h_cliente).json()
-    assert detalle["estado"] == "cerrada" and detalle["recepcion"]["recibido_confirmado_en"]
+    assert detalle["estado"] == "entregado" and detalle["recepcion"]["recibido_confirmado_en"]
     assert detalle["recepcion"]["recibido_automatico"] is False
-    assert "Tu operación quedó cerrada" in _titulos(db_session, cliente.id)
+    assert any(t.startswith("Pedido recibido") for t in _titulos(db_session, dueño.id))
+    pagos = client.get(f"/ordenes/{orden.id}/pagos", headers=auth_headers_for(dueño)).json()
+    assert pagos["recibido_confirmado"] is True and pagos["puede_subir_soporte"] is False
+    assert client.get(f"/ordenes/{orden.id}", headers=auth_headers_for(dueño)).json()["factura"]["puede_cerrar"] is True
     assert [p["orden_id"] for p in client.get("/resenas/pendientes", headers=h_cliente).json()] == [orden.id]
     # Ya confirmado, no se confirma otra vez.
     assert client.post(f"/ordenes/{orden.id}/recibido", headers=h_cliente).status_code == 409
-
-
-def test_el_recibido_primero_y_la_factura_cierra_al_subirla(client, db_session, escenario):
-    orden, cliente, dueño = _entregada(db_session, escenario), escenario["cliente"], escenario["dueño"]
-
-    r = client.post(f"/ordenes/{orden.id}/recibido", headers=auth_headers_for(cliente))
-    assert r.status_code == 200 and r.json()["cerrada"] is False
-    assert any(t.startswith("Pedido recibido") for t in _titulos(db_session, dueño.id))
-    pagos = client.get(f"/ordenes/{orden.id}/pagos", headers=auth_headers_for(dueño)).json()
-    assert pagos["recibido_confirmado"] is True and pagos["puede_subir_soporte"] is True
-
-    assert _subir_factura(client, db_session, orden, dueño)["operacion_cerrada"] is True
-    db_session.refresh(orden)
-    assert orden.estado == EstadoOrden.cerrada.value
 
 
 def test_solo_el_comprador_de_la_operacion_confirma_o_reporta(client, db_session, escenario):

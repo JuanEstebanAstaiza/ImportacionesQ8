@@ -1,189 +1,186 @@
-import { UserRound, CheckCircle2, ShoppingCart, ExternalLink, MapPin, BadgeCheck, GitCompare, TrendingUp, MessageSquare } from "lucide-react";
+import { useState } from "react";
+import { BadgeCheck, CheckCircle2, GitCompare, MessageSquare, ShoppingCart } from "lucide-react";
 
-import { Quote } from "@/types/quote";
-import type { ResponseFrom } from "@/types/quote";
-import { Importer } from "@/types/importer";
-import { SidebarCtrl } from "@/types/portal";
-
-import { Breadcrumb } from "@/components/navigation/Breadcrumb";
-
-import type { LegalPage } from "@shared/legal/types";
-
-import { Avatar, Badge, Button, Card, Timeline } from "@shared/ui/design-system";
-
-// De este archivo ya solo se usan las buenas prácticas por rol: la FAQ vive
-// ahora en la base de datos, mantenida por el equipo de soporte.
-
-import { resolveApiUrl } from "@/services/api-client";
-
-import { RUTA_RESTABLECER, type Screen } from "@/app/rutas";
-
-const RESET_PASSWORD_PATH = RUTA_RESTABLECER;
-/** Producto de Tendencias que un visitante quiso cotizar antes de registrarse. */
-const CLAVE_PREFILL_PENDIENTE = "zarpi:prefill-pendiente";
-/** Pantalla (y por tanto URL) de cada documento legal. */
-const PANTALLA_LEGAL: Record<LegalPage, Screen> = {
-  data: "policy-data",
-  terms: "policy-terms",
-  payments: "policy-payments",
-  planes: "policy-planes",
-};
-
-import { Sidebar } from "@shared/layout/Sidebar";
-import { AppHeader, USER } from "@shared/layout/AppHeader";
-import { inferLifecycleStageIndex, buildLifecycleTimeline } from "@apps/importaciones/features/ordenes/constants";
+import type { Quote, ResponseFrom } from "@/types/quote";
+import type { Importer } from "@/types/importer";
+import type { SidebarCtrl } from "@/types/portal";
 import type { Order } from "@/types/order";
 import type { ChatConv } from "@/types/chat";
 import type { QuoteResponse } from "@/types/response";
+import { Breadcrumb } from "@/components/navigation/Breadcrumb";
+import { resolveApiUrl } from "@/services/api-client";
 import { cantidadConUnidad } from "@/utils/formatos";
+import { formatFechaColombia } from "@/utils/format";
+import { Avatar, Button, Card } from "@shared/ui/design-system";
+import { Modal } from "@shared/ui/kit/Modal";
+import { Sidebar } from "@shared/layout/Sidebar";
+import { AppHeader, USER } from "@shared/layout/AppHeader";
+import { ComparadorPropuestas } from "@apps/importaciones/features/propuestas/ComparadorPropuestas";
+import { DetallePropuesta, TotalesPropuesta } from "@apps/importaciones/features/propuestas/DetallePropuesta";
 import { PreguntasPropuesta } from "@apps/importaciones/features/propuestas/PreguntasPropuesta";
+import { VersionesPropuesta } from "@apps/importaciones/features/propuestas/VersionesPropuesta";
+import { useEleccionPropuesta } from "@apps/importaciones/features/propuestas/useEleccionPropuesta";
 
-function initialsFromName(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  return words.length > 1 ? `${words[0][0]}${words[1][0]}`.toUpperCase() : (words[0] || "?").slice(0, 2).toUpperCase();
-}
-
-export function ResponseDetailScreen({responseId,from,fromQuoteId,onBack,onBackToQuote,onOpenChat,sb,responses,quotes,chats,importers,orders,onRefreshData}:{
-  responseId:string;from:ResponseFrom;fromQuoteId?:string;
-  onBack:()=>void;onBackToQuote:(id:string)=>void;onOpenChat:(id:string)=>void;sb:SidebarCtrl;responses:QuoteResponse[];quotes:Quote[];chats:ChatConv[];importers:Importer[];orders:Order[];onRefreshData?:()=>Promise<void>;
+/**
+ * El detalle de una propuesta para el comprador: quién la hace y cuánto cuesta,
+ * el resumen, la entrega, los pagos, el empaque y qué incluye, con «Comparar» y
+ * «Elegir esta propuesta» siempre a la mano (abajo en celular, a la derecha en
+ * computador).
+ */
+export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, onBackToQuote, onOpenChat, sb, responses, quotes, chats, importers, orders, onRefreshData }: {
+  responseId: string; from: ResponseFrom; fromQuoteId?: string;
+  onBack: () => void; onBackToQuote: (id: string) => void; onOpenChat: (id: string) => void; sb: SidebarCtrl;
+  responses: QuoteResponse[]; quotes: Quote[]; chats: ChatConv[]; importers: Importer[]; orders: Order[]; onRefreshData?: () => Promise<void>;
 }) {
-  const resp=responses.find(r=>r.id===responseId);
-  const quote=resp ? quotes.find(q=>q.id===resp.quoteId) : undefined;
-  if(!resp || !quote){
+  const [comparando, setComparando] = useState(false);
+  const eleccion = useEleccionPropuesta(async () => { await onRefreshData?.(); });
+
+  const resp = responses.find((r) => r.id === responseId);
+  const quote = resp ? quotes.find((q) => q.id === resp.quoteId) : undefined;
+  const menu = from === "quote-detail" ? "quotes" : "responses";
+
+  if (!resp || !quote) {
     return (
-      <div className="flex h-screen bg-background overflow-hidden">
-        <Sidebar {...sb} active="responses"/>
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden"><AppHeader user={USER} sb={sb}/><main className="flex-1 overflow-y-auto px-6 py-6"><Card padding="lg" className="border-dashed"><p className="text-sm text-muted-foreground text-center">Respuesta no disponible.</p></Card></main></div>
-      </div>
-    );
-  }
-  const imp=importers.find(i=>i.id===resp.importerId)||null;
-  const relChat=chats.find(c=>c.importerId===resp.importerId&&(c.refId===resp.quoteId||c.type==="cotizacion"));
-  const relatedOrder=orders.find((order)=>order.quoteCode===quote.code)||null;
-  const acceptedByMe=resp.status==="resp-aceptada";
-  const acceptedByAdvisor=acceptedByMe;
-  const orderCreated=resp.status==="resp-aceptada" && orders.some((order)=>order.quoteCode===quote.code||order.id===quote.id);
-  const responseLifecycleIndex = relatedOrder
-    ? inferLifecycleStageIndex(relatedOrder.status || relatedOrder.history[relatedOrder.history.length - 1]?.estado)
-    : (acceptedByMe || acceptedByAdvisor)
-      ? 2
-      : 1;
-  const negotiationStages=buildLifecycleTimeline(responseLifecycleIndex);
-
-  const companyName = imp?.name || "Empresa importadora";
-  const importerLogo = imp?.logoUrl ? resolveApiUrl(imp.logoUrl) : "";
-  const crumbs=from==="quote-detail"
-    ?[{label:"Solicitudes",onClick:()=>onBackToQuote(fromQuoteId||quote.id)},{label:quote.code,onClick:()=>onBackToQuote(fromQuoteId||quote.id)},{label:`Propuesta — ${companyName}`}]
-    :[{label:"Propuestas",onClick:onBack},{label:`Propuesta de ${companyName}`}];
-
-  const compRows=[
-    {label:"Precio objetivo",target:quote.targetPrice,offer:resp.price},
-    {label:"Cantidad solicitada",target:cantidadConUnidad(quote.minQuantity,quote.unit),offer:resp.moq},
-    {label:"Incoterm",target:quote.incoterm,offer:resp.incoterm},
-    {label:"Plazo estimado",target:"No especificado",offer:resp.deliveryTime},
-  ];
-
-  if(orderCreated){
-    return (
-      <div className="flex h-screen bg-background overflow-hidden">
-        <Sidebar {...sb} active={from==="quote-detail"?"quotes":"responses"}/>
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          <AppHeader user={USER} sb={sb}/>
-          <div className="flex-1 flex items-center justify-center p-6">
-            <div className="flex flex-col items-center text-center gap-5 max-w-sm">
-              <div className="w-16 h-16 rounded-full bg-emerald-50 border-2 border-emerald-200 flex items-center justify-center"><CheckCircle2 className="w-8 h-8 text-emerald-500"/></div>
-              <div>
-                <h2 className="text-lg font-semibold">¡Operación creada!</h2>
-                <p className="text-sm text-muted-foreground mt-2 leading-relaxed">Ambas partes aceptaron. La respuesta fue <span className="font-medium text-emerald-600">Seleccionada</span> y las demás propuestas quedaron <span className="font-medium text-slate-500">Canceladas</span>.</p>
-              </div>
-              <div className="flex gap-2 flex-wrap justify-center">
-                <Button variant="secondary" onClick={onBack}>Volver</Button>
-                <Button variant="primary" icon={<ShoppingCart className="w-4 h-4"/>} onClick={()=>sb.onNav("orders")}>Ir a la operación</Button>
-              </div>
-            </div>
-          </div>
+      <div className="flex h-screen overflow-hidden bg-background">
+        <Sidebar {...sb} active="responses" />
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <AppHeader user={USER} sb={sb} />
+          <main className="flex-1 overflow-y-auto px-6 py-6">
+            <Card padding="lg" className="border-dashed"><p className="text-center text-sm text-muted-foreground">Propuesta no disponible.</p></Card>
+          </main>
         </div>
       </div>
     );
   }
 
+  const p = resp.propuesta;
+  const importadora = importers.find((i) => i.id === resp.importerId) ?? null;
+  const empresa = p.empresa?.nombre_empresa || importadora?.name || "Empresa importadora";
+  const verificada = p.empresa?.verificado ?? importadora?.verified ?? false;
+  const logo = p.empresa?.logo_url || importadora?.logoUrl || "";
+  const resenas = p.empresa?.total_resenas ?? 0;
+  const entregadas = p.empresa?.pedidos_entregados ?? 0;
+
+  const hermanas = responses.filter((r) => r.quoteId === resp.quoteId).map((r) => r.propuesta);
+  const otras = hermanas.filter((x) => x.id !== p.id);
+  const otraElegida = otras.some((x) => x.estado === "aceptada" || x.preaceptada_por_solicitante);
+  const orden = p.estado === "aceptada" ? orders.find((o) => o.quoteCode === quote.code) ?? null : null;
+  const chat = p.estado === "aceptada"
+    ? chats.find((c) => (c.type === "cotizacion" || c.type === "orden") && (c.quoteId === quote.id || c.refId === quote.id))
+    : undefined;
+
+  const volverASolicitud = () => onBackToQuote(fromQuoteId || quote.id);
+  const migas = from === "quote-detail"
+    ? [{ label: "Solicitudes", onClick: volverASolicitud }, { label: quote.code, onClick: volverASolicitud }, { label: `Propuesta de ${empresa}` }]
+    : [{ label: "Propuestas", onClick: onBack }, { label: `Propuesta de ${empresa}` }];
+
+  const comparar = (
+    <Button variant="secondary" className="flex-1 whitespace-nowrap lg:w-full lg:flex-none" icon={<GitCompare className="h-4 w-4" />}
+      disabled={otras.length === 0} title={otras.length === 0 ? "Esta solicitud tiene una sola propuesta" : undefined}
+      onClick={() => setComparando(true)}>
+      Comparar
+    </Button>
+  );
+
+  // Un solo botón principal según en qué va la propuesta.
+  const principal = (() => {
+    const clase = "flex-[2] whitespace-nowrap lg:w-full lg:flex-none";
+    if (p.estado === "aceptada") {
+      return <Button variant="primary" className={clase} icon={<ShoppingCart className="h-4 w-4" />} onClick={() => sb.onNav("orders")}>Ir a la operación</Button>;
+    }
+    if (p.estado === "rechazada") return <Button variant="primary" className={clase} disabled>No elegida</Button>;
+    if (p.preaceptada_por_solicitante) {
+      return <Button variant="secondary" className={clase} loading={eleccion.guardando} onClick={() => { void eleccion.retirar(p); }}>Retirar elección</Button>;
+    }
+    if (otraElegida) return <Button variant="primary" className={clase} disabled>Ya elegiste otra</Button>;
+    if (resp.vencida) return <Button variant="primary" className={clase} disabled>Propuesta vencida</Button>;
+    return (
+      <Button variant="primary" className={clase} loading={eleccion.guardando} icon={<CheckCircle2 className="h-4 w-4" />}
+        onClick={() => { void eleccion.elegir(p, empresa, otras.some((x) => x.estado === "pendiente")); }}>
+        Elegir esta propuesta
+      </Button>
+    );
+  })();
+
+  const estado = p.estado === "aceptada"
+    ? { tono: "verde", texto: orden ? `La importadora confirmó y se creó la operación ${orden.code}.` : "La importadora confirmó tu elección." }
+    : p.preaceptada_por_solicitante
+      ? { tono: "verde", texto: `Elegiste esta propuesta. Falta que la importadora la confirme${p.confirmar_hasta ? `, hasta el ${formatFechaColombia(p.confirmar_hasta)}` : ""}.` }
+      : p.estado === "pendiente" && resp.vencida
+        ? { tono: "ambar", texto: `Esta propuesta venció el ${resp.validaHasta}. Pregúntale abajo a la importadora si puede enviarte una versión nueva.` }
+        : null;
+
   return (
-    <div className="flex h-screen bg-background overflow-hidden">
-      <Sidebar {...sb} active={from==="quote-detail"?"quotes":"responses"}/>
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <AppHeader user={USER} sb={sb}/>
-        <main className="flex-1 overflow-y-auto px-6 py-6">
-          <Breadcrumb items={[{label:"Inicio",onClick:onBack},...crumbs]}/>
-          <Card padding="md" className="mt-4 mb-5">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-              <div className="flex items-center gap-4 flex-1">
-                <Avatar initials={imp?.initials || "IM"} size="2xl" color={imp?.color || "bg-slate-600"} src={importerLogo||undefined} variant="logo"/>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap"><h1 className="text-lg font-semibold">{companyName}</h1>{imp?.verified&&<span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-md text-xs font-medium"><BadgeCheck className="w-3 h-3"/>Verificada</span>}<Badge variant={resp.status}/></div>
-                  <p className="text-sm text-muted-foreground mt-0.5">{imp?.specialty || "Especialidad no disponible"}</p>
-                  <div className="flex items-center gap-4 mt-1.5 flex-wrap"><div className="flex items-center gap-1 text-muted-foreground"><MapPin className="w-3.5 h-3.5"/><span className="text-xs">{imp?.country || "N/A"}</span></div></div>
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground">Solicitud: <span className="font-mono font-medium text-foreground">{quote.code}</span></p>
-            </div>
-          </Card>
-          <div className="flex flex-col lg:flex-row gap-5 items-start">
-            <div className="flex-1 min-w-0 space-y-5">
-              <Card padding="md"><h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><UserRound className="w-4 h-4 text-primary"/>Importadora</h3>
-                <div className="flex items-start gap-3 mb-4"><Avatar initials={imp?.initials || initialsFromName(companyName)} size="xl" color={imp?.color || "bg-slate-600"} src={importerLogo||undefined} variant="logo"/><div><p className="font-semibold">{imp?.name || "Empresa importadora"}</p><p className="text-xs text-muted-foreground mt-0.5">{imp?.specialty || "Especialidad no disponible"}</p></div></div>
-                <p className="text-xs text-muted-foreground">El contacto se habilita cuando la empresa confirma la propuesta elegida.</p>
-              </Card>
-              <Card padding="md"><h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><TrendingUp className="w-4 h-4 text-primary"/>Oferta comercial</h3>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-4">{[["Total ofrecido",resp.price],["Cantidad",resp.moq],["Plazo",resp.deliveryTime],["Incoterm",resp.incoterm]].map(([k,v])=><div key={k}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-semibold mt-0.5">{v}</p></div>)}<div className="col-span-2 sm:col-span-3"><p className="text-xs text-muted-foreground">Observaciones</p><p className="text-sm mt-0.5 leading-relaxed">{resp.observations}</p></div></div>
-                <PreguntasPropuesta propuestaId={resp.id} lado="comprador" editable={resp.status==="resp-nueva"||resp.status==="resp-vista"}/>
-              </Card>
-              <Card padding="md"><h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><GitCompare className="w-4 h-4 text-primary"/>Objetivo vs propuesta</h3>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[420px] text-sm"><thead><tr className="border-b border-border">{["Criterio","Tu objetivo","Propuesta"].map(h=><th key={h} className="text-left text-xs font-semibold text-muted-foreground uppercase tracking-wide pb-2 pr-4">{h}</th>)}</tr></thead>
-                  <tbody className="divide-y divide-border/60">{compRows.map(row=>(
-                    <tr key={row.label} className="hover:bg-muted/30 transition-colors">
-                      <td className="py-2.5 text-muted-foreground pr-4">{row.label}</td><td className="py-2.5 font-medium pr-4">{row.target}</td><td className="py-2.5 font-medium pr-4">{row.offer}</td>
-                    </tr>
-                  ))}</tbody></table>
-                </div>
-              </Card>
-            </div>
-            <div className="w-full lg:w-64 flex-shrink-0 space-y-4">
-              {/* Negotiation timeline */}
-              <Card padding="md">
-                <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-4">Flujo de ciclo de vida</h3>
-                <Timeline stages={negotiationStages}/>
-              </Card>
-              {/* Accept actions */}
-              <Card padding="md">
-                <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Acciones</h3>
-                {acceptedByMe&&!orderCreated&&(
-                  <div className="mb-3 flex items-center gap-2 p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0"/>
-                    <p className="text-xs text-emerald-700">Has elegido la propuesta. Esperando a la importadora…</p>
+    <div className="flex h-screen overflow-hidden bg-background">
+      <Sidebar {...sb} active={menu} />
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <AppHeader user={USER} sb={sb} />
+        <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
+          <div className="mx-auto max-w-6xl">
+            <Breadcrumb items={[{ label: "Inicio", onClick: onBack }, ...migas]} />
+            <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+              <div className="min-w-0 space-y-4">
+                <Card padding="md">
+                  <div className="flex items-start gap-4">
+                    <Avatar initials={importadora?.initials || empresa.slice(0, 2).toUpperCase()} size="2xl" color={importadora?.color || "bg-slate-600"} src={logo ? resolveApiUrl(logo) : undefined} variant="logo" />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h1 className="text-lg font-semibold">{empresa}</h1>
+                        {verificada && <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700"><BadgeCheck className="h-3 w-3" />Verificada</span>}
+                      </div>
+                      <p className="mt-0.5 text-sm text-muted-foreground">
+                        {resenas > 0 ? `${p.empresa?.calificacion_promedio.toFixed(1)} de 5 (${resenas} ${resenas === 1 ? "reseña" : "reseñas"})` : "Sin reseñas todavía"}
+                        {entregadas > 0 && ` · ${entregadas} ${entregadas === 1 ? "operación entregada" : "operaciones entregadas"}`}
+                      </p>
+                      <p className="mt-1 text-sm">{quote.product} · {cantidadConUnidad(p.cantidad != null ? String(p.cantidad) : quote.minQuantity, quote.unit)}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Para tu solicitud <button type="button" className="font-mono text-xs font-medium text-primary hover:underline dark:text-accent" onClick={volverASolicitud}>{quote.code}</button> · recibida el {resp.date}
+                        {(p.revisiones ?? 0) > 0 && ` · versión ${(p.revisiones ?? 0) + 1}`}
+                      </p>
+                      <VersionesPropuesta propuestaId={p.id} version={(p.revisiones ?? 0) + 1} className="-ml-2 mt-1" />
+                    </div>
                   </div>
+                  <div className="mt-4 border-t border-border pt-4 lg:hidden"><TotalesPropuesta propuesta={p} /></div>
+                </Card>
+
+                {estado && (
+                  <p className={estado.tono === "verde"
+                    ? "rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+                    : "rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"}>
+                    {estado.texto}
+                  </p>
                 )}
-                <div className="flex flex-col gap-2">
-                  {!acceptedByMe
-                    ?<Button variant="primary" fullWidth icon={<CheckCircle2 className="w-4 h-4"/>} onClick={()=>onBackToQuote(resp.quoteId)}>Elegir propuesta</Button>
-                    :<Button variant="secondary" fullWidth icon={<CheckCircle2 className="w-4 h-4 text-emerald-600"/>} disabled>Propuesta aceptada</Button>
-                  }
-                  <div className="pt-2 border-t border-border flex flex-col gap-1.5">
-                    <Button variant="ghost" fullWidth icon={<ExternalLink className="w-3.5 h-3.5"/>} className="text-primary hover:text-blue-700 hover:bg-primary/5" onClick={()=>onBackToQuote(resp.quoteId)}>Ver solicitud</Button>
-                    {relChat&&<Button variant="ghost" fullWidth icon={<MessageSquare className="w-3.5 h-3.5"/>} className="text-foreground hover:bg-muted" onClick={()=>onOpenChat(relChat.id)}>Ver chat</Button>}
+
+                <DetallePropuesta propuesta={p} empresa={empresa} />
+
+                <Card padding="md" className="[&>section]:mt-0 [&>section]:border-0 [&>section]:pt-0"><PreguntasPropuesta propuestaId={p.id} lado="comprador" editable={p.estado === "pendiente"} /></Card>
+              </div>
+
+              <aside className="hidden lg:sticky lg:top-0 lg:block">
+                <Card padding="md">
+                  <TotalesPropuesta propuesta={p} />
+                  <div className="mt-4 flex flex-col gap-2">
+                    {principal}
+                    {comparar}
+                    {chat && <Button variant="ghost" className="w-full" icon={<MessageSquare className="h-4 w-4" />} onClick={() => onOpenChat(chat.id)}>Ir al chat</Button>}
                   </div>
-                </div>
-              </Card>
-              <Card padding="md"><div className="space-y-2">{[["Empresa",companyName],["Miembro desde",imp?.memberSince || "N/D"],["Operaciones entregadas",imp?.projects ? String(imp.projects) : "Sin operaciones todavía"]].map(([k,v])=><div key={k} className="flex justify-between gap-2"><span className="text-xs text-muted-foreground">{k}</span><span className="text-xs font-medium text-right">{v}</span></div>)}</div></Card>
+                  {eleccion.error && <p role="alert" className="mt-3 text-sm text-destructive">{eleccion.error}</p>}
+                  {p.estado === "pendiente" && <p className="mt-3 text-xs text-muted-foreground">Elegir no significa pagar. El chat se abre cuando la importadora confirma.</p>}
+                </Card>
+              </aside>
             </div>
           </div>
         </main>
+        {/* En celular los botones quedan fijos, encima de la barra de navegación. */}
+        <div className="mb-[3.75rem] border-t border-border bg-background px-4 py-3 md:mb-0 lg:hidden">
+          {eleccion.error && <p role="alert" className="mb-2 text-sm text-destructive">{eleccion.error}</p>}
+          <div className="flex gap-2">{comparar}{principal}</div>
+        </div>
       </div>
+      {eleccion.ventanas}
+      <Modal open={comparando} onClose={() => setComparando(false)} title="Comparar propuestas" width="max-w-5xl">
+        <ComparadorPropuestas propuestas={hermanas} />
+      </Modal>
     </div>
   );
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// RESPONSES SCREEN
-// ─────────────────────────────────────────────────────────────────────────────
-

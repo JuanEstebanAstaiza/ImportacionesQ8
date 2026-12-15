@@ -116,7 +116,7 @@ class MensajeAdminItem(BaseModel):
 class CrearAgenteSoporteRequest(BaseModel):
     """Alta de una cuenta del equipo de atención al cliente."""
     email: EmailStr
-    password: str = Field(..., min_length=9, max_length=128)
+    password: str = Field(..., min_length=8, max_length=128)
     nombre: str = Field(..., min_length=2, max_length=255)
     telefono: Optional[str] = Field(None, max_length=30)
     # Nivel de la mesa. 1 atiende lo corriente; 3, lo que requiere experiencia.
@@ -127,7 +127,7 @@ class CrearSolicitanteAdminRequest(BaseModel):
     """Alta de un cotizante por el equipo: los mismos datos del registro
     público, sin OTP (queda verificado) y aunque el registro esté cerrado."""
     email: EmailStr
-    password: str = Field(..., min_length=9, max_length=128)
+    password: str = Field(..., min_length=8, max_length=128)
     tipo_persona: str = Field(..., pattern="^(natural|juridica)$")
     # Natural
     nombre: Optional[str] = Field(None, max_length=120)
@@ -154,7 +154,7 @@ class CrearSolicitanteAdminRequest(BaseModel):
         from utils.password_policy import password_cumple_politica
 
         if not password_cumple_politica(self.password):
-            raise ValueError("La contraseña debe tener al menos 9 caracteres, una letra y un dígito")
+            raise ValueError("La contraseña debe tener al menos 8 caracteres, una letra y un dígito")
         if self.tipo_persona == "juridica":
             requeridos = ("nit", "razon_social")
         else:
@@ -168,7 +168,7 @@ class CrearSolicitanteAdminRequest(BaseModel):
 class CrearDisenadorRequest(BaseModel):
     """Alta de un designer de Zarpi (portadas de Tendencias)."""
     email: EmailStr
-    password: str = Field(..., min_length=9, max_length=128)
+    password: str = Field(..., min_length=8, max_length=128)
     nombre: str = Field(..., min_length=2, max_length=255)
     telefono: Optional[str] = Field(None, max_length=30)
 

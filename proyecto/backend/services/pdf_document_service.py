@@ -1,3 +1,4 @@
+import textwrap
 from datetime import datetime
 from pathlib import Path
 from typing import Iterable, Optional
@@ -160,7 +161,6 @@ def generate_order_documents(
         f"Cotizacion ID: {cotizacion.id}",
         f"Producto: {cotizacion.nombre_producto}",
         f"Pais importacion: {cotizacion.pais_importacion}",
-        f"Incoterm: {cotizacion.incoterm}",
         f"Cantidad minima: {cotizacion.cantidad_minima:g} {getattr(cotizacion, 'unidad_cantidad', None) or 'unidades'}",
         f"Precio objetivo USD: {cotizacion.precio_objetivo_usd}",
     ]
@@ -171,14 +171,17 @@ def generate_order_documents(
         f"Importador ID: {propuesta.importador_id if propuesta else orden.importador_id}",
         f"Precio ofrecido USD: {propuesta.precio_ofrecido_usd if propuesta else orden.precio_acordado_usd}",
         f"Tiempo estimado entrega: {propuesta.tiempo_estimado_entrega if propuesta else orden.tiempo_estimado_entrega}",
-        f"Incoterm: {propuesta.incoterm if propuesta else cotizacion.incoterm}",
     ]
     # Propuesta rápida: el precio cerrado es en pesos (formulario_propuesta.py).
-    from services.formulario_propuesta import monto_a_pagar
+    # El comprador lee dónde recibe, no el incoterm.
+    from services.formulario_propuesta import leer, monto_a_pagar, texto_entrega
 
-    monto_cop = monto_a_pagar(propuesta.condiciones_adicionales if propuesta else orden.condiciones_adicionales)
+    condiciones = propuesta.condiciones_adicionales if propuesta else orden.condiciones_adicionales
+    monto_cop = monto_a_pagar(condiciones)
     if monto_cop:
         prop_lines.append(f"Precio cerrado: {monto_cop}")
+        prop_lines.append("Entrega:")
+        prop_lines += textwrap.wrap(texto_entrega(leer(condiciones).get("formulario") or {}), 85)
     ord_lines = [
         "Operacion de compra",
         f"Fecha: {now}",

@@ -7,7 +7,7 @@ Sin migración: el formulario y sus totales van como JSON en
 ciudad de entrega en el JSON de campos de la cotización.
 """
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -25,7 +25,9 @@ from services.formulario_propuesta import (
     CondicionesPropuesta,
     FormularioPropuesta,
     calcular,
+    calcular_empaque,
     proyectar_datos_propuesta,
+    texto_entrega,
 )
 from utils.security import hash_password
 
@@ -33,6 +35,8 @@ from utils.security import hash_password
 FORMULARIO = {
     "precio_unitario_usd": 4.8, "cantidad": 600, "logistica_valor": 1700, "logistica_moneda": "USD",
     "trm": 3920, "iva_pct": 19,
+    "pide_minimo": True, "cantidad_minima": 300, "unidades_por_caja": 50,
+    "caja_largo_cm": 60, "caja_ancho_cm": 40, "caja_alto_cm": 45, "caja_peso_kg": 18,
     "bodega_ciudad": "Cali", "bodega_direccion": "Calle 10 # 5-20", "ciudad_destino": "Medellín",
     "descargue": "Descargue coordinado en la dirección de entrega.",
     "entrega_modo": "cliente", "flete_aprox_cop": 220000,
@@ -104,6 +108,63 @@ def test_el_calculo_da_lo_mismo_que_el_diseño():
         "logistica_moneda": "COP", "logistica_valor": 0.5, "iva_pct": 0,
     }))
     assert empate["subtotal_cop"] == 2
+
+
+def test_empaque_cajas_volumen_y_peso():
+    def empaque(**cambios):
+        return calcular_empaque(FormularioPropuesta(**{**FORMULARIO, **cambios}))
+
+    # El ejemplo del informe: 500 unidades, cajas de 50 de 60 × 40 × 45 cm y 18 kg.
+    assert empaque(cantidad=500) == {"cajas": 10, "m3_por_caja": 0.108, "m3_total": 1.08, "peso_total_kg": 180}
+    # Una caja a medio llenar también viaja.
+    assert empaque(cantidad=501)["cajas"] == 11
+    # El total sale del volumen exacto, no del redondeado a tres decimales.
+    assert empaque(cantidad=1000, unidades_por_caja=1, caja_largo_cm=33, caja_ancho_cm=33, caja_alto_cm=33,
+                   caja_peso_kg=None) == {"cajas": 1000, "m3_por_caja": 0.036, "m3_total": 35.94, "peso_total_kg": None}
+    # Sin todas las medidas no hay cuenta; con «No», la cantidad mínima no se guarda.
+    assert empaque(caja_alto_cm=None) is None
+    assert FormularioPropuesta(**{**FORMULARIO, "pide_minimo": False}).cantidad_minima is None
+
+
+def test_el_empaque_es_obligatorio_al_enviar_y_no_en_el_borrador(client, db_session, escenario):
+    _, dueño, _, cliente, cotizacion = escenario
+    assert _configurar_pago(client, dueño).status_code == 200
+    headers = auth_headers_for(dueño)
+
+    def cuerpo(**cambios):
+        return {"cotizacion_id": cotizacion.id, "formulario": {**FORMULARIO, **cambios}}
+
+    for cambios, mensaje in [
+        ({"pide_minimo": None}, "Indica si el proveedor pide cantidad mínima."),
+        ({"cantidad_minima": None}, "Escribe la cantidad mínima del proveedor."),
+        ({"unidades_por_caja": None}, "Escribe cuántas unidades van en cada caja."),
+        ({"caja_ancho_cm": None}, "Escribe las tres medidas de la caja en centímetros."),
+    ]:
+        r = client.post("/propuestas", headers=headers, json=cuerpo(**cambios))
+        assert r.status_code == 422 and r.json()["detail"] == mensaje, r.text
+    for cambios in ({"caja_largo_cm": 300.1}, {"caja_largo_cm": 0}, {"caja_peso_kg": 0}, {"unidades_por_caja": 2.5}):
+        assert client.post("/propuestas", headers=headers, json=cuerpo(**cambios)).status_code == 422
+
+    # El borrador sí se guarda a medias, pero no se envía hasta completarlo.
+    vacio = {k: None for k in FORMULARIO if k.startswith("caja_")}
+    r = client.post("/propuestas/borrador", headers=headers,
+                    json=cuerpo(**vacio, pide_minimo=None, cantidad_minima=None, unidades_por_caja=None))
+    assert r.status_code == 201, r.text
+    ruta = f"/propuestas/{r.json()['id']}"
+    assert json.loads(r.json()["condiciones_adicionales"])["empaque"] is None
+    r = client.post(f"{ruta}/enviar", headers=headers)
+    assert r.status_code == 422 and r.json()["detail"] == "Indica si el proveedor pide cantidad mínima."
+    assert client.put(ruta, headers=headers, json=cuerpo()).status_code == 200
+    assert client.post(f"{ruta}/enviar", headers=headers).status_code == 200
+
+    # Al comprador le llega la cuenta del servidor.
+    datos = json.loads(client.get(f"/cotizaciones/{cotizacion.id}/propuestas",
+                                  headers=auth_headers_for(cliente)).json()[0]["condiciones_adicionales"])
+    assert datos["empaque"] == {"cajas": 12, "m3_por_caja": 0.108, "m3_total": 1.3, "peso_total_kg": 216}
+    assert datos["formulario"]["cantidad_minima"] == 300
+
+    # Una versión nueva tampoco puede quitarlo.
+    assert client.put(ruta, headers=headers, json=cuerpo(unidades_por_caja=None)).status_code == 422
 
 
 def test_las_formas_de_pago_historicas_se_leen_como_texto():
@@ -417,6 +478,84 @@ def test_la_solicitud_de_pago_pide_el_anticipo_y_no_el_total(client, db_session,
         Notificacion.usuario_id == cliente.id, Notificacion.titulo == "Orden generada: anticipo pendiente",
     ).one()
     assert "Realiza el pago del anticipo (50 %) de $10.682.392 COP" in aviso.mensaje
+
+
+def test_frases_de_entrega():
+    base = {"bodega_ciudad": "Cali", "ciudad_destino": "Bogotá"}
+    assert texto_entrega({**base, "entrega_modo": "incluida"}) == "Entrega en tu dirección en Bogotá, todo incluido."
+    assert texto_entrega({**base, "entrega_modo": "fijo", "entrega_valor_cop": 350000}) == (
+        "Entrega en tu dirección en Bogotá por $350.000, que va en la factura.")
+    cliente = "Puesto en la bodega de la importadora en Cali. Hasta Bogotá va por transportadora; "
+    assert texto_entrega({**base, "entrega_modo": "cliente", "flete_aprox_cop": 220000}) == (
+        cliente + "el flete, aprox. $220.000, lo pagas al recibir.")
+    assert texto_entrega({**base, "entrega_modo": "cliente"}) == cliente + "el flete lo pagas al recibir."
+
+
+def test_el_comprador_ve_el_valor_de_la_entrega_y_no_la_sigla(client, escenario):
+    _, dueño, _, cliente, cotizacion = escenario
+    assert _configurar_pago(client, dueño).status_code == 200
+    r = client.post("/propuestas", headers=auth_headers_for(dueño), json={
+        "cotizacion_id": cotizacion.id,
+        "formulario": {**FORMULARIO, "entrega_modo": "fijo", "entrega_valor_cop": 350000},
+    })
+    assert r.status_code == 201, r.text
+    vista = client.get(f"/cotizaciones/{cotizacion.id}/propuestas", headers=auth_headers_for(cliente))
+    assert "DDP" not in vista.text and vista.json()[0]["incoterm"] is None
+    assert json.loads(vista.json()[0]["condiciones_adicionales"])["formulario"]["entrega_valor_cop"] == 350000
+    elegida = client.post(f"/propuestas/{r.json()['id']}/pre-aceptar", json={"aceptar": True},
+                          headers=auth_headers_for(cliente))
+    assert elegida.status_code == 200 and "DDP" not in elegida.text
+
+
+def _vencer(db, propuesta_id, dias=1):
+    from services.tendencias_calculo import hoy_bogota
+
+    propuesta = db.query(Propuesta).filter(Propuesta.id == propuesta_id).one()
+    datos = json.loads(propuesta.condiciones_adicionales)
+    datos["vigencia_hasta"] = (hoy_bogota() - timedelta(days=dias)).isoformat()
+    propuesta.condiciones_adicionales = json.dumps(datos, ensure_ascii=False)
+    db.commit()
+
+
+def test_una_propuesta_vencida_no_se_elige(client, db_session, escenario):
+    _, dueño, _, cliente, cotizacion = escenario
+    assert _configurar_pago(client, dueño).status_code == 200
+    cuerpo = {"cotizacion_id": cotizacion.id, "formulario": FORMULARIO}
+    propuesta_id = client.post("/propuestas", headers=auth_headers_for(dueño), json=cuerpo).json()["id"]
+
+    def elegir(quien=cliente, aceptar=True):
+        return client.post(f"/propuestas/{propuesta_id}/pre-aceptar", json={"aceptar": aceptar},
+                           headers=auth_headers_for(quien))
+
+    _vencer(db_session, propuesta_id)
+    r = elegir()
+    assert r.status_code == 409 and "venció el" in r.json()["detail"], r.text
+    # El último día todavía sirve.
+    _vencer(db_session, propuesta_id, dias=0)
+    assert elegir().status_code == 200
+    assert elegir(aceptar=False).status_code == 200
+    # Una versión nueva vuelve a correr el plazo.
+    _vencer(db_session, propuesta_id)
+    assert client.put(f"/propuestas/{propuesta_id}", headers=auth_headers_for(dueño), json=cuerpo).status_code == 200
+    assert elegir().status_code == 200
+    # Elegida a tiempo, la empresa la puede confirmar aunque venza después.
+    _vencer(db_session, propuesta_id)
+    assert elegir(quien=dueño).status_code == 200
+
+
+def test_la_vigencia_cuenta_desde_el_envio_y_no_desde_el_borrador(client, db_session, escenario):
+    from services.tendencias_calculo import hoy_bogota
+
+    _, dueño, _, _, cotizacion = escenario
+    assert _configurar_pago(client, dueño).status_code == 200
+    headers = auth_headers_for(dueño)
+    borrador = client.post("/propuestas/borrador", headers=headers,
+                           json={"cotizacion_id": cotizacion.id, "formulario": FORMULARIO}).json()
+    _vencer(db_session, borrador["id"], dias=10)
+    r = client.post(f"/propuestas/{borrador['id']}/enviar", headers=headers)
+    assert r.status_code == 200, r.text
+    assert json.loads(r.json()["condiciones_adicionales"])["vigencia_hasta"] == (
+        hoy_bogota() + timedelta(days=15)).isoformat()
 
 
 def test_la_ciudad_de_entrega_viaja_con_la_cotizacion(client, db_session, escenario):

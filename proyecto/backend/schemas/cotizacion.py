@@ -512,7 +512,8 @@ class PropuestaResponse(BaseModel):
     importador_id: str
     precio_ofrecido_usd: float
     tiempo_estimado_entrega: str
-    incoterm: str
+    # Vacío para el comprador en las propuestas del formulario nuevo.
+    incoterm: Optional[str] = None
     condiciones_adicionales: Optional[str]
     estado: str  # "borrador", "pendiente", "aceptada", "rechazada"
     creado_por_usuario_id: Optional[str] = None
@@ -535,6 +536,8 @@ class PropuestaResponse(BaseModel):
     empresa: Optional[EmpresaPropuestaResumen] = None
     # --- Navegación cruzada (Fase 7): contacto de quien redactó/envió la propuesta ---
     contacto_asesor: Optional[ContactoAsignadoResponse] = None
+    # Quién la envió; solo del lado de la importadora.
+    enviada_por: Optional[str] = None
 
     model_config = {"from_attributes": True}
 

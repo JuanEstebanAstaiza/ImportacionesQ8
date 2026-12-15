@@ -405,8 +405,13 @@ class TestLegalPlaceholders:
         response = client.get("/legal/politica-pagos-reembolsos")
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
-        assert data["version"] == "1.0"
+        assert data["version"] == "2.0"
         assert data["url"].endswith("/politica-de-pagos")
+
+    def test_politica_cookies(self, client):
+        response = client.get("/legal/politica-cookies")
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json()["url"].endswith("/politica-de-cookies")
 
 
 class TestHealthCheck:

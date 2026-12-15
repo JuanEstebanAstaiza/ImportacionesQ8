@@ -12,6 +12,8 @@ export interface Quote {
   importadorId?: string | null;
   mode: QuoteMode;
   status: QuoteStatus;
+  /** La operación que salió de esta solicitud ya se cerró. */
+  operacionCerrada?: boolean;
   updatedAt: string;
   country: string;
   productLine: string;

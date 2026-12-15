@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from models.chat import ConversacionChat, TipoConversacion
 from models.usuario import ROLES_EQUIPO, ROLES_PLATAFORMA, Usuario
+from services import permisos_empresa
 
 
 def es_equipo_plataforma(rol: str) -> bool:
@@ -129,12 +130,11 @@ def puede_acceder(
     current_user: dict,
     db: Optional[Session] = None,
 ) -> bool:
-    """Solo el solicitante y el usuario de la empresa (dueño o asesor asignado)
-    de esa conversación pueden leer/escribir mensajes en ella (evita IDOR entre
-    conversaciones de otros clientes/empresas).
+    """El comprador y las personas de la importadora cuyo rol incluye el chat
+    (administrador, cotizador, operaciones), sin importar a quién esté asignada.
 
-    Sin `db` no se puede comprobar que un asesor sea de la misma empresa que la
-    cuenta dueña, así que ese caso se deniega: es el lado seguro.
+    Sin `db` no se puede comprobar que la conversación sea de la misma empresa,
+    así que ese caso se deniega: es el lado seguro.
     """
     user_id = current_user["user_id"]
     rol = current_user["rol"]
@@ -174,13 +174,11 @@ def puede_acceder(
 
     if rol == "solicitante":
         return conversacion.solicitante_id == user_id
-    if rol == "asesor":
-        return conversacion.importador_usuario_id == user_id
-    if rol == "importador":
+    if rol in permisos_empresa.ROLES_USUARIO_EMPRESA:
+        if not permisos_empresa.puede(current_user, "chat"):
+            return False
         if conversacion.importador_usuario_id == user_id:
             return True
-        # El dueño supervisa las conversaciones de sus asesores: sin esto, un
-        # asesor desactivado dejaba el hilo ilegible para toda la empresa.
         importador_id = current_user.get("importador_id")
         if db is None or not importador_id:
             return False

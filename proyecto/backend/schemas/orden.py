@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field
 from typing import Optional, List, Literal
-from datetime import datetime
+from datetime import date, datetime
 
 class EstadoOrdenItem(BaseModel):
     id: str
@@ -8,6 +8,8 @@ class EstadoOrdenItem(BaseModel):
     estado_anterior: Optional[str]
     estado_nuevo: str
     fecha_cambio: datetime
+    # Quién lo hizo; solo del lado de la importadora.
+    por: Optional[str] = None
 
     model_config = {"from_attributes": True}
 
@@ -17,6 +19,8 @@ class DocumentoOrdenItem(BaseModel):
     nombre: str
     url: str
     tipo: str  # "factura_proforma", "factura_comercial", "packing_list", "comprobante_pago"
+    por: Optional[str] = None
+    fecha: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
 
@@ -37,7 +41,7 @@ class RecepcionOrden(BaseModel):
     novedad_abierta: bool = False
     puede_confirmar: bool = False
     puede_reportar: bool = False
-    # Qué falta para que se cierre sola (factura o recibido), si está entregada.
+    # Qué sigue para cerrarla (el recibido o la factura), si está entregada.
     falta_para_cerrar: Optional[str] = None
 
 
@@ -49,6 +53,37 @@ class ClienteOrden(BaseModel):
     email: Optional[str] = None
     telefono: Optional[str] = None
     whatsapp: Optional[str] = None
+
+
+class ArchivoFactura(BaseModel):
+    id: str
+    nombre: str
+    extension: Optional[str] = None
+    url: str
+
+
+class FacturaOperacion(BaseModel):
+    """Tarjeta «Factura de la operación»: ver services/factura_orden.py."""
+    archivo: Optional[ArchivoFactura] = None
+    numero: Optional[str] = None
+    valor_cop: Optional[int] = None
+    fecha_emision: Optional[date] = None
+    subida_en: Optional[datetime] = None
+    subida_por: Optional[str] = None
+    total_operacion_cop: Optional[int] = None
+    # La emisión va entre este día (creación de la operación) y hoy.
+    fecha_minima: date
+    puede_cerrar: bool = False
+
+
+class AdjuntarFacturaRequest(BaseModel):
+    archivo_id: str
+
+
+class CerrarOperacionRequest(BaseModel):
+    numero: str = Field(..., max_length=100)
+    valor_cop: int = Field(..., gt=0, le=1_000_000_000_000)
+    fecha_emision: date
 
 
 class OrdenResponse(BaseModel):
@@ -76,6 +111,10 @@ class OrdenResponse(BaseModel):
     recepcion: Optional[RecepcionOrden] = None
     # Solo para la importadora (y el equipo de Zarpi): el comprador no se ve a sí mismo.
     cliente: Optional[ClienteOrden] = None
+    # Solo en el detalle, desde «Entregado»; el comprador la recibe al cerrar.
+    factura: Optional[FacturaOperacion] = None
+    cerrada_en: Optional[datetime] = None
+    cerrada_por: Optional[str] = None
     historial_estados: List[EstadoOrdenItem]
     documentos_adjuntos: List[DocumentoOrdenItem]
 
@@ -101,7 +140,9 @@ class SoporteEtapaOrdenCreate(BaseModel):
     archivo_id: str
     estado: Literal[
         "en_produccion", "transito_internacional", "aduana_nacionalizacion",
-        "bodega_local", "entregado", "cerrada",
+        "bodega_local", "entregado",
+        # Siempre 409: la factura va por POST /ordenes/{id}/factura.
+        "cerrada",
     ]
 
 class RechazoComprobanteOrden(BaseModel):

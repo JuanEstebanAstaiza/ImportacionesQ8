@@ -19,7 +19,7 @@ const loginSchema = z.object({
 });
 
 export type LoginFormValues = z.infer<typeof loginSchema> & { rol?: BackendAuthRole };
-export type PortalRole = "solicitante" | "importadora" | "asesor" | "maquiladora";
+export type PortalRole = "solicitante" | "importadora" | "maquiladora";
 
 interface LoginFormProps {
   onSubmit: (values: LoginFormValues) => void;

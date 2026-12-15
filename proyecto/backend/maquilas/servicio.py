@@ -35,6 +35,7 @@ from maquilas.identidad import membresia, requerir_maquiladora_id
 from models.otp import PropositoOtp
 from models.usuario import Usuario
 from schemas.auth import RegistroPendienteResponse
+from services.documentos_legales import registrar_consentimientos
 from utils.security import hash_password
 
 logger = logging.getLogger("importacionesq8")
@@ -241,7 +242,8 @@ def _crear_cuenta(
     return usuario, doc
 
 
-def registrar(db: Database, sql: Session, datos: RegistroMaquilaEntrada) -> RegistroPendienteResponse:
+def registrar(db: Database, sql: Session, datos: RegistroMaquilaEntrada, *,
+              ip_address: Optional[str] = None, user_agent: Optional[str] = None) -> RegistroPendienteResponse:
     """Registro público: la cuenta queda sin verificar hasta que confirme el código del correo."""
     from services import modulos
     from services.otp_service import emitir_otp
@@ -253,6 +255,9 @@ def registrar(db: Database, sql: Session, datos: RegistroMaquilaEntrada) -> Regi
     usuario, _ = _crear_cuenta(db, sql, empresa=datos.empresa, representante=datos.representante,
                                fabricacion=datos.fabricacion, email_verificado=auto,
                                acepto_politica=datos.acepto_politica_datos, creado_por=None)
+    registrar_consentimientos(sql, usuario.id, terminos=datos.acepto_terminos, datos=datos.acepto_politica_datos,
+                              promociones=datos.acepto_promociones, ip_address=ip_address, user_agent=user_agent)
+    sql.commit()
     enviado = True if auto else emitir_otp(sql, usuario, PropositoOtp.verificacion_email.value).enviado
     avisos.avisar(sql, avisos.usuarios_del_equipo(sql), tipo="maquila_registrada",
                   titulo="Nueva maquiladora registrada",

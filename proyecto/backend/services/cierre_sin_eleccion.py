@@ -72,15 +72,9 @@ def fechas_cierre(db: Session, cotizacion: Cotizacion) -> Optional[Tuple[datetim
 
 
 def _cuentas_de_empresa(db: Session, importador_id: Optional[str]):
-    from models.usuario import Usuario
+    from services.permisos_empresa import cuentas_con
 
-    if not importador_id:
-        return []
-    return db.query(Usuario).filter(
-        Usuario.importador_id == str(importador_id),
-        Usuario.rol.in_(("importador", "asesor")),
-        Usuario.activo.is_(True),
-    ).all()
+    return cuentas_con(db, importador_id, "propuestas")
 
 
 def cerrar(

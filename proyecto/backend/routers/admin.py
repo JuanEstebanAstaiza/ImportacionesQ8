@@ -74,6 +74,8 @@ from services.certificacion_service import (
     puntaje_de,
 )
 from services.altas_importadores import decidir_alta, listar_altas_admin
+from services.permisos_empresa import cuenta_duena
+from services.session_service import invalidar_sesiones_usuario
 from utils.dependencies import get_db, require_rol, require_rol_in
 
 # Lo que el equipo de atención al cliente comparte con la administración: la
@@ -113,10 +115,7 @@ async def listar_altas_importadores(
                 "importador_id": str(empresa.id),
                 "nombre_empresa": empresa.nombre_empresa,
                 "nit": empresa.nit,
-                "email_representante": db.query(Usuario.email).filter(
-                    Usuario.importador_id == empresa.id,
-                    Usuario.rol == "importador",
-                ).order_by(Usuario.fecha_creacion.asc()).scalar(),
+                "email_representante": getattr(cuenta_duena(db, empresa.id), "email", None),
                 "estado": "reverificacion",
                 "enviado_a_revision_en": empresa.enviado_a_revision_en,
                 "plazo_revision_hasta": expediente["plazo_revision_hasta"],
@@ -819,9 +818,7 @@ async def verificar_importador(
     # Correo directo a la empresa: sale de admin@.
     from services.notificacion_service import notificar
 
-    dueño = db.query(Usuario).filter(
-        Usuario.importador_id == importador.id, Usuario.rol == "importador"
-    ).first()
+    dueño = cuenta_duena(db, importador.id)
     if dueño:
         notificar(
             db,
@@ -879,9 +876,7 @@ async def retirar_verificacion_importador(
     # peor que no enterarse.
     from services.notificacion_service import notificar
 
-    dueño = db.query(Usuario).filter(
-        Usuario.importador_id == importador.id, Usuario.rol == "importador"
-    ).first()
+    dueño = cuenta_duena(db, importador.id)
     if dueño:
         notificar(
             db,
@@ -1039,6 +1034,14 @@ async def actualizar_estado_usuario(
     if not usuario:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
 
+    if usuario.activo and not datos.activo:
+        # Corta también las sesiones, el chat y los avisos que tenga abiertos.
+        invalidar_sesiones_usuario(db, usuario)
+        usuario.desactivado_en = datetime.utcnow()
+        usuario.desactivado_por = str(current_user["user_id"])
+    elif datos.activo:
+        usuario.desactivado_en = None
+        usuario.desactivado_por = None
     usuario.activo = datos.activo
     db.commit()
     db.refresh(usuario)
@@ -1392,7 +1395,7 @@ async def resolver_recreacion(
         orden.fecha_actualizacion = datetime.utcnow()
         db.add(HistorialEstadosOrden(
             orden_id=orden.id, estado_anterior=orden_previo, estado_nuevo=EstadoOrden.cancelada.value,
-            fecha_cambio=datetime.utcnow(),
+            fecha_cambio=datetime.utcnow(), usuario_id=str(current_user["user_id"]),
         ))
         evento_pedido(db, orden, estado_anterior=orden_previo, estado_nuevo=EstadoOrden.cancelada.value,
                       usuario=current_user)

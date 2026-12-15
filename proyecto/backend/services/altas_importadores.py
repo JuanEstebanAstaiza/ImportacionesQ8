@@ -11,6 +11,7 @@ from models.importador import Importador
 from models.registro import DocumentoExpedienteImportador, RevisionAltaImportador
 from models.usuario import Usuario
 from services import parametros_importacion
+from services.permisos_empresa import administradores_de, cuenta_duena
 from utils.dias_habiles import fin_dias_habiles
 
 
@@ -294,19 +295,19 @@ def enviar_a_revision(db: Session, importador: Importador, usuario_id: str) -> d
 def listar_altas_admin(db: Session, estado: Optional[str] = None) -> list[dict]:
     from services import cuenta_registrada
 
-    consulta = db.query(Importador).join(
-        Usuario,
-        (Usuario.importador_id == Importador.id) & (Usuario.rol == "importador"),
-    ).filter(Importador.estado_expediente != "verificada")
+    # Sin join: una empresa con dos administradores saldría dos veces.
+    con_cuenta = db.query(Usuario.importador_id).filter(
+        Usuario.rol == "importador", Usuario.importador_id.isnot(None),
+    )
+    consulta = db.query(Importador).filter(
+        Importador.id.in_(con_cuenta), Importador.estado_expediente != "verificada",
+    )
     if estado:
         consulta = consulta.filter(Importador.estado_expediente == estado)
     empresas = consulta.order_by(Importador.enviado_a_revision_en.asc(), Importador.fecha_registro.asc()).limit(300).all()
     resultados = []
     for empresa in empresas:
-        dueño = db.query(Usuario).filter(
-            Usuario.importador_id == empresa.id,
-            Usuario.rol == "importador",
-        ).order_by(Usuario.fecha_creacion.asc()).first()
+        dueño = cuenta_duena(db, empresa.id)
         expediente = construir_expediente(db, empresa)
         resultados.append({
             "importador_id": str(empresa.id),
@@ -394,12 +395,7 @@ def decidir_alta(
     ))
     from services.notificacion_service import notificar
 
-    duenos = db.query(Usuario).filter(
-        Usuario.importador_id == importador.id,
-        Usuario.rol == "importador",
-        Usuario.activo.is_(True),
-    ).all()
-    for dueno in duenos:
+    for dueno in administradores_de(db, importador.id):
         if decision == "aprobar":
             titulo = "Tu empresa fue verificada"
             mensaje = f"{importador.nombre_empresa} ya puede recibir solicitudes en Zarpi."
@@ -443,11 +439,7 @@ def notificar_reverificacion_si_corresponde(db: Session, importador: Importador)
         or importador.aviso_reverificacion_en is not None
     ):
         return
-    dueños = db.query(Usuario).filter(
-        Usuario.importador_id == importador.id,
-        Usuario.rol == "importador",
-        Usuario.activo.is_(True),
-    ).all()
+    dueños = administradores_de(db, importador.id)
     from services.notificacion_service import notificar
 
     for dueño in dueños:

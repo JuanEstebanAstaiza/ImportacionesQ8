@@ -143,19 +143,32 @@ async def _usuario_del_stream(
     ticket: Optional[str],
     credentials: Optional[HTTPAuthorizationCredentials],
     db: Session,
-) -> str:
+) -> tuple[str, int]:
+    """Quién abre el stream y la versión de su sesión."""
     if ticket:
         consumido = consumir_ticket_ws(ticket)
         if not consumido or consumido[1] != _DESTINO_TICKET_STREAM:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Ticket inválido o expirado")
         from models.usuario import Usuario
 
-        activo = db.query(Usuario.id).filter(Usuario.id == consumido[0], Usuario.activo.is_(True)).first()
+        activo = db.query(Usuario.session_version).filter(
+            Usuario.id == consumido[0], Usuario.activo.is_(True)
+        ).first()
         if not activo:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuario inactivo")
-        return consumido[0]
+        return consumido[0], activo.session_version
     usuario = await get_current_user(credentials, db)
-    return usuario["user_id"]
+    return usuario["user_id"], usuario["session_version"]
+
+
+def _sesion_vigente(db: Session, usuario_id: str, version: int) -> bool:
+    """Desactivar a alguien (o cerrar sus sesiones) corta también el stream que ya tenía abierto."""
+    from models.usuario import Usuario
+
+    fila = db.query(Usuario.activo, Usuario.session_version).filter(Usuario.id == usuario_id).first()
+    # Devuelve la conexión al pool: el stream dura lo que la persona tenga la app abierta.
+    db.rollback()
+    return bool(fila and fila.activo and fila.session_version == version)
 
 
 async def _eventos_memoria(request: Request, usuario_id: str) -> AsyncIterator[str]:
@@ -208,7 +221,7 @@ async def stream_notificaciones(
 
     Auth: `?ticket=` (para `EventSource`) o header `Authorization: Bearer`.
     """
-    usuario_id = await _usuario_del_stream(ticket, credentials, db)
+    usuario_id, version_sesion = await _usuario_del_stream(ticket, credentials, db)
     # La conexión dura lo que el usuario tenga la app abierta: cerrar la
     # transacción de lectura devuelve la conexión al pool mientras tanto.
     db.rollback()
@@ -222,7 +235,10 @@ async def stream_notificaciones(
                 fuente = _eventos_redis
             except Exception:
                 logger.warning("Redis no disponible; stream de notificaciones en memoria")
+        # Cada aviso y cada latido (25 s) comprueban que la sesión siga viva.
         async for evento in fuente(request, usuario_id):
+            if not _sesion_vigente(db, usuario_id, version_sesion):
+                return
             yield evento
 
     return StreamingResponse(

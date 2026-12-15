@@ -1,0 +1,277 @@
+[
+ {
+  "titulo": "Objeto",
+  "bloques": [
+   "Esta Política informa de manera clara cómo ZARPI S.A.S. (en adelante, “ZARPI”) recolecta, usa, almacena, consulta, comparte, transmite, conserva y suprime los datos personales obtenidos a través de su sitio web, plataforma, módulos, formularios y demás canales. También explica los derechos de los titulares y los mecanismos dispuestos para ejercerlos.",
+   "La Política resume y desarrolla públicamente las reglas previstas en el Manual de Tratamiento de Datos Personales de ZARPI y se aplica junto con los avisos de privacidad, autorizaciones, términos y condiciones, reglas de cada módulo y contratos que regulen una relación específica."
+  ]
+ },
+ {
+  "titulo": "Responsable del tratamiento",
+  "bloques": [
+   "El responsable del tratamiento es ZARPI S.A.S., identificada con NIT 902.106.417-6, con domicilio y dirección informada en la Carrera 39 No. 5B-100, Cali, Valle del Cauca, Colombia.",
+   "Los canales oficiales para asuntos de privacidad y ejercicio de derechos son:",
+   [
+    "Correo electrónico: contacto@zarpi.co.",
+    "Teléfono y WhatsApp: +57 302 373 5025.",
+    "Sitio web: https://zarpi.co/."
+   ],
+   "Esta Política se expide en cumplimiento del artículo 15 de la Constitución Política, la Ley 1581 de 2012, el Decreto 1074 de 2015, la Ley 2300 de 2023 cuando resulte aplicable, el Título V de la Circular Única de la Superintendencia de Industria y Comercio y las normas que las modifiquen, adicionen o sustituyan."
+  ]
+ },
+ {
+  "titulo": "Alcance y servicios de Zarpi",
+  "bloques": [
+   "ZARPI desarrolla un ecosistema tecnológico compuesto por diferentes módulos, servicios y funcionalidades. Esta Política es única para todo el sistema y se aplica aunque la disponibilidad, fecha de lanzamiento o modalidad de acceso de cada módulo pueda variar.",
+   "El ecosistema comprende:",
+   [
+    "Zarpi Importa, para publicar solicitudes de importación, recibir propuestas de empresas importadoras, compararlas, seleccionar una alternativa y documentar el seguimiento de la operación.",
+    "Liquidaciones, para publicar, consultar y negociar lotes, inventarios o mercancías disponibles para comercialización.",
+    "Zarpi Mayorista, para facilitar operaciones de compra y venta de productos o mercancías al por mayor.",
+    "Zarpi Maquila, para presentar solicitudes de fabricación o desarrollo de productos y conectarlas con maquilas, fabricantes o proveedores compatibles.",
+    "Tendencias, para presentar contenidos, referencias, productos, análisis y oportunidades comerciales.",
+    "Reto, para gestionar actividades, postulaciones, contenidos, evaluaciones, productos aprobados, reconocimientos y premios.",
+    "Cursos, para ofrecer contenidos formativos, materiales, evaluaciones, seguimiento de avance y asistencia.",
+    "Programa VIP, para prestar acompañamiento, orientación, programación de sesiones y seguimiento especializado."
+   ],
+   "Algunos módulos podrán encontrarse habilitados, en prueba, desarrollo, acceso restringido, lista de espera, preinscripción, suspensión temporal o preparación para lanzamiento. Cuando un servicio aún no esté disponible, ZARPI solo tratará los datos necesarios para responder solicitudes de información, administrar registros de interés, realizar pruebas controladas o enviar el aviso de apertura solicitado por el titular.",
+   "La mera inclusión de un módulo en esta Política no autoriza la recolección anticipada de datos excesivos. El tratamiento específico comenzará cuando el titular interactúe con el respectivo servicio o canal y reciba información sobre las finalidades aplicables."
+  ]
+ },
+ {
+  "titulo": "Personas a quienes se aplica",
+  "bloques": [
+   "Esta Política se aplica a los datos personales de:",
+   [
+    "Visitantes del sitio web y de las páginas asociadas a ZARPI.",
+    "Usuarios registrados, compradores y solicitantes de cotizaciones.",
+    "Empresas importadoras, vendedores, mayoristas, fabricantes, maquilas y sus representantes, asesores o usuarios autorizados.",
+    "Personas inscritas en listas de espera, formularios, eventos, ferias o actividades comerciales.",
+    "Participantes del Reto, alumnos de cursos y usuarios del Programa VIP.",
+    "Personas que se comuniquen por correo, WhatsApp, llamadas, redes sociales o canales de soporte.",
+    "Empleados, aspirantes, contratistas, proveedores, asesores, aliados, accionistas y demás personas relacionadas con ZARPI."
+   ]
+  ]
+ },
+ {
+  "titulo": "Datos personales que puede tratar Zarpi",
+  "bloques": [
+   {
+    "subtitulo": "5.1. Visitantes y datos técnicos"
+   },
+   "ZARPI puede tratar la dirección IP, tipo de navegador y dispositivo, sistema operativo, páginas consultadas, fecha y hora de acceso, eventos de seguridad, errores técnicos, identificadores de sesión y preferencias almacenadas en el navegador.",
+   {
+    "subtitulo": "5.2. Compradores y solicitantes"
+   },
+   "Puede tratar nombres, apellidos, correo, teléfono, ciudad, país, razón social, NIT cuando corresponda, nombre y tipo de negocio, experiencia comercial declarada y demás datos necesarios para crear y administrar la cuenta.",
+   "En las solicitudes podrán incluirse producto, cantidades, especificaciones, fotografías, enlaces, referencias, presupuesto, precio objetivo, fechas, ciudad de entrega, datos del proveedor, cotizaciones de origen, archivos y demás información proporcionada voluntariamente.",
+   {
+    "subtitulo": "5.3. Empresas y usuarios autorizados"
+   },
+   "Para la vinculación o verificación de empresas importadoras, vendedores, mayoristas, fabricantes o maquilas, ZARPI puede tratar razón social, NIT, RUT, certificado de existencia y representación legal, dirección de notificaciones, certificación de la cuenta registrada, referencias, declaraciones o constancias de importación, seguros y demás documentos razonablemente necesarios.",
+   "Respecto de representantes y usuarios autorizados podrá tratar nombre, documento cuando sea necesario, cargo, correo, teléfono, rol, facultades y actividad realizada dentro de la cuenta.",
+   {
+    "subtitulo": "5.4. Actividad dentro de la plataforma"
+   },
+   "ZARPI puede registrar propuestas, mensajes, preguntas, documentos, acuerdos, estados, aceptaciones, fechas, horas, dirección IP, versión de textos aceptados, evidencias de cada etapa, calificaciones, reclamaciones, soporte, conexiones y demás actividad necesaria para prestar el servicio y conservar evidencia.",
+   {
+    "subtitulo": "5.5. Reto, cursos y Programa VIP"
+   },
+   "En el Reto podrán tratarse nombres, datos de contacto, enlaces, productos postulados o aprobados y datos necesarios para entregar premios. En cursos y Programa VIP podrán tratarse datos de identificación y contacto, acceso, progreso, asistencia, agenda, participación e imagen o voz cuando una sesión sea grabada con la autorización correspondiente.",
+   {
+    "subtitulo": "5.6. Pagos"
+   },
+   "En los pagos de servicios propios de ZARPI podrán tratarse referencia, valor, fecha, estado, medio y resultado de la transacción. Los datos completos de tarjetas, cuentas o credenciales financieras son recibidos y procesados por ePayco, Davipay o la entidad financiera correspondiente y no son almacenados ordinariamente por ZARPI.",
+   "ZARPI no procesa ni custodia, por ese solo hecho, el dinero correspondiente a la compra de mercancías entre los usuarios. Dichos pagos se realizan directamente al importador, vendedor, mayorista, fabricante o contraparte seleccionada.",
+   {
+    "subtitulo": "5.7. Contacto, soporte y marketing"
+   },
+   "ZARPI podrá tratar la información remitida mediante formularios, correo, WhatsApp, redes sociales, llamadas, eventos y canales de soporte, incluida la identificación, contacto, empresa, mensaje, archivos, solicitud y respuesta.",
+   "Cuando exista autorización independiente para marketing, también podrá tratar las preferencias de canal, suscripción, envíos, aperturas o clics técnicamente disponibles, respuestas, bajas y fecha de retiro.",
+   {
+    "subtitulo": "5.8. Relaciones laborales, contractuales y societarias"
+   },
+   "ZARPI podrá tratar hojas de vida, referencias, información contractual, tributaria, bancaria, de seguridad social, desempeño y demás datos necesarios para administrar relaciones con empleados, aspirantes, contratistas, proveedores, asesores, aliados y accionistas."
+  ]
+ },
+ {
+  "titulo": "Datos sensibles, menores, imagen y voz",
+  "bloques": [
+   "Los servicios de ZARPI están dirigidos a personas mayores de edad que actúan en actividades comerciales o empresariales. ZARPI no solicita ordinariamente datos sensibles ni dirige sus servicios a niñas, niños o adolescentes.",
+   "Si excepcionalmente resulta necesario tratar un dato sensible, se informará su carácter facultativo, la finalidad específica y se solicitará autorización explícita, salvo excepción legal. La imagen y la voz obtenidas en grabaciones se tratarán como datos personales; cuando se utilicen para identificar de manera única a una persona podrán tener naturaleza biométrica y sensible.",
+   "Las grabaciones de cursos, sesiones o Programa VIP requerirán aviso previo y autorización separada cuando corresponda. La persona que no desee aparecer podrá utilizar las alternativas razonables disponibles cuando la grabación no sea indispensable.",
+   "Los documentos empresariales pueden contener nombres, firmas o identificaciones de terceros. ZARPI limitará su uso a la verificación, contratación, operación, cumplimiento legal y defensa de derechos."
+  ]
+ },
+ {
+  "titulo": "Fuentes y canales de recolección",
+  "bloques": [
+   "Los datos pueden obtenerse por medio del registro, perfiles, formularios, solicitudes, propuestas, chat, documentos, publicaciones y demás funcionalidades de la plataforma; por correo, WhatsApp Business, llamadas, reuniones, redes sociales, encuestas, ferias o eventos; mediante contratos, facturas, procesos de selección y formularios de vinculación; a través de registros técnicos necesarios para operar y proteger el servicio; y de fuentes públicas, autoridades, cámaras de comercio, listas restrictivas, referencias autorizadas o terceros legitimados."
+  ]
+ },
+ {
+  "titulo": "Finalidades del tratamiento",
+  "bloques": [
+   {
+    "subtitulo": "8.1. Finalidades comunes"
+   },
+   "ZARPI podrá tratar los datos para:",
+   [
+    "Crear, administrar, autenticar, recuperar y proteger cuentas.",
+    "Prestar los servicios solicitados, recibir y organizar información, permitir propuestas, mensajes, conexiones y seguimiento, y documentar las etapas de cada relación.",
+    "Verificar identidad, representación, existencia, experiencia e idoneidad empresarial y prevenir suplantación, fraude, abuso, lavado de activos u otras conductas ilícitas, cuando resulte pertinente y proporcional.",
+    "Procesar pagos de servicios propios de ZARPI, conciliar transacciones, facturar y gestionar cancelaciones, reversiones o reembolsos.",
+    "Atender consultas, peticiones, quejas, reclamos, garantías relacionadas con los servicios de ZARPI, soporte, incidentes y derechos de datos personales.",
+    "Enviar notificaciones indispensables sobre propuestas, mensajes, vencimientos, estados, facturación, seguridad, soporte y cambios contractuales.",
+    "Administrar relaciones laborales, contractuales, societarias, comerciales y con proveedores.",
+    "Cumplir obligaciones legales, contables, tributarias, regulatorias y judiciales y atender autoridades.",
+    "Ejercer o defender los derechos de ZARPI y conservar evidencia de las operaciones.",
+    "Elaborar estadísticas agregadas o anonimizadas para seguridad, medición, planeación y mejora del servicio."
+   ],
+   {
+    "subtitulo": "8.2. Finalidades específicas por módulo"
+   },
+   "En Zarpi Importa, los datos se utilizan para revisar y publicar solicitudes, dirigirlas a empresas compatibles, recibir y comparar propuestas, permitir conversaciones con controles de contacto, documentar acuerdos y etapas, habilitar conexiones y calcular la remuneración aplicable.",
+   "En Liquidaciones y Zarpi Mayorista, se utilizan para revisar y publicar ofertas o lotes, mostrarlos a compradores, permitir manifestaciones de interés, conectar vendedor y comprador, documentar el cierre y calcular la remuneración correspondiente.",
+   "En Zarpi Maquila, se utilizan para enviar especificaciones a fabricantes compatibles, recibir propuestas, gestionar muestras, aprobaciones, producción, entrega y compromisos de confidencialidad.",
+   "En Tendencias y Reto, se utilizan para mostrar contenidos o referencias, recibir enlaces y postulaciones, evaluar productos, publicar aquellos aprobados, reconocer a los participantes y gestionar premios.",
+   "En cursos y Programa VIP, se utilizan para administrar acceso, contenidos, progreso, asistencia, agenda, sesiones y acompañamiento."
+  ]
+ },
+ {
+  "titulo": "Circulación de información entre usuarios",
+  "bloques": [
+   {
+    "subtitulo": "9.1. Antes de la conexión"
+   },
+   "Antes de que las partes confirmen una conexión, ZARPI aplicará medidas de minimización. La contraparte podrá conocer la información comercial necesaria para evaluar la solicitud, oferta, lote, producto o servicio, pero no deberá recibir el nombre completo, correo, teléfono, dirección ni otros datos que permitan contactar directamente al titular.",
+   "Los mensajes podrán ser moderados o filtrados para impedir el intercambio prematuro de teléfonos, correos, enlaces, usuarios de redes sociales o archivos que permitan eludir el flujo de la plataforma. Cada empresa verá únicamente las solicitudes que le hayan sido asignadas y sus propias propuestas.",
+   {
+    "subtitulo": "9.2. Después de la conexión"
+   },
+   "Cuando las partes acepten relacionarse, ZARPI podrá entregar recíprocamente el nombre, empresa, correo, teléfono y, cuando sea necesario para contratar, facturar, pagar, producir, entregar o ejecutar la operación, dirección, NIT o documento de identificación.",
+   "Después de la entrega, cada contraparte actuará como responsable independiente respecto de los datos que use para negociar, contratar, fabricar, ejecutar, facturar, cobrar, entregar, atender reclamaciones o cumplir obligaciones legales. No podrá utilizarlos para publicidad no autorizada, venta de bases o negocios ajenos a la relación que originó la conexión."
+  ]
+ },
+ {
+  "titulo": "Proveedores y otros destinatarios",
+  "bloques": [
+   "ZARPI podrá transmitir o comunicar los datos estrictamente necesarios a proveedores tecnológicos, profesionales y operativos que deberán actuar bajo obligaciones de confidencialidad, seguridad y finalidad limitada.",
+   "DigitalOcean podrá ser utilizado para el alojamiento de la plataforma, bases de datos, registros técnicos y copias de seguridad. Google Workspace podrá tratar información asociada al correo corporativo y documentos internos. Resend podrá tratar nombres, correos y metadatos necesarios para enviar comunicaciones automáticas y transaccionales.",
+   "ePayco, Davipay y las entidades financieras correspondientes podrán tratar los datos necesarios para procesar pagos de servicios propios de ZARPI. Meta y WhatsApp Business podrán tratar números telefónicos, perfiles visibles, mensajes, archivos y metadatos remitidos por el titular para atención y soporte.",
+   "También podrán acceder, dentro de los límites de su función, desarrolladores, proveedores de soporte y seguridad, abogados, contadores, revisores, consultores y demás asesores sujetos a reserva. ZARPI podrá entregar información a autoridades administrativas o judiciales mediante requerimiento válido y, bajo medidas de confidencialidad, a compradores, inversionistas o sucesores en una reorganización empresarial.",
+   "ZARPI no vende ni alquila datos personales. Antes de habilitar nuevos servicios de analítica, traducción, inteligencia artificial, videoconferencia, mapas, píxeles o publicidad, deberá evaluar su necesidad, los datos involucrados, finalidad, proveedor, ubicación, retención, subencargados y mecanismo de autorización."
+  ]
+ },
+ {
+  "titulo": "Transferencias y transmisiones internacionales",
+  "bloques": [
+   "Algunos proveedores pueden almacenar o procesar información fuera de Colombia. Cuando actúen por cuenta de ZARPI, la operación se sujetará a un contrato u otro instrumento que regule las instrucciones, confidencialidad, seguridad, subencargados, atención de derechos, incidentes y devolución o supresión de la información.",
+   "Cuando los datos se entreguen a otro responsable ubicado en el exterior, ZARPI verificará que exista un nivel adecuado de protección, una excepción legal, autorización cuando resulte procedente o una declaración de conformidad emitida por la Superintendencia de Industria y Comercio. La aceptación general de esta Política no reemplaza las exigencias aplicables a las transferencias internacionales."
+  ]
+ },
+ {
+  "titulo": "Comunicaciones de servicio y marketing",
+  "bloques": [
+   "Los mensajes necesarios para verificar una cuenta, gestionar solicitudes o propuestas, informar vencimientos, estados, facturación, seguridad, soporte, derechos o reclamaciones hacen parte del servicio y no se consideran publicidad.",
+   "La publicidad, promociones, contenidos, novedades y comunicaciones comerciales por correo, WhatsApp u otros canales requerirán una autorización separada, previa, expresa, informada y facultativa. La casilla permanecerá desmarcada por defecto.",
+   "El titular podrá retirar la autorización mediante el enlace de baja, su perfil, contacto@zarpi.co o el WhatsApp +57 302 373 5025. El retiro no afectará la cuenta ni los mensajes indispensables. ZARPI respetará las preferencias de canal, los horarios legalmente aplicables y conservará un registro mínimo de exclusión para impedir nuevos envíos comerciales."
+  ]
+ },
+ {
+  "titulo": "Decisiones y controles automatizados",
+  "bloques": [
+   "La plataforma puede aplicar controles automáticos para detectar o bloquear datos de contacto antes de la conexión, calcular plazos, vencer solicitudes, asignar estados, construir métricas y advertir riesgos de seguridad.",
+   "Cuando una medida automatizada produzca efectos significativos, el titular podrá pedir una explicación y revisión humana. La incorporación futura de inteligencia artificial, traducción automática u otras herramientas que procesen datos personales será evaluada e informada antes de su activación."
+  ]
+ },
+ {
+  "titulo": "Cookies, almacenamiento local y tecnologías similares",
+  "bloques": [
+   {
+    "subtitulo": "14.1. Qué son y para qué se utilizan"
+   },
+   "Las cookies, el almacenamiento local, los identificadores de sesión, píxeles, etiquetas y tecnologías similares permiten guardar o consultar información en el navegador o dispositivo del usuario. Cuando esta información permite identificar directa o indirectamente a una persona, será tratada como dato personal.",
+   {
+    "subtitulo": "14.2. Tecnologías necesarias y de preferencias"
+   },
+   "ZARPI puede utilizar identificadores o tokens para autenticar al usuario, mantener la sesión, proteger la cuenta, prevenir fraude, recordar temporalmente formularios y conservar las decisiones adoptadas sobre cookies. Estas tecnologías son necesarias para prestar y proteger el servicio y no se usarán para publicidad.",
+   "También puede utilizar almacenamiento local para recordar preferencias como el tema claro u oscuro, idioma, visualización o estado del menú. El usuario podrá eliminar estas preferencias; la plataforma funcionará con valores predeterminados, aunque algunas configuraciones deberán seleccionarse nuevamente.",
+   {
+    "subtitulo": "14.3. Analítica, publicidad y seguimiento"
+   },
+   "De acuerdo con la información actualmente disponible, ZARPI no utiliza cookies de publicidad ni tecnologías de seguimiento de terceros para crear perfiles publicitarios, y no considera habilitada analítica individual salvo que el inventario técnico vigente indique lo contrario.",
+   "Si se incorporan herramientas de medición, publicidad, píxeles o seguimiento que permitan identificar al usuario o dispositivo, se informarán el proveedor, los datos, finalidad, duración y países de procesamiento, y permanecerán desactivadas hasta obtener la autorización correspondiente. La negativa no impedirá utilizar las funcionalidades esenciales.",
+   {
+    "subtitulo": "14.4. Contenidos de terceros"
+   },
+   "Tendencias, Reto, cursos, Programa VIP y otros módulos podrán incorporar videos, mapas, publicaciones o formularios externos. Al cargarlos, el proveedor puede recibir la dirección IP, navegador, dispositivo, fecha, hora y página consultada, y puede instalar sus propias cookies.",
+   "ZARPI podrá utilizar un marcador previo que solo cargue el contenido cuando el usuario decida visualizarlo. Cuando el tercero trate la información para sus propios fines, actuará como responsable independiente y aplicará su política de privacidad.",
+   {
+    "subtitulo": "14.5. Gestión de preferencias"
+   },
+   "Cuando se utilicen tecnologías no necesarias, ZARPI habilitará un mecanismo para aceptar, rechazar o seleccionar categorías con facilidad equivalente. Las opciones no necesarias permanecerán desactivadas hasta que el usuario manifieste su elección y no se utilizarán casillas preseleccionadas ni diseños que dificulten el rechazo.",
+   "El usuario podrá modificar su decisión desde la opción “Preferencias de cookies” o mecanismo equivalente. También podrá eliminar o bloquear cookies desde el navegador, aunque esto puede cerrar la sesión, borrar preferencias o impedir algunas funciones.",
+   "ZARPI conservará las cookies únicamente durante el tiempo necesario para su finalidad, mantendrá un inventario técnico actualizado y solicitará una nueva elección cuando cambien sustancialmente las finalidades, categorías o proveedores."
+  ]
+ },
+ {
+  "titulo": "Autorización y prueba",
+  "bloques": [
+   "ZARPI solicitará autorización previa, expresa e informada cuando sea exigible. Antes de recolectar los datos informará la identidad del responsable, las finalidades, los destinatarios relevantes, los derechos y canales de atención.",
+   "La autorización necesaria para crear una cuenta o prestar un servicio será independiente de las autorizaciones facultativas para marketing, grabaciones o cookies no necesarias. Ninguna casilla facultativa deberá estar seleccionada de manera predeterminada.",
+   "ZARPI conservará prueba de la autorización, incluyendo la identidad o identificador, texto y versión aceptada, fecha, hora, canal, dirección IP cuando aplique, estado de cada casilla y datos del retiro. Cuando la autorización se obtenga por WhatsApp, conservará el mensaje afirmativo o registro equivalente.",
+   "Quien suministre datos de representantes, usuarios autorizados, empleados, proveedores o terceros declara contar con autorización o base jurídica para comunicarlos y haberles informado la finalidad correspondiente."
+  ]
+ },
+ {
+  "titulo": "Derechos del titular",
+  "bloques": [
+   "El titular podrá:",
+   [
+    "Conocer, acceder, actualizar y rectificar sus datos.",
+    "Solicitar prueba de la autorización otorgada.",
+    "Ser informado sobre el uso dado a sus datos y sus destinatarios cuando legalmente proceda.",
+    "Presentar consultas, reclamos y solicitudes de corrección, actualización, supresión o revocación.",
+    "Revocar la autorización o solicitar la supresión cuando proceda y no exista un deber legal o contractual de conservación.",
+    "Acceder gratuitamente a sus datos personales.",
+    "Presentar queja ante la Superintendencia de Industria y Comercio después de agotar el trámite ante ZARPI.",
+    "Solicitar revisión humana de una decisión automatizada que produzca efectos significativos."
+   ]
+  ]
+ },
+ {
+  "titulo": "Procedimiento para consultas y reclamos",
+  "bloques": [
+   "Las solicitudes podrán presentarse a contacto@zarpi.co, por la sección de ayuda, por los canales habilitados o por escrito en la dirección informada. Deben incluir nombre e identificación del titular, datos de contacto, descripción de la solicitud, documentos de soporte y, cuando actúe un tercero, prueba de representación.",
+   "Consultas: se responderán dentro de los diez (10) días hábiles siguientes a su recibo. Si no es posible, ZARPI informará la causa y la nueva fecha, que no podrá superar cinco (5) días hábiles adicionales.",
+   "Reclamos: se responderán dentro de los quince (15) días hábiles siguientes a su recibo. Si no es posible, ZARPI informará la causa y la nueva fecha, que no podrá superar ocho (8) días hábiles adicionales.",
+   "Si el reclamo está incompleto, ZARPI requerirá su corrección dentro de los cinco (5) días siguientes a su recibo. Si transcurren dos (2) meses sin respuesta, se entenderá desistido. Si ZARPI no es competente, trasladará el reclamo dentro de dos (2) días hábiles e informará al interesado. Recibido un reclamo completo, incluirá la leyenda “reclamo en trámite” en la base correspondiente dentro de los dos (2) días hábiles siguientes y hasta que se decida.",
+   "La supresión o revocatoria no procederá mientras exista un deber legal o contractual de conservación, una operación o reclamación en curso o la necesidad de conservar evidencia para ejercer o defender derechos."
+  ]
+ },
+ {
+  "titulo": "Seguridad e incidentes",
+  "bloques": [
+   "ZARPI aplicará medidas técnicas, humanas, administrativas y contractuales proporcionales al riesgo, que podrán incluir protección de credenciales, cifrado en tránsito, control de acceso por rol, registros de eventos, copias de seguridad, gestión de vulnerabilidades, restricción de exportaciones, capacitación y compromisos de confidencialidad.",
+   "Si ocurre un incidente, ZARPI lo contendrá, preservará evidencia, identificará la información y titulares afectados, evaluará el riesgo, corregirá la causa y documentará las decisiones. Cuando resulte exigible, reportará el incidente a la Superintendencia de Industria y Comercio dentro de los quince (15) días hábiles siguientes a su detección y conocimiento por el área responsable, e informará a los titulares cuando el nivel de riesgo lo requiera."
+  ]
+ },
+ {
+  "titulo": "Conservación y supresión",
+  "bloques": [
+   "ZARPI conservará los datos durante el tiempo necesario para cumplir la finalidad informada y, posteriormente, por el periodo exigido para atender obligaciones legales, contables, tributarias, contractuales, reclamaciones o defensa.",
+   "Las cuentas y perfiles se conservarán mientras estén activos y podrán cerrarse después de veinticuatro meses de inactividad, previa notificación. Las solicitudes, propuestas, conexiones, acuerdos, evidencias, facturas y soportes relacionados podrán conservarse hasta por diez años o durante el término superior exigido por una controversia u obligación especial.",
+   "Los documentos de verificación empresarial podrán conservarse durante la relación y hasta cinco años después; las PQRS y solicitudes de derechos, hasta cinco años desde su cierre; las grabaciones de programas, durante el programa y hasta doce meses después; y los registros técnicos y de seguridad, hasta doce meses, salvo que deban conservarse por un incidente, fraude o reclamación.",
+   "Los datos para marketing se tratarán hasta que el titular retire su autorización. ZARPI podrá conservar un registro mínimo de exclusión para respetar la baja. Cumplidos los plazos, los datos serán suprimidos, anonimizados o bloqueados de manera segura."
+  ]
+ },
+ {
+  "titulo": "Vigencia y modificaciones",
+  "bloques": [
+   "Esta Política rige desde el 10 de diciembre de 2026 y reemplaza las versiones anteriores publicadas por ZARPI. Las bases de datos permanecerán vigentes mientras ZARPI desarrolle sus actividades y exista una finalidad legítima o un deber de conservación.",
+   "Los cambios sustanciales en la identidad del responsable, finalidades, datos, destinatarios, módulos, tecnologías, transferencias o derechos serán informados antes de aplicarse. Cuando la ley lo exija, ZARPI solicitará una nueva autorización.",
+   "La versión vigente estará disponible en https://zarpi.co/. Las consultas relacionadas con esta Política podrán presentarse a contacto@zarpi.co o al teléfono y WhatsApp +57 302 373 5025."
+  ]
+ }
+]

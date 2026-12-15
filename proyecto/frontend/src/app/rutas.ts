@@ -24,6 +24,7 @@ export type Screen =
   | "policy-data"
   | "policy-terms"
   | "policy-payments"
+  | "policy-cookies"
   | "policy-planes"
   | "planes-inscripcion"
   | "lista-espera"
@@ -47,9 +48,6 @@ export type Screen =
   | "imp-expediente"
   | "imp-advisors"
   | "imp-quotes"
-  | "adv-dashboard"
-  | "adv-available"
-  | "adv-my-quotes"
   | "admin-dashboard"
   | "admin-comisiones"
   | "admin-empresas"
@@ -151,6 +149,7 @@ export const RUTAS: Ruta[] = [
   { screen: "policy-data", path: "/politica-de-datos" },
   { screen: "policy-terms", path: "/terminos" },
   { screen: "policy-payments", path: "/politica-de-pagos" },
+  { screen: "policy-cookies", path: "/politica-de-cookies" },
   { screen: "policy-planes", path: "/condiciones-de-los-planes" },
   // Inscripción a un plan (pública): /planes/inscripcion?plan=importador
   { screen: "planes-inscripcion", path: "/planes/inscripcion" },
@@ -211,16 +210,19 @@ export const RUTAS: Ruta[] = [
   // Empresa importadora
   { screen: "imp-dashboard", path: "/empresa" },
   { screen: "imp-quotes", path: "/empresa/cotizaciones" },
-  { screen: "imp-advisors", path: "/empresa/asesores" },
+  { screen: "imp-advisors", path: "/empresa/equipo" },
   { screen: "imp-profile", path: "/empresa/perfil" },
   { screen: "imp-expediente", path: "/empresa/expediente" },
   { screen: "imp-catalogos", path: "/empresa/catalogos" },
   { screen: "imp-zarpi-account", path: "/empresa/cuenta-zarpi" },
 
-  // Asesor
-  { screen: "adv-dashboard", path: "/asesor" },
-  { screen: "adv-available", path: "/asesor/disponibles" },
-  { screen: "adv-my-quotes", path: "/asesor/cotizaciones" },
+  { screen: "create-response", path: "/empresa/responder", param: "quote" },
+
+  // Direcciones de antes de los roles (correos y enlaces guardados): abren la pantalla de hoy.
+  { screen: "imp-advisors", path: "/empresa/asesores" },
+  { screen: "imp-dashboard", path: "/asesor" },
+  { screen: "imp-quotes", path: "/asesor/disponibles" },
+  { screen: "imp-quotes", path: "/asesor/cotizaciones" },
   { screen: "create-response", path: "/asesor/responder", param: "quote" },
 
   // Administración de la plataforma

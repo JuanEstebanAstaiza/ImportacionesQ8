@@ -18,8 +18,6 @@ export interface DomainActionOptions {
   markConversationRead: (id: string) => void;
   setMiembrosEquipo: (members: BackendMiembroEquipo[]) => void;
   reloadChatData: () => Promise<unknown>;
-  reloadAdvisorAvailableQuotes: (id?: string) => Promise<unknown>;
-  reloadAdvisorAssignedQuotes: (id?: string) => Promise<unknown>;
   reloadRequesterQuotes: () => Promise<unknown>;
   reloadRequesterResponses: () => Promise<unknown>;
   reloadRequesterOrders: () => Promise<unknown>;

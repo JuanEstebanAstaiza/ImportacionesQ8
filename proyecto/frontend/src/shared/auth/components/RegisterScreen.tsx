@@ -1,3 +1,4 @@
+import { AvisoPrivacidad } from "@shared/legal/components/InformacionLegal";
 import { useEffect, useState } from "react";
 import { Building2, CheckCircle2, ChevronLeft, Lock, Mail, Moon, Sun, UserRound } from "lucide-react";
 import { toast } from "sonner";
@@ -79,8 +80,8 @@ export function RegisterScreen({onBack,onSuccess,onPolicy}:{onBack:()=>void;onSu
     setSubmitError("");
 
     const clave = String(form.password ?? "").trim();
-    if(clave.length<9){
-      setSubmitError("La contraseña debe tener minimo 9 caracteres.");
+    if(clave.length<8){
+      setSubmitError("La contraseña debe tener minimo 8 caracteres.");
       return;
     }
     if(form.password!==form.confirmPassword){
@@ -343,7 +344,7 @@ export function RegisterScreen({onBack,onSuccess,onPolicy}:{onBack:()=>void;onSu
                   <Input label="NIT" value={form.nit} onChange={e=>f("nit",e.target.value)} required/>
                   <Input label="Nombre del representante" value={form.nombreRepresentante} onChange={e=>f("nombreRepresentante",e.target.value)} required/>
                   <Input label="Correo del representante" type="email" value={form.repEmail} onChange={e=>f("repEmail",e.target.value)} prefix={<Mail className="w-4 h-4"/>} required/>
-                  <Input label="Contraseña" type="password" placeholder="Mínimo 9 caracteres" value={form.password} onChange={e=>f("password",e.target.value)} prefix={<Lock className="w-4 h-4"/>} required/>
+                  <Input label="Contraseña" type="password" placeholder="Mínimo 8 caracteres" value={form.password} onChange={e=>f("password",e.target.value)} prefix={<Lock className="w-4 h-4"/>} required/>
                   <Input label="Confirmar contraseña" type="password" value={form.confirmPassword} onChange={e=>f("confirmPassword",e.target.value)} prefix={<Lock className="w-4 h-4"/>} required/>
                   <div className="flex gap-2">
                     <Select label="País" value={form.repCountry} onChange={e=>f("repCountry",e.target.value)} className="w-24">{countryPhones.map(c=><option key={c}>{c}</option>)}</Select>
@@ -353,16 +354,17 @@ export function RegisterScreen({onBack,onSuccess,onPolicy}:{onBack:()=>void;onSu
                   <div className="space-y-3">
                     <label className="flex items-start gap-2.5 text-xs text-muted-foreground">
                       <input type="checkbox" checked={acceptedTerms} onChange={e=>setAcceptedTerms(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary"/>
-                      <span>Acepto los <button type="button" onClick={()=>onPolicy("terms")} className="underline">Términos de uso</button>.</span>
+                      <span>Acepto los <button type="button" onClick={()=>onPolicy("terms")} className="underline">Términos y Condiciones</button>.</span>
                     </label>
                     <label className="flex items-start gap-2.5 text-xs text-muted-foreground">
                       <input type="checkbox" checked={acceptedData} onChange={e=>setAcceptedData(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary"/>
-                      <span>Autorizo el tratamiento de mis datos según la <button type="button" onClick={()=>onPolicy("data")} className="underline">Política de datos</button>.</span>
+                      <span>Autorizo el tratamiento de mis datos según la <button type="button" onClick={()=>onPolicy("data")} className="underline">Política de Tratamiento de Datos</button>.</span>
                     </label>
                     <label className="flex items-start gap-2.5 text-xs text-muted-foreground">
                       <input type="checkbox" checked={acceptedPromotions} onChange={e=>setAcceptedPromotions(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary"/>
                       <span>Quiero recibir novedades y comunicaciones promocionales (opcional).</span>
                     </label>
+                    <AvisoPrivacidad finalidad="crear tu cuenta, verificarla y prestarte el servicio" onPolicy={()=>onPolicy("data")}/>
                   </div>
                   <Button type="submit" variant="primary" fullWidth loading={loading} disabled={!accepted} className="h-10 uppercase tracking-wide text-[13px]">
                     {!loading&&"Crear cuenta de empresa"}
@@ -375,7 +377,7 @@ export function RegisterScreen({onBack,onSuccess,onPolicy}:{onBack:()=>void;onSu
                     {personType==="natural"?(
                       <>
                         <Input label="Correo electrónico" type="email" placeholder="correo@ejemplo.com" value={form.email} onChange={e=>f("email",e.target.value)} prefix={<Mail className="w-4 h-4"/>} required/>
-                        <Input label="Contrasena" type="password" placeholder="Minimo 9 caracteres" value={form.password} onChange={e=>f("password",e.target.value)} prefix={<Lock className="w-4 h-4"/>} required/>
+                        <Input label="Contrasena" type="password" placeholder="Minimo 8 caracteres" value={form.password} onChange={e=>f("password",e.target.value)} prefix={<Lock className="w-4 h-4"/>} required/>
                         <Input label="Confirmar contrasena" type="password" placeholder="Repite tu contraseña" value={form.confirmPassword} onChange={e=>f("confirmPassword",e.target.value)} prefix={<Lock className="w-4 h-4"/>} required/>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                           <Input label="Nombre(s)" placeholder="Ana" value={form.name} onChange={e=>f("name",e.target.value)} required/>
@@ -389,7 +391,7 @@ export function RegisterScreen({onBack,onSuccess,onPolicy}:{onBack:()=>void;onSu
                     ):(
                       <>
                         <Input label="Correo del representante" type="email" placeholder="representante@empresa.com" value={form.repEmail} onChange={e=>f("repEmail",e.target.value)} prefix={<Mail className="w-4 h-4"/>} required/>
-                        <Input label="Contrasena" type="password" placeholder="Minimo 9 caracteres" value={form.password} onChange={e=>f("password",e.target.value)} prefix={<Lock className="w-4 h-4"/>} required/>
+                        <Input label="Contrasena" type="password" placeholder="Minimo 8 caracteres" value={form.password} onChange={e=>f("password",e.target.value)} prefix={<Lock className="w-4 h-4"/>} required/>
                         <Input label="Confirmar contrasena" type="password" placeholder="Repite tu contraseña" value={form.confirmPassword} onChange={e=>f("confirmPassword",e.target.value)} prefix={<Lock className="w-4 h-4"/>} required/>
                         <Input label="NIT" placeholder="900.123.456-7" value={form.nit} onChange={e=>f("nit",e.target.value)} required/>
                         <Input label="Razón social" placeholder="Mi Empresa S.A.S." value={form.razonSocial} onChange={e=>f("razonSocial",e.target.value)} required/>
@@ -411,16 +413,17 @@ export function RegisterScreen({onBack,onSuccess,onPolicy}:{onBack:()=>void;onSu
                     <div className="space-y-3 mt-1">
                       <label className="flex items-start gap-2.5 text-xs text-muted-foreground cursor-pointer">
                         <input type="checkbox" checked={acceptedTerms} onChange={e=>setAcceptedTerms(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary"/>
-                        <span>Acepto los <button type="button" onClick={()=>onPolicy("terms")} className="underline">Términos de uso</button>.</span>
+                        <span>Acepto los <button type="button" onClick={()=>onPolicy("terms")} className="underline">Términos y Condiciones</button>.</span>
                       </label>
                       <label className="flex items-start gap-2.5 text-xs text-muted-foreground cursor-pointer">
                         <input type="checkbox" checked={acceptedData} onChange={e=>setAcceptedData(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary"/>
-                        <span>Autorizo el tratamiento de mis datos según la <button type="button" onClick={()=>onPolicy("data")} className="underline">Política de datos</button>.</span>
+                        <span>Autorizo el tratamiento de mis datos según la <button type="button" onClick={()=>onPolicy("data")} className="underline">Política de Tratamiento de Datos</button>.</span>
                       </label>
                       <label className="flex items-start gap-2.5 text-xs text-muted-foreground cursor-pointer">
                         <input type="checkbox" checked={acceptedPromotions} onChange={e=>setAcceptedPromotions(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary"/>
                         <span>Quiero recibir novedades y comunicaciones promocionales (opcional).</span>
                       </label>
+                      <AvisoPrivacidad finalidad="crear tu cuenta, verificarla y prestarte el servicio" onPolicy={()=>onPolicy("data")}/>
                     </div>
                     <Button
                       type="submit"

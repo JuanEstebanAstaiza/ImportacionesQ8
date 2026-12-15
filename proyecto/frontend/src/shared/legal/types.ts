@@ -1,12 +1,15 @@
-export type LegalPage = "data" | "terms" | "payments" | "planes";
+export type LegalPage = "data" | "terms" | "payments" | "cookies" | "planes";
 
 /**
- * Un bloque es un párrafo (texto) o una lista de viñetas (arreglo de textos).
- * Basta para los documentos legales y evita guardar HTML en el contenido.
+ * Un bloque es un párrafo (texto), una lista de viñetas (arreglo de textos), un
+ * subtítulo o una tabla (la primera fila es el encabezado). Basta para los
+ * documentos legales y evita guardar HTML en el contenido.
  */
-export type LegalBlock = string | string[];
+export type LegalBlock = string | string[] | { subtitulo: string } | { tabla: string[][] };
 
 export interface LegalSection {
+  /** Título de la parte del documento que empieza en esta sección. */
+  parte?: string;
   titulo: string;
   bloques: LegalBlock[];
 }

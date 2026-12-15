@@ -250,7 +250,7 @@ class TestAmbosLadosFinalizan:
         response = client.post(f"/propuestas/{propuesta.id}/pre-aceptar", json={"aceptar": True}, headers=auth_headers_for(asesor))
 
         assert response.status_code == 403
-        assert "cuenta dueña" in response.json()["detail"]
+        assert "administrador" in response.json()["detail"]
 
         db_session.refresh(propuesta)
         assert propuesta.estado == EstadoPropuesta.pendiente.value

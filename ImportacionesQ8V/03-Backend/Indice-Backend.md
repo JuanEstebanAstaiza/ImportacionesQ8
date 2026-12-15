@@ -11,6 +11,8 @@ Si solo necesitas **llamar la API desde el cliente**, usa [[Indice-Integracion-A
 |------|------|
 | [[API-Rest]] | Visión general de endpoints y módulos REST |
 | [[Autenticacion]] | Registro, JWT, OTP, roles |
+| [[Permisos-del-Equipo]] | Qué puede hacer cada rol dentro de una importadora |
+| [[Textos-Legales]] | De dónde salen los legales y cómo se cambian |
 | [[Base-Datos]] | Modelo de datos, migraciones Alembic |
 | [[Pagos-Wompi]] | Créditos, compras, webhooks |
 | [[Chat-WebSocket]] | Chat en tiempo real y Redis |

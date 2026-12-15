@@ -3,27 +3,20 @@ import { ShoppingCart, ExternalLink } from "lucide-react";
 
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 
-import { Avatar, Badge, Button, Card } from "@shared/ui/design-system";
+import { Avatar, Button, Card } from "@shared/ui/design-system";
 import { resolveApiUrl } from "@/services/api-client";
 
 // De este archivo ya solo se usan las buenas prácticas por rol: la FAQ vive
 // ahora en la base de datos, mantenida por el equipo de soporte.
 
 import { PendientesDeResena } from "@/features/resenas/PendientesDeResena";
+import { EstadoOperacion } from "@apps/importaciones/features/ordenes/EstadoOperacion";
 
 import { RUTA_RESTABLECER } from "@/app/rutas";
 
 const RESET_PASSWORD_PATH = RUTA_RESTABLECER;
 /** Producto de Tendencias que un visitante quiso cotizar antes de registrarse. */
 const CLAVE_PREFILL_PENDIENTE = "zarpi:prefill-pendiente";
-/** Pantalla (y por tanto URL) de cada documento legal. */
-const PANTALLA_LEGAL: Record<LegalPage, Screen> = {
-  data: "policy-data",
-  terms: "policy-terms",
-  payments: "policy-payments",
-  planes: "policy-planes",
-};
-
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
 
@@ -51,7 +44,7 @@ export function OrdersScreen({onViewOrder,sb,orders,importers}:{onViewOrder:(id:
                     variant="logo"
                   />
                   <div>
-                    <div className="flex items-center gap-2 flex-wrap"><span className="font-mono font-semibold">{ord.code}</span><Badge variant="active-order"/></div>
+                    <div className="flex items-center gap-2 flex-wrap"><span className="font-mono font-semibold">{ord.code}</span><EstadoOperacion order={ord}/></div>
                     <p className="text-sm font-medium mt-0.5">{ord.product}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">{imp?.name || "Empresa importadora"} · {ord.quantity}</p>
                     <div className="flex gap-4 mt-2 flex-wrap">{[["Valor",ord.totalValue],["Creada",ord.created],["Estimada",ord.estimated]].map(([k,v])=><div key={k}><span className="text-xs text-muted-foreground">{k}: </span><span className="text-xs font-semibold">{v}</span></div>)}</div>

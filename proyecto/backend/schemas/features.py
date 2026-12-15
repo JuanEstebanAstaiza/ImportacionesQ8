@@ -30,7 +30,7 @@ class MiembroResponse(BaseModel):
 
 class InvitarMiembroRequest(BaseModel):
     email: EmailStr
-    password: str = Field(..., min_length=9)
+    password: str = Field(..., min_length=8)
     nombre: Optional[str] = None
     rol_org: Literal["admin", "member"] = "member"
 

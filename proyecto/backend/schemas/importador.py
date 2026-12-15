@@ -171,7 +171,7 @@ class AdminCrearImportadorRequest(BaseModel):
     )
     tier_minimo_requerido: str = Field("Bronze", description="Tier mínimo del cotizante")
     email_dueño: EmailStr = Field(..., description="Email de la cuenta dueña de la empresa")
-    password_dueño: str = Field(..., min_length=9, description="Contraseña inicial de la cuenta dueña")
+    password_dueño: str = Field(..., min_length=8, description="Contraseña inicial de la cuenta dueña")
     nombre_dueño: Optional[str] = None
     # Datos legales de la empresa y de su representante (los del registro de
     # persona jurídica). Se guardan en la cuenta dueña.

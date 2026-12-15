@@ -7,6 +7,7 @@ import pytest
 from fastapi import status
 
 from models.usuario import Usuario
+from models.propuesta import Propuesta
 from models.cotizacion import Cotizacion
 from utils.security import hash_password, create_access_token
 from conftest import crear_empresa_importadora, auth_headers_for
@@ -159,23 +160,27 @@ class TestBorradorYEnvio:
         assert response.status_code == status.HTTP_200_OK
         assert response.json() == []
 
-    def test_asesor_no_asignado_no_puede_crear_borrador(self, client, db_session, empresa_textiles, cotizacion_dirigida_textiles):
-        """Solo el asesor que reclamó la cotización puede redactar su borrador"""
+    def test_redacta_quien_tiene_el_rol_de_cotizador_aunque_no_la_lleve(self, client, db_session, empresa_textiles, cotizacion_dirigida_textiles):
         importador, _ = empresa_textiles
         otro_asesor = Usuario(
             id=str(uuid4()), email="otro_asesor@example.com", password_hash=hash_password("123456789"),
-            rol="asesor", importador_id=importador.id, activo=True, fecha_creacion=datetime.utcnow()
+            rol="asesor", roles_empresa="operaciones", importador_id=importador.id, activo=True,
+            fecha_creacion=datetime.utcnow()
         )
         db_session.add(otro_asesor)
         db_session.commit()
 
-        response = client.post(
-            "/propuestas/borrador",
-            json=_payload_propuesta(cotizacion_dirigida_textiles.id),
-            headers=auth_headers_for(otro_asesor)
-        )
+        def redactar():
+            return client.post(
+                "/propuestas/borrador",
+                json=_payload_propuesta(cotizacion_dirigida_textiles.id),
+                headers=auth_headers_for(otro_asesor)
+            )
 
-        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert redactar().status_code == status.HTTP_403_FORBIDDEN
+        otro_asesor.roles_empresa = "cotizador,operaciones"
+        db_session.commit()
+        assert redactar().status_code == status.HTTP_201_CREATED
 
     def test_dueño_envia_borrador_exitosamente(self, client, db_session, cotizacion_dirigida_textiles, asesor_textiles, empresa_textiles):
         cotizacion_dirigida_textiles.asesor_asignado_id = asesor_textiles.id
@@ -193,7 +198,7 @@ class TestBorradorYEnvio:
         assert response.status_code == status.HTTP_200_OK
         assert response.json()["estado"] == "pendiente"
 
-    def test_asesor_no_puede_enviar_su_propio_borrador(self, client, db_session, cotizacion_dirigida_textiles, asesor_textiles):
+    def test_el_cotizador_envia_sin_aprobacion_del_administrador(self, client, db_session, cotizacion_dirigida_textiles, asesor_textiles):
         cotizacion_dirigida_textiles.asesor_asignado_id = asesor_textiles.id
         db_session.commit()
 
@@ -205,7 +210,9 @@ class TestBorradorYEnvio:
 
         response = client.post(f"/propuestas/{borrador['id']}/enviar", headers=auth_headers_for(asesor_textiles))
 
-        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert response.status_code == status.HTTP_200_OK
+        propuesta = db_session.query(Propuesta).filter(Propuesta.id == borrador["id"]).one()
+        assert propuesta.enviada_por_usuario_id == asesor_textiles.id
 
     def test_asesor_edita_propuesta_propia(self, client, db_session, cotizacion_dirigida_textiles, asesor_textiles):
         cotizacion_dirigida_textiles.asesor_asignado_id = asesor_textiles.id

@@ -13,6 +13,7 @@ from schemas.usuario import (
     AsesorResponse,
     AsesorEstadoUpdate,
     AsesorEstadoResponse,
+    RolesMiembroUpdate,
     AsignarAsesorRequest,
     ReasignacionResponse,
 )
@@ -28,6 +29,7 @@ from schemas.features import (
 from schemas.metricas_empresa import MetricasImportadorResponse, PanelEmpresaResponse
 from schemas.altas import (
     CuentaRegistradaRequest, CuentaRegistradaResponse,
+    EquipoResponse,
     ExpedienteDocumentoCreate,
     ExpedienteImportadorResponse,
     InvitacionEquipoResponse,
@@ -49,9 +51,8 @@ from services.altas_importadores import (
     guardar_documento,
     notificar_reverificacion_si_corresponde,
 )
-from services.invitaciones_importador import crear_invitacion
-from utils.dependencies import get_db, require_rol, require_rol_in, get_current_user, get_optional_current_user
-from utils.security import hash_password
+from services import equipo_importadora, invitaciones_importador
+from utils.dependencies import get_db, require_rol, require_rol_in, get_current_user, get_optional_current_user, requiere
 from utils.limiter import limiter, RATE_LIMIT_PUBLIC_READ
 from utils.query_safety import clamp_str
 
@@ -248,13 +249,8 @@ async def listar_invitaciones_equipo(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_rol("importador")),
 ):
-    from models.registro import InvitacionEquipoImportador
-
-    importador = _importador_actual(db, current_user)
-    return db.query(InvitacionEquipoImportador).filter(
-        InvitacionEquipoImportador.importador_id == importador.id,
-        InvitacionEquipoImportador.estado.in_(("pendiente", "aceptada", "vencida", "error_envio")),
-    ).order_by(InvitacionEquipoImportador.fecha_creacion.desc()).limit(100).all()
+    """Las que siguen abiertas: enviadas, vencidas o con el correo rechazado."""
+    return invitaciones_importador.listar(db, str(current_user["importador_id"]))
 
 
 @router.post("/invitaciones", response_model=InvitacionEquipoResponse, status_code=status.HTTP_201_CREATED)
@@ -264,13 +260,49 @@ async def invitar_miembro_equipo(
     current_user: dict = Depends(require_rol("importador")),
 ):
     importador = _importador_actual(db, current_user)
-    return crear_invitacion(
+    return invitaciones_importador.crear_invitacion(
         db,
         importador_id=str(importador.id),
-        creador_id=str(current_user["user_id"]),
+        actor=current_user,
         email=str(datos.email),
         nombre=datos.nombre,
+        roles=datos.roles,
     )
+
+
+@router.post("/invitaciones/{invitacion_id}/reenviar", response_model=InvitacionEquipoResponse)
+async def reenviar_invitacion_equipo(
+    invitacion_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(requiere("empresa")),
+):
+    """Manda otro enlace, con 72 horas nuevas. El anterior deja de servir."""
+    return invitaciones_importador.reenviar(db, str(current_user["importador_id"]), invitacion_id, current_user)
+
+
+@router.delete("/invitaciones/{invitacion_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def cancelar_invitacion_equipo(
+    invitacion_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(requiere("empresa")),
+):
+    invitaciones_importador.cancelar(db, str(current_user["importador_id"]), invitacion_id, current_user)
+
+
+@router.get("/equipo", response_model=EquipoResponse)
+async def ver_equipo(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(requiere("empresa")),
+):
+    """Personas (con los administradores), invitaciones abiertas y actividad del equipo."""
+    importador = _importador_actual(db, current_user)
+    empresa_id = str(importador.id)
+    return {
+        "empresa": importador.nombre_empresa,
+        "personas": equipo_importadora.personas(db, empresa_id),
+        "invitaciones": invitaciones_importador.listar(db, empresa_id),
+        "actividad": equipo_importadora.actividad(db, empresa_id),
+    }
 
 
 @router.post("/asesores", response_model=AsesorResponse, status_code=status.HTTP_201_CREATED)
@@ -296,75 +328,11 @@ async def listar_asesores(
 
     return asesores
 
-def _cuenta_duena(db: Session, importador_id: str) -> Optional[Usuario]:
-    """Cuenta dueña de la empresa: el destino por defecto de toda reasignación."""
-    return db.query(Usuario).filter(
-        Usuario.importador_id == importador_id,
-        Usuario.rol == "importador",
-    ).order_by(Usuario.fecha_creacion.asc()).first()
-
-
-def _traspasar_carga_de_trabajo(
-    db: Session,
-    *,
-    desde_usuario_id: str,
-    hacia_usuario: Usuario,
-    motivo: str,
-    solo_cotizacion_id: Optional[str] = None,
-) -> dict:
-    """Mueve cotizaciones, órdenes y conversaciones de una cuenta a otra.
-
-    Sin esto, desactivar a un asesor dejaba sus chats apuntando a una cuenta que
-    ya no puede iniciar sesión: la conversación desaparecía de la bandeja de la
-    empresa y ni siquiera el dueño podía leerla, porque el control de acceso
-    exige ser exactamente `importador_usuario_id`.
-    """
-    from models.chat import ConversacionChat, MensajeChat, TipoMensajeChat
-    from uuid import uuid4
-
-    hacia_id = str(hacia_usuario.id)
-
-    if solo_cotizacion_id:
-        # Reasignación puntual: solo esa cotización y su conversación.
-        cotizaciones = 0
-        ordenes = db.query(Orden).filter(
-            Orden.asesor_asignado_id == desde_usuario_id,
-            Orden.cotizacion_id == solo_cotizacion_id,
-        ).update({Orden.asesor_asignado_id: hacia_id}, synchronize_session=False)
-        conversaciones = db.query(ConversacionChat).filter(
-            ConversacionChat.importador_usuario_id == desde_usuario_id,
-            ConversacionChat.cotizacion_id == solo_cotizacion_id,
-        ).all()
-    else:
-        cotizaciones = db.query(Cotizacion).filter(
-            Cotizacion.asesor_asignado_id == desde_usuario_id
-        ).update({Cotizacion.asesor_asignado_id: hacia_id}, synchronize_session=False)
-
-        ordenes = db.query(Orden).filter(
-            Orden.asesor_asignado_id == desde_usuario_id
-        ).update({Orden.asesor_asignado_id: hacia_id}, synchronize_session=False)
-
-        conversaciones = db.query(ConversacionChat).filter(
-            ConversacionChat.importador_usuario_id == desde_usuario_id
-        ).all()
-
-    for conversacion in conversaciones:
-        conversacion.importador_usuario_id = hacia_id
-        # Traza visible para el solicitante: el interlocutor cambió a mitad de
-        # la negociación y debe saberlo.
-        db.add(MensajeChat(
-            id=str(uuid4()),
-            conversacion_id=conversacion.id,
-            remitente_id=hacia_id,
-            contenido=f"Esta conversación fue reasignada a {hacia_usuario.nombre or hacia_usuario.email} ({motivo}).",
-            tipo=TipoMensajeChat.sistema.value,
-        ))
-
-    return {
-        "cotizaciones_reasignadas": int(cotizaciones or 0),
-        "ordenes_reasignadas": int(ordenes or 0),
-        "conversaciones_reasignadas": len(conversaciones),
-    }
+def _uuid_miembro(valor: str) -> str:
+    try:
+        return str(UUID(valor))
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Persona del equipo no válida")
 
 
 @router.put("/asesores/{asesor_id}/estado", response_model=AsesorEstadoResponse)
@@ -372,53 +340,42 @@ async def actualizar_estado_asesor(
     asesor_id: str,
     datos: AsesorEstadoUpdate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol("importador"))
+    current_user: dict = Depends(requiere("empresa")),
 ):
-    """Activa o desactiva un asesor de la empresa (solo la cuenta dueña, y solo de su propia empresa).
+    """Activa o desactiva a una persona del equipo (solo un administrador de la empresa).
 
-    Al desactivarlo, toda su carga de trabajo (cotizaciones, órdenes y chats)
-    pasa a la cuenta dueña para que ninguna negociación quede huérfana.
+    Al desactivarla se cierran sus sesiones de inmediato y su trabajo en curso
+    (solicitudes, operaciones y chats) pasa a un administrador. No se borra nada.
+    Responde 409 si la empresa se quedaría sin administradores.
     """
-    try:
-        asesor_id_str = str(UUID(asesor_id))
-    except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Persona del equipo no válida")
-
-    importador_id_str = current_user.get("importador_id")
-    asesor = db.query(Usuario).filter(
-        Usuario.id == asesor_id_str,
-        Usuario.importador_id == importador_id_str,
-        Usuario.rol == "asesor"
-    ).first()
-
-    if not asesor:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Persona del equipo no encontrada")
-
-    estaba_activo = bool(asesor.activo)
-    asesor.activo = datos.activo
-
-    traspaso = {"cotizaciones_reasignadas": 0, "ordenes_reasignadas": 0, "conversaciones_reasignadas": 0}
-    if estaba_activo and not datos.activo:
-        dueno = _cuenta_duena(db, importador_id_str)
-        if not dueno:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="La empresa no tiene cuenta dueña a la que reasignar el trabajo de esa persona",
-            )
-        traspaso = _traspasar_carga_de_trabajo(
-            db,
-            desde_usuario_id=asesor_id_str,
-            hacia_usuario=dueno,
-            motivo="la persona del equipo fue desactivada",
-        )
-
+    persona_id = _uuid_miembro(asesor_id)
+    empresa_id = str(current_user["importador_id"])
+    traspaso = {}
+    if datos.activo:
+        persona = equipo_importadora.reactivar(db, empresa_id, persona_id, current_user)
+    else:
+        traspaso = equipo_importadora.desactivar(db, empresa_id, persona_id, current_user)
+        persona = traspaso.pop("usuario")
     db.commit()
-    db.refresh(asesor)
+    db.refresh(persona)
+    return AsesorEstadoResponse(**AsesorResponse.model_validate(persona).model_dump(), **traspaso)
 
-    return AsesorEstadoResponse(
-        **AsesorResponse.model_validate(asesor).model_dump(),
-        **traspaso,
+
+@router.put("/asesores/{asesor_id}/roles", response_model=AsesorResponse)
+async def actualizar_roles_miembro(
+    asesor_id: str,
+    datos: RolesMiembroUpdate,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(requiere("empresa")),
+):
+    """Cambia lo que puede hacer una persona del equipo (`administrador`, `cotizador`,
+    `operaciones`, `lectura`; varios suman). Vale desde su siguiente acción."""
+    persona = equipo_importadora.cambiar_roles(
+        db, str(current_user["importador_id"]), _uuid_miembro(asesor_id), datos.roles, current_user,
     )
+    db.commit()
+    db.refresh(persona)
+    return persona
 
 
 @router.put("/cotizaciones/{cotizacion_id}/asignar", response_model=ReasignacionResponse)
@@ -497,7 +454,7 @@ async def asignar_asesor_a_cotizacion(
     ).first()
     if conversacion and conversacion.importador_usuario_id != nuevo_id:
         anterior = conversacion.importador_usuario_id
-        traspaso = _traspasar_carga_de_trabajo(
+        traspaso = equipo_importadora.traspasar_trabajo(
             db,
             desde_usuario_id=anterior,
             hacia_usuario=destino,
@@ -657,7 +614,7 @@ async def panel_de_la_empresa(
 @router.get("/metricas", response_model=MetricasImportadorResponse)
 async def metricas_importador(
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol("importador")),
+    current_user: dict = Depends(require_rol_in("importador", "asesor")),
 ):
     """
     Resumen comercial de la empresa: cotizaciones respondidas, tasa de aceptación,
@@ -1072,7 +1029,7 @@ async def obtener_importador(
 async def listar_solicitudes_dirigidas(
     importador_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol("importador"))
+    current_user: dict = Depends(require_rol_in("importador", "asesor"))
 ):
     """
     Listar cotizaciones dirigidas al importador con estado "dirigida" o "propuestas_recibidas".
@@ -1127,7 +1084,7 @@ async def listar_solicitudes_dirigidas(
 async def listar_solicitudes_abiertas(
     importador_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol("importador"))
+    current_user: dict = Depends(require_rol_in("importador", "asesor"))
 ):
     """
     Listar las cotizaciones abiertas asignadas a la empresa.
@@ -1195,7 +1152,7 @@ async def listar_solicitudes_abiertas(
 async def listar_ordenes_activas_importador(
     importador_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol("importador"))
+    current_user: dict = Depends(require_rol_in("importador", "asesor"))
 ):
     """
     Listar órdenes asignadas al importador con estado diferente a "entregado".

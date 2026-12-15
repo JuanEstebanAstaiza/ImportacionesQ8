@@ -12,7 +12,7 @@ function NuevoColaborador({ abierto, onCerrar }: { abierto: boolean; onCerrar: (
   const invalidar = useInvalidarMaquilas();
   const [datos, setDatos] = useState({ nombre: "", apellido: "", email: "", telefono: "", password: "" });
   const [enviando, setEnviando] = useState(false);
-  const valido = datos.nombre.trim().length >= 2 && /\S+@\S+\.\S+/.test(datos.email) && datos.password.length >= 9
+  const valido = datos.nombre.trim().length >= 2 && /\S+@\S+\.\S+/.test(datos.email) && datos.password.length >= 8
     && /[A-Za-z]/.test(datos.password) && /\d/.test(datos.password);
 
   async function crear() {
@@ -41,7 +41,7 @@ function NuevoColaborador({ abierto, onCerrar }: { abierto: boolean; onCerrar: (
           <Input label="Teléfono (opcional)" value={datos.telefono} onChange={(e) => setDatos({ ...datos, telefono: e.target.value })} />
           <div className="sm:col-span-2">
             <Input label="Contraseña inicial" type="password" autoComplete="new-password" value={datos.password}
-              onChange={(e) => setDatos({ ...datos, password: e.target.value })} hint="Mínimo 9 caracteres, con letras y números. La puede cambiar después." />
+              onChange={(e) => setDatos({ ...datos, password: e.target.value })} hint="Mínimo 8 caracteres, con letras y números. La puede cambiar después." />
           </div>
         </div>
         <div className="flex justify-end gap-2">

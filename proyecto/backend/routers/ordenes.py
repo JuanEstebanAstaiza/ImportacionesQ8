@@ -12,7 +12,7 @@ import config
 from schemas.orden import (
     OrdenResponse, EstadoOrdenUpdate, DocumentoOrdenItem, DocumentoOrdenCreate,
     ReportarProblemaRequest, ResolverDisputaRequest, NovedadRecepcionRequest, ComprobantePagoOrdenCreate, RechazoComprobanteOrden,
-    SoporteEtapaOrdenCreate,
+    SoporteEtapaOrdenCreate, AdjuntarFacturaRequest, CerrarOperacionRequest,
 )
 from models.orden import (
     Orden, DocumentoOrden, EstadoOrden, TipoDocumentoOrden,
@@ -20,23 +20,14 @@ from models.orden import (
 from services import pagos_orden
 from models.usuario import Usuario
 from models.usuario import ROLES_PLATAFORMA
-from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in
+from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in, requiere
 from services.formulario_propuesta import proyectar_condiciones_adicionales
-from services import operacion_estado, recepcion_operacion
-from services.operacion_estado import ETIQUETAS_ESTADO, MENSAJE_FALTA_FACTURA  # noqa: F401 (las pruebas las leen de aquí)
+from services import factura_orden, operacion_estado, permisos_empresa, recepcion_operacion
+from services.operacion_estado import ETIQUETAS_ESTADO  # noqa: F401 (las pruebas las leen de aquí)
 
 logger = logging.getLogger("importacionesq8")
 
 router = APIRouter(prefix="/ordenes", tags=["Órdenes"])
-
-
-def _nombre_asesor(db: Session, asesor_id: str | None) -> str | None:
-    if not asesor_id:
-        return None
-    asesor = db.query(Usuario).filter(Usuario.id == str(asesor_id)).first()
-    if not asesor:
-        return None
-    return " ".join(parte for parte in (asesor.nombre, asesor.apellido) if parte).strip() or asesor.email
 
 
 def _cliente(db: Session, orden: Orden, rol: Optional[str]) -> Optional[dict]:
@@ -56,6 +47,64 @@ def _cliente(db: Session, orden: Orden, rol: Optional[str]) -> Optional[dict]:
         "whatsapp": comprador.whatsapp,
     }
 
+def _a_respuesta(db: Session, orden: Orden, current_user: dict, *, detalle: bool = False) -> OrdenResponse:
+    """La operación tal como la ve quien la pide. `detalle` suma el recibido y los datos del comprador."""
+    rol = current_user.get("rol")
+    asignado = db.query(Usuario).filter(Usuario.id == orden.asesor_asignado_id).first() if orden.asesor_asignado_id else None
+    # «por {nombre}»: solo para la importadora y el equipo de Zarpi.
+    quienes = {} if rol == "solicitante" else permisos_empresa.nombres_de(
+        db, orden.importador_id,
+        [h.usuario_id for h in orden.historial_estados] + [d.subido_por for d in orden.documentos_adjuntos]
+        + [orden.cerrada_por],
+    )
+    return OrdenResponse(
+        id=str(orden.id),
+        cotizacion_id=orden.cotizacion_id,
+        importador_id=orden.importador_id,
+        solicitante_id=orden.solicitante_id,
+        asesor_asignado_id=orden.asesor_asignado_id,
+        asesor_nombre=permisos_empresa.nombre_visible(asignado),
+        estado=orden.estado.value if isinstance(orden.estado, EstadoOrden) else orden.estado,
+        precio_acordado_usd=orden.precio_acordado_usd,
+        tiempo_estimado_entrega=orden.tiempo_estimado_entrega,
+        condiciones_adicionales=proyectar_condiciones_adicionales(orden.condiciones_adicionales, rol),
+        shipping_mark=orden.shipping_mark,
+        codigo=pagos_orden.codigo(orden),
+        etapa=pagos_orden.etiqueta_etapa(orden),
+        en_disputa=orden.en_disputa,
+        motivo_disputa=orden.motivo_disputa,
+        conversacion_id=orden.conversacion_id,
+        recepcion=recepcion_operacion.a_dict(db, orden, rol, current_user.get("user_id")) if detalle else None,
+        cliente=_cliente(db, orden, rol) if detalle else None,
+        factura=factura_orden.a_dict(db, orden, current_user) if detalle else None,
+        cerrada_en=orden.cerrada_en,
+        cerrada_por=quienes.get(str(orden.cerrada_por)),
+        historial_estados=[
+            {
+                "id": str(h.id),
+                "orden_id": h.orden_id,
+                "estado_anterior": h.estado_anterior,
+                "estado_nuevo": h.estado_nuevo.value if isinstance(h.estado_nuevo, EstadoOrden) else h.estado_nuevo,
+                "fecha_cambio": h.fecha_cambio,
+                "por": quienes.get(str(h.usuario_id)),
+            }
+            for h in orden.historial_estados
+        ],
+        documentos_adjuntos=[
+            {
+                "id": str(d.id),
+                "orden_id": d.orden_id,
+                "nombre": d.nombre,
+                "url": d.url,
+                "tipo": d.tipo.value if isinstance(d.tipo, TipoDocumentoOrden) else d.tipo,
+                "por": quienes.get(str(d.subido_por)),
+                "fecha": d.fecha_creacion,
+            }
+            for d in orden.documentos_adjuntos
+        ],
+    )
+
+
 # Transiciones de estado válidas para órdenes
 ESTADOS_VALIDOS = {
     "cotizacion_aceptada": ["en_produccion"],
@@ -63,8 +112,7 @@ ESTADOS_VALIDOS = {
     "transito_internacional": ["aduana_nacionalizacion"],
     "aduana_nacionalizacion": ["bodega_local"],
     "bodega_local": ["entregado"],
-    # Cerrar exige la factura electrónica (soporte de la etapa «cerrada»).
-    "entregado": ["cerrada"],
+    # De «entregado» a «cerrada» solo se pasa con la factura (POST /ordenes/{id}/cerrar).
 }
 
 def get_db_now(db: Session) -> datetime:
@@ -111,53 +159,13 @@ async def listar_ordenes(
         # en la rama del admin y veía las de todos.
         ordenes = []
     
-    return [
-        OrdenResponse(
-            id=str(o.id),
-            cotizacion_id=o.cotizacion_id,
-            importador_id=o.importador_id,
-            solicitante_id=o.solicitante_id,
-            asesor_asignado_id=o.asesor_asignado_id,
-            asesor_nombre=_nombre_asesor(db, o.asesor_asignado_id),
-            estado=o.estado.value if isinstance(o.estado, EstadoOrden) else o.estado,
-            precio_acordado_usd=o.precio_acordado_usd,
-            tiempo_estimado_entrega=o.tiempo_estimado_entrega,
-            condiciones_adicionales=proyectar_condiciones_adicionales(o.condiciones_adicionales, rol),
-            shipping_mark=o.shipping_mark,
-            codigo=pagos_orden.codigo(o),
-            etapa=pagos_orden.etiqueta_etapa(o),
-            en_disputa=o.en_disputa,
-            motivo_disputa=o.motivo_disputa,
-            conversacion_id=o.conversacion_id,
-            historial_estados=[
-                {
-                    "id": str(h.id),
-                    "orden_id": h.orden_id,
-                    "estado_anterior": h.estado_anterior,
-                    "estado_nuevo": h.estado_nuevo.value if isinstance(h.estado_nuevo, EstadoOrden) else h.estado_nuevo,
-                    "fecha_cambio": h.fecha_cambio
-                }
-                for h in o.historial_estados
-            ],
-            documentos_adjuntos=[
-                {
-                    "id": str(d.id),
-                    "orden_id": d.orden_id,
-                    "nombre": d.nombre,
-                    "url": d.url,
-                    "tipo": d.tipo.value if isinstance(d.tipo, TipoDocumentoOrden) else d.tipo
-                }
-                for d in o.documentos_adjuntos
-            ]
-        )
-        for o in ordenes
-    ]
+    return [_a_respuesta(db, o, current_user) for o in ordenes]
 
 @router.get("/importador/{importador_id}/activas", response_model=List[OrdenResponse])
 async def listar_ordenes_activas_importador(
     importador_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol("importador"))
+    current_user: dict = Depends(require_rol_in("importador", "asesor"))
 ):
     """
     Listar órdenes activas asignadas al importador. Solo el importador puede verlas.
@@ -186,49 +194,7 @@ async def listar_ordenes_activas_importador(
         Orden.estado.in_(estados_activos)
     ).order_by(Orden.fecha_creacion.desc()).all()
     
-    return [
-        OrdenResponse(
-            id=str(o.id),
-            cotizacion_id=o.cotizacion_id,
-            importador_id=o.importador_id,
-            solicitante_id=o.solicitante_id,
-            asesor_asignado_id=o.asesor_asignado_id,
-            asesor_nombre=_nombre_asesor(db, o.asesor_asignado_id),
-            estado=o.estado.value if isinstance(o.estado, EstadoOrden) else o.estado,
-            precio_acordado_usd=o.precio_acordado_usd,
-            tiempo_estimado_entrega=o.tiempo_estimado_entrega,
-            condiciones_adicionales=proyectar_condiciones_adicionales(
-                o.condiciones_adicionales, current_user.get("rol")
-            ),
-            shipping_mark=o.shipping_mark,
-            codigo=pagos_orden.codigo(o),
-            etapa=pagos_orden.etiqueta_etapa(o),
-            en_disputa=o.en_disputa,
-            motivo_disputa=o.motivo_disputa,
-            conversacion_id=o.conversacion_id,
-            historial_estados=[
-                {
-                    "id": str(h.id),
-                    "orden_id": h.orden_id,
-                    "estado_anterior": h.estado_anterior,
-                    "estado_nuevo": h.estado_nuevo.value if isinstance(h.estado_nuevo, EstadoOrden) else h.estado_nuevo,
-                    "fecha_cambio": h.fecha_cambio
-                }
-                for h in o.historial_estados
-            ],
-            documentos_adjuntos=[
-                {
-                    "id": str(d.id),
-                    "orden_id": d.orden_id,
-                    "nombre": d.nombre,
-                    "url": d.url,
-                    "tipo": d.tipo.value if isinstance(d.tipo, TipoDocumentoOrden) else d.tipo
-                }
-                for d in o.documentos_adjuntos
-            ]
-        )
-        for o in ordenes
-    ]
+    return [_a_respuesta(db, o, current_user) for o in ordenes]
 
 @router.get("/{orden_id}", response_model=OrdenResponse)
 async def obtener_orden(
@@ -277,68 +243,27 @@ async def obtener_orden(
     if rol not in ("solicitante", "importador", "asesor", *ROLES_PLATAFORMA):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No tienes acceso a esta operación")
     
-    return OrdenResponse(
-        id=str(orden.id),
-        cotizacion_id=orden.cotizacion_id,
-        importador_id=orden.importador_id,
-        solicitante_id=orden.solicitante_id,
-        asesor_asignado_id=orden.asesor_asignado_id,
-        asesor_nombre=_nombre_asesor(db, orden.asesor_asignado_id),
-        estado=orden.estado.value if isinstance(orden.estado, EstadoOrden) else orden.estado,
-        precio_acordado_usd=orden.precio_acordado_usd,
-        tiempo_estimado_entrega=orden.tiempo_estimado_entrega,
-        condiciones_adicionales=proyectar_condiciones_adicionales(orden.condiciones_adicionales, rol),
-        shipping_mark=orden.shipping_mark,
-        codigo=pagos_orden.codigo(orden),
-        etapa=pagos_orden.etiqueta_etapa(orden),
-        en_disputa=orden.en_disputa,
-        motivo_disputa=orden.motivo_disputa,
-        conversacion_id=orden.conversacion_id,
-        recepcion=recepcion_operacion.a_dict(db, orden, rol, current_user.get("user_id")),
-        cliente=_cliente(db, orden, rol),
-        historial_estados=[
-            {
-                "id": str(h.id),
-                "orden_id": h.orden_id,
-                "estado_anterior": h.estado_anterior,
-                "estado_nuevo": h.estado_nuevo.value if isinstance(h.estado_nuevo, EstadoOrden) else h.estado_nuevo,
-                "fecha_cambio": h.fecha_cambio
-            }
-            for h in orden.historial_estados
-        ],
-        documentos_adjuntos=[
-            {
-                "id": str(d.id),
-                "orden_id": d.orden_id,
-                "nombre": d.nombre,
-                "url": d.url,
-                "tipo": d.tipo.value if isinstance(d.tipo, TipoDocumentoOrden) else d.tipo
-            }
-            for d in orden.documentos_adjuntos
-        ]
-    )
+    return _a_respuesta(db, orden, current_user, detalle=True)
 
 @router.put("/{orden_id}/estado", response_model=dict)
 async def actualizar_estado_orden(
     orden_id: str,
     nuevo_estado: EstadoOrdenUpdate,
-    current_user: dict = Depends(require_rol_in("importador", "asesor")),
+    current_user: dict = Depends(requiere("operar")),
     db: Session = Depends(get_db)
 ):
     """
     Actualizar el estado de una orden.
 
-    Lo mueve la empresa dueña o el **asesor asignado** a esa orden: es quien
-    hace el seguimiento del embarque y quien recibe por el canal interno la
-    indicación de cuándo marcarlo (despachado, en aduana...).
+    Lo mueve un administrador o alguien con el rol de operaciones, sobre
+    cualquier operación de su empresa. No cierra: eso va por `POST /ordenes/{id}/cerrar`.
 
     - **orden_id**: ID de la orden (UUID)
     - **nuevo_estado**: Nuevo estado de la orden
 
     Validaciones:
     1. La orden debe existir y ser de la empresa del usuario autenticado
-    2. Si quien la mueve es un asesor, debe ser el asignado a esa orden
-    3. El nuevo estado debe ser una transición válida según el ciclo de vida del pedido
+    2. El nuevo estado debe ser una transición válida según el ciclo de vida del pedido
     """
     try:
         orden_id_str = str(PyUUID(orden_id))  # Validar UUID
@@ -360,10 +285,9 @@ async def actualizar_estado_orden(
             detail="Operación no encontrada o no asignada a este importador"
         )
 
-    if current_user["rol"] == "asesor" and str(orden.asesor_asignado_id or "") != str(current_user["user_id"]):
+    if nuevo_estado.estado == EstadoOrden.cerrada.value:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Solo la persona del equipo asignada a esta operación puede actualizar su estado"
+            status_code=status.HTTP_409_CONFLICT, detail=operacion_estado.MENSAJE_CIERRE_APARTE,
         )
 
     # Verificar que el nuevo estado es válido (transición permitida)
@@ -389,8 +313,7 @@ async def actualizar_estado_orden(
         if not pagos_orden.soporte_de_etapa_presente(db, orden_id_str, nuevo_estado_valor):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=(MENSAJE_FALTA_FACTURA if nuevo_estado_valor == EstadoOrden.cerrada.value
-                        else "Adjunta el soporte de la etapa antes de actualizar el estado de la operación."),
+                detail="Adjunta el soporte de la etapa antes de actualizar el estado de la operación.",
             )
     elif (
         pagos_obligatorios
@@ -398,12 +321,6 @@ async def actualizar_estado_orden(
         and not pagos_orden.pago_confirmado(db, orden_id_str)
     ):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=pagos_orden.MENSAJE_FALTA_PAGO)
-    if nuevo_estado_valor == EstadoOrden.cerrada.value:
-        # Se cierra con la factura y el recibido del comprador (las órdenes del flujo
-        # anterior tampoco se cierran sin factura). Normalmente se cierra sola.
-        falta = operacion_estado.falta_para_cerrar(db, orden)
-        if falta:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=falta)
 
     operacion_estado.aplicar_cambio(db, orden, nuevo_estado_valor, current_user)
     db.commit()
@@ -414,11 +331,11 @@ async def actualizar_estado_orden(
 async def agregar_documento_orden(
     orden_id: str,
     documento: DocumentoOrdenCreate,
-    current_user: dict = Depends(require_rol("importador")),
+    current_user: dict = Depends(requiere("operar")),
     db: Session = Depends(get_db)
 ):
     """
-    Agregar un documento a una orden. Solo los importadores asignados pueden agregar documentos.
+    Agregar un documento a una orden: administradores y operaciones de la empresa.
     
     - **orden_id**: ID de la orden (UUID)
     - **documento**: Datos del documento (nombre, url, tipo)
@@ -449,7 +366,8 @@ async def agregar_documento_orden(
         orden_id=orden_id_str,
         nombre=documento.nombre,
         url=documento.url,
-        tipo=documento.tipo
+        tipo=documento.tipo,
+        subido_por=str(current_user["user_id"]),
     )
     db.add(nuevo_documento)
     db.commit()
@@ -469,7 +387,7 @@ def agregar_soporte_etapa_orden(
     orden_id: str,
     datos: SoporteEtapaOrdenCreate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol_in("importador", "asesor")),
+    current_user: dict = Depends(requiere("operar")),
 ):
     """Adjunta un archivo propio de la empresa a la siguiente etapa de la operación."""
     from services import pagos_orden
@@ -480,9 +398,52 @@ def agregar_soporte_etapa_orden(
         db, orden, usuario, archivo_id=datos.archivo_id, estado=datos.estado,
     )
     db.commit()
-    respuesta = pagos_orden.soporte_a_dict(db, soporte)
-    respuesta["operacion_cerrada"] = orden.estado == EstadoOrden.cerrada.value
-    return respuesta
+    return pagos_orden.soporte_a_dict(db, soporte)
+
+
+# ==================== Factura y cierre ====================
+# Solo administradores de la importadora. Ver services/factura_orden.py.
+
+@router.post("/{orden_id}/factura", response_model=OrdenResponse, status_code=status.HTTP_201_CREATED)
+def adjuntar_factura(
+    orden_id: str,
+    datos: AdjuntarFacturaRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(requiere("cerrar")),
+):
+    """Guarda el archivo de la factura. No cierra la operación ni le avisa al comprador."""
+    orden = factura_orden.adjuntar(db, _id_orden(orden_id), current_user, datos.archivo_id)
+    db.commit()
+    return _a_respuesta(db, orden, current_user, detalle=True)
+
+
+@router.delete("/{orden_id}/factura", response_model=OrdenResponse)
+def quitar_factura(
+    orden_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(requiere("cerrar")),
+):
+    """Quita la factura mientras la operación no esté cerrada."""
+    orden = factura_orden.quitar(db, _id_orden(orden_id), current_user)
+    db.commit()
+    return _a_respuesta(db, orden, current_user, detalle=True)
+
+
+@router.post("/{orden_id}/cerrar", response_model=OrdenResponse)
+def cerrar_operacion(
+    orden_id: str,
+    datos: CerrarOperacionRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(requiere("cerrar")),
+):
+    """Cierra la operación con la factura adjunta. Repetirlo no la cierra ni avisa dos veces."""
+    orden = factura_orden.cerrar(
+        db, _id_orden(orden_id), current_user,
+        numero=datos.numero, valor_cop=datos.valor_cop, fecha_emision=datos.fecha_emision,
+    )
+    db.commit()
+    return _a_respuesta(db, orden, current_user, detalle=True)
+
 
 # ==================== Pago del cliente a la empresa ====================
 # Cada orden tiene su carpeta de pagos en la gestión documental del cliente; ahí
@@ -536,7 +497,7 @@ def confirmar_pago_orden(
     orden_id: str,
     comprobante_id: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol_in("importador", "asesor")),
+    current_user: dict = Depends(requiere("operar")),
 ):
     """La empresa confirma que recibió el pago: desde aquí la orden puede pasar a producción."""
     from services import pagos_orden
@@ -553,7 +514,7 @@ def rechazar_pago_orden(
     comprobante_id: str,
     datos: RechazoComprobanteOrden,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_rol_in("importador", "asesor")),
+    current_user: dict = Depends(requiere("operar")),
 ):
     """La empresa no reconoce el pago (no llegó, monto distinto...): el cliente
     recibe el motivo y puede enviar otro comprobante."""
@@ -619,46 +580,7 @@ async def obtener_orden_por_cotizacion(
     if rol not in ("solicitante", "importador", "asesor", *ROLES_PLATAFORMA):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No tienes acceso a esta operación")
     
-    return OrdenResponse(
-        id=str(orden.id),
-        cotizacion_id=orden.cotizacion_id,
-        importador_id=orden.importador_id,
-        solicitante_id=orden.solicitante_id,
-        asesor_asignado_id=orden.asesor_asignado_id,
-        asesor_nombre=_nombre_asesor(db, orden.asesor_asignado_id),
-        estado=orden.estado.value if isinstance(orden.estado, EstadoOrden) else orden.estado,
-        precio_acordado_usd=orden.precio_acordado_usd,
-        tiempo_estimado_entrega=orden.tiempo_estimado_entrega,
-        condiciones_adicionales=proyectar_condiciones_adicionales(orden.condiciones_adicionales, rol),
-        shipping_mark=orden.shipping_mark,
-        codigo=pagos_orden.codigo(orden),
-        etapa=pagos_orden.etiqueta_etapa(orden),
-        en_disputa=orden.en_disputa,
-        motivo_disputa=orden.motivo_disputa,
-        conversacion_id=orden.conversacion_id,
-        recepcion=recepcion_operacion.a_dict(db, orden, rol, current_user.get("user_id")),
-        cliente=_cliente(db, orden, rol),
-        historial_estados=[
-            {
-                "id": str(h.id),
-                "orden_id": h.orden_id,
-                "estado_anterior": h.estado_anterior,
-                "estado_nuevo": h.estado_nuevo.value if isinstance(h.estado_nuevo, EstadoOrden) else h.estado_nuevo,
-                "fecha_cambio": h.fecha_cambio
-            }
-            for h in orden.historial_estados
-        ],
-        documentos_adjuntos=[
-            {
-                "id": str(d.id),
-                "orden_id": d.orden_id,
-                "nombre": d.nombre,
-                "url": d.url,
-                "tipo": d.tipo.value if isinstance(d.tipo, TipoDocumentoOrden) else d.tipo
-            }
-            for d in orden.documentos_adjuntos
-        ]
-    )
+    return _a_respuesta(db, orden, current_user, detalle=True)
 
 # ==================== Recepción: «¿lo recibiste bien?» ====================
 
@@ -668,13 +590,13 @@ def confirmar_recibido_orden(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_rol("solicitante")),
 ):
-    """El comprador confirma que recibió el pedido completo. Con la factura ya adjunta, se cierra."""
+    """El comprador confirma que recibió el pedido completo. Desde ahí la importadora factura y cierra."""
     orden = db.query(Orden).filter(Orden.id == _id_orden(orden_id)).with_for_update().first()
     if orden is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Operación no encontrada")
-    cerrada = recepcion_operacion.confirmar(db, orden, current_user)
+    recepcion_operacion.confirmar(db, orden, current_user)
     db.commit()
-    return {"success": True, "cerrada": cerrada}
+    return {"success": True}
 
 
 @router.post("/{orden_id}/novedad", response_model=dict, status_code=status.HTTP_201_CREATED)

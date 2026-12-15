@@ -57,7 +57,7 @@ export interface LandingContactPayload {
   nombre: string;
   email: string;
   telefono?: string;
-  perfil: "comprador" | "nacionalizadora";
+  perfil: "comprador" | "nacionalizadora" | "pqr";
   mensaje: string;
 }
 
@@ -74,6 +74,8 @@ export interface ListaPrivadaPayload {
 export interface LandingContactResponse {
   enviado: boolean;
   mensaje: string;
+  /** Solo en peticiones, quejas y reclamos. */
+  radicado?: string | null;
 }
 
 /** Un video del carrusel de "Quiénes somos", en uno o dos encuadres. */

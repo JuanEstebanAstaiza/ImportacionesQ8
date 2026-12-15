@@ -3,7 +3,7 @@ import { clsx } from "clsx";
 import { BookOpen, HelpCircle, LifeBuoy, Search } from "lucide-react";
 import { Button, Card, Input } from "@shared/ui/design-system";
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
-import { AppHeader, USER, USER_IMPORTADORA, USER_ASESOR } from "@shared/layout/AppHeader";
+import { AppHeader, USER, USER_IMPORTADORA } from "@shared/layout/AppHeader";
 import { Sidebar } from "@shared/layout/Sidebar";
 import type { SidebarCtrl } from "@/types/portal";
 import type { UserRole } from "@/types/roles";
@@ -53,10 +53,10 @@ export function HelpSupportScreen({sb,role,onPedirSoporte}:{sb:SidebarCtrl;role:
     <div className="flex h-screen bg-background overflow-hidden">
       <Sidebar {...sb} active="help-support"/>
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <AppHeader user={role === "importadora" ? USER_IMPORTADORA : role === "asesor" ? USER_ASESOR : USER} sb={sb}/>
+        <AppHeader user={role === "importadora" ? USER_IMPORTADORA : USER} sb={sb}/>
         <main className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
           <div>
-            <Breadcrumb items={[{label:"Inicio",onClick:()=>sb.onNav(role === "importadora" ? "imp-dashboard" : role === "asesor" ? "adv-dashboard" : "dashboard")},{label:"Ayuda y soporte"}]}/>
+            <Breadcrumb items={[{label:"Inicio",onClick:()=>sb.onNav(role === "importadora" ? "imp-dashboard" : "dashboard")},{label:"Ayuda y soporte"}]}/>
             <h1 className="text-xl font-semibold tracking-tight mt-3">Ayuda y soporte</h1>
             <p className="text-sm text-muted-foreground mt-1">Guia de uso y preguntas frecuentes para rol {roleContent.roleLabel}.</p>
           </div>

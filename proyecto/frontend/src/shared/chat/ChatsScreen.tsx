@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { Archive, ArchiveRestore, ArrowUpDown, AtSign, Bell, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, Download, Edit2, ExternalLink, File as FileIcon, FileCheck, FileSignature, FileSpreadsheet, FileText, FolderOpen, FolderTree, Image as ImageIcon, LayoutGrid, LifeBuoy, Loader2, LockKeyhole, MessageCircle, MessageSquare, MoreHorizontal, MoveRight, Paperclip, PanelRightClose, PanelRightOpen, Plus, RotateCcw, Save, Search, Send, ShoppingCart, Smile, Star, Trash2, Upload, Users, Video, X } from "lucide-react";
 import { Avatar, BADGE_MAP, Badge, Button, Card, ContactBtn, Input, Select, Textarea, Timeline, openSmartContact } from "@shared/ui/design-system";
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
-import { AppHeader, USER, USER_IMPORTADORA, USER_ASESOR } from "@shared/layout/AppHeader";
+import { usePuede } from "@shared/permisos/permisos";
+import { AppHeader, USER, USER_IMPORTADORA } from "@shared/layout/AppHeader";
 import { FormatFileIcon } from "@shared/ui/files/FormatFileIcon";
 import { Modal } from "@shared/ui/kit/Modal";
 import { Sidebar } from "@shared/layout/Sidebar";
@@ -119,7 +120,7 @@ function resolverContraparteChat(conv:ChatConv|null,imp:Importer|null){
 function puedeVerTierDeContraparte(currentUserRole: UserRole | "admin", counterpartRole: string | undefined, tier: string | undefined): boolean {
   const rolContraparte = String(counterpartRole || "").trim().toLowerCase();
   const esCotizante = rolContraparte === "cotizante" || rolContraparte === "solicitante";
-  const esRolAutorizado = currentUserRole === "asesor" || currentUserRole === "importadora" || currentUserRole === "admin";
+  const esRolAutorizado = currentUserRole === "importadora" || currentUserRole === "admin";
   return Boolean(tier) && esCotizante && esRolAutorizado;
 }
 
@@ -542,15 +543,14 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
     : null;
   const refOrderId=conv?.type==="orden"?conv.refId:null;
   const refOrder=conv?.type==="orden"?orders.find((order)=>order.id===conv.refId)||null:null;
-  // El asesor asignado también mueve el estado del embarque: es a quien la
-  // empresa le indica por el canal interno cuándo hacerlo. El backend comprueba
-  // que sea el asignado a esa orden.
-  const canManageOrder = currentUserRole === "importadora" || currentUserRole === "asesor";
+  // Del lado de la importadora, cada quien según su rol (shared/permisos).
+  const puede = usePuede();
+  const canManageOrder = puede("operar");
   // «Nueva propuesta» reemplaza a la calculadora: la empresa responde desde el
   // chat con el cliente mientras se negocia la cotización y su propuesta sigue
   // editable (en una orden ya hay una aceptada). El backend lo vuelve a validar.
   const estadoPropuestaEmpresa = conv?.quoteId ? proposalStateByQuoteId[conv.quoteId] : undefined;
-  const puedeProponer = canManageOrder && conv?.type==="cotizacion" && Boolean(conv.quoteId) && Boolean(onOpenProposalForm)
+  const puedeProponer = puede("propuestas") && conv?.type==="cotizacion" && Boolean(conv.quoteId) && Boolean(onOpenProposalForm)
     && (!estadoPropuestaEmpresa || estadoPropuestaEmpresa==="borrador" || estadoPropuestaEmpresa==="pendiente");
   const textoBotonPropuesta = estadoPropuestaEmpresa==="pendiente" ? "Editar propuesta"
     : estadoPropuestaEmpresa==="borrador" ? "Revisar borrador" : "Nueva propuesta";
@@ -1792,12 +1792,12 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                     para la cuenta dueña de la empresa: es la única que puede
                     reasignar (`PUT /importadores/cotizaciones/{id}/asignar`);
                     el comprador no tiene subcuentas y el asesor no reasigna. */}
-                {currentUserRole==="importadora"&&conv.type!=="interno"&&conv.type!=="soporte"&&conv.type!=="equipo"&&conv.type!=="reserva"&&(<>
+                {puede("empresa")&&conv.type!=="interno"&&conv.type!=="soporte"&&conv.type!=="equipo"&&conv.type!=="reserva"&&(<>
                 <div>
                   <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-2">Transferir chat</p>
                   <div className="space-y-2">
                     <Select value={transferTo} onChange={(event)=>setTransferTo(event.target.value)}>
-                      <option value="">Selecciona asesor destino</option>
+                      <option value="">Elige a quién pasarlo</option>
                       {advisorOptions.map((email)=><option key={email} value={email}>{email}</option>)}
                     </Select>
                     <Button
@@ -1811,7 +1811,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                     >
                       Transferir conversación
                     </Button>
-                    {advisorOptions.length===0&&<p className="text-[10px] text-muted-foreground">No hay asesores activos en tu empresa.</p>}
+                    {advisorOptions.length===0&&<p className="text-[10px] text-muted-foreground">No hay más personas activas en tu equipo.</p>}
                     {transferMessage&&<p className="text-[10px] text-emerald-600">{transferMessage}</p>}
                     {transferError&&<p className="text-[10px] text-destructive">{transferError}</p>}
                   </div>
@@ -1821,7 +1821,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                 {conv.type==="cotizacion"&&refQuote&&(<>
                   <div>
                     <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-2">Cotización</p>
-                    <div className="space-y-1.5">{[["Código",refQuote.code],["Estado",BADGE_MAP[refQuote.status].label],["Incoterm",refQuote.incoterm],["Precio obj.",refQuote.targetPrice],["País",refQuote.country]].map(([k,v])=>(
+                    <div className="space-y-1.5">{[["Código",refQuote.code],["Estado",BADGE_MAP[refQuote.status].label],...(refQuote.deliveryCity?[["Entrega en",refQuote.deliveryCity]]:[]),["Precio obj.",refQuote.targetPrice],["País",refQuote.country]].map(([k,v])=>(
                       <div key={k} className="flex justify-between items-start gap-1"><span className="text-[10px] text-muted-foreground">{k}</span><span className="text-[10px] font-medium text-foreground text-right">{v}</span></div>
                     ))}</div>
                     <Button variant="secondary" size="sm" fullWidth className="mt-2 text-xs" onClick={()=>onViewQuote(refQuote.id)}>Ver cotización</Button>
@@ -1838,11 +1838,10 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
 
                     {canManageOrder && (
                       <div className="mt-3 space-y-2">
-                        {siguienteEstado?.key==="cerrada"?(
-                          // El cierre va con la factura electrónica y el recibido del
-                          // comprador: se maneja en la página de la operación.
+                        {siguienteEstado?.key==="cerrada"?(puede("cerrar")&&
+                          // Se cierra desde la tarjeta «Factura de la operación».
                           <Button variant="primary" size="sm" fullWidth onClick={()=>onViewOrder(refOrderId)}>
-                            Subir factura electrónica
+                            Facturar y cerrar
                           </Button>
                         ):siguienteEstado?(
                           <Button variant="primary" size="sm" fullWidth loading={isUpdatingOrderStatus} onClick={()=>{void handleOrderStatusUpdate();}}>

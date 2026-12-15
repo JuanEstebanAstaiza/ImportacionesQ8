@@ -8,7 +8,6 @@ import { SidebarCtrl } from "@/types/portal";
 
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 
-import type { LegalPage } from "@shared/legal/types";
 
 import { Avatar, Badge, Button, Card, Input, Select } from "@shared/ui/design-system";
 import { resolveApiUrl } from "@/services/api-client";
@@ -16,19 +15,11 @@ import { resolveApiUrl } from "@/services/api-client";
 // De este archivo ya solo se usan las buenas prácticas por rol: la FAQ vive
 // ahora en la base de datos, mantenida por el equipo de soporte.
 
-import { RUTA_RESTABLECER, type Screen } from "@/app/rutas";
+import { RUTA_RESTABLECER } from "@/app/rutas";
 
 const RESET_PASSWORD_PATH = RUTA_RESTABLECER;
 /** Producto de Tendencias que un visitante quiso cotizar antes de registrarse. */
 const CLAVE_PREFILL_PENDIENTE = "zarpi:prefill-pendiente";
-/** Pantalla (y por tanto URL) de cada documento legal. */
-const PANTALLA_LEGAL: Record<LegalPage, Screen> = {
-  data: "policy-data",
-  terms: "policy-terms",
-  payments: "policy-payments",
-  planes: "policy-planes",
-};
-
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
 import type { QuoteResponse } from "@/types/response";
@@ -76,7 +67,7 @@ export function ResponsesScreen({onViewDetail,sb,responses,importers,quotes,onVi
                         <div className="flex items-center gap-2 flex-wrap"><p className="font-semibold">{imp?.name || "Empresa importadora"}</p><Badge variant={r.status}/>{imp?.verified&&<span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-emerald-50 text-emerald-700 rounded text-[10px] font-medium"><BadgeCheck className="w-2.5 h-2.5"/>Verificada</span>}</div>
                         <p className="text-xs text-muted-foreground mt-0.5">{imp?.specialty || "Especialidad no disponible"}</p>
                         <p className="text-xs text-muted-foreground mt-0.5">Solicitud: <span className="font-mono font-medium text-foreground">{q?.code || "N/A"}</span></p>
-                        <div className="flex gap-4 mt-2 flex-wrap">{[["Precio",r.price],["Plazo",r.deliveryTime],["Incoterm",r.incoterm],["Fecha",r.date]].map(([k,v])=><div key={k}><span className="text-xs text-muted-foreground">{k}: </span><span className="text-xs font-semibold">{v}</span></div>)}</div>
+                        <div className="flex gap-4 mt-2 flex-wrap">{[["Precio",r.price],["Entrega",r.entrega],["Plazo",r.deliveryTime],...(r.validaHasta?[[r.vencida?"Venció el":"Válida hasta",r.validaHasta]]:[]),["Recibida",r.date]].map(([k,v])=><div key={k}><span className="text-xs text-muted-foreground">{k}: </span><span className="text-xs font-semibold">{v}</span></div>)}</div>
                       </div>
                     </div>
                     <div className="flex gap-2 flex-wrap"><Button variant="secondary" size="sm" icon={<ExternalLink className="w-3 h-3"/>} onClick={()=>onViewDetail(r.id,"responses")}>Ver detalle</Button><Button variant="secondary" size="sm" icon={<GitCompare className="w-3 h-3"/>} disabled={!r.quoteId} title="Comparar todas las propuestas de esta cotizacion" onClick={()=>r.quoteId&&onViewQuote(r.quoteId)}>Comparar</Button></div>

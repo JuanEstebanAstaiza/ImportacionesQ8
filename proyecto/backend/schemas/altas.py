@@ -3,6 +3,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, EmailStr, Field
 
+from schemas.usuario import AsesorResponse
+
 
 TipoDocumentoAlta = Literal[
     "camara_comercio",
@@ -51,19 +53,38 @@ class ExpedienteImportadorResponse(BaseModel):
 
 class InvitarEquipoImportadorRequest(BaseModel):
     email: EmailStr
+    # El servicio valida nombre y roles con los textos de la pantalla.
     nombre: Optional[str] = Field(None, max_length=255)
+    roles: list[str] = Field(default_factory=list, max_length=4)
 
 
 class InvitacionEquipoResponse(BaseModel):
     id: str
     email: EmailStr
     nombre: Optional[str] = None
+    roles: list[str] = []
+    # pendiente, vencida o error_envio
     estado: str
     fecha_creacion: datetime
     expira_en: datetime
     correo_enviado: Optional[bool] = None
 
     model_config = {"from_attributes": True}
+
+
+class ActividadEquipoItem(BaseModel):
+    id: str
+    persona: str
+    texto: str
+    fecha: datetime
+
+
+class EquipoResponse(BaseModel):
+    """Pantalla Equipo: personas, invitaciones abiertas y lo último que hizo cada una."""
+    empresa: str
+    personas: list[AsesorResponse]
+    invitaciones: list[InvitacionEquipoResponse]
+    actividad: list[ActividadEquipoItem]
 
 
 class AceptarAltaImportadorRequest(BaseModel):

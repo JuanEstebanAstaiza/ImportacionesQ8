@@ -167,7 +167,7 @@
 | Campo | Tipo | Req | Descripción |
 |-------|------|-----|-------------|
 | `email` | `string` | sí |  |
-| `password` | `string` | sí | La contraseña debe tener al menos 9 caracteres |
+| `password` | `string` | sí | La contraseña debe tener al menos 8 caracteres |
 | `rol` | `string` | sí | Rol del usuario. El auto-registro público solo permite 'solicitante' |
 | `tipo_persona` | `string` | sí | 'natural' o 'juridica' |
 | `nit` | `Optional[string]` | no | NIT de la empresa (obligatorio si tipo_persona='juridica') |
@@ -221,7 +221,7 @@
 |-------|------|-----|-------------|
 | `token` | `string` | sí |  |
 | `otp` | `string` | sí |  |
-| `nueva_password` | `string` | sí | La contraseña debe tener al menos 9 caracteres |
+| `nueva_password` | `string` | sí | La contraseña debe tener al menos 8 caracteres |
 
 ```json
 {

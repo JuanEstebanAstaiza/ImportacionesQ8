@@ -22,7 +22,7 @@ export const ORDER_LIFECYCLE_STEPS=[
 // actualizar el estado no hiciera nada: el backend las rechazaba por inválidas.
 // La orden nace esperando el anticipo; pasa a producción cuando la empresa
 // confirma el comprobante (o, con los pagos apagados, cuando marca la etapa).
-// «Entregado» queda por facturar: la operación se cierra con la factura.
+// «Entregado» queda por facturar: se cierra desde la tarjeta «Factura de la operación».
 // `accion` es el texto del botón que lleva a ese estado.
 export const ORDER_STATES:ReadonlyArray<{key:string;label:string;accion?:string}>=[
   {key:"cotizacion_aceptada",     label:"Anticipo pendiente"},
@@ -31,7 +31,7 @@ export const ORDER_STATES:ReadonlyArray<{key:string;label:string;accion?:string}
   {key:"aduana_nacionalizacion",  label:"En aduana"},
   {key:"bodega_local",            label:"En bodega / En ruta"},
   {key:"entregado",               label:"Entregado · por facturar", accion:"Entregado"},
-  {key:"cerrada",                 label:"Cerrada", accion:"Cerrada (con factura)"},
+  {key:"cerrada",                 label:"Cerrada"},
 ];
 
 export const ORDER_DOCUMENT_LABELS:Record<string,string>={
@@ -86,6 +86,7 @@ export function buildLifecycleTimeline(currentStageIndex:number):TimelineStage[]
   return ORDER_LIFECYCLE_STEPS.map((step,index)=>({
     label:step.label,
     icon:step.icon,
-    status:index<bounded?"done":index===bounded?"current":"pending",
+    // «Cerrada» es el final: no queda «en curso».
+    status:index<bounded||bounded===ORDER_LIFECYCLE_STEPS.length-1?"done":index===bounded?"current":"pending",
   }));
 }

@@ -19,7 +19,7 @@ Documentación de las pantallas P0 y P1 para el solicitante (cliente final que s
 | Dashboard | `/inicio` | Resumen de cotizaciones, respuestas y órdenes |
 | Cotizaciones | `/cotizaciones`, `/cotizaciones/:id` | Lista y detalle; **duplicar** una cotización. En el detalle, **comparador de propuestas** (ver abajo) |
 | Nueva cotización | `/cotizaciones/nueva` | 3 pasos: modalidad (dirigida a una empresa o abierta), producto (cantidad en **unidades o m³**, precio objetivo multimoneda, DDP por defecto, shipping mark) y confirmación |
-| Respuestas | `/respuestas`, `/respuestas/:id` | Propuestas recibidas, comparación y preaceptación |
+| Respuestas | `/respuestas`, `/respuestas/:id` | Propuestas recibidas con entrega y vigencia; el detalle trae todo lo acordado y deja comparar y **elegir** ahí mismo ([[20-Propuesta-Rapida]]) |
 | Órdenes | `/ordenes`, `/ordenes/:id` | Seguimiento del embarque; **reseñas pendientes** de órdenes entregadas |
 | Ficha de empresa | `/empresas/:id` | Presentación, certificaciones, reseñas y "N proyectos" |
 | Chats | `/chats` | Negociación con la empresa; recibe la **propuesta como tarjeta**: total con IVA en pesos, entrega, tiempo, pago, permisos y condiciones, con «Elegir esta propuesta» ([[20-Propuesta-Rapida]]) |
@@ -35,7 +35,7 @@ Documentación de las pantallas P0 y P1 para el solicitante (cliente final que s
   - empresa;
   - **precio** (USD y su equivalente en COP);
   - **tiempo**;
-  - **qué incluye** (lectura del incoterm y ventajas declaradas);
+  - **qué incluye** (entrega en palabras, sin siglas, y ventajas declaradas);
   - **cumplimiento** (calificación, reseñas, pedidos entregados y en curso).
 - Al **aceptar** habiendo otras propuestas, se pregunta qué decidió la elección: precio, tiempo de entrega, condiciones u otro. Eso se convierte en el motivo de pérdida que ven las demás empresas en su panel. Ver [[23-Asignacion-de-Solicitudes]].
 

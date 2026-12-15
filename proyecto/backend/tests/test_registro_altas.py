@@ -153,7 +153,7 @@ def test_invitacion_equipo_es_de_un_solo_uso_y_la_persona_elige_clave(client, db
     monkeypatch.setattr("utils.email.enviar_correo", enviar)
     invitacion = client.post(
         "/importadores/invitaciones",
-        json={"email": correo, "nombre": "Asesor Invitado"},
+        json={"email": correo, "nombre": "Asesor Invitado", "roles": ["cotizador"]},
         headers=auth_headers_for(dueño),
     )
     assert invitacion.status_code == 201, invitacion.text
@@ -163,6 +163,7 @@ def test_invitacion_equipo_es_de_un_solo_uso_y_la_persona_elige_clave(client, db
         "token": token,
         "nombre": "Asesor Invitado",
         "password": "ClaveSegura2",
+        "acepta_terminos": True,
     })
     assert aceptar.status_code == 200, aceptar.text
     asesor = db_session.query(Usuario).filter(Usuario.email == correo).one()
@@ -174,6 +175,7 @@ def test_invitacion_equipo_es_de_un_solo_uso_y_la_persona_elige_clave(client, db
         "token": token,
         "nombre": "Asesor Invitado",
         "password": "ClaveSegura2",
+        "acepta_terminos": True,
     })
     assert repetida.status_code == 400
 

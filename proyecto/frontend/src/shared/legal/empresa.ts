@@ -1,13 +1,13 @@
+import type { LegalPage } from "@shared/legal/types";
+
 /**
  * Identificación legal de quien opera Zarpi.
  *
  * La pasarela de pagos y el Estatuto del Consumidor (Ley 1480 de 2011, art. 50)
  * exigen que el sitio muestre razón social, NIT, dirección y teléfono del
- * prestador. Los documentos legales y el pie de la landing leen de aquí.
+ * prestador. Los documentos legales y los pies de página leen de aquí.
  *
- * Fuente: los documentos aprobados en docs/ («Zarpi - Términos y Condiciones»,
- * «Zarpi - Política de Tratamiento de Datos Personales» y «Zarpi - Política de
- * Pagos, Cancelaciones y Reembolsos», versión 1.0).
+ * Fuente: numeral 1 de los Términos y Condiciones (docs/).
  */
 export const EMPRESA = {
   marca: "Zarpi",
@@ -18,11 +18,20 @@ export const EMPRESA = {
   direccion: "Carrera 39 # 5B-100",
   ciudad: "Cali",
   domicilio: "Carrera 39 # 5B-100, Cali, Valle del Cauca, Colombia",
-  telefono: "+57 311 222 6945",
+  /** También es el WhatsApp. */
+  telefono: "+57 302 373 5025",
   correo: "contacto@zarpi.co",
   sitio: "https://zarpi.co",
-  pasarela: "ePayco",
 } as const;
 
-export const LEGAL_VERSION = "1.0";
-export const LEGAL_VIGENTE_DESDE = "5 de octubre de 2026";
+/**
+ * Versión vigente de cada documento. Debe coincidir con `VERSIONES` de
+ * backend/services/documentos_legales.py, que es lo que se guarda al aceptar;
+ * scripts/textos_legales.py avisa si no.
+ */
+export const VERSIONES: Record<Exclude<LegalPage, "planes">, { version: string; desde: string }> = {
+  terms: { version: "2.0", desde: "2026-12-15" },
+  data: { version: "1.0", desde: "2026-12-10" },
+  cookies: { version: "1.0", desde: "2026-12-10" },
+  payments: { version: "2.0", desde: "2026-12-15" },
+};

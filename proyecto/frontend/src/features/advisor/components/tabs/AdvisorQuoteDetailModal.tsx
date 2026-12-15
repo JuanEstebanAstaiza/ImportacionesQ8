@@ -3,7 +3,6 @@ import { CheckCircle2, ExternalLink, Tag, Receipt, Paperclip, UserRound } from "
 
 import { Quote } from "@/types/quote";
 
-import type { LegalPage } from "@shared/legal/types";
 
 import { Button, Card } from "@shared/ui/design-system";
 
@@ -20,19 +19,11 @@ import { abrirArchivoEnPestana } from "@/utils/abrir-archivo";
 import { PerfilPublicoCotizanteCard } from "@apps/importaciones/features/cotizante/PerfilPublicoCotizanteCard";
 import { TierBadge } from "@apps/importaciones/features/cotizante/TierBadge";
 
-import { RUTA_RESTABLECER, type Screen } from "@/app/rutas";
+import { RUTA_RESTABLECER } from "@/app/rutas";
 
 const RESET_PASSWORD_PATH = RUTA_RESTABLECER;
 /** Producto de Tendencias que un visitante quiso cotizar antes de registrarse. */
 const CLAVE_PREFILL_PENDIENTE = "zarpi:prefill-pendiente";
-/** Pantalla (y por tanto URL) de cada documento legal. */
-const PANTALLA_LEGAL: Record<LegalPage, Screen> = {
-  data: "policy-data",
-  terms: "policy-terms",
-  payments: "policy-payments",
-  planes: "policy-planes",
-};
-
 import { Modal } from "@shared/ui/kit/Modal";
 import { GaleriaFotosProducto } from "@apps/importaciones/features/quotes/components/GaleriaFotosProducto";
 import { findCustomFieldValue } from "@/utils/profile";
@@ -41,10 +32,12 @@ import { PreguntasPropuesta } from "@apps/importaciones/features/propuestas/Preg
 import { cupoDe } from "@apps/importaciones/features/propuestas/cupo";
 import { textoResumenComprador } from "@apps/importaciones/features/importador/resumenComprador";
 import { AclaracionesSolicitud } from "@apps/importaciones/features/propuestas/AclaracionesSolicitud";
+import { usePuede } from "@shared/permisos/permisos";
 import { useConfirmacion } from "@shared/ui/ConfirmDialog";
 import { CONFIRMAR_CREAR_OPERACION } from "@apps/importaciones/features/ordenes/confirmaciones";
 
-export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,proposal,onConfirmProposal,onProposalDeclined}:{quote:Quote|null;open:boolean;onClose:()=>void;onAccept?:()=>Promise<void>;accepting?:boolean;proposal?:BackendPropuesta;onConfirmProposal?:(propuestaId:string)=>Promise<void>;onProposalDeclined?:()=>Promise<void>}) {
+export function AdvisorQuoteDetailModal({quote,open,onClose,proposal,onConfirmProposal,onProposalDeclined}:{quote:Quote|null;open:boolean;onClose:()=>void;proposal?:BackendPropuesta;onConfirmProposal?:(propuestaId:string)=>Promise<void>;onProposalDeclined?:()=>Promise<void>}) {
+  const puede = usePuede();
   const [confirmingProposal, setConfirmingProposal] = useState(false);
   const [ventanaConfirmacion, pedirConfirmacion] = useConfirmacion();
   const [confirmationError, setConfirmationError] = useState("");
@@ -161,11 +154,13 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,p
           <AclaracionesSolicitud
             cotizacionId={quote.id}
             lado="empresa"
-            puedePreguntar={["directed", "open", "responses"].includes(quote.status) && (!proposal || proposal.estado === "borrador")}
+            puedePreguntar={puede("propuestas") && ["directed", "open", "responses"].includes(quote.status) && (!proposal || proposal.estado === "borrador")}
           />
         )}
         {proposal && proposal.estado !== "borrador" && (
-          <Card padding="md"><PreguntasPropuesta propuestaId={proposal.id} lado="empresa" editable={proposal.estado==="pendiente"}/></Card>
+          <Card padding="md">
+            {proposal.enviada_por && <p className="text-xs text-muted-foreground">Enviada por {proposal.enviada_por}</p>}
+            <PreguntasPropuesta propuestaId={proposal.id} lado="empresa" editable={puede("propuestas") && proposal.estado==="pendiente"}/></Card>
         )}
 
         {proposal?.estado==="pendiente" && proposal.preaceptada_por_solicitante && !proposal.preaceptada_por_empresa && onConfirmProposal && (
@@ -177,7 +172,8 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,p
                 <p className="text-xs text-amber-800 dark:!text-accent mt-0.5">Al confirmar se crea la operación y se abre la Conexión con el comprador.</p>
                 {proposal.confirmar_hasta && <p className="text-xs text-amber-800 dark:!text-accent mt-0.5">Confirma hasta el {formatFechaColombia(proposal.confirmar_hasta)} (hora de Colombia).</p>}
                 <p className="text-xs text-amber-800 dark:!text-accent mt-0.5">Tres elecciones sin confirmar en 12 meses suspenden tu participación en la rotación por 30 días.</p>
-                <div className="flex flex-wrap gap-2 mt-3">
+                {!puede("confirmar_eleccion") && <p className="text-xs text-amber-800 dark:!text-accent mt-2 font-medium">La confirma un administrador de tu empresa.</p>}
+                {puede("confirmar_eleccion") && <div className="flex flex-wrap gap-2 mt-3">
                   <Button
                     variant="primary"
                     size="sm"
@@ -198,7 +194,7 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,p
                     Confirmar y crear operación
                   </Button>
                   {onProposalDeclined && <Button variant="secondary" size="sm" onClick={()=>setShowDecline(true)}>No puedo cumplirla</Button>}
-                </div>
+                </div>}
                 {showDecline && onProposalDeclined && (
                   <div className="mt-3 space-y-2">
                     <label className="block text-xs font-medium" htmlFor="motivo-no-confirmar">¿Por qué no puedes cumplirla?</label>
@@ -219,20 +215,6 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,onAccept,accepting,p
               </div>
             </div>
           </Card>
-        )}
-
-        {onAccept && (
-          <div className="flex justify-end border-t border-border pt-4">
-            <Button
-              variant="primary"
-              loading={accepting}
-              icon={<CheckCircle2 className="w-4 h-4" />}
-              onClick={() => { void onAccept(); }}
-              className="dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/90"
-            >
-              Cotizar
-            </Button>
-          </div>
         )}
 
         {adjuntos.length>0&&(

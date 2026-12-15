@@ -30,7 +30,7 @@ class RegistroRequest(BaseModel):
     En ambos casos, `acepto_politica_datos` debe ser `true`.
     """
     email: EmailStr
-    password: str = Field(..., min_length=9, description="La contraseña debe tener al menos 9 caracteres")
+    password: str = Field(..., min_length=8, description="La contraseña debe tener al menos 8 caracteres")
     rol: str = Field(..., description="Rol del usuario. El auto-registro público solo permite 'solicitante'")
     tipo_persona: str = Field(..., description="'natural' o 'juridica'")
 
@@ -59,7 +59,7 @@ class RegistroRequest(BaseModel):
     @classmethod
     def validar_password(cls, v: str) -> str:
         if not password_cumple_politica(v):
-            raise ValueError("La contraseña debe tener al menos 9 caracteres, una letra y un dígito")
+            raise ValueError("La contraseña debe tener al menos 8 caracteres, una letra y un dígito")
         return v
 
     @model_validator(mode="after")
@@ -86,7 +86,7 @@ class RegistroRequest(BaseModel):
 
 class RegistroImportadorRequest(ConsentimientosRegistro):
     email: EmailStr
-    password: str = Field(..., min_length=9)
+    password: str = Field(..., min_length=8)
     nombre_empresa: str = Field(..., min_length=2, max_length=255)
     nit: str = Field(..., min_length=5, max_length=50)
     nombre_representante: str = Field(..., min_length=2, max_length=255)
@@ -97,7 +97,7 @@ class RegistroImportadorRequest(ConsentimientosRegistro):
     @classmethod
     def validar_password(cls, v: str) -> str:
         if not password_cumple_politica(v):
-            raise ValueError("La contraseña debe tener al menos 9 caracteres, una letra y un dígito")
+            raise ValueError("La contraseña debe tener al menos 8 caracteres, una letra y un dígito")
         return v
 
     @field_validator("nit", "nombre_empresa", "nombre_representante", "telefono")
@@ -108,15 +108,30 @@ class RegistroImportadorRequest(ConsentimientosRegistro):
 
 class AceptarInvitacionRequest(BaseModel):
     token: str = Field(..., min_length=32, max_length=128)
-    password: str = Field(..., min_length=9)
-    nombre: str = Field(..., min_length=2, max_length=255)
+    password: str = Field(..., min_length=8)
+    # Solo hace falta si la invitación no lo traía.
+    nombre: Optional[str] = Field(None, max_length=80)
+    acepta_terminos: bool = False
 
     @field_validator("password")
     @classmethod
     def validar_password(cls, v: str) -> str:
         if not password_cumple_politica(v):
-            raise ValueError("La contraseña debe tener al menos 9 caracteres, una letra y un dígito")
+            raise ValueError("La contraseña debe tener al menos 8 caracteres, una letra y un dígito")
         return v
+
+
+class ConsultarInvitacionRequest(BaseModel):
+    token: str = Field(..., min_length=1, max_length=128)
+
+
+class InvitacionPublicaResponse(BaseModel):
+    """Lo que ve quien abre el enlace de su invitación."""
+    empresa: str
+    invitador: str
+    nombre: Optional[str] = None
+    email: str
+    roles: list[str]
 
 
 class LoginRequest(BaseModel):
@@ -144,13 +159,13 @@ class ForgotPasswordResponse(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     otp: str = Field(..., min_length=6, max_length=6)
-    nueva_password: str = Field(..., min_length=9, description="La contraseña debe tener al menos 9 caracteres")
+    nueva_password: str = Field(..., min_length=8, description="La contraseña debe tener al menos 8 caracteres")
 
     @field_validator("nueva_password")
     @classmethod
     def validar_nueva_password(cls, v: str) -> str:
         if not password_cumple_politica(v):
-            raise ValueError("La contraseña debe tener al menos 9 caracteres, una letra y un dígito")
+            raise ValueError("La contraseña debe tener al menos 8 caracteres, una letra y un dígito")
         return v
 
 

@@ -1,6 +1,9 @@
 import { clsx } from "clsx";
 import type { BackendPropuesta } from "@/services/business.service";
-import { leerPropuesta, pesos as pesosCop, textoLibre } from "@apps/importaciones/features/propuestas/calculo";
+import { INCOTERM_INCLUYE } from "@/config/business";
+import {
+  entregaCorta, estaVencida, fechaCorta, leerPropuesta, pesos as pesosCop, resumenEmpaque, resumenEntrega, textoLibre, textoRegistros,
+} from "@apps/importaciones/features/propuestas/calculo";
 import type { MotivoEleccion } from "@/services/business.service";
 
 export function leerCondicionesPropuesta(texto: string | null | undefined): { descripcion: string; ventajas: string; detalles: string[] } {
@@ -10,9 +13,10 @@ export function leerCondicionesPropuesta(texto: string | null | undefined): { de
   if (nueva) {
     const f = nueva.formulario;
     const detalles = [
-      f.entrega_modo === "cliente" ? `Puesto en ${f.bodega_ciudad}; flete a ${f.ciudad_destino} a cargo del cliente` : `Entregado en ${f.ciudad_destino}`,
-      f.requiere_permisos && f.permiso_cual ? `${f.permiso_cual} (${f.permiso_gestiona === "importadora" ? "incluido" : "lo gestiona el cliente"})` : "",
-      `Válida hasta ${new Date(`${nueva.vigencia_hasta}T12:00:00`).toLocaleDateString("es-CO", { day: "numeric", month: "short" })}`,
+      resumenEntrega(f),
+      resumenEmpaque(nueva) ? `Empaque: ${resumenEmpaque(nueva)!.total}.` : "",
+      f.requiere_permisos ? textoRegistros(f) : "",
+      `${estaVencida(nueva) ? "Venció el" : "Válida hasta el"} ${fechaCorta(nueva.vigencia_hasta)}.`,
     ].filter(Boolean);
     return { descripcion: f.nota || "", ventajas: "", detalles };
   }
@@ -30,6 +34,17 @@ export function leerCondicionesPropuesta(texto: string | null | undefined): { de
     // El texto puede ser una observación libre.
   }
   return { ...vacio, descripcion: textoLibre(texto) };
+}
+
+/**
+ * Dónde recibe el comprador, sin siglas. Las propuestas anteriores solo traen
+ * el incoterm: se muestra lo que significa.
+ */
+export function entregaDePropuesta(p: Pick<BackendPropuesta, "condiciones_adicionales" | "incoterm">): { corta: string; larga: string } {
+  const nueva = leerPropuesta(p.condiciones_adicionales);
+  if (nueva) return { corta: entregaCorta(nueva.formulario), larga: resumenEntrega(nueva.formulario) };
+  const texto = INCOTERM_INCLUYE[(p.incoterm || "").toUpperCase()] ?? "Según lo acordado";
+  return { corta: texto, larga: `${texto}.` };
 }
 
 export function PrecioPropuesta({ propuesta, tamano = "sm" }: { propuesta: BackendPropuesta; tamano?: "sm" | "base" }) {

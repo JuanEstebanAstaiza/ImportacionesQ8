@@ -45,6 +45,7 @@ def _registro(email=None, nit=None, **cambios):
             "email": email or f"maquila_{uuid4().hex[:8]}@example.com", "password": "ClaveSegura1",
         },
         "fabricacion": {"categorias": ["textil"], "procesos": ["Corte", "Confección"], "pedido_minimo": 100},
+        "acepto_terminos": True,
         "acepto_politica_datos": True,
     }
     for clave, valor in cambios.items():
@@ -118,6 +119,7 @@ def test_registro_rechaza_nit_repetido_y_datos_invalidos(client, monkeypatch, mo
     assert repetido.status_code == 409
     assert client.post("/maquilas/registro", json=_registro(fabricacion={"categorias": ["inventada"]})).status_code == 400
     assert client.post("/maquilas/registro", json=_registro(acepto_politica_datos=False)).status_code == 422
+    assert client.post("/maquilas/registro", json=_registro(acepto_terminos=False)).status_code == 422
     sin_digito = _registro(representante={"password": "SoloLetrasLargas"})
     assert client.post("/maquilas/registro", json=sin_digito).status_code == 422
     assert mongo_maq.maquiladoras.count_documents({}) == 1

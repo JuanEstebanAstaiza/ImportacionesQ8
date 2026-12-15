@@ -233,6 +233,17 @@ export interface BackendAsesor {
   telefono: string | null;
   activo: boolean;
   fecha_creacion: string;
+  roles_equipo: string[];
+  ultimo_login_at: string | null;
+  desactivado_en: string | null;
+}
+
+/** Pantalla Equipo. */
+export interface EquipoEmpresa {
+  empresa: string;
+  personas: BackendAsesor[];
+  invitaciones: BackendInvitacionEquipo[];
+  actividad: { id: string; persona: string; texto: string; fecha: string }[];
 }
 
 /** Qué se movió al reasignar trabajo entre cuentas de la empresa. */
@@ -248,16 +259,18 @@ export interface UpdateAsesorEstadoPayload {
   activo: boolean;
 }
 
-export interface CreateAsesorPayload {
+export interface InvitarEquipoPayload {
   email: string;
-  nombre?: string;
+  nombre: string;
+  roles: string[];
 }
 
 export interface BackendInvitacionEquipo {
   id: string;
   email: string;
   nombre: string | null;
-  estado: string;
+  roles: string[];
+  estado: "pendiente" | "vencida" | "error_envio";
   fecha_creacion: string;
   expira_en: string;
   correo_enviado?: boolean | null;
@@ -287,20 +300,6 @@ export interface BackendExpedienteImportador {
   documentos: BackendExpedienteDocumento[];
 }
 
-export interface BackendAsesorCotizacion {
-  id: string;
-  solicitante_id: string;
-  modalidad: "dirigida" | "abierta";
-  nombre_producto: string;
-  descripcion_cliente: string;
-  cantidad_minima: number;
-  precio_objetivo_usd: number | null;
-  incoterm: string;
-  estado: string;
-  fecha_creacion: string;
-  asesor_asignado_id: string | null;
-}
-
 export interface BackendContactoAsesor {
   usuario_id: string;
   nombre: string | null;
@@ -309,11 +308,14 @@ export interface BackendContactoAsesor {
 
 export interface BackendPropuesta {
   id: string;
+  /** Quién del equipo la envió; solo lo ve la empresa. */
+  enviada_por?: string | null;
   cotizacion_id: string;
   importador_id: string;
   precio_ofrecido_usd: number;
   tiempo_estimado_entrega: string;
-  incoterm: string;
+  /** null para el comprador en las propuestas del formulario nuevo. */
+  incoterm: string | null;
   condiciones_adicionales: string | null;
   estado: string;
   creado_por_usuario_id: string | null;
@@ -423,6 +425,8 @@ export interface BackendPanelEmpresa {
   resumen_financiero_confirmado: BackendResumenFinancieroConfirmado | null;
   pedidos_por_etapa: Record<EtapaPedido, number>;
   pedidos_entregados: number;
+  /** De las entregadas, las ya cerradas con su factura. */
+  operaciones_cerradas?: number;
   /** Las etapas y nombres de la operación (revisión 9 dic, 56). */
   operaciones_por_etapa?: { estado: string; etiqueta: string; cantidad: number }[];
   /** El comprador la eligió y falta que la empresa confirme (revisión 9 dic, 44). */
@@ -481,6 +485,9 @@ export interface BackendUserProfile {
   puntos_cotizacion?: number;
   /** Curador de Tendencias (capacidad aparte del rol). */
   es_curador?: boolean;
+  /** Equipo de una importadora: sus roles y lo que puede hacer (shared/permisos). */
+  roles_equipo?: string[];
+  permisos?: string[];
   /** Cotizaciones gratis ganadas en el reto: se gastan antes que los tokens. */
   cotizaciones_gratis?: number;
   /** Plan de acceso vigente y las solicitudes que le quedan (se gastan antes que los tokens). */
@@ -546,6 +553,8 @@ export interface BackendEstadoOrdenItem {
   estado_anterior: string | null;
   estado_nuevo: string;
   fecha_cambio: string;
+  /** Quién del equipo lo hizo; solo lo ve la empresa. */
+  por?: string | null;
 }
 
 export interface BackendDocumentoOrdenItem {
@@ -554,6 +563,8 @@ export interface BackendDocumentoOrdenItem {
   nombre: string;
   url: string;
   tipo: string;
+  fecha?: string | null;
+  por?: string | null;
 }
 
 /* ------------------------------------------------------------------
@@ -677,8 +688,29 @@ export interface BackendOrder {
   recepcion?: BackendRecepcionOrden | null;
   /** El comprador, solo para la importadora (ya hubo Conexión). */
   cliente?: BackendClienteOrden | null;
+  /** Solo en el detalle; el comprador la recibe con la operación cerrada. */
+  factura?: BackendFacturaOperacion | null;
+  cerrada_en?: string | null;
+  /** Quién la cerró; solo del lado de la empresa. */
+  cerrada_por?: string | null;
   historial_estados: BackendEstadoOrdenItem[];
   documentos_adjuntos: BackendDocumentoOrdenItem[];
+}
+
+/** Tarjeta «Factura de la operación»: ver backend/services/factura_orden.py. */
+export interface BackendFacturaOperacion {
+  archivo: { id: string; nombre: string; extension: string | null; url: string } | null;
+  numero: string | null;
+  valor_cop: number | null;
+  /** AAAA-MM-DD. */
+  fecha_emision: string | null;
+  subida_en: string | null;
+  subida_por: string | null;
+  /** null en las operaciones anteriores en USD: el valor no se compara. */
+  total_operacion_cop: number | null;
+  /** La emisión va entre este día y hoy. */
+  fecha_minima: string;
+  puede_cerrar: boolean;
 }
 
 export interface BackendRecepcionOrden {
@@ -691,7 +723,7 @@ export interface BackendRecepcionOrden {
   novedad_abierta: boolean;
   puede_confirmar: boolean;
   puede_reportar: boolean;
-  /** Qué falta para que se cierre sola (la factura o el recibido), si está entregada. */
+  /** Qué sigue para cerrarla (el recibido o la factura), si está entregada. */
   falta_para_cerrar: string | null;
 }
 
@@ -976,15 +1008,24 @@ export const businessService = {
     return apiRequest<BackendAsesor[]>("/importadores/asesores", { method: "GET" });
   },
 
-  createCompanyAdvisor(payload: CreateAsesorPayload): Promise<BackendInvitacionEquipo> {
-    return apiRequest<BackendInvitacionEquipo>("/importadores/invitaciones", {
-      method: "POST",
-      body: payload,
-    });
+  getTeam(): Promise<EquipoEmpresa> {
+    return apiRequest<EquipoEmpresa>("/importadores/equipo", { method: "GET" });
   },
 
-  listCompanyInvitations(): Promise<BackendInvitacionEquipo[]> {
-    return apiRequest<BackendInvitacionEquipo[]>("/importadores/invitaciones", { method: "GET" });
+  inviteTeamMember(payload: InvitarEquipoPayload): Promise<BackendInvitacionEquipo> {
+    return apiRequest<BackendInvitacionEquipo>("/importadores/invitaciones", { method: "POST", body: payload });
+  },
+
+  resendTeamInvitation(invitacionId: string): Promise<BackendInvitacionEquipo> {
+    return apiRequest<BackendInvitacionEquipo>(`/importadores/invitaciones/${invitacionId}/reenviar`, { method: "POST" });
+  },
+
+  cancelTeamInvitation(invitacionId: string): Promise<void> {
+    return apiRequest<void>(`/importadores/invitaciones/${invitacionId}`, { method: "DELETE" });
+  },
+
+  updateTeamMemberRoles(personaId: string, roles: string[]): Promise<BackendAsesor> {
+    return apiRequest<BackendAsesor>(`/importadores/asesores/${personaId}/roles`, { method: "PUT", body: { roles } });
   },
 
   getImporterExpediente(): Promise<BackendExpedienteImportador> {
@@ -1297,17 +1338,7 @@ export const businessService = {
     });
   },
 
-  listMyAssignedQuotes(): Promise<BackendAsesorCotizacion[]> {
-    return apiRequest<BackendAsesorCotizacion[]>("/asesores/me/cotizaciones", {
-      method: "GET",
-    });
-  },
   
-  listAdvisorAvailableQuotes(): Promise<BackendCotizacion[]> {
-    return apiRequest<BackendCotizacion[]>("/cotizaciones/pool-empresa", {
-      method: "GET",
-    });
-  },
   
   /** La empresa no toma la cotización; el motivo le llega al cotizante por correo. */
   rechazarCotizacion(cotizacionId: string, motivo: string): Promise<BackendCotizacion> {
@@ -1317,11 +1348,6 @@ export const businessService = {
     });
   },
 
-  claimAdvisorQuote(cotizacionId: string): Promise<BackendCotizacion> {
-    return apiRequest<BackendCotizacion>(`/cotizaciones/${cotizacionId}/reclamar`, {
-      method: "POST",
-    });
-  },
 
   /** La actual y las anteriores a cada edición, de la más nueva a la más vieja. */
   listProposalVersions(propuestaId: string): Promise<PropuestaVersion[]> {
