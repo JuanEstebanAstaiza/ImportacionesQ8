@@ -424,6 +424,8 @@ export interface BackendPanelEmpresa {
   resumen_financiero_confirmado: BackendResumenFinancieroConfirmado | null;
   pedidos_por_etapa: Record<EtapaPedido, number>;
   pedidos_entregados: number;
+  /** De las entregadas, las ya cerradas con su factura. */
+  operaciones_cerradas?: number;
   /** Las etapas y nombres de la operación (revisión 9 dic, 56). */
   operaciones_por_etapa?: { estado: string; etiqueta: string; cantidad: number }[];
   /** El comprador la eligió y falta que la empresa confirme (revisión 9 dic, 44). */
@@ -685,8 +687,29 @@ export interface BackendOrder {
   recepcion?: BackendRecepcionOrden | null;
   /** El comprador, solo para la importadora (ya hubo Conexión). */
   cliente?: BackendClienteOrden | null;
+  /** Solo en el detalle; el comprador la recibe con la operación cerrada. */
+  factura?: BackendFacturaOperacion | null;
+  cerrada_en?: string | null;
+  /** Quién la cerró; solo del lado de la empresa. */
+  cerrada_por?: string | null;
   historial_estados: BackendEstadoOrdenItem[];
   documentos_adjuntos: BackendDocumentoOrdenItem[];
+}
+
+/** Tarjeta «Factura de la operación»: ver backend/services/factura_orden.py. */
+export interface BackendFacturaOperacion {
+  archivo: { id: string; nombre: string; extension: string | null; url: string } | null;
+  numero: string | null;
+  valor_cop: number | null;
+  /** AAAA-MM-DD. */
+  fecha_emision: string | null;
+  subida_en: string | null;
+  subida_por: string | null;
+  /** null en las operaciones anteriores en USD: el valor no se compara. */
+  total_operacion_cop: number | null;
+  /** La emisión va entre este día y hoy. */
+  fecha_minima: string;
+  puede_cerrar: boolean;
 }
 
 export interface BackendRecepcionOrden {
@@ -699,7 +722,7 @@ export interface BackendRecepcionOrden {
   novedad_abierta: boolean;
   puede_confirmar: boolean;
   puede_reportar: boolean;
-  /** Qué falta para que se cierre sola (la factura o el recibido), si está entregada. */
+  /** Qué sigue para cerrarla (el recibido o la factura), si está entregada. */
   falta_para_cerrar: string | null;
 }
 

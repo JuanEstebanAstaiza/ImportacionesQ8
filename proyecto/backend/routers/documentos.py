@@ -44,9 +44,12 @@ from schemas.documental import (
     FavoritoToggle,
     ResourceTagAssign,
 )
-from services import acceso_chat
+from services import acceso_chat, factura_orden
 from services.altas_importadores import filtro_verificacion_vigente
 from services.documental_service import (
+    MAX_FACTURA_BYTES,
+    MENSAJE_ARCHIVO_FACTURA,
+    ORIGEN_FACTURA,
     carpeta_por_origen,
     clonar_archivo_para_chat,
     create_document_file,
@@ -353,6 +356,7 @@ async def eliminar_carpeta(
     if not folder:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Carpeta no encontrada")
     _folder_owner_check(folder, user_id)
+    factura_orden.exigir_borrable(db, carpeta_id=carpeta_id)
 
     now = datetime.utcnow()
     folder.deleted_at = now
@@ -420,7 +424,7 @@ async def subir_archivo(
     # Se valida la extensión antes de tocar disco: si el formato no está
     # soportado, escribir primero dejaba el binario huérfano en uploads/ sin
     # ninguna fila en base de datos que lo respaldara.
-    extension = infer_extension(original_name)
+    extension = infer_extension(original_name, origen=origen)
 
     # Se vuelca por trozos y no con `await archivo.read()`: un vídeo de curso
     # puede pesar cientos de MB y cargarlo entero en memoria multiplicaba ese
@@ -434,6 +438,10 @@ async def subir_archivo(
         with storage_path.open("wb") as destino:
             while trozo := await archivo.read(1024 * 1024):
                 size_bytes += len(trozo)
+                if origen == ORIGEN_FACTURA and size_bytes > MAX_FACTURA_BYTES:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=MENSAJE_ARCHIVO_FACTURA,
+                    )
                 # El middleware ya corta por `Content-Length`, pero esa cabecera
                 # puede faltar (transfer-encoding: chunked) o mentir: el tope se
                 # vuelve a comprobar sobre lo que realmente llega.
@@ -513,6 +521,7 @@ async def eliminar_archivo(
     _file_owner_check(file_row, user_id)
 
     ensure_file_not_linked_to_active_course(db, archivo_id)
+    factura_orden.exigir_borrable(db, archivo_id=archivo_id)
     soft_delete_file(file_row)
     db.commit()
     return {"success": True}

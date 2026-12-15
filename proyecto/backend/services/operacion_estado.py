@@ -1,9 +1,8 @@
 """Aplicar el cambio de etapa de una operación de Importación.
 
-Lo usan el botón «Marcar …» (`PUT /ordenes/{id}/estado`) y el cierre, que ya no
-se marca a mano: la operación pasa a «Cerrada» sola cuando están el recibido del
-comprador y la factura electrónica de la importadora (`cerrar_si_completa`), sin
-importar cuál de los dos llegue primero.
+Lo usan el botón «Marcar …» (`PUT /ordenes/{id}/estado`) y el cierre con la factura
+(`services/factura_orden.py`): con el recibido confirmado, un administrador de la
+importadora sube la factura, revisa los datos y cierra.
 
 Las validaciones de cada camino (quién puede, pagos, soportes) las hace quien
 llama; aquí solo se aplica el cambio con todo lo que lo acompaña: historial,
@@ -37,11 +36,14 @@ ETIQUETAS_ESTADO = {
 }
 
 MENSAJE_FALTA_FACTURA = (
-    "Adjunta la factura electrónica por el total antes de cerrar la operación: sin factura no se cierra."
+    "Falta la factura electrónica por el total: un administrador la sube y cierra la operación."
 )
 MENSAJE_FALTA_RECIBIDO = (
-    "El comprador todavía no confirma que recibió la mercancía. La operación se cierra sola cuando "
-    "lo confirme (o venza su plazo) y la factura electrónica esté adjunta."
+    "El comprador todavía no confirma que recibió la mercancía. Cuando lo confirme (o venza su plazo), "
+    "un administrador sube la factura y cierra la operación."
+)
+MENSAJE_CIERRE_APARTE = (
+    "La operación se cierra con la factura, desde la tarjeta «Factura de la operación»."
 )
 
 
@@ -138,10 +140,15 @@ def aplicar_cambio(db: Session, orden: Orden, nuevo_estado: str, usuario: dict,
             + ". Si no respondes, se da por recibido."
         )
     elif nuevo_estado == EstadoOrden.cerrada.value:
-        titulo = "Tu operación quedó cerrada"
+        from services import factura_orden
+
+        factura = factura_orden.de(db, orden)
+        titulo = f"Tu operación {pagos_orden.codigo(orden)} se cerró"
         mensaje = (
-            f"Tu operación{de_producto(db, orden)} quedó cerrada con la factura electrónica de la importadora. "
-            "La encuentras en la operación. Cuéntanos cómo te fue calificando a la importadora."
+            f"La importadora cerró tu operación{de_producto(db, orden)}"
+            + (f" con la factura {factura.numero} por {factura_orden.pesos(factura.valor_cop)}"
+               if factura and factura.numero and factura.valor_cop else "")
+            + ". Descarga la factura en la operación y cuéntanos cómo te fue valorando a la importadora."
         )
     notificar(
         db,
@@ -175,20 +182,6 @@ def aplicar_cambio(db: Session, orden: Orden, nuevo_estado: str, usuario: dict,
         recalcular_tier_best_effort(db, orden.solicitante_id)
 
 
-def falta_para_cerrar(db: Session, orden: Orden) -> Optional[str]:
-    """Lo que impide cerrar una operación entregada, o None si ya se puede."""
-    from services import pagos_orden
-
-    if not pagos_orden.soporte_de_etapa_presente(db, str(orden.id), EstadoOrden.cerrada.value):
-        return MENSAJE_FALTA_FACTURA
-    if orden.recibido_confirmado_en is None:
-        return MENSAJE_FALTA_RECIBIDO
-    return None
-
-
-def cerrar_si_completa(db: Session, orden: Orden, usuario: dict, ahora: Optional[datetime] = None) -> bool:
-    """Entregada + recibido + factura → «Cerrada». Devuelve si la cerró. No hace commit."""
-    if _valor(orden.estado) != EstadoOrden.entregado.value or falta_para_cerrar(db, orden):
-        return False
-    aplicar_cambio(db, orden, EstadoOrden.cerrada.value, usuario, ahora)
-    return True
+def falta_para_cerrar(orden: Orden) -> str:
+    """Qué sigue en una operación entregada."""
+    return MENSAJE_FALTA_RECIBIDO if orden.recibido_confirmado_en is None else MENSAJE_FALTA_FACTURA

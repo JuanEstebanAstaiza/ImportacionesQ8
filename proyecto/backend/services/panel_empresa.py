@@ -214,12 +214,13 @@ def panel_empresa(db: Session, importador_id: str, dias: int = 90, ahora: Option
 
     etapas = Counter()
     por_estado = Counter()
-    entregados = 0
+    entregados = cerradas = 0
     for (estado,) in db.query(Orden.estado).filter(Orden.importador_id == importador_id):
         valor_estado = getattr(estado, "value", estado)
         etapa = ETAPA_POR_ESTADO_ORDEN.get(valor_estado)
         if etapa == "entregado":
             entregados += 1
+            cerradas += valor_estado == "cerrada"
         elif etapa:
             etapas[etapa] += 1
         if valor_estado in ESTADOS_EN_CURSO:
@@ -258,6 +259,7 @@ def panel_empresa(db: Session, importador_id: str, dias: int = 90, ahora: Option
         "propuestas_elegidas_por_confirmar": len(elegidas_por_confirmar),
         "elegidas_por_confirmar": elegidas_por_confirmar,
         "pedidos_entregados": entregados,
+        "operaciones_cerradas": cerradas,
         "motivos_perdida": {m: motivos.get(m, 0) for m in (*MOTIVOS_DESCARTE, "sin_motivo")},
         "pendientes_responder": pendientes[:20],
         "total_pendientes_responder": len(pendientes),

@@ -10,8 +10,8 @@ Cuando la importadora marca «Entregado», el comprador tiene
   confirmar.
 
 Sin respuesta dentro del plazo se confirma solo (`revisar_pendientes`, en la
-pasada periódica de plazos). Con el recibido confirmado y la factura electrónica
-adjunta, la operación pasa sola a «Cerrada» (`operacion_estado.cerrar_si_completa`).
+pasada periódica de plazos). Con el recibido confirmado, un administrador de la
+importadora sube la factura y cierra la operación (`services/factura_orden.py`).
 La valoración de la importadora se pide desde el recibido, no antes.
 """
 from datetime import datetime
@@ -64,7 +64,7 @@ def a_dict(db: Session, orden: Orden, rol: Optional[str], user_id: Optional[str]
         "puede_confirmar": es_cliente and pendiente(orden),
         "puede_reportar": es_cliente and pendiente(orden) and not orden.en_disputa,
         "falta_para_cerrar": (
-            operacion_estado.falta_para_cerrar(db, orden)
+            operacion_estado.falta_para_cerrar(orden)
             if _valor(orden.estado) == EstadoOrden.entregado.value else None
         ),
     }
@@ -81,7 +81,7 @@ def _avisar_empresa(db: Session, orden: Orden, titulo: str, mensaje: str, evento
         )
 
 
-def _confirmar(db: Session, orden: Orden, usuario: dict, *, automatico: bool, ahora: datetime) -> bool:
+def _confirmar(db: Session, orden: Orden, *, automatico: bool, ahora: datetime) -> None:
     orden.recibido_confirmado_en = ahora
     orden.recibido_automatico = automatico
     orden.fecha_actualizacion = ahora
@@ -92,14 +92,9 @@ def _confirmar(db: Session, orden: Orden, usuario: dict, *, automatico: bool, ah
         db, orden=orden, remitente_id=orden.solicitante_id, contenido=texto,
         metadata={"tipo_evento": "recibido_confirmado", "orden_id": str(orden.id), "automatico": automatico},
     )
-    cerrada = operacion_estado.cerrar_si_completa(db, orden, usuario, ahora)
-    if cerrada:
-        siguiente = "La factura ya estaba adjunta, así que la operación quedó cerrada."
-    else:
-        siguiente = "Sube la factura electrónica en la operación para cerrarla."
     _avisar_empresa(
         db, orden, "Pedido recibido",
-        f"{texto} {siguiente}",
+        f"{texto} Ya se puede subir la factura electrónica y cerrar la operación: lo hace un administrador.",
         "recibido_confirmado",
     )
     if automatico:
@@ -111,11 +106,10 @@ def _confirmar(db: Session, orden: Orden, usuario: dict, *, automatico: bool, ah
                      "así que se dio por recibida. Cuéntanos cómo te fue calificando a la importadora."),
             data={"orden_id": str(orden.id), "evento": "recibido_automatico"}, enlace_relativo="/ordenes",
         )
-    return cerrada
 
 
-def confirmar(db: Session, orden: Orden, usuario: dict, ahora: Optional[datetime] = None) -> bool:
-    """El comprador confirma que lo recibió completo. Devuelve si la operación se cerró."""
+def confirmar(db: Session, orden: Orden, usuario: dict, ahora: Optional[datetime] = None) -> None:
+    """El comprador confirma que lo recibió completo."""
     if str(usuario.get("user_id")) != str(orden.solicitante_id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo el comprador de la operación confirma el recibido")
     if not pendiente(orden):
@@ -124,7 +118,7 @@ def confirmar(db: Session, orden: Orden, usuario: dict, ahora: Optional[datetime
             "La operación no está esperando tu confirmación de recibido" if orden.recibido_confirmado_en is None
             else "Ya confirmaste el recibido de esta operación",
         )
-    return _confirmar(db, orden, usuario, automatico=False, ahora=ahora or datetime.utcnow())
+    _confirmar(db, orden, automatico=False, ahora=ahora or datetime.utcnow())
 
 
 def reportar_novedad(db: Session, orden: Orden, usuario: dict, motivo: str,
@@ -189,7 +183,7 @@ def revisar_pendientes(db: Session, ahora: datetime) -> int:
         limite = plazo_confirmacion(db, orden)
         if limite is None or ahora <= limite:
             continue
-        _confirmar(db, orden, {"user_id": orden.solicitante_id, "rol": "sistema"}, automatico=True, ahora=ahora)
+        _confirmar(db, orden, automatico=True, ahora=ahora)
         confirmadas += 1
         db.commit()
     return confirmadas

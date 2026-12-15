@@ -67,5 +67,8 @@ export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Or
     conversationId: order.conversacion_id || undefined,
     recepcion: order.recepcion ?? null,
     cliente: order.cliente ?? null,
+    factura: order.factura ?? null,
+    cerradaEn: order.cerrada_en ?? null,
+    cerradaPor: order.cerrada_por ?? null,
   };
 }

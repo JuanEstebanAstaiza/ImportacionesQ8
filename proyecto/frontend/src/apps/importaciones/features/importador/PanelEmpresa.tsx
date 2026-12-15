@@ -284,7 +284,7 @@ export function PanelEmpresa({
                 );
               })}
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">{panel.pedidos_entregados} {panel.pedidos_entregados === 1 ? "operación entregada" : "operaciones entregadas"}</p>
+            <p className="mt-3 text-xs text-muted-foreground">{panel.pedidos_entregados} {panel.pedidos_entregados === 1 ? "operación entregada" : "operaciones entregadas"}{panel.operaciones_cerradas ? ` · ${panel.operaciones_cerradas} ${panel.operaciones_cerradas === 1 ? "cerrada" : "cerradas"}` : ""}</p>
           </div>
 
           <div className="rounded-xl border border-border bg-white p-5 shadow-sm">

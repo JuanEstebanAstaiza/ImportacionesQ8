@@ -1,7 +1,7 @@
 export interface OrderHistoryItem {estado:string;fecha:string;nota:string|null;/** Solo del lado de la empresa. */por?:string|null;}
 export interface OrderDocumentItem {name:string;date:string;status:string;url:string;type:string;por?:string|null;}
 export interface LifecycleDocItem {label:string;name:string;status:string;url:string|null;source:string;}
-import type { BackendClienteOrden, BackendRecepcionOrden } from "@/services/business.service";
+import type { BackendClienteOrden, BackendFacturaOperacion, BackendRecepcionOrden } from "@/services/business.service";
 
 export interface Order {
   id:string; code:string; quoteCode:string; product:string; importerId:string; advisorName?:string; created:string; estimated:string; quantity:string; unitPrice:string; totalValue:string; incoterm:string; originPort:string; destPort:string; shippingMark?:string|null; status:string; /** Etapa del documento que manda la API («Anticipo pagado», «Entregado · por facturar»…). */ stage?:string; history:OrderHistoryItem[]; documents:OrderDocumentItem[]; conversationId?:string;
@@ -9,4 +9,8 @@ export interface Order {
   recepcion?:BackendRecepcionOrden|null;
   /** El comprador, solo en la vista de la importadora. */
   cliente?:BackendClienteOrden|null;
+  /** «Factura de la operación»: la empresa desde el recibido; el comprador, al cerrar. */
+  factura?:BackendFacturaOperacion|null;
+  cerradaEn?:string|null;
+  cerradaPor?:string|null;
 }

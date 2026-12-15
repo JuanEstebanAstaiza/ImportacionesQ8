@@ -431,6 +431,11 @@ export default function App() {
   const [requesterResponses,setRequesterResponses]=useState<QuoteResponse[]>([]);
   const [requesterOrders,setRequesterOrders]=useState<Order[]>([]);
   const [importerOrders,setImporterOrders]=useState<Order[]>([]);
+  // La solicitud no cambia al cerrar su operación: sin esto el panel decía «Operación activa».
+  const importerQuotesConCierre=useMemo(()=>{
+    const cerradas=new Set(importerOrders.filter((o)=>o.status==="cerrada").map((o)=>o.quoteCode));
+    return importerQuotes.map((q)=>cerradas.has(q.code)?{...q,operacionCerrada:true}:q);
+  },[importerQuotes,importerOrders]);
   const [chatConversations,setChatConversations]=useState<ChatConv[]>([]);
   // Con quién se puede abrir un hilo privado en el canal del equipo.
   const [miembrosEquipo,setMiembrosEquipo]=useState<BackendMiembroEquipo[]>([]);
@@ -1750,7 +1755,7 @@ export default function App() {
     // Zarpi Maquilas, igual: la maquiladora y su verificación en el panel admin.
     if (screen.startsWith("maq-")) return <MaquilasRouter screen={screen} sb={sb} idRuta={idModulo} navegar={navegarModulo} rol={userRole} onSoporte={(referencia) => abrirSoporte(referencia, "maquilas")} />;
     if (screen.startsWith("liq-")) return <LiquidacionesRouter screen={screen} sb={sb} idRuta={idModulo} navegar={navegarModulo} rol={userRole as UserRole} empresa={companyProfile?.nombre_empresa || ""} onSoporte={(referencia) => abrirSoporte(referencia, "liquidaciones")} />;
-    if (IMPORTER_ROUTES.includes(screen)) return <ImporterPortalProvider value={{ quotes: importerQuotes, advisors: companyAdvisors, chats: chatConversations, companyProfile, companyName: companyProfile?.nombre_empresa || "", userRole, miId: currentUserProfile?.id ?? "", onSave: handleSaveCompanyProfile, onEquipoCambio: async () => { await Promise.allSettled([reloadCompanyAdvisors(), reloadCurrentUserProfile(), reloadChatData(), reloadImporterQuotes()]); }, openInternalChat, onRespond: id => { setSelectedQuoteId(id); goTo("create-response"); }, openChat, onAssignAdvisor: handleAssignAdvisorToQuote, proposalsByQuoteId: companyProposalsByQuoteId, onConfirmProposal: handleConfirmProposalAsCompany, onRechazada: refreshQuoteLists }}><ImporterRouter screen={screen} sb={sb} /></ImporterPortalProvider>;
+    if (IMPORTER_ROUTES.includes(screen)) return <ImporterPortalProvider value={{ quotes: importerQuotesConCierre, advisors: companyAdvisors, chats: chatConversations, companyProfile, companyName: companyProfile?.nombre_empresa || "", userRole, miId: currentUserProfile?.id ?? "", onSave: handleSaveCompanyProfile, onEquipoCambio: async () => { await Promise.allSettled([reloadCompanyAdvisors(), reloadCurrentUserProfile(), reloadChatData(), reloadImporterQuotes()]); }, openInternalChat, onRespond: id => { setSelectedQuoteId(id); goTo("create-response"); }, openChat, onAssignAdvisor: handleAssignAdvisorToQuote, proposalsByQuoteId: companyProposalsByQuoteId, onConfirmProposal: handleConfirmProposalAsCompany, onRechazada: refreshQuoteLists }}><ImporterRouter screen={screen} sb={sb} /></ImporterPortalProvider>;
     if (screen === "create-response") {
       return <CreateResponseScreen quoteId={selectedQuoteId} onBack={()=>goTo(prevScreen)} sb={sb} quotes={importerQuotes} onSubmitted={async()=>{await refreshQuoteLists();await reloadChatData().catch(()=>undefined);}} existingProposal={companyProposalsByQuoteId[selectedQuoteId] ?? null} headerUser={importerHeaderUser} companyName={companyProfile?.nombre_empresa || "Tu empresa"} clientName={chatConversations.find((conversation)=>conversation.type==="cotizacion"&&conversation.refId===selectedQuoteId)?.counterpartName} onEditConditions={()=>{goTo("imp-profile");window.setTimeout(()=>document.getElementById("condiciones-propuesta")?.scrollIntoView({behavior:"smooth"}),300);}}/>;
     }

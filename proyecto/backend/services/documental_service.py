@@ -18,6 +18,12 @@ IMAGE_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
 # Solo contenedores que un <video> reproduce de forma nativa: aceptar avi/mkv
 # dejaría subir archivos que después no se pueden ver en el reproductor.
 VIDEO_EXTENSIONS = {"mp4", "webm", "mov", "m4v"}
+# La factura electrónica de una operación llega en PDF o en el XML de la DIAN. El XML
+# solo se acepta con ese origen y se guarda sin su tipo para que siempre se descargue.
+ORIGEN_FACTURA = "factura-operacion"
+EXTENSIONES_FACTURA = {"pdf", "xml"}
+MAX_FACTURA_BYTES = 10 * 1024 * 1024
+MENSAJE_ARCHIVO_FACTURA = "Sube la factura en PDF o XML, de hasta 10 MB."
 ALLOWED_EXTENSIONS = DOC_EXTENSIONS | IMAGE_EXTENSIONS | VIDEO_EXTENSIONS
 
 DOCUMENTAL_URL_RE = re.compile(r"/documentos/archivos/([0-9a-fA-F-]{36})/descargar")
@@ -37,8 +43,12 @@ def _normalize_folder_name(value: str) -> str:
     return " ".join(cleaned.strip().lower().split())
 
 
-def infer_file_type(extension: str) -> str:
+def infer_file_type(extension: str, origen: Optional[str] = None) -> str:
     ext = extension.lower().lstrip(".")
+    if origen == ORIGEN_FACTURA:
+        if ext not in EXTENSIONES_FACTURA:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=MENSAJE_ARCHIVO_FACTURA)
+        return "documento"
     if ext in DOC_EXTENSIONS:
         return "documento"
     if ext in IMAGE_EXTENSIONS:
@@ -52,7 +62,7 @@ def infer_file_type(extension: str) -> str:
     )
 
 
-def infer_extension(nombre: str, extension: Optional[str] = None) -> str:
+def infer_extension(nombre: str, extension: Optional[str] = None, origen: Optional[str] = None) -> str:
     if extension:
         ext = extension.lower().lstrip(".")
     else:
@@ -61,7 +71,7 @@ def infer_extension(nombre: str, extension: Optional[str] = None) -> str:
 
     if not ext:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="No se pudo determinar la extension del archivo")
-    infer_file_type(ext)
+    infer_file_type(ext, origen)
     return ext
 
 
@@ -72,6 +82,8 @@ def infer_mime_type(nombre: str, extension: str, mime_type: Optional[str] = None
         if mime_type and mime_type.lower().startswith("video/"):
             return mime_type
         return VIDEO_MIME_TYPES[extension]
+    if extension == "xml":
+        return "application/octet-stream"
     if mime_type:
         return mime_type
     guessed, _ = mimetypes.guess_type(f"{nombre}.{extension}")
@@ -101,8 +113,8 @@ def create_document_file(
     storage_path: Optional[str],
     origen: str,
 ) -> Archivo:
-    normalized_ext = infer_extension(nombre, extension)
-    tipo_recurso = infer_file_type(normalized_ext)
+    normalized_ext = infer_extension(nombre, extension, origen)
+    tipo_recurso = infer_file_type(normalized_ext, origen)
     archivo = Archivo(
         id=str(uuid4()),
         owner_user_id=owner_user_id,
@@ -132,6 +144,7 @@ CARPETA_POR_ORIGEN = {
     "perfil-usuario": ["Perfil"],
     "presentacion-empresa": ["Presentación de empresa"],
     "comprobante-pago": ["Pagos"],
+    ORIGEN_FACTURA: ["Facturas de operaciones"],
 }
 
 

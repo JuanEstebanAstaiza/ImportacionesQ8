@@ -47,7 +47,12 @@ function SelectorEstrellas({
   );
 }
 
-export function PendientesDeResena({ onPublicada }: { onPublicada?: () => void | Promise<void> }) {
+export function PendientesDeResena({ onPublicada, ordenId, className = "" }: {
+  onPublicada?: () => void | Promise<void>;
+  /** Solo la de esta operación (en su detalle). */
+  ordenId?: string;
+  className?: string;
+}) {
   const [pendientes, setPendientes] = useState<BackendOrdenResenable[]>([]);
   const [activa, setActiva] = useState<BackendOrdenResenable | null>(null);
   const [calificacion, setCalificacion] = useState(0);
@@ -58,13 +63,14 @@ export function PendientesDeResena({ onPublicada }: { onPublicada?: () => void |
 
   const cargar = useCallback(async () => {
     try {
-      setPendientes(await businessService.listPendingReviews());
+      const todas = await businessService.listPendingReviews();
+      setPendientes(ordenId ? todas.filter((o) => o.orden_id === ordenId) : todas);
     } catch {
       // Solo aplica al rol solicitante; para el resto el endpoint responde 403
       // y sencillamente no hay nada que mostrar.
       setPendientes([]);
     }
-  }, []);
+  }, [ordenId]);
 
   useEffect(() => {
     void cargar();
@@ -109,12 +115,14 @@ export function PendientesDeResena({ onPublicada }: { onPublicada?: () => void |
 
   return (
     <>
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+      <div className={`rounded-xl border border-amber-200 bg-amber-50 p-4 ${className}`}>
         <div className="flex items-start gap-3">
           <Star className="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-amber-900">
-              {pendientes.length === 1
+              {ordenId
+                ? "Valora a la importadora"
+                : pendientes.length === 1
                 ? "Tienes una importación sin valorar"
                 : `Tienes ${pendientes.length} importaciones sin valorar`}
             </p>

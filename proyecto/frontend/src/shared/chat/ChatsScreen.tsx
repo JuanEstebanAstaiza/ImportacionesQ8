@@ -1839,10 +1839,9 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                     {canManageOrder && (
                       <div className="mt-3 space-y-2">
                         {siguienteEstado?.key==="cerrada"?(puede("cerrar")&&
-                          // El cierre va con la factura electrónica y el recibido del
-                          // comprador: se maneja en la página de la operación.
+                          // Se cierra desde la tarjeta «Factura de la operación».
                           <Button variant="primary" size="sm" fullWidth onClick={()=>onViewOrder(refOrderId)}>
-                            Subir factura electrónica
+                            Facturar y cerrar
                           </Button>
                         ):siguienteEstado?(
                           <Button variant="primary" size="sm" fullWidth loading={isUpdatingOrderStatus} onClick={()=>{void handleOrderStatusUpdate();}}>

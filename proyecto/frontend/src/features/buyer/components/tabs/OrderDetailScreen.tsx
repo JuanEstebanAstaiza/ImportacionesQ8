@@ -6,8 +6,10 @@ import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 
 import { PagoOrden } from "@apps/importaciones/features/ordenes/PagoOrden";
 import { RecepcionOperacion } from "@apps/importaciones/features/ordenes/RecepcionOperacion";
+import { FacturaOperacion } from "@apps/importaciones/features/ordenes/FacturaOperacion";
+import { EstadoOperacion } from "@apps/importaciones/features/ordenes/EstadoOperacion";
 
-import { Avatar, Badge, Button, Card, ContactBtn, openSmartContact, Timeline } from "@shared/ui/design-system";
+import { Avatar, Button, Card, ContactBtn, openSmartContact, Timeline } from "@shared/ui/design-system";
 
 // De este archivo ya solo se usan las buenas prácticas por rol: la FAQ vive
 // ahora en la base de datos, mantenida por el equipo de soporte.
@@ -104,7 +106,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
   );
 
   const siguienteEstadoOrden = nextOrderState(order.status);
-  // El cierre no se marca a mano: llega solo con la factura y el recibido del comprador.
+  // El cierre no se marca aquí: va con la factura, en su tarjeta.
   const siguienteEsCierre = siguienteEstadoOrden?.key === "cerrada";
   const esperaPago = siguienteEstadoOrden !== null && !puedeAvanzarEstado;
   const cliente = order.cliente;
@@ -142,7 +144,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
           <Card padding="md" className="mt-4 mb-5">
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
               <div className="flex flex-col gap-3">
-                <div className="flex items-center gap-3 flex-wrap"><span className="font-mono text-lg font-semibold">{order.code}</span><Badge variant="active-order"/></div>
+                <div className="flex items-center gap-3 flex-wrap"><span className="font-mono text-lg font-semibold">{order.code}</span><EstadoOperacion order={order}/></div>
                 <div className="flex gap-6 flex-wrap">{datosCabecera.map(([k,v])=><div key={k}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-medium">{v}</p></div>)}</div>
               </div>
               <div className="flex gap-2 flex-wrap">
@@ -161,6 +163,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                 <div className="mt-4 pt-3 border-t border-border flex items-center gap-2"><FileText className="w-3.5 h-3.5 text-muted-foreground"/><span className="text-xs text-muted-foreground">Solicitud de origen:</span><span className="text-xs font-mono font-medium">{order.quoteCode}</span></div>
               </Card>
               <RecepcionOperacion ordenId={order.id} estado={order.status} recepcion={order.recepcion} esCliente={esCliente} onCambio={async()=>{await onRefresh?.();}}/>
+              <FacturaOperacion ordenId={order.id} codigo={order.code} estado={order.status} recibido={!!order.recepcion?.recibido_confirmado_en} factura={order.factura} cerradaEn={order.cerradaEn} cerradaPor={order.cerradaPor} esCliente={esCliente} onCambio={async()=>{await onRefresh?.();}}/>
               {(esCliente||puede("ver_pagos"))&&<PagoOrden ordenId={order.id} estadoOrden={order.status} esCliente={esCliente} onPagoConfirmado={setPuedeAvanzarEstado} onOrdenActualizada={onRefresh}/>}
               <div ref={seguimientoRef}>
                 <Card padding="md">
@@ -174,7 +177,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                       {siguienteEsCierre?(
                         <p className="text-xs text-muted-foreground">
                           <span className="font-medium text-foreground">Siguiente paso: cierre.</span>{" "}
-                          {order.recepcion?.falta_para_cerrar || "La operación se cierra sola con la factura electrónica y el recibido del comprador."}
+                          {order.recepcion?.falta_para_cerrar}
                         </p>
                       ):siguienteEstadoOrden?(
                         <div className="flex items-center gap-3 flex-wrap">
@@ -190,7 +193,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                         </div>
                       ):(
                         <p className="text-xs text-muted-foreground">
-                          {order.status==="cerrada"?"La operación está cerrada: la factura quedó adjunta.":"Sin siguiente estado disponible."}
+                          {order.status==="cerrada"?"La operación está cerrada.":"Sin siguiente estado disponible."}
                         </p>
                       )}
                       {advanceMessage&&<p className="text-xs text-emerald-600 mt-2">{advanceMessage}</p>}

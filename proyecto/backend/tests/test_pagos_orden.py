@@ -559,6 +559,17 @@ def test_pagos_apagados_marcar_la_primera_etapa_la_vuelve_operacion(client, db_s
     assert detalle["codigo"] == f"OP-{orden.id[:8].upper()}" and detalle["etapa"] == "En producción"
 
 
+def _cerrar_con_factura(client, db_session, orden, dueño, valor_cop):
+    from utils.dias_habiles import ahora_colombia
+
+    h_dueño = auth_headers_for(dueño)
+    archivo = _archivo(db_session, dueño.id, "factura.pdf")
+    assert client.post(f"/ordenes/{orden.id}/factura", json={"archivo_id": archivo.id}, headers=h_dueño).status_code == 201
+    r = client.post(f"/ordenes/{orden.id}/cerrar", headers=h_dueño, json={
+        "numero": "FE-1", "valor_cop": valor_cop, "fecha_emision": ahora_colombia().date().isoformat()})
+    assert r.status_code == 200 and r.json()["estado"] == "cerrada", r.text
+
+
 def test_sin_factura_no_se_cierra_y_al_cerrar_se_causa_el_ultimo_hito(client, db_session, escenario, pagos_apagados):
     from models.comision import FraccionComision
 
@@ -568,22 +579,11 @@ def test_sin_factura_no_se_cierra_y_al_cerrar_se_causa_el_ultimo_hito(client, db
         assert _avanzar(client, db_session, orden, dueño, etapa).status_code == 200, etapa
     pagos = client.get(f"/ordenes/{orden.id}/pagos", headers=auth_headers_for(dueño)).json()
     assert pagos["etapa"] == "Entregado · por facturar" and pagos["requiere_factura"] is True
-    assert pagos["estado_siguiente"] == "cerrada" and pagos["puede_subir_soporte"] is True
+    assert pagos["estado_siguiente"] == "cerrada" and pagos["puede_subir_soporte"] is False
 
-    r = client.put(f"/ordenes/{orden.id}/estado", json={"estado": "cerrada"}, headers=auth_headers_for(dueño))
-    assert r.status_code == 409 and "factura" in r.json()["detail"]
-
-    # Se cierra sola con el recibido del comprador y la factura (tests/test_recepcion_operacion.py).
+    # Con el recibido, un administrador sube la factura y cierra (tests/test_factura_orden.py).
     assert client.post(f"/ordenes/{orden.id}/recibido", headers=auth_headers_for(cliente)).status_code == 200
-    notificaciones_antes = db_session.query(Notificacion).filter_by(usuario_id=cliente.id).count()
-    factura_pdf = _archivo(db_session, dueño.id, "factura.pdf")
-    r = client.post(f"/ordenes/{orden.id}/soportes", json={"archivo_id": factura_pdf.id, "estado": "cerrada"},
-                    headers=auth_headers_for(dueño))
-    assert r.status_code == 201 and r.json()["operacion_cerrada"] is True
-    factura = db_session.query(Notificacion).filter_by(usuario_id=cliente.id).order_by(
-        Notificacion.fecha_creacion.desc()).all()
-    assert len(factura) > notificaciones_antes
-    assert any(n.titulo.startswith("Factura de tu operación") for n in factura)
+    _cerrar_con_factura(client, db_session, orden, dueño, 29_041_950)
 
     detalle = client.get(f"/ordenes/{orden.id}", headers=auth_headers_for(cliente)).json()
     assert detalle["estado"] == "cerrada" and detalle["etapa"] == "Cerrada"
@@ -602,16 +602,10 @@ def test_orden_del_flujo_anterior_tampoco_se_cierra_sin_factura(client, db_sessi
     h_dueño = auth_headers_for(dueño)
     r = client.put(f"/ordenes/{orden.id}/estado", json={"estado": "cerrada"}, headers=h_dueño)
     assert r.status_code == 409 and "factura" in r.json()["detail"]
-    pagos = client.get(f"/ordenes/{orden.id}/pagos", headers=h_dueño).json()
-    assert pagos["puede_subir_soporte"] is True
-    factura = _archivo(db_session, dueño.id, "factura.pdf")
-    assert client.post(f"/ordenes/{orden.id}/soportes", json={"archivo_id": factura.id, "estado": "cerrada"},
-                       headers=h_dueño).status_code == 201
-    # Con la factura, falta el recibido del comprador; confirmado, se cierra sola.
-    r = client.put(f"/ordenes/{orden.id}/estado", json={"estado": "cerrada"}, headers=h_dueño)
-    assert r.status_code == 409 and "comprador" in r.json()["detail"]
     r = client.post(f"/ordenes/{orden.id}/recibido", headers=auth_headers_for(escenario["cliente"]))
-    assert r.status_code == 200 and r.json()["cerrada"] is True
+    assert r.status_code == 200
+    # Sin total en pesos, se guarda el valor de la factura sin compararlo.
+    _cerrar_con_factura(client, db_session, orden, dueño, 7_000_000)
 
 
 def test_un_solo_estado_de_pagos():

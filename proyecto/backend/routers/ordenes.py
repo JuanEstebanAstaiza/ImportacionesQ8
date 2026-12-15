@@ -12,7 +12,7 @@ import config
 from schemas.orden import (
     OrdenResponse, EstadoOrdenUpdate, DocumentoOrdenItem, DocumentoOrdenCreate,
     ReportarProblemaRequest, ResolverDisputaRequest, NovedadRecepcionRequest, ComprobantePagoOrdenCreate, RechazoComprobanteOrden,
-    SoporteEtapaOrdenCreate,
+    SoporteEtapaOrdenCreate, AdjuntarFacturaRequest, CerrarOperacionRequest,
 )
 from models.orden import (
     Orden, DocumentoOrden, EstadoOrden, TipoDocumentoOrden,
@@ -22,8 +22,8 @@ from models.usuario import Usuario
 from models.usuario import ROLES_PLATAFORMA
 from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in, requiere
 from services.formulario_propuesta import proyectar_condiciones_adicionales
-from services import operacion_estado, permisos_empresa, recepcion_operacion
-from services.operacion_estado import ETIQUETAS_ESTADO, MENSAJE_FALTA_FACTURA  # noqa: F401 (las pruebas las leen de aquí)
+from services import factura_orden, operacion_estado, permisos_empresa, recepcion_operacion
+from services.operacion_estado import ETIQUETAS_ESTADO  # noqa: F401 (las pruebas las leen de aquí)
 
 logger = logging.getLogger("importacionesq8")
 
@@ -54,7 +54,8 @@ def _a_respuesta(db: Session, orden: Orden, current_user: dict, *, detalle: bool
     # «por {nombre}»: solo para la importadora y el equipo de Zarpi.
     quienes = {} if rol == "solicitante" else permisos_empresa.nombres_de(
         db, orden.importador_id,
-        [h.usuario_id for h in orden.historial_estados] + [d.subido_por for d in orden.documentos_adjuntos],
+        [h.usuario_id for h in orden.historial_estados] + [d.subido_por for d in orden.documentos_adjuntos]
+        + [orden.cerrada_por],
     )
     return OrdenResponse(
         id=str(orden.id),
@@ -75,6 +76,9 @@ def _a_respuesta(db: Session, orden: Orden, current_user: dict, *, detalle: bool
         conversacion_id=orden.conversacion_id,
         recepcion=recepcion_operacion.a_dict(db, orden, rol, current_user.get("user_id")) if detalle else None,
         cliente=_cliente(db, orden, rol) if detalle else None,
+        factura=factura_orden.a_dict(db, orden, current_user) if detalle else None,
+        cerrada_en=orden.cerrada_en,
+        cerrada_por=quienes.get(str(orden.cerrada_por)),
         historial_estados=[
             {
                 "id": str(h.id),
@@ -108,8 +112,7 @@ ESTADOS_VALIDOS = {
     "transito_internacional": ["aduana_nacionalizacion"],
     "aduana_nacionalizacion": ["bodega_local"],
     "bodega_local": ["entregado"],
-    # Cerrar exige la factura electrónica (soporte de la etapa «cerrada»).
-    "entregado": ["cerrada"],
+    # De «entregado» a «cerrada» solo se pasa con la factura (POST /ordenes/{id}/cerrar).
 }
 
 def get_db_now(db: Session) -> datetime:
@@ -253,7 +256,7 @@ async def actualizar_estado_orden(
     Actualizar el estado de una orden.
 
     Lo mueve un administrador o alguien con el rol de operaciones, sobre
-    cualquier operación de su empresa. Cerrarla es solo del administrador.
+    cualquier operación de su empresa. No cierra: eso va por `POST /ordenes/{id}/cerrar`.
 
     - **orden_id**: ID de la orden (UUID)
     - **nuevo_estado**: Nuevo estado de la orden
@@ -283,7 +286,9 @@ async def actualizar_estado_orden(
         )
 
     if nuevo_estado.estado == EstadoOrden.cerrada.value:
-        permisos_empresa.exigir(current_user, "cerrar")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=operacion_estado.MENSAJE_CIERRE_APARTE,
+        )
 
     # Verificar que el nuevo estado es válido (transición permitida)
     estado_actual = orden.estado.value if isinstance(orden.estado, EstadoOrden) else orden.estado
@@ -308,8 +313,7 @@ async def actualizar_estado_orden(
         if not pagos_orden.soporte_de_etapa_presente(db, orden_id_str, nuevo_estado_valor):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=(MENSAJE_FALTA_FACTURA if nuevo_estado_valor == EstadoOrden.cerrada.value
-                        else "Adjunta el soporte de la etapa antes de actualizar el estado de la operación."),
+                detail="Adjunta el soporte de la etapa antes de actualizar el estado de la operación.",
             )
     elif (
         pagos_obligatorios
@@ -317,12 +321,6 @@ async def actualizar_estado_orden(
         and not pagos_orden.pago_confirmado(db, orden_id_str)
     ):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=pagos_orden.MENSAJE_FALTA_PAGO)
-    if nuevo_estado_valor == EstadoOrden.cerrada.value:
-        # Se cierra con la factura y el recibido del comprador (las órdenes del flujo
-        # anterior tampoco se cierran sin factura). Normalmente se cierra sola.
-        falta = operacion_estado.falta_para_cerrar(db, orden)
-        if falta:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=falta)
 
     operacion_estado.aplicar_cambio(db, orden, nuevo_estado_valor, current_user)
     db.commit()
@@ -400,9 +398,52 @@ def agregar_soporte_etapa_orden(
         db, orden, usuario, archivo_id=datos.archivo_id, estado=datos.estado,
     )
     db.commit()
-    respuesta = pagos_orden.soporte_a_dict(db, soporte)
-    respuesta["operacion_cerrada"] = orden.estado == EstadoOrden.cerrada.value
-    return respuesta
+    return pagos_orden.soporte_a_dict(db, soporte)
+
+
+# ==================== Factura y cierre ====================
+# Solo administradores de la importadora. Ver services/factura_orden.py.
+
+@router.post("/{orden_id}/factura", response_model=OrdenResponse, status_code=status.HTTP_201_CREATED)
+def adjuntar_factura(
+    orden_id: str,
+    datos: AdjuntarFacturaRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(requiere("cerrar")),
+):
+    """Guarda el archivo de la factura. No cierra la operación ni le avisa al comprador."""
+    orden = factura_orden.adjuntar(db, _id_orden(orden_id), current_user, datos.archivo_id)
+    db.commit()
+    return _a_respuesta(db, orden, current_user, detalle=True)
+
+
+@router.delete("/{orden_id}/factura", response_model=OrdenResponse)
+def quitar_factura(
+    orden_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(requiere("cerrar")),
+):
+    """Quita la factura mientras la operación no esté cerrada."""
+    orden = factura_orden.quitar(db, _id_orden(orden_id), current_user)
+    db.commit()
+    return _a_respuesta(db, orden, current_user, detalle=True)
+
+
+@router.post("/{orden_id}/cerrar", response_model=OrdenResponse)
+def cerrar_operacion(
+    orden_id: str,
+    datos: CerrarOperacionRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(requiere("cerrar")),
+):
+    """Cierra la operación con la factura adjunta. Repetirlo no la cierra ni avisa dos veces."""
+    orden = factura_orden.cerrar(
+        db, _id_orden(orden_id), current_user,
+        numero=datos.numero, valor_cop=datos.valor_cop, fecha_emision=datos.fecha_emision,
+    )
+    db.commit()
+    return _a_respuesta(db, orden, current_user, detalle=True)
+
 
 # ==================== Pago del cliente a la empresa ====================
 # Cada orden tiene su carpeta de pagos en la gestión documental del cliente; ahí
@@ -549,13 +590,13 @@ def confirmar_recibido_orden(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_rol("solicitante")),
 ):
-    """El comprador confirma que recibió el pedido completo. Con la factura ya adjunta, se cierra."""
+    """El comprador confirma que recibió el pedido completo. Desde ahí la importadora factura y cierra."""
     orden = db.query(Orden).filter(Orden.id == _id_orden(orden_id)).with_for_update().first()
     if orden is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Operación no encontrada")
-    cerrada = recepcion_operacion.confirmar(db, orden, current_user)
+    recepcion_operacion.confirmar(db, orden, current_user)
     db.commit()
-    return {"success": True, "cerrada": cerrada}
+    return {"success": True}
 
 
 @router.post("/{orden_id}/novedad", response_model=dict, status_code=status.HTTP_201_CREATED)

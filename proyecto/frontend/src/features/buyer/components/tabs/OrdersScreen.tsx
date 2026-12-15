@@ -3,13 +3,14 @@ import { ShoppingCart, ExternalLink } from "lucide-react";
 
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 
-import { Avatar, Badge, Button, Card } from "@shared/ui/design-system";
+import { Avatar, Button, Card } from "@shared/ui/design-system";
 import { resolveApiUrl } from "@/services/api-client";
 
 // De este archivo ya solo se usan las buenas prácticas por rol: la FAQ vive
 // ahora en la base de datos, mantenida por el equipo de soporte.
 
 import { PendientesDeResena } from "@/features/resenas/PendientesDeResena";
+import { EstadoOperacion } from "@apps/importaciones/features/ordenes/EstadoOperacion";
 
 import { RUTA_RESTABLECER } from "@/app/rutas";
 
@@ -43,7 +44,7 @@ export function OrdersScreen({onViewOrder,sb,orders,importers}:{onViewOrder:(id:
                     variant="logo"
                   />
                   <div>
-                    <div className="flex items-center gap-2 flex-wrap"><span className="font-mono font-semibold">{ord.code}</span><Badge variant="active-order"/></div>
+                    <div className="flex items-center gap-2 flex-wrap"><span className="font-mono font-semibold">{ord.code}</span><EstadoOperacion order={ord}/></div>
                     <p className="text-sm font-medium mt-0.5">{ord.product}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">{imp?.name || "Empresa importadora"} · {ord.quantity}</p>
                     <div className="flex gap-4 mt-2 flex-wrap">{[["Valor",ord.totalValue],["Creada",ord.created],["Estimada",ord.estimated]].map(([k,v])=><div key={k}><span className="text-xs text-muted-foreground">{k}: </span><span className="text-xs font-semibold">{v}</span></div>)}</div>

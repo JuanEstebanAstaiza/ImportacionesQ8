@@ -48,7 +48,7 @@ export function ImporterDashboardScreen({sb,companyName,quotes,advisors,chats}:{
                         <p className="text-sm font-medium truncate">{q.product}</p>
                         <p className="text-xs text-muted-foreground">{q.code} · {q.date}</p>
                       </div>
-                      <Badge variant={q.status as BadgeVariant}/>
+                      <Badge variant={q.operacionCerrada?"success":q.status as BadgeVariant} label={q.operacionCerrada?"Cerrada":undefined}/>
                     </div>
                   ))}
                   {quotes.length===0&&<div className="px-5 py-8 text-sm text-muted-foreground text-center">Sin solicitudes todavía.</div>}

@@ -1,4 +1,4 @@
-import type { CuentaRegistrada } from "@/services/business.service";
+import type { BackendOrder, CuentaRegistrada } from "@/services/business.service";
 import { apiRequest } from "@/services/api-client";
 
 /**
@@ -51,9 +51,9 @@ export interface PagosOrden {
   estado_orden: string;
   /** Etapa del documento: «Anticipo pendiente», «Anticipo pagado», «Entregado · por facturar»… */
   etapa?: string;
-  /** Entregado: la empresa debe adjuntar la factura electrónica para cerrar. */
+  /** Entregado: falta cerrar con la factura (tarjeta «Factura de la operación»). */
   requiere_factura?: boolean;
-  /** El comprador confirmó el recibido: con la factura, la operación se cierra sola. */
+  /** El comprador confirmó el recibido: un administrador ya puede facturar y cerrar. */
   recibido_confirmado?: boolean;
   pago_confirmado: boolean;
   /** Un solo estado de pagos: Anticipo pendiente · Comprobante en revisión · Anticipo pagado · Saldo pendiente · Pago completo. */
@@ -102,10 +102,18 @@ export const pagosOrdenService = {
   }) =>
     apiRequest<ComprobanteOrden>(`/ordenes/${ordenId}/pagos`, { method: "POST", body: datos }),
   subirSoporte: (ordenId: string, datos: { archivo_id: string; estado: string }) =>
-    apiRequest<SoporteEtapaOrden & { operacion_cerrada?: boolean }>(`/ordenes/${ordenId}/soportes`, { method: "POST", body: datos }),
+    apiRequest<SoporteEtapaOrden>(`/ordenes/${ordenId}/soportes`, { method: "POST", body: datos }),
+  /** Solo guarda el archivo: no cierra ni le avisa al comprador. */
+  adjuntarFactura: (ordenId: string, archivoId: string) =>
+    apiRequest<BackendOrder>(`/ordenes/${ordenId}/factura`, { method: "POST", body: { archivo_id: archivoId } }),
+  quitarFactura: (ordenId: string) =>
+    apiRequest<BackendOrder>(`/ordenes/${ordenId}/factura`, { method: "DELETE" }),
+  /** Cierra la operación con la factura adjunta. Repetirlo no cierra dos veces. */
+  cerrar: (ordenId: string, datos: { numero: string; valor_cop: number; fecha_emision: string }) =>
+    apiRequest<BackendOrder>(`/ordenes/${ordenId}/cerrar`, { method: "POST", body: datos }),
   /** El comprador confirma que recibió el pedido completo. */
   confirmarRecibido: (ordenId: string) =>
-    apiRequest<{ success: boolean; cerrada: boolean }>(`/ordenes/${ordenId}/recibido`, { method: "POST", body: {} }),
+    apiRequest<{ success: boolean }>(`/ordenes/${ordenId}/recibido`, { method: "POST", body: {} }),
   /** El comprador reporta qué llegó distinto, incompleto o dañado. */
   reportarNovedad: (ordenId: string, motivo: string) =>
     apiRequest<{ success: boolean; disputa_id: string }>(`/ordenes/${ordenId}/novedad`, { method: "POST", body: { motivo } }),

@@ -189,7 +189,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                     </td>
                     <td className="px-3 py-3 hidden md:table-cell"><span className={clsx("px-2 py-0.5 text-xs rounded-md font-medium dark:!bg-accent/10 dark:!text-accent",q.mode==="Dirigida"?"bg-blue-50 text-blue-700":"bg-orange-50 text-orange-700")}>{q.mode}</span></td>
                     <td className="px-3 py-3 text-xs text-muted-foreground hidden sm:table-cell">{q.date}</td>
-                    <td className="px-3 py-3">{esperandoConfirmacion.includes(q)?<Badge variant="warning" label="Elegida, por confirmar"/>:<Badge variant={q.status}/>}</td>
+                    <td className="px-3 py-3">{esperandoConfirmacion.includes(q)?<Badge variant="warning" label="Elegida, por confirmar"/>:q.operacionCerrada?<Badge variant="success" label="Cerrada"/>:<Badge variant={q.status}/>}</td>
                     <td className="px-5 py-3">
                       <div className="flex items-center justify-end gap-1">
                         <Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<Eye className="w-3.5 h-3.5"/>} title="Ver detalle" onClick={()=>setDetalle(q)}/>
