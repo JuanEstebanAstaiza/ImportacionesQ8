@@ -100,14 +100,14 @@ export function LoginForm({
         )}
         <div className="space-y-2">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Acceder como</p>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {ROLE_OPTIONS.map((option) => (
               <button
                 key={option.role}
                 type="button"
                 onClick={() => setSelectedRole(option.role)}
                 className={cn(
-                  "flex flex-col items-center gap-1 rounded-lg border px-2 py-2 text-xs font-medium transition-colors",
+                  "flex flex-col items-center gap-1 rounded-lg border px-1 py-2 text-xs font-medium transition-colors",
                   selectedRole === option.role
                     ? "border-primary bg-primary/20 text-primary dark:border-accent dark:bg-accent/10 dark:text-accent"
                     : "border-border text-muted-foreground hover:border-primary/40 dark:hover:border-accent/40"
