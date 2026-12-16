@@ -21,8 +21,8 @@ import { Button } from "@shared/ui/design-system";
 export interface OpcionesConfirmacion {
   titulo: string;
   descripcion?: ReactNode;
-  /** Texto del botón principal. Por defecto «Sí, confirmar». */
-  confirmar?: string;
+  /** Texto del botón principal. Por defecto «Sí, confirmar»; `null` deja solo el de cerrar. */
+  confirmar?: string | null;
   cancelar?: string;
   /** Por defecto avisa que no se puede deshacer; `false` lo quita. */
   irreversible?: boolean;
@@ -62,9 +62,11 @@ export function useConfirmacion(): [ReactNode, (opciones: OpcionesConfirmacion) 
         </AlertDialogHeader>
         <AlertDialogFooter>
           <Button variant="secondary" size="sm" onClick={() => cerrar(false)}>{opciones?.cancelar ?? "Volver"}</Button>
-          <Button variant="primary" size="sm" onClick={() => cerrar(true)}>
-            {opciones?.confirmar ?? "Sí, confirmar"}
-          </Button>
+          {opciones?.confirmar !== null && (
+            <Button variant="primary" size="sm" onClick={() => cerrar(true)}>
+              {opciones?.confirmar ?? "Sí, confirmar"}
+            </Button>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

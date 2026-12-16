@@ -27,6 +27,15 @@ def mi_cuenta_comisiones(
     return comisiones.listar_comisiones(db, importador_id=str(importador_id))
 
 
+@router.get("/aviso")
+def aviso_de_vencimientos(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("importador")),
+):
+    """Lo vencido o por vencer, para el panel de la importadora (null si está al día)."""
+    return {"aviso": comisiones.aviso_vencimientos(db, str(current_user.get("importador_id")))}
+
+
 @router.get("/cuenta-pago")
 def cuenta_pago_comisiones(
     db: Session = Depends(get_db),

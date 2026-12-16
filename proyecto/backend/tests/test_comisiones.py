@@ -285,3 +285,60 @@ def test_la_importadora_ve_como_pagar_y_envia_el_comprobante(client, db_session)
     fila = client.get("/comisiones/admin", headers=h_admin).json()[0]["fracciones"][0]
     assert fila["referencia"] == f"COM-{fraccion.id[:8].upper()}"
     assert fila["comprobante_enviado"]["archivo"]["id"] == soporte.id
+
+
+def _comision_que_vence(db_session, importador_id, dias, total_cop=611_993):
+    orden = _orden(db_session)
+    orden.importador_id = importador_id
+    comision = ComisionOrden(
+        id=str(uuid4()), orden_id=orden.id, importador_id=importador_id, subtotal_cop=10_000_000,
+        base_comision_cop=514_280, calculo_detalle="[]", iva_porcentaje=19, iva_total_cop=97_713,
+        total_cop=total_cop, factura_estado="pendiente_revision_juridica", fecha_causacion=datetime.utcnow())
+    db_session.add(comision)
+    db_session.flush()
+    fraccion = FraccionComision(
+        id=str(uuid4()), comision_id=comision.id, monto_recaudado_cop=1, base_comision_cop=514_280, iva_cop=97_713,
+        total_cop=total_cop, vence_en=datetime.utcnow() + timedelta(days=dias), estado="pendiente",
+        factura_estado="pendiente_revision_juridica", fecha_creacion=datetime.utcnow())
+    db_session.add(fraccion)
+    db_session.commit()
+    return fraccion
+
+
+def test_el_bloqueo_por_comision_vencida_dice_cuanto_y_desde_cuando(client, db_session):
+    from conftest import auth_headers_for, crear_empresa_importadora
+    from services.comisiones import bloqueo_por_deuda
+
+    empresa, dueño = crear_empresa_importadora(db_session)
+    h = auth_headers_for(dueño)
+    assert client.get("/comisiones/aviso", headers=h).json() == {"aviso": None}
+    assert bloqueo_por_deuda(db_session, empresa.id) is None
+
+    # Por vencer: avisa en el panel y no bloquea.
+    fraccion = _comision_que_vence(db_session, empresa.id, dias=2)
+    aviso = client.get("/comisiones/aviso", headers=h).json()["aviso"]
+    assert aviso["vencida"] is False and aviso["total_cop"] == 611_993
+    assert bloqueo_por_deuda(db_session, empresa.id) is None
+
+    fraccion.vence_en = datetime(2025, 12, 12, 4, 59, 59)  # fin del 11 dic en Colombia
+    db_session.commit()
+    bloqueo = bloqueo_por_deuda(db_session, empresa.id)
+    assert bloqueo["codigo"] == "comision_vencida"
+    assert bloqueo["message"] == ("Tienes una comisión vencida de $611.993 (vencía el 11 dic). "
+                                  "Cuando registres el pago, podrás confirmar esta propuesta.")
+    assert client.get("/comisiones/aviso", headers=h).json()["aviso"]["vencida"] is True
+
+
+def test_el_admin_publica_la_cuenta_y_el_link_de_epayco(client, db_session):
+    from conftest import auth_headers_for, crear_empresa_importadora
+
+    _, admin = crear_usuario_con_token(db_session, rol="admin")
+    _, dueño = crear_empresa_importadora(db_session)
+    cuenta = {"banco": "Banco", "tipo_cuenta": "ahorros", "titular": "ZARPI SAS", "numero_cuenta": "000000"}
+    ruta = "/comisiones/admin/cuenta-pago"
+    for malo in ("http://payco.link/123", "https://payco.link.otro.com/123", "javascript:alert(1)"):
+        assert client.put(ruta, json={**cuenta, "link_epayco": malo}, headers=admin).status_code == 422, malo
+    r = client.put(ruta, json={**cuenta, "link_epayco": "https://payco.link/123"}, headers=admin)
+    assert r.status_code == 200, r.text
+    visto = client.get("/comisiones/cuenta-pago", headers=auth_headers_for(dueño)).json()["cuenta"]
+    assert visto["link_epayco"] == "https://payco.link/123"

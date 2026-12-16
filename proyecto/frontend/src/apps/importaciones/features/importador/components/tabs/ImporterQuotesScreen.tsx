@@ -33,10 +33,12 @@ import type { CompanyAdvisor } from "@/types/portal";
 import type { ChatConv } from "@/types/chat";
 import { cupoDe } from "@apps/importaciones/features/propuestas/cupo";
 import { textoResumenComprador } from "@apps/importaciones/features/importador/resumenComprador";
-import { useConfirmacion } from "@shared/ui/ConfirmDialog";
+import { useConfirmarPropuesta } from "@apps/importaciones/features/propuestas/useConfirmarPropuesta";
 import { usePuede } from "@shared/permisos/permisos";
 import { formatFechaColombia } from "@/utils/format";
-import { CONFIRMAR_CREAR_OPERACION } from "@apps/importaciones/features/ordenes/confirmaciones";
+
+/** Estados en los que la solicitud todavía recibe propuestas. */
+const SE_COTIZA=new Set(["created","directed","open","responses"]);
 
 export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenChat,onAssignAdvisor,proposalsByQuoteId,onConfirmProposal,onRechazada}:{sb:SidebarCtrl;onRespond:(id:string)=>void;quotes:Quote[];advisors:CompanyAdvisor[];chats:ChatConv[];onOpenChat:(conversationId:string)=>void;onAssignAdvisor:(quoteId:string,advisorId:string|null)=>Promise<void>;proposalsByQuoteId:Record<string,BackendPropuesta>;onConfirmProposal:(propuestaId:string)=>Promise<void>;onRechazada:()=>Promise<void>}) {
   const puede=usePuede();
@@ -46,8 +48,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
   const [detalle,setDetalle]=useState<Quote|null>(null);
   const [asignando,setAsignando]=useState<Quote|null>(null);
   const [mensaje,setMensaje]=useState("");
-  const [confirmando,setConfirmando]=useState("");
-  const [ventanaConfirmacion,pedirConfirmacion]=useConfirmacion();
+  const {ventana:ventanaConfirmacion,confirmando,confirmar:confirmarPropuesta}=useConfirmarPropuesta(onConfirmProposal);
   // I1 sin botón de chat: la conversación existe solo desde la Conexión y se abre desde Chats u Operaciones.
   void chats; void onOpenChat;
 
@@ -60,16 +61,9 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
   async function confirmar(quote:Quote){
     const propuesta=proposalsByQuoteId[quote.id];
     if(!propuesta)return;
-    if(!(await pedirConfirmacion(CONFIRMAR_CREAR_OPERACION)))return;
-    setConfirmando(propuesta.id);
     setMensaje("");
-    try{
-      await onConfirmProposal(propuesta.id);
-      setMensaje(`Confirmaste la propuesta de ${quote.product}. La operación ya está creada; el comprador fue avisado de realizar el pago y enviar el comprobante por el chat.`);
-    }catch(err){
-      setMensaje(err instanceof Error?err.message:"No se pudo confirmar la propuesta.");
-    }finally{
-      setConfirmando("");
+    if(await confirmarPropuesta(propuesta.id)){
+      setMensaje(`Confirmaste la propuesta de ${quote.product}. La operación ya está creada y el comprador recibió el aviso para pagar el anticipo.`);
     }
   }
 
@@ -195,7 +189,10 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                         <Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<Eye className="w-3.5 h-3.5"/>} title="Ver detalle" onClick={()=>setDetalle(q)}/>
                         {puede("empresa")&&<Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<Users className="w-3.5 h-3.5"/>} title="Asignar a alguien del equipo" onClick={()=>setAsignando(q)}/>}
                         {puede("propuestas")&&(q.status === "created" || q.status === "directed" || q.status === "open")&&<Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<X className="w-3.5 h-3.5"/>} title="No voy a cotizar" onClick={()=>setRechazando(q)}/>}
-                        {puede("propuestas")&&(()=>{
+                        {/* Sin plazo ni propuesta propia no hay nada que cotizar: solo se consulta. */}
+                        {puede("propuestas")&&!enviadaPropia(q)&&!SE_COTIZA.has(q.status)&&<Button variant="secondary" size="sm" onClick={()=>setDetalle(q)}>Ver</Button>}
+                        {!puede("propuestas")&&enviadaPropia(q)&&<Button variant="secondary" size="sm" onClick={()=>onRespond(q.id)}>Ver propuesta</Button>}
+                        {puede("propuestas")&&(enviadaPropia(q)||SE_COTIZA.has(q.status))&&(()=>{
                           // Con el cupo lleno ya no se envía: solo puede seguir quien ya envió la suya.
                           const cupo=cupoDe(q);
                           const propia=proposalsByQuoteId[q.id];

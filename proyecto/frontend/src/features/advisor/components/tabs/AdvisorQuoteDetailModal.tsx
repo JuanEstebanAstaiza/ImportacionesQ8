@@ -33,13 +33,11 @@ import { cupoDe } from "@apps/importaciones/features/propuestas/cupo";
 import { textoResumenComprador } from "@apps/importaciones/features/importador/resumenComprador";
 import { AclaracionesSolicitud } from "@apps/importaciones/features/propuestas/AclaracionesSolicitud";
 import { usePuede } from "@shared/permisos/permisos";
-import { useConfirmacion } from "@shared/ui/ConfirmDialog";
-import { CONFIRMAR_CREAR_OPERACION } from "@apps/importaciones/features/ordenes/confirmaciones";
+import { useConfirmarPropuesta } from "@apps/importaciones/features/propuestas/useConfirmarPropuesta";
 
 export function AdvisorQuoteDetailModal({quote,open,onClose,proposal,onConfirmProposal,onProposalDeclined}:{quote:Quote|null;open:boolean;onClose:()=>void;proposal?:BackendPropuesta;onConfirmProposal?:(propuestaId:string)=>Promise<void>;onProposalDeclined?:()=>Promise<void>}) {
   const puede = usePuede();
-  const [confirmingProposal, setConfirmingProposal] = useState(false);
-  const [ventanaConfirmacion, pedirConfirmacion] = useConfirmacion();
+  const { ventana: ventanaConfirmacion, confirmando, confirmar } = useConfirmarPropuesta(onConfirmProposal);
   const [confirmationError, setConfirmationError] = useState("");
   const [decliningProposal, setDecliningProposal] = useState(false);
   const [showDecline, setShowDecline] = useState(false);
@@ -178,17 +176,8 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,proposal,onConfirmPr
                     variant="primary"
                     size="sm"
                     icon={<CheckCircle2 className="w-3.5 h-3.5" />}
-                    loading={confirmingProposal}
-                    onClick={async () => {
-                      if (!(await pedirConfirmacion(CONFIRMAR_CREAR_OPERACION))) return;
-                      setConfirmationError("");
-                      setConfirmingProposal(true);
-                      void onConfirmProposal(proposal.id)
-                        .catch((error) => {
-                          setConfirmationError(error instanceof Error ? error.message : "No se pudo confirmar la propuesta.");
-                        })
-                        .finally(() => setConfirmingProposal(false));
-                    }}
+                    loading={confirmando !== ""}
+                    onClick={() => { setConfirmationError(""); void confirmar(proposal.id); }}
                     className="dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/90"
                   >
                     Confirmar y crear operación

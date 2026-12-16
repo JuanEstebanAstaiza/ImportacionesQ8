@@ -88,6 +88,16 @@ export interface CuentaPagoZarpi {
   numero_cuenta: string;
   nit?: string | null;
   instrucciones?: string | null;
+  /** Link de cobro de ePayco (https), para pagar sin transferencia. */
+  link_epayco?: string | null;
+}
+
+/** Lo que el panel de la empresa avisa: comisión vencida o por vencer en los próximos días. */
+export interface AvisoComision {
+  vencida: boolean;
+  cantidad: number;
+  total_cop: number;
+  vence_en: string;
 }
 
 export interface ComisionOrden {
@@ -119,6 +129,7 @@ export const comisionesService = {
   simular: (datos: { subtotal_cop: number; tramos?: TramoConfig[]; iva_pct?: number }) =>
     apiRequest<SimulacionComision>("/comisiones/admin/simular", { method: "POST", body: datos }),
   miCuenta: () => apiRequest<ComisionOrden[]>("/comisiones/mi-cuenta"),
+  aviso: () => apiRequest<{ aviso: AvisoComision | null }>("/comisiones/aviso"),
   cuentaPago: () => apiRequest<{ cuenta: CuentaPagoZarpi | null }>("/comisiones/cuenta-pago"),
   guardarCuentaPago: (cuenta: CuentaPagoZarpi) =>
     apiRequest<{ cuenta: CuentaPagoZarpi }>("/comisiones/admin/cuenta-pago", { method: "PUT", body: cuenta }),

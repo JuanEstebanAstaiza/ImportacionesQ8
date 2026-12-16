@@ -42,3 +42,4 @@ class CuentaPagoComision(BaseModel):
     numero_cuenta: str = Field(min_length=6, max_length=30)
     nit: str | None = Field(default=None, max_length=30)
     instrucciones: str | None = Field(default=None, max_length=500)
+    link_epayco: str | None = Field(default=None, max_length=500)

@@ -25,7 +25,7 @@ import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
 import { formatFechaColombia } from "@/utils/format";
 import { inferLifecycleStageIndex, buildLifecycleTimeline } from "@apps/importaciones/features/ordenes/constants";
-import { useConfirmacion } from "@shared/ui/ConfirmDialog";
+import { useConfirmarPropuesta } from "@apps/importaciones/features/propuestas/useConfirmarPropuesta";
 import { diasHabiles, usePlatformConfig } from "@/hooks/usePlatformConfig";
 import type { ChatConv } from "@/types/chat";
 import type { Order } from "@/types/order";
@@ -49,9 +49,7 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
   const quote=quotes.find(q=>q.id===quoteId)??null;
   const [proposals,setProposals]=useState<BackendPropuesta[]>([]);
   const [loadingProposals,setLoadingProposals]=useState(true);
-  const [confirmingCompanyProposal,setConfirmingCompanyProposal]=useState(false);
-  const [ventanaConfirmacion,pedirConfirmacion]=useConfirmacion();
-  const [companyConfirmationError,setCompanyConfirmationError]=useState("");
+  const {ventana:ventanaConfirmacion,confirmando,confirmar:confirmarComoEmpresa}=useConfirmarPropuesta(onConfirmProposal);
 
   const loadProposals=useCallback(async()=>{
     if(!quote){
@@ -210,27 +208,13 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
                       variant="primary"
                       size="sm"
                       icon={<CheckCircle2 className="w-3.5 h-3.5"/>}
-                      loading={confirmingCompanyProposal}
-                      onClick={async()=>{
-                        if(!onConfirmProposal)return;
-                        const ok=await pedirConfirmacion({
-                          titulo:"¿Confirmas y creas la operación?",
-                          descripcion:"Se abre la Conexión con el comprador y él recibe el aviso para pagar el anticipo a tu Cuenta Registrada.",
-                          confirmar:"Sí, crear operación",
-                        });
-                        if(!ok)return;
-                        setCompanyConfirmationError("");
-                        setConfirmingCompanyProposal(true);
-                        void onConfirmProposal(companyConfirmationProposal.id)
-                          .catch((error)=>setCompanyConfirmationError(error instanceof Error?error.message:"No se pudo confirmar la propuesta."))
-                          .finally(()=>setConfirmingCompanyProposal(false));
-                      }}
+                      loading={confirmando!==""}
+                      onClick={()=>void confirmarComoEmpresa(companyConfirmationProposal.id)}
                       className="dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/90"
                     >
                       Confirmar y crear operación
                     </Button>
                   </div>
-                  {companyConfirmationError&&<p role="alert" className="text-xs text-destructive mt-2">{companyConfirmationError}</p>}
                 </div>
               </div>
             </Card>

@@ -1,8 +1,9 @@
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from fastapi import HTTPException, status
@@ -28,6 +29,8 @@ CLAVE_IVA = "comisiones.iva_pct"
 CLAVE_CUENTA_PAGO = "comisiones.cuenta_pago"
 TIPOS_CUENTA_PAGO = {"ahorros", "corriente"}
 MAX_TRAMOS = 10
+# Con cuántos días de anticipación avisa el panel de la importadora.
+DIAS_AVISO_VENCIMIENTO = 3
 TASA_MAXIMA = Decimal("50")
 IVA_MAXIMO = Decimal("30")
 TRAMOS_POR_DEFECTO = [
@@ -564,16 +567,62 @@ def anular_por_cancelacion(db: Session, orden: Orden, actor_user_id: str, motivo
     return anuladas
 
 
-def hay_deuda_vencida(db: Session, importador_id: str, ahora: Optional[datetime] = None) -> bool:
-    limite = ahora or _ahora_utc()
-    return db.query(FraccionComision.id).join(
+def _por_pagar(db: Session, importador_id: str, hasta: datetime) -> list[FraccionComision]:
+    return db.query(FraccionComision).join(
         ComisionOrden, ComisionOrden.id == FraccionComision.comision_id,
     ).filter(
         ComisionOrden.importador_id == str(importador_id),
         FraccionComision.estado.notin_((ESTADO_FRACCION_PAGADA, ESTADO_FRACCION_ANULADA)),
         FraccionComision.total_cop > 0,
-        FraccionComision.vence_en <= limite,
-    ).first() is not None
+        FraccionComision.vence_en <= hasta,
+    ).order_by(FraccionComision.vence_en).all()
+
+
+def hay_deuda_vencida(db: Session, importador_id: str, ahora: Optional[datetime] = None) -> bool:
+    return bool(_por_pagar(db, importador_id, ahora or _ahora_utc()))
+
+
+def _pesos(valor: int) -> str:
+    return "$" + f"{valor:,}".replace(",", ".")
+
+
+def bloqueo_por_deuda(db: Session, importador_id: str) -> Optional[dict]:
+    """El motivo, con cifras, por el que la empresa no puede confirmar una elección; None si está al día."""
+    vencidas = _por_pagar(db, importador_id, _ahora_utc())
+    if not vencidas:
+        return None
+    total = sum(f.total_cop for f in vencidas)
+    fecha = _dia_corto(vencidas[0].vence_en)
+    que = (f"una comisión vencida de {_pesos(total)} (vencía el {fecha})" if len(vencidas) == 1
+           else f"{len(vencidas)} comisiones vencidas por {_pesos(total)} (la primera vencía el {fecha})")
+    return {
+        "codigo": "comision_vencida",
+        "message": f"Tienes {que}. Cuando registres el pago, podrás confirmar esta propuesta.",
+        "total_cop": total,
+        "vence_en": vencidas[0].vence_en.isoformat(),
+    }
+
+
+def _dia_corto(momento: datetime) -> str:
+    """«11 dic» en hora de Colombia."""
+    dia = momento - timedelta(hours=5)
+    return f"{dia.day} {'ene feb mar abr may jun jul ago sep oct nov dic'.split()[dia.month - 1]}"
+
+
+def aviso_vencimientos(db: Session, importador_id: str) -> Optional[dict]:
+    """Para el panel de la importadora: lo vencido o, si está al día, lo que vence pronto."""
+    ahora = _ahora_utc()
+    fracciones = _por_pagar(db, importador_id, ahora + timedelta(days=DIAS_AVISO_VENCIMIENTO))
+    if not fracciones:
+        return None
+    vencidas = [f for f in fracciones if f.vence_en <= ahora]
+    elegidas = vencidas or fracciones
+    return {
+        "vencida": bool(vencidas),
+        "cantidad": len(elegidas),
+        "total_cop": sum(f.total_cop for f in elegidas),
+        "vence_en": elegidas[0].vence_en.isoformat(),
+    }
 
 
 def registrar_objecion(
@@ -622,6 +671,17 @@ def cuenta_pago(db: Session) -> Optional[dict]:
     return datos if isinstance(datos, dict) and datos.get("numero_cuenta") else None
 
 
+def _es_link_epayco(link: str) -> bool:
+    """Solo ePayco y por https: es el botón con el que las importadoras pagan."""
+    try:
+        partes = urlsplit(link)
+        host = (partes.hostname or "").lower()
+    except ValueError:
+        return False
+    return partes.scheme == "https" and any(
+        host == dominio or host.endswith(f".{dominio}") for dominio in ("epayco.co", "epayco.com", "payco.link"))
+
+
 def guardar_cuenta_pago(db: Session, datos: dict, usuario_id: str) -> dict:
     """Valida y guarda la cuenta de Zarpi. No hace commit."""
     from services import configuracion
@@ -634,7 +694,10 @@ def guardar_cuenta_pago(db: Session, datos: dict, usuario_id: str) -> dict:
         "nit": str(datos.get("nit") or "").strip()[:30] or None,
         "numero_cuenta": numero,
         "instrucciones": str(datos.get("instrucciones") or "").strip()[:500] or None,
+        "link_epayco": str(datos.get("link_epayco") or "").strip()[:500] or None,
     }
+    if limpio["link_epayco"] and not _es_link_epayco(limpio["link_epayco"]):
+        raise ValueError("El link de pago debe empezar por https:// y ser de ePayco (payco.link o epayco.co).")
     if not limpio["banco"] or not limpio["titular"] or limpio["tipo_cuenta"] not in TIPOS_CUENTA_PAGO:
         raise ValueError("Completa banco, tipo de cuenta y titular.")
     if not 6 <= len(numero) <= 20:
