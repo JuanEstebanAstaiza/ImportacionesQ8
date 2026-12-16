@@ -74,7 +74,7 @@ export function AdminEmpresasTab({ sectionRef, companies, ownerEmailByCompanyId,
               </td>
 
               <td className="px-4 py-3 text-muted-foreground">
-                {leerPerfilPublico(company, "nit") || companyUiDetails[company.id]?.nit || "—"}
+                {company.nit || leerPerfilPublico(company, "nit") || companyUiDetails[company.id]?.nit || "—"}
               </td>
 
               <td className="px-4 py-3 text-muted-foreground">

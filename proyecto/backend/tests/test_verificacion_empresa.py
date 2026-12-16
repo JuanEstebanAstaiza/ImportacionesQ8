@@ -10,12 +10,12 @@ from datetime import datetime
 
 from fastapi import status
 
-from models.importador import Importador
+from models.importador import CuentaRegistrada, Importador
 from models.orden import EstadoOrden, Orden
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.usuario import Usuario
 from utils.security import hash_password
-from conftest import auth_headers_for, crear_empresa_importadora
+from conftest import auth_headers_for, completar_nit_y_cuenta, crear_empresa_importadora
 
 
 @pytest.fixture()
@@ -39,6 +39,7 @@ def empresa(db_session):
     importador.especialidad_producto = ["Textil"]
     importador.paises_origen = ["China"]
     importador.shipping_mark_prefijo = "evf"
+    completar_nit_y_cuenta(db_session, importador)
     dueño.email_verificado = True
     dueño.activo = True
     db_session.commit()
@@ -80,6 +81,15 @@ class TestExpediente:
         assert cuerpo["listo_para_verificar"] is False
         assert "Prefijo de marca de embarque" in cuerpo["pendientes"]
         assert "Especialidad declarada" in cuerpo["pendientes"]
+
+    def test_sin_nit_o_sin_cuenta_registrada_no_se_verifica(self, client, db_session, empresa, admin):
+        importador, _dueño = empresa
+        importador.nit = None
+        db_session.query(CuentaRegistrada).filter_by(importador_id=importador.id).delete()
+        db_session.commit()
+        r = client.post(f"/admin/importadores/{importador.id}/verificar", headers=auth_headers_for(admin))
+        assert r.status_code == 400
+        assert "NIT de la empresa" in r.json()["detail"] and "Cuenta Registrada" in r.json()["detail"]
 
     def test_una_orden_en_disputa_bloquea(self, client, db_session, empresa, admin):
         """No se avala a quien tiene un problema sin resolver encima de la mesa."""

@@ -270,9 +270,9 @@ ARTICULOS_POR_CATEGORIA = {
     ),
     (
         "Qué necesita mi empresa para estar verificada",
-        "Los documentos del Expediente aprobados por Zarpi, y el perfil de la empresa completo.",
+        "El NIT, los documentos y la Cuenta Registrada en el Expediente, y el perfil de la empresa completo.",
         "El sello de verificación lo otorga el equipo de Zarpi y lo ve el comprador al elegir con quién contratar.\n\n"
-        "**Cómo se pide:** en **Expediente** subes los documentos que aparecen en la lista y pulsas **Enviar expediente a revisión**. Si hay algo por corregir, te lo devolvemos con el motivo.\n\n"
+        "**Cómo se pide:** en **Expediente** escribes el NIT, el teléfono y la dirección de la empresa, subes los documentos que aparecen en la lista, guardas la **Cuenta Registrada** (la cuenta donde te pagan los compradores) y pulsas **Enviar expediente a revisión**. Sin NIT o sin Cuenta Registrada no se aprueba. Si hay algo por corregir, te lo devolvemos con el motivo.\n\n"
         "**Además, completa en Mi empresa:**\n\n"
         "• Especialidad de producto (sin ella no entras en el reparto de solicitudes abiertas).\n"
         "• Países de origen.\n"

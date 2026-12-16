@@ -19,7 +19,7 @@ export function ImporterRouter({ screen, sb }: Pick<ImporterRouterProps, "screen
   const puede = usePuede();
   const views: Record<string, ReactNode> = {
     "imp-profile": <ImporterCompanyProfileScreen sb={p.sb} company={p.companyProfile} onSave={p.onSave} />,
-    "imp-expediente": <ImporterExpedienteScreen sb={p.sb} />,
+    "imp-expediente": <ImporterExpedienteScreen sb={p.sb} onEmpresaCambio={p.onEquipoCambio} />,
     "imp-advisors": <EquipoScreen sb={p.sb} miId={p.miId} onEquipoCambio={p.onEquipoCambio} onOpenInternalChat={p.openInternalChat} />,
     "imp-quotes": <ImporterQuotesScreen sb={p.sb} quotes={p.quotes} onRespond={p.onRespond} advisors={p.advisors} chats={p.chats} onOpenChat={p.openChat} onAssignAdvisor={p.onAssignAdvisor} proposalsByQuoteId={p.proposalsByQuoteId} onConfirmProposal={p.onConfirmProposal} onRechazada={p.onRechazada} />,
     "imp-catalogos": <PantallaPortal sb={p.sb} active="imp-catalogos" titulo="Catálogos"><CatalogosEmpresa esDueno={puede("empresa")} /></PantallaPortal>,

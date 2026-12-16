@@ -283,6 +283,18 @@ function isProtectedPath(pathname: string): boolean {
   return protectedPrefixes.some((prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`));
 }
 
+/** Un error de validación de la API. Los de Zarpi ya vienen en español; los del validador, en inglés. */
+function mensajeDeValidacion(error: Record<string, unknown>): string {
+  const msg = String(error.msg);
+  if (error.type === "value_error" || msg.startsWith("Value error, ")) return msg.replace(/^Value error, /, "");
+  if (typeof error.type !== "string" || !Array.isArray(error.loc)) return msg;
+  const campo = error.loc.filter((parte) => typeof parte === "string" && parte !== "body").pop();
+  return campo ? `Revisa el dato «${String(campo).replace(/_/g, " ")}»` : "Revisa los datos del formulario";
+}
+
+const ERROR_SERVIDOR = "Algo falló de nuestro lado y no se guardó. Inténtalo otra vez; si sigue, escríbele a soporte.";
+const ERROR_SIN_CONEXION = "No pudimos conectar con Zarpi. Revisa tu internet e inténtalo otra vez.";
+
 function formatErrorDetail(detail: unknown): string {
   if (typeof detail === "string") return detail;
 
@@ -294,7 +306,7 @@ function formatErrorDetail(detail: unknown): string {
   }
 
   if (isObject(detail)) {
-    if (typeof detail.msg === "string") return detail.msg;
+    if (typeof detail.msg === "string") return mensajeDeValidacion(detail);
     if (typeof detail.message === "string") return detail.message;
 
     return Object.values(detail)
@@ -439,7 +451,14 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     headers: requestHeaders,
     ...(body ? { body: isFormDataBody ? body as FormData : JSON.stringify(body) } : {}),
   };
-  let response = await fetch(fullUrl, requestInit);
+  let response: Response;
+  try {
+    response = await fetch(fullUrl, requestInit);
+  } catch (fallo) {
+    // Una petición cancelada a propósito no es un fallo de conexión.
+    if (fallo instanceof DOMException && fallo.name === "AbortError") throw fallo;
+    throw new ApiError(ERROR_SIN_CONEXION, 0, null);
+  }
 
   if (response.status === 401 && activeToken && !esRutaAuth) {
     const actual = getStoredToken();
@@ -460,11 +479,14 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   if (!response.ok) {
-    const fallbackMessage = "Ocurrio un error al conectar con el servidor";
     const errorPayload = (await response.json().catch(() => ({}))) as AuthErrorResponse & {
       detail?: unknown;
+      error?: unknown;
     };
-    throw new ApiError(formatErrorDetail(errorPayload.detail) || fallbackMessage, response.status, errorPayload.detail);
+    const mensaje = formatErrorDetail(errorPayload.detail)
+      || (response.status === 429 ? "Hiciste muchos intentos seguidos. Espera un momento y vuelve a probar." : "")
+      || (response.status >= 500 ? ERROR_SERVIDOR : "No pudimos completar la acción. Inténtalo otra vez.");
+    throw new ApiError(mensaje, response.status, errorPayload.detail);
   }
 
   if (response.status === 204) {

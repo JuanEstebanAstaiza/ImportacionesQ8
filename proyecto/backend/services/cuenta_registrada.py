@@ -34,7 +34,10 @@ def de_empresa(db: Session, importador_id: Optional[str]) -> Optional[CuentaRegi
 
 def guardar(db: Session, importador_id: str, datos: Dict, usuario: dict) -> CuentaRegistrada:
     """Crea o cambia la cuenta. No hace commit."""
-    numero = "".join(ch for ch in str(datos["numero_cuenta"]) if ch.isdigit())
+    numero = "".join(ch for ch in str(datos["numero_cuenta"]) if ch not in " -.")
+    if not (numero.isascii() and numero.isdigit()):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="El número de cuenta solo admite dígitos.")
     if not 6 <= len(numero) <= 20:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                             detail="El número de cuenta debe tener entre 6 y 20 dígitos.")

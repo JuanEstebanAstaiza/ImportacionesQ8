@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { BadgeCheck, Landmark, ShieldAlert } from "lucide-react";
 import { Button, Card, Input, Select } from "@shared/ui/design-system";
 import { businessService, type CuentaRegistrada } from "@/services/business.service";
+import { irARuta } from "@/app/rutas";
 import { formatFechaColombia } from "@/utils/format";
 
 const TIPOS: Record<string, string> = { ahorros: "Ahorros", corriente: "Corriente" };
@@ -10,6 +11,20 @@ function Estado({ cuenta }: { cuenta: CuentaRegistrada }) {
   return cuenta.verificada
     ? <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400"><BadgeCheck className="h-3.5 w-3.5" />Verificada por Zarpi{cuenta.verificada_en ? ` el ${formatFechaColombia(cuenta.verificada_en)}` : ""}</span>
     : <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400"><ShieldAlert className="h-3.5 w-3.5" />Por verificar</span>;
+}
+
+/** Enlace directo a donde se registra la cuenta. */
+export function EnlaceExpediente({ children = "Expediente" }: { children?: string }) {
+  return (
+    <a href="/empresa/expediente" className="font-semibold underline underline-offset-2" onClick={(e) => { e.preventDefault(); irARuta("/empresa/expediente"); }}>
+      {children}
+    </a>
+  );
+}
+
+/** «Banco de prueba · Ahorros · ****1234» */
+function cuentaCorta(cuenta: CuentaRegistrada): string {
+  return `${cuenta.banco} · ${TIPOS[cuenta.tipo_cuenta] ?? cuenta.tipo_cuenta} · ****${cuenta.ultimos_digitos}`;
 }
 
 function Datos({ cuenta }: { cuenta: CuentaRegistrada }) {
@@ -24,13 +39,17 @@ function Datos({ cuenta }: { cuenta: CuentaRegistrada }) {
 }
 
 /** «Paga solo a esta cuenta»: en la operación, para el comprador y la empresa. */
-export function CuentaRegistradaPago({ cuenta, esCliente = true }: { cuenta: CuentaRegistrada | null | undefined; esCliente?: boolean }) {
+export function CuentaRegistradaPago({ cuenta, empresa, esCliente = true }: {
+  cuenta: CuentaRegistrada | null | undefined;
+  empresa?: string | null;
+  esCliente?: boolean;
+}) {
   if (!cuenta) {
     return (
       <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
         {esCliente
           ? "La importadora todavía no registra su cuenta en Zarpi. No pagues hasta ver aquí la Cuenta Registrada."
-          : "Todavía no registras la cuenta donde el cliente te paga. Regístrala en Mi empresa: mientras no esté, el cliente ve el aviso de no pagar."}
+          : <>Todavía no registras la cuenta donde el cliente te paga. Regístrala en <EnlaceExpediente />: mientras no esté, el cliente ve el aviso de no pagar.</>}
       </div>
     );
   }
@@ -42,27 +61,27 @@ export function CuentaRegistradaPago({ cuenta, esCliente = true }: { cuenta: Cue
           <Estado cuenta={cuenta} />
         </div>
         <Datos cuenta={cuenta} />
-        <p className="text-xs text-muted-foreground">Es la única cuenta que el cliente ve para pagarte. Para cambiarla, ve a Mi empresa.</p>
+        <p className="text-xs text-muted-foreground">Es la única cuenta que el cliente ve para pagarte. Para cambiarla, ve a <EnlaceExpediente />.</p>
       </div>
     );
   }
   return (
     <div className="space-y-2 rounded-lg border border-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-center gap-2 text-sm font-semibold"><Landmark className="h-4 w-4 text-primary dark:text-accent" />Paga solo a esta cuenta</p>
+        <p className="flex items-center gap-2 text-sm font-semibold"><Landmark className="h-4 w-4 text-primary dark:text-accent" />{empresa ? `Paga a la cuenta registrada de ${empresa}` : "Paga solo a esta cuenta"}</p>
         <Estado cuenta={cuenta} />
       </div>
       <Datos cuenta={cuenta} />
       <p className="text-xs text-muted-foreground">
-        Es la Cuenta Registrada de la importadora. Un cambio de cuenta nunca se hace por chat: si te piden pagar a otra, no lo hagas y avísanos.
+        Zarpi no recibe el dinero de la mercancía. Un cambio de cuenta nunca se hace por chat: si te piden pagar a otra, no lo hagas y avísanos.
         {!cuenta.verificada && " Zarpi todavía no la compara con la certificación bancaria de la empresa."}
       </p>
     </div>
   );
 }
 
-/** Mi empresa: la cuenta dueña registra o cambia la cuenta; un cambio vuelve a «Por verificar». */
-export function CuentaRegistradaEmpresa() {
+/** Expediente: la cuenta dueña registra o cambia la cuenta; un cambio vuelve a «Por verificar». */
+export function CuentaRegistradaEmpresa({ onGuardada }: { onGuardada?: () => void }) {
   const [cuenta, setCuenta] = useState<CuentaRegistrada | null>(null);
   const [form, setForm] = useState({ banco: "", tipo_cuenta: "ahorros", titular: "", numero_cuenta: "" });
   const [editando, setEditando] = useState(false);
@@ -81,14 +100,23 @@ export function CuentaRegistradaEmpresa() {
       .finally(() => setCargando(false));
   }, []);
 
-  const completo = form.banco.trim().length >= 2 && form.titular.trim().length >= 2 && form.numero_cuenta.replace(/\D/g, "").length >= 6;
+  const problema = (): string => {
+    if (form.banco.trim().length < 2) return "Escribe el banco.";
+    if (form.titular.trim().length < 2) return "Escribe el titular de la cuenta.";
+    if (/[^\d\s.-]/.test(form.numero_cuenta)) return "El número de cuenta solo admite dígitos.";
+    if (form.numero_cuenta.replace(/\D/g, "").length < 6) return "El número de cuenta debe tener al menos 6 dígitos.";
+    return "";
+  };
   const guardar = async () => {
+    const falta = problema();
+    setError(falta);
+    if (falta) return;
     setGuardando(true);
-    setError("");
     try {
       const nueva = await businessService.saveRegisteredAccount(form);
       setCuenta(nueva);
       setEditando(false);
+      onGuardada?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar la cuenta.");
     } finally {
@@ -107,8 +135,16 @@ export function CuentaRegistradaEmpresa() {
       </div>
       {cargando ? null : cuenta && !editando ? (
         <>
-          <Datos cuenta={cuenta} />
-          <div className="flex justify-end"><Button variant="secondary" size="sm" onClick={() => setEditando(true)}>Cambiar cuenta</Button></div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
+            <div className="min-w-0 text-sm">
+              <p className="font-medium">Cuenta guardada · {cuentaCorta(cuenta)}</p>
+              <p className="text-xs text-muted-foreground">
+                Titular: {cuenta.titular}
+                {!cuenta.verificada && ". Por verificar: Zarpi la compara con tu certificación bancaria."}
+              </p>
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => { setError(""); setEditando(true); }}>Cambiar cuenta</Button>
+          </div>
         </>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
@@ -120,8 +156,8 @@ export function CuentaRegistradaEmpresa() {
           <Input label="Titular (como aparece en la certificación)" value={form.titular} maxLength={150} onChange={(e) => setForm({ ...form, titular: e.target.value })} />
           <Input label="Número de cuenta" inputMode="numeric" value={form.numero_cuenta} maxLength={30} onChange={(e) => setForm({ ...form, numero_cuenta: e.target.value })} />
           <div className="flex justify-end gap-2 sm:col-span-2">
-            {cuenta && <Button variant="ghost" size="sm" onClick={() => setEditando(false)}>Cancelar</Button>}
-            <Button variant="primary" size="sm" loading={guardando} disabled={!completo || guardando} onClick={() => void guardar()}>Guardar cuenta</Button>
+            {cuenta && <Button variant="ghost" size="sm" onClick={() => { setError(""); setEditando(false); }}>Cancelar</Button>}
+            <Button variant="primary" size="sm" loading={guardando} disabled={guardando} onClick={() => void guardar()}>Guardar cuenta</Button>
           </div>
         </div>
       )}

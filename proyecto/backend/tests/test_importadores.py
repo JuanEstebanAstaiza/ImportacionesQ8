@@ -9,7 +9,7 @@ from models.usuario import Usuario
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from utils.security import hash_password, create_access_token
 from conftest import asignar_en_bd, crear_usuario_con_token
-from conftest import crear_empresa_importadora, auth_headers_for, registro_payload
+from conftest import completar_nit_y_cuenta, crear_empresa_importadora, auth_headers_for, registro_payload
 
 
 class TestListarImportadores:
@@ -668,6 +668,7 @@ class TestCatalogoEnriquecido:
         importador.especialidad_producto = ["Textiles"]
         importador.paises_origen = ["China"]
         importador.shipping_mark_prefijo = "ave"
+        completar_nit_y_cuenta(db_session, importador)
         dueño = db_session.query(Usuario).filter(
             Usuario.importador_id == importador.id, Usuario.rol == "importador"
         ).first()

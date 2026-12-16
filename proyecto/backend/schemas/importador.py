@@ -1,3 +1,4 @@
+import re
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import Literal, Any, Dict, List, Optional
 from datetime import datetime
@@ -46,6 +47,8 @@ class ImportadorCatalogoPublico(BaseModel):
 class ImportadorResponse(BaseModel):
     id: str
     nombre_empresa: str
+    # Solo para el admin y la propia empresa (`routers/importadores._recorte`).
+    nit: Optional[str] = None
     logo_url: Optional[str]
     # Sellos que la plataforma le otorgó y su peso agregado. `puntaje_publicidad`
     # es lo que ordena el catálogo del solicitante.
@@ -83,6 +86,7 @@ class ImportadorResponse(BaseModel):
 class ImportadorUpdate(BaseModel):
     """Autoservicio de personalización del perfil de la empresa (Fase 2)."""
     nombre_empresa: Optional[str] = Field(None, min_length=1)
+    nit: Optional[str] = Field(None, max_length=50)
     logo_url: Optional[str] = None
     especialidad_producto: Optional[List[str]] = None
     paises_origen: Optional[List[str]] = None
@@ -114,6 +118,16 @@ class ImportadorUpdate(BaseModel):
     pedido_minimo_unidad: Optional[Literal["unidades", "m3"]] = Field(
         None, description="Unidad del pedido mínimo: 'unidades' o 'm3'"
     )
+
+    @field_validator("nit")
+    @classmethod
+    def nit_valido(cls, v: Optional[str]) -> Optional[str]:
+        texto = (v or "").strip()
+        if not texto:
+            return None
+        if not re.fullmatch(r"[0-9][0-9.\- ]*", texto) or not 6 <= sum(c.isdigit() for c in texto) <= 11:
+            raise ValueError("Escribe el NIT como aparece en el RUT, solo con números (ej. 900123456-1).")
+        return texto
 
     @field_validator("tier_minimo_requerido")
     @classmethod
