@@ -47,6 +47,7 @@ class ExpedienteImportadorResponse(BaseModel):
     plazo_revision_hasta: Optional[datetime] = None
     proxima_verificacion_en: Optional[datetime] = None
     motivo_devolucion: Optional[str] = None
+    nit: Optional[str] = None
     faltantes: list[str]
     documentos: list[ExpedienteDocumentoResponse]
 

@@ -45,6 +45,8 @@ Avisos que ve el cliente al crear una cotización dirigida:
 
 ---
 
+- **Solicitud dirigida (2026-12-16):** se elige la línea del producto junto a las importadoras; si la empresa no la trabaja, sale un aviso que no bloquea.
+
 ## Inventario de pantallas del solicitante
 
 | # | Pantalla | Módulo | Prioridad |

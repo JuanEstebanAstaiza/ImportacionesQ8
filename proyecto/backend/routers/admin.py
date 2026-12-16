@@ -398,9 +398,14 @@ async def crear_importador_con_dueño(
     if usuario_existente:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El email ya está registrado")
 
+    nit = (datos.nit or "").strip() or None
+    if nit and db.query(Importador.id).filter(Importador.nit == nit).first():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Ese NIT ya está registrado en otra empresa")
+
     nuevo_importador = Importador(
         id=str(uuid4()),
         nombre_empresa=datos.nombre_empresa,
+        nit=nit,
         logo_url=datos.logo_url,
         especialidad_producto=datos.especialidad_producto,
         paises_origen=datos.paises_origen,

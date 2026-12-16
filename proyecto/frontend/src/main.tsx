@@ -11,6 +11,13 @@
   // backend, con las fuentes alojadas en el propio servidor.
   cargarHojaTipografia();
 
+  // La rueda del ratón sobre un campo de número enfocado le cambiaba el valor al bajar
+  // por la página: se suelta el foco y la página se desplaza como siempre.
+  document.addEventListener("wheel", (e) => {
+    const campo = document.activeElement;
+    if (campo instanceof HTMLInputElement && campo.type === "number" && campo === e.target) campo.blur();
+  }, { passive: true });
+
    createRoot(document.getElementById("root")!).render(
     <AppProviders>
       <Suspense fallback={<div role="status">Cargando...</div>}><App /></Suspense>

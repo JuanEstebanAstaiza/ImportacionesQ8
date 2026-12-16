@@ -4,6 +4,7 @@ import { AppHeader, USER_IMPORTADORA } from "@shared/layout/AppHeader";
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { Badge, Button, Card } from "@shared/ui/design-system";
 import { PanelEmpresa } from "@apps/importaciones/features/importador/PanelEmpresa";
+import { AvisoComisiones } from "@apps/importaciones/features/importador/AvisoComisiones";
 import { usePuede } from "@shared/permisos/permisos";
 import type { SidebarCtrl } from "@/types/portal";
 import type { BadgeVariant } from "@/types/design-system";
@@ -28,6 +29,7 @@ export function ImporterDashboardScreen({sb,companyName,quotes,advisors,chats}:{
             <h1 className="text-xl font-semibold mt-3">Panel de la empresa</h1>
             <p className="text-sm text-muted-foreground mt-0.5">{companyName ? `${companyName} - Resumen de actividad` : "Resumen de actividad"}</p>
           </div>
+          {puede("empresa")&&<AvisoComisiones/>}
           <PanelEmpresa
             asesoresConectados={puede("empresa")?activeAdvisors:null}
             chatsActivos={activeChatsCount}

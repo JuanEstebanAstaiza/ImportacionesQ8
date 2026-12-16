@@ -373,7 +373,9 @@ export default function App() {
   }, [productoActivo]);
   // Quien inicia sesión (o se registra) desde la landing de Liquidaciones vuelve a Liquidaciones.
   const volverALiquidaciones = useRef(false);
-  useEffect(() => { if (screen === "landing") volverALiquidaciones.current = false; }, [screen]);
+  // «Quiero publicar lotes»: el registro es el de empresas y, al entrar, se abre «Publicar liquidación».
+  const [publicarLotes, setPublicarLotes] = useState(false);
+  useEffect(() => { if (screen === "landing") { volverALiquidaciones.current = false; setPublicarLotes(false); } }, [screen]);
   const [loginPrefillEmail,setLoginPrefillEmail]=useState("");
   const [loginPrefillRol,setLoginPrefillRol]=useState<"solicitante"|"maquiladora"|"importadora"|undefined>(undefined);
   const [resetToken,setResetToken]=useState<string>(() =>
@@ -1436,7 +1438,8 @@ export default function App() {
     setUserRole(role);
     if(volverALiquidaciones.current&&platformConfig.modulo_liquidaciones_habilitado){
       volverALiquidaciones.current=false;
-      navegarModulo(inicioLiquidaciones(role));
+      setPublicarLotes(false);
+      navegarModulo(publicarLotes&&role==="importadora"?"liq-publicar":inicioLiquidaciones(role));
       return;
     }
     // Si hay un producto de Tendencias por retomar, el efecto de arriba lleva al
@@ -1711,9 +1714,13 @@ export default function App() {
     destinosSuite={destinosSuite}
     notificationCounts={suiteNotificationCounts}
     autenticado={isAuthenticated}
-    onIniciarSesion={()=>{volverALiquidaciones.current=true;goTo("login");}}
-    onCrearCuenta={()=>{volverALiquidaciones.current=true;goTo("register");}}
-    onEntrar={()=>navegarModulo(inicioLiquidaciones(userRole))}
+    onIniciarSesion={()=>{volverALiquidaciones.current=true;setPublicarLotes(false);goTo("login");}}
+    onCrearCuenta={(intencion)=>{volverALiquidaciones.current=true;setPublicarLotes(intencion==="publicar");goTo("register");}}
+    onEntrar={(intencion)=>{
+      if(intencion==="publicar"&&userRole==="importadora"){navegarModulo("liq-publicar");return;}
+      if(intencion==="publicar"&&userRole==="solicitante")toast.info("Publicar lotes es para cuentas de empresa. Aquí puedes comprarlos.");
+      navegarModulo(inicioLiquidaciones(userRole));
+    }}
     onPolicy={page=>goTo(PANTALLA_LEGAL[page])}
     onIrAImportaciones={()=>goTo(isAuthenticated?getHomeScreenForRole(userRole):"landing")}
   />;
@@ -1737,7 +1744,7 @@ export default function App() {
     onPoliticaDatos={()=>goTo("policy-data")}
     prefill={isAuthenticated&&currentUserProfile?{email:currentUserProfile.email,nombre:currentUserProfile.nombre??undefined,telefono:currentUserProfile.telefono??undefined}:undefined}
   />;
-  if(screen==="register")return <RegisterScreen onBack={()=>goTo("login")} onSuccess={(email,role)=>{setLoginPrefillEmail(email);setLoginPrefillRol(role);goTo("login");}} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}/>;
+  if(screen==="register")return <RegisterScreen publicarLotes={publicarLotes} onBack={()=>goTo("login")} onSuccess={(email,role)=>{setLoginPrefillEmail(email);setLoginPrefillRol(role);goTo("login");}} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}/>;
   if(screen==="accept-invitation")return <AcceptInvitationScreen token={new URLSearchParams(window.location.search).get("token")??""} onBack={()=>goTo("login")} onAccepted={(email)=>{setLoginPrefillEmail(email);setLoginPrefillRol("importadora");goTo("login");}}/>;
   if(screen==="reset-password")return <ResetPasswordScreen token={resetToken} onBackToLogin={()=>goTo("login")}/>;
   // Pasar de un documento legal a otro no toca `prevScreen`, para que «Volver»

@@ -64,6 +64,14 @@ Usa estas mismas pantallas, con el menú filtrado por sus roles (cotizador, oper
 
 ---
 
+### Ajustes de la prueba del 16 dic 2026
+
+- **Expediente:** «Datos de la empresa» (NIT, teléfono, dirección) y la Cuenta Registrada, que al guardarse queda en un resumen con «Cambiar cuenta». El NIT de una empresa verificada solo lo cambia soporte.
+- **Solicitudes:** las vencidas o cerradas muestran «Ver», no «Cotizar».
+- **Mi propuesta:** una propuesta enviada abre en solo lectura; «Editar» aparece mientras el comprador no elija. Al enviar se llega a esa misma vista con «Propuesta enviada».
+- **Dashboard:** aviso de comisión vencida o por vencer.
+- **Formularios:** la rueda del mouse no cambia los campos numéricos (`main.tsx`) y los del plazo se seleccionan al enfocarlos.
+
 ## Inventario de pantallas del importador
 
 | # | Pantalla | Módulo | Prioridad |

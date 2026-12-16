@@ -67,6 +67,36 @@ def test_la_cuenta_se_guarda_cifrada_y_se_verifica(client, db_session):
     assert "99887766" not in str([e.datos for e in cambios])
 
 
+def test_en_produccion_se_guarda_aunque_falte_la_clave_de_cifrado(client, db_session, monkeypatch):
+    """16 dic 2026: en producción faltaba CLAVE_CIFRADO_DATOS y «Guardar cuenta» respondía 500."""
+    from cryptography.fernet import Fernet
+    from utils import cifrado
+
+    _, dueño = crear_empresa_importadora(db_session)
+    monkeypatch.setattr(cifrado.config, "APP_ENV", "production")
+    monkeypatch.delenv("CLAVE_CIFRADO_DATOS", raising=False)
+    cifrado._fernet.cache_clear()
+    try:
+        r = client.put("/importadores/cuenta-registrada", json=CUENTA, headers=auth_headers_for(dueño))
+        assert r.status_code == 200, r.text
+        # Poner la variable después no deja ilegible lo ya guardado; una mal escrita tampoco rompe.
+        for clave in (Fernet.generate_key().decode(), "GENERAR"):
+            monkeypatch.setenv("CLAVE_CIFRADO_DATOS", clave)
+            cifrado._fernet.cache_clear()
+            r = client.get("/importadores/cuenta-registrada", headers=auth_headers_for(dueño))
+            assert r.json()["numero_cuenta"] == "12345678901"
+            assert cifrado.descifrar(cifrado.cifrar("77")) == "77"
+    finally:
+        cifrado._fernet.cache_clear()
+
+
+def test_el_numero_de_cuenta_solo_admite_digitos(client, db_session):
+    _, dueño = crear_empresa_importadora(db_session)
+    r = client.put("/importadores/cuenta-registrada", json={**CUENTA, "numero_cuenta": "ABC123456"},
+                   headers=auth_headers_for(dueño))
+    assert r.status_code == 422 and r.json()["detail"] == "El número de cuenta solo admite dígitos."
+
+
 def test_el_comprador_de_la_operacion_ve_la_cuenta(client, db_session):
     empresa, dueño = crear_empresa_importadora(db_session)
     comprador, h_comprador = crear_usuario_con_token(db_session, rol="solicitante")

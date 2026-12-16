@@ -24,7 +24,7 @@ import { orderStateLabel } from "./constants";
 import { confirmarPago } from "./confirmaciones";
 import { useConfirmacion } from "@shared/ui/ConfirmDialog";
 import { usePuede } from "@shared/permisos/permisos";
-import { CuentaRegistradaPago } from "@apps/importaciones/features/importador/CuentaRegistrada";
+import { CuentaRegistradaPago, EnlaceExpediente } from "@apps/importaciones/features/importador/CuentaRegistrada";
 
 /**
  * «Pago» de una orden. La orden nace como «Anticipo pendiente» (ORD-…): el
@@ -46,6 +46,7 @@ const CLASE_ESTADO_PAGO: Record<NonNullable<PagosOrden["estado_pago"]>["clave"],
   pendiente: CHIP_COMPROBANTE.pendiente.clase,
   en_revision: "bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
   parcial: CHIP_COMPROBANTE.confirmado.clase,
+  saldo: CHIP_COMPROBANTE.pendiente.clase,
   completo: CHIP_COMPROBANTE.confirmado.clase,
   opcional: "bg-muted text-muted-foreground",
 };
@@ -67,6 +68,7 @@ function estadoGeneral(p: PagosOrden): { texto: string; clase: string } {
 }
 
 function explicacion(p: PagosOrden, esCliente: boolean): string {
+  const sinCuenta = esCliente && !p.cuenta_registrada;
   if (p.pago_confirmado && p.saldo_pendiente_cop === 0) {
     return "La empresa confirmó todos los pagos acordados para esta operación.";
   }
@@ -85,12 +87,14 @@ function explicacion(p: PagosOrden, esCliente: boolean): string {
   }
   const hito = p.hitos_pago.find((item) => item.disponible);
   if (hito) {
+    if (sinCuenta) return `Sigue el pago de «${hito.nombre}» (${hito.porcentaje} %). Podrás hacerlo cuando la importadora registre su cuenta.`;
     return esCliente
       ? `Realiza el pago de «${hito.nombre}» (${hito.porcentaje} %) y sube aquí el comprobante. Condición: ${hito.condicion}`
       : `Esperando el comprobante del hito «${hito.nombre}» (${hito.porcentaje} %). Condición: ${hito.condicion}`;
   }
   if (p.estado_orden === "cotizacion_aceptada" && p.hitos_pago.length === 0) {
     const monto = p.monto_hito_disponible_cop == null ? "" : ` (${FORMATO_COP.format(p.monto_hito_disponible_cop)})`;
+    if (sinCuenta) return `Sigue el pago total acordado${monto}. Podrás hacerlo cuando la importadora registre su cuenta.`;
     return esCliente
       ? `Realiza el pago total acordado${monto} y sube aquí el comprobante.`
       : `Esperando el comprobante del pago total acordado${monto}.`;
@@ -99,11 +103,31 @@ function explicacion(p: PagosOrden, esCliente: boolean): string {
   return "El siguiente pago se habilitará cuando la operación alcance la etapa y condición acordadas.";
 }
 
-function FormularioComprobante({ pagos, onEnviado }: { pagos: PagosOrden; onEnviado: () => Promise<void> }) {
+/** Lo que toca pagar ahora: «Anticipo 50 % · $8.502.219». */
+function pagoQueSigue(p: PagosOrden): string {
+  const hito = p.hitos_pago.find((item) => item.disponible);
+  const monto = p.monto_hito_disponible_cop ?? (hito ? hito.monto_cop : p.saldo_pendiente_cop);
+  const nombre = hito ? `${hito.nombre} ${hito.porcentaje} %` : (p.total_pagado_cop ?? 0) > 0 ? "Saldo pendiente" : "Pago de la orden";
+  return monto == null ? nombre : `${nombre} · ${FORMATO_COP.format(monto)}`;
+}
+
+/** Ancla para volver a los pagos desde la ventana de cierre. */
+export const ID_PAGOS = "pagos-de-la-orden";
+
+/**
+ * El comprador sube su comprobante y la empresa lo revisa. Con `comoEmpresa`, la importadora
+ * registra un pago que ya le llegó: queda confirmado sin esperar al comprador.
+ */
+function FormularioComprobante({ pagos, comoEmpresa = false, onEnviado }: {
+  pagos: PagosOrden;
+  comoEmpresa?: boolean;
+  onEnviado: () => Promise<void>;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const [ventana, confirmar] = useConfirmacion();
   const [archivo, setArchivo] = useState<BackendArchivoItem | null>(null);
-  const [monto, setMonto] = useState(
-    pagos.monto_hito_disponible_cop == null ? "" : String(pagos.monto_hito_disponible_cop),
-  );
+  const sugerido = pagos.monto_hito_disponible_cop ?? ((pagos.total_pagado_cop ?? 0) > 0 ? pagos.saldo_pendiente_cop : null);
+  const [monto, setMonto] = useState(sugerido == null ? "" : String(sugerido));
   const [nota, setNota] = useState("");
   const [enviando, setEnviando] = useState(false);
   const hito = pagos.hitos_pago.find((item) => item.disponible);
@@ -116,34 +140,56 @@ function FormularioComprobante({ pagos, onEnviado }: { pagos: PagosOrden; onEnvi
       toast.error("Escribe el monto en pesos, sin puntos ni símbolos.");
       return;
     }
+    if (comoEmpresa && !(await confirmar(confirmarPago(monto.trim() === "" ? null : FORMATO_COP.format(montoNum))))) return;
     setEnviando(true);
     try {
-      await pagosOrdenService.enviar(pagos.orden_id, {
+      const datos = {
         archivo_id: archivo.id,
         hito_pago_id: pagos.hito_pago_disponible_id,
         monto_cop: monto.trim() === "" ? undefined : Math.round(montoNum),
         nota: nota.trim() || undefined,
-      });
-      toast.success("Comprobante enviado. Te avisaremos cuando la empresa lo confirme.");
+      };
+      if (comoEmpresa) {
+        await pagosOrdenService.registrarRecibido(pagos.orden_id, datos);
+        toast.success("Pago registrado. El comprador recibe el aviso.");
+      } else {
+        await pagosOrdenService.enviar(pagos.orden_id, datos);
+        toast.success("Comprobante enviado. Te avisaremos cuando la empresa lo confirme.");
+      }
       setArchivo(null);
       setMonto("");
       setNota("");
       await onEnviado();
     } catch (err) {
-      toast.error(mensajeError(err, "No se pudo enviar el comprobante."));
+      toast.error(mensajeError(err, comoEmpresa ? "No se pudo registrar el pago." : "No se pudo enviar el comprobante."));
     } finally {
       setEnviando(false);
     }
   };
 
+  if (!abierto) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
+        <div>
+          <p className="text-sm font-semibold">{pagoQueSigue(pagos)}</p>
+          <p className="text-xs text-muted-foreground">
+            {comoEmpresa ? "¿Ya te llegó? Regístralo con su comprobante, aunque el comprador no lo suba." : hito?.condicion ?? "Sube el comprobante cuando hagas la transferencia."}
+          </p>
+        </div>
+        <button type="button" className={comoEmpresa ? CLASE_BOTON_SECUNDARIO : CLASE_BOTON_PRIMARIO} onClick={() => setAbierto(true)}>
+          {comoEmpresa ? "Registrar pago recibido" : "Subir comprobante"}
+        </button>
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={(e) => void enviar(e)} className="space-y-3 rounded-lg border border-border p-3">
-      {hito && (
-        <div className="rounded-lg bg-muted/40 px-3 py-2 text-sm">
-          <p className="font-medium">{hito.nombre} · {hito.porcentaje}%</p>
-          <p className="text-xs text-muted-foreground">{hito.condicion}</p>
-        </div>
-      )}
+      {ventana}
+      <div className="rounded-lg bg-muted/40 px-3 py-2 text-sm">
+        <p className="font-medium">{pagoQueSigue(pagos)}</p>
+        {hito && <p className="text-xs text-muted-foreground">{hito.condicion}</p>}
+      </div>
       <div>
         <p className="mb-1 text-xs font-medium text-muted-foreground">
           Comprobante <span className="text-rose-600">*</span>
@@ -165,21 +211,23 @@ function FormularioComprobante({ pagos, onEnviado }: { pagos: PagosOrden; onEnvi
           <div className="flex flex-wrap items-center gap-2">
             <DocumentUploadButton
               label="Elegir archivo"
-              carpetaId={pagos.carpeta_id}
+              carpetaId={comoEmpresa ? null : pagos.carpeta_id}
               origen={ORIGEN_COMPROBANTE}
               accept={ACEPTA_COMPROBANTE}
               disabled={enviando}
               onUploaded={(a) => setArchivo(a)}
               onError={(m) => toast.error(m)}
             />
-            <span className="text-xs text-muted-foreground">Imagen o PDF. Queda guardado en Documentos › Pagos › Operaciones.</span>
+            <span className="text-xs text-muted-foreground">Imagen o PDF.{!comoEmpresa && " Queda guardado en Documentos › Pagos › Operaciones."}</span>
           </div>
         )}
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
           <span className="mb-1 block text-xs font-medium text-muted-foreground">
-            {pagos.monto_hito_disponible_cop == null ? "Monto pagado (COP, opcional)" : "Monto acordado para esta etapa (COP)"}
+            {pagos.monto_hito_disponible_cop != null
+              ? "Monto acordado para esta etapa (COP)"
+              : (pagos.total_pagado_cop ?? 0) > 0 ? "Monto pagado (COP)" : "Monto pagado (COP, opcional)"}
           </span>
           <input
             type="number"
@@ -194,7 +242,7 @@ function FormularioComprobante({ pagos, onEnviado }: { pagos: PagosOrden; onEnvi
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-xs font-medium text-muted-foreground">Nota para la empresa (opcional)</span>
+          <span className="mb-1 block text-xs font-medium text-muted-foreground">{comoEmpresa ? "Nota (opcional)" : "Nota para la empresa (opcional)"}</span>
           <input
             type="text"
             maxLength={500}
@@ -205,9 +253,12 @@ function FormularioComprobante({ pagos, onEnviado }: { pagos: PagosOrden; onEnvi
           />
         </label>
       </div>
-      <button type="submit" disabled={!archivo || enviando} className={CLASE_BOTON_PRIMARIO}>
-        {enviando && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Enviar comprobante a la empresa
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={!archivo || enviando} className={CLASE_BOTON_PRIMARIO}>
+          {enviando && <Loader2 className="h-3.5 w-3.5 animate-spin" />} {comoEmpresa ? "Registrar pago" : "Enviar comprobante a la empresa"}
+        </button>
+        <button type="button" disabled={enviando} className={CLASE_BOTON_SECUNDARIO} onClick={() => setAbierto(false)}>Cancelar</button>
+      </div>
     </form>
   );
 }
@@ -278,9 +329,9 @@ function SoporteEtapa({ pagos, esCliente, onSubido }: { pagos: PagosOrden; esCli
               <span className="min-w-0 truncate text-xs">
                 {orderStateLabel(soporte.estado)} · {soporte.nombre || "Soporte"}{soporte.por ? ` · Subido por ${soporte.por}` : ""}{soporte.fecha ? ` · ${fechaCorta(soporte.fecha)}` : ""}
               </span>
-              <span className="flex shrink-0 gap-1">
-                <button type="button" className="text-xs text-primary hover:underline" onClick={() => void abrir(soporte, false)}>Ver</button>
-                <button type="button" className="text-xs text-primary hover:underline" onClick={() => void abrir(soporte, true)}>Descargar</button>
+              <span className="flex shrink-0 gap-3">
+                <button type="button" className="text-xs text-primary hover:underline dark:text-accent" onClick={() => void abrir(soporte, false)}>Ver</button>
+                <button type="button" className="text-xs text-primary hover:underline dark:text-accent" onClick={() => void abrir(soporte, true)}>Descargar</button>
               </span>
             </li>
           ))}
@@ -351,7 +402,7 @@ function FilaComprobante({ c, puedeRevisar, ordenId, onRevisado }: {
           <div className="min-w-0">
             <p className="truncate text-sm font-medium" title={nombre}>{nombre}</p>
             <p className="text-xs text-muted-foreground">
-              Enviado el {fechaCorta(c.fecha)}
+              {c.registrado_por_empresa ? "Registrado por la importadora el" : "Enviado el"} {fechaCorta(c.fecha)}
               {c.monto_cop != null && ` · ${FORMATO_COP.format(c.monto_cop)}`}
             </p>
             {c.nota && <p className="mt-0.5 text-xs text-muted-foreground">«{c.nota}»</p>}
@@ -443,7 +494,7 @@ export function PagoOrden({ ordenId, estadoOrden, esCliente, onPagoConfirmado, o
   const chip = pagos ? estadoGeneral(pagos) : null;
 
   return (
-    <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
+    <div id={ID_PAGOS} className="scroll-mt-20 rounded-xl border border-border bg-card p-5 shadow-sm">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 text-sm font-semibold">
           <Wallet className="h-4 w-4 text-primary dark:text-accent" /> {esCliente ? "Pago de la orden" : "Pagos del cliente"}
@@ -500,9 +551,9 @@ export function PagoOrden({ ordenId, estadoOrden, esCliente, onPagoConfirmado, o
           </div>
           {/* Con todo pagado ya no hace falta el aviso de «no pagues». */}
           {pagos.estado_orden === "cerrada" ? null : !esCliente && !puede("empresa")
-            ? !pagos.tiene_cuenta_registrada && <p className="text-xs text-amber-700 dark:text-amber-300">Tu empresa todavía no registra la cuenta de pagos. La registra un administrador en Mi empresa.</p>
+            ? !pagos.tiene_cuenta_registrada && <p className="text-xs text-amber-700 dark:text-amber-300">Tu empresa todavía no registra la cuenta de pagos. La registra un administrador en <EnlaceExpediente />.</p>
             : !(pagos.pago_confirmado && pagos.saldo_pendiente_cop === 0 && !pagos.cuenta_registrada) && (
-              <CuentaRegistradaPago cuenta={pagos.cuenta_registrada} esCliente={esCliente} />
+              <CuentaRegistradaPago cuenta={pagos.cuenta_registrada} empresa={pagos.empresa} esCliente={esCliente} />
             )}
           {pagos.hitos_pago.length > 0 && (
             <ol className="space-y-2">
@@ -511,7 +562,7 @@ export function PagoOrden({ ordenId, estadoOrden, esCliente, onPagoConfirmado, o
                 return (
                   <li key={hito.id || `${hito.numero}-${hito.nombre}`} className="rounded-lg border border-border px-3 py-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-medium">{hito.numero}. {hito.nombre} · {hito.porcentaje}%</p>
+                      <p className="text-sm font-medium">{hito.numero}. {hito.nombre} · {hito.porcentaje} %</p>
                       <span className={`rounded px-2 py-0.5 text-xs font-medium ${chipHito.clase}`}>{chipHito.texto}</span>
                     </div>
                     <p className="text-xs text-muted-foreground">
@@ -536,6 +587,14 @@ export function PagoOrden({ ordenId, estadoOrden, esCliente, onPagoConfirmado, o
               key={pagos.hito_pago_disponible_id || `${pagos.estado_orden}-pago`}
               pagos={pagos}
               onEnviado={cargar}
+            />
+          )}
+          {pagos.puede_registrar && (
+            <FormularioComprobante
+              key={`empresa-${pagos.hito_pago_disponible_id || pagos.comprobantes.length}`}
+              pagos={pagos}
+              comoEmpresa
+              onEnviado={cargarYAvisar}
             />
           )}
           {pagos.flujo_operativo_v2 && (

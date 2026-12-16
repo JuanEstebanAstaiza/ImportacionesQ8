@@ -15,6 +15,8 @@ export interface BackendCertificacionOtorgada {
 export interface BackendImporter {
   id: string;
   nombre_empresa: string;
+  /** Solo llega al equipo de Zarpi y a la propia empresa. */
+  nit?: string | null;
   logo_url?: string | null;
   certificaciones?: BackendCertificacionOtorgada[];
   /** Suma de los pesos de sus sellos, disponible para uso administrativo. */
@@ -526,6 +528,7 @@ export interface UpdateUserProfilePayload {
 
 export interface UpdateImporterPayload {
   nombre_empresa?: string;
+  nit?: string;
   logo_url?: string;
   especialidad_producto?: string[];
   paises_origen?: string[];
@@ -708,6 +711,8 @@ export interface BackendFacturaOperacion {
   subida_por: string | null;
   /** null en las operaciones anteriores en USD: el valor no se compara. */
   total_operacion_cop: number | null;
+  /** Lo que falta por confirmar de los pagos; null si no consta o si mira el comprador. */
+  saldo_pendiente_cop?: number | null;
   /** La emisión va entre este día y hoy. */
   fecha_minima: string;
   puede_cerrar: boolean;

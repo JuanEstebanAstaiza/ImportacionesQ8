@@ -20,6 +20,8 @@ export interface ComprobanteOrden {
   motivo_rechazo: string | null;
   fecha: string | null;
   revisado_en: string | null;
+  /** Lo registró la importadora, no el comprador. */
+  registrado_por_empresa?: boolean;
 }
 
 export interface HitoPagoOrden {
@@ -46,6 +48,8 @@ export interface SoporteEtapaOrden {
 
 export interface PagosOrden {
   orden_id: string;
+  /** La importadora a la que se le paga. */
+  empresa?: string | null;
   /** «ORD-…» hasta el anticipo; «OP-…» (mismo número) después. */
   codigo: string;
   estado_orden: string;
@@ -57,7 +61,7 @@ export interface PagosOrden {
   recibido_confirmado?: boolean;
   pago_confirmado: boolean;
   /** Un solo estado de pagos: Anticipo pendiente · Comprobante en revisión · Anticipo pagado · Saldo pendiente · Pago completo. */
-  estado_pago?: { clave: "pendiente" | "en_revision" | "parcial" | "completo" | "opcional"; texto: string };
+  estado_pago?: { clave: "pendiente" | "en_revision" | "parcial" | "saldo" | "completo" | "opcional"; texto: string };
   comprobante_por_revisar: boolean;
   /** Total del formulario de la propuesta aceptada: «$… (COP, IVA incluido)». */
   monto_acordado: string | null;
@@ -86,6 +90,8 @@ export interface PagosOrden {
   /** Solo para el cliente: su carpeta «Pagos/Operaciones/ORD-…» (luego «OP-…») en gestión documental. */
   carpeta_id: string | null;
   puede_subir: boolean;
+  /** La empresa puede registrar un pago que ya recibió, con su comprobante. */
+  puede_registrar?: boolean;
   puede_revisar: boolean;
   comprobantes: ComprobanteOrden[];
   /** «Paga solo a esta cuenta»: la Cuenta Registrada de la importadora (null si no la ha registrado). */
@@ -101,6 +107,11 @@ export const pagosOrdenService = {
     archivo_id: string; hito_pago_id?: string | null; monto_cop?: number; nota?: string;
   }) =>
     apiRequest<ComprobanteOrden>(`/ordenes/${ordenId}/pagos`, { method: "POST", body: datos }),
+  /** La empresa registra un pago recibido: queda confirmado de una vez. */
+  registrarRecibido: (ordenId: string, datos: {
+    archivo_id: string; hito_pago_id?: string | null; monto_cop?: number; nota?: string;
+  }) =>
+    apiRequest<ComprobanteOrden>(`/ordenes/${ordenId}/pagos/recibidos`, { method: "POST", body: datos }),
   subirSoporte: (ordenId: string, datos: { archivo_id: string; estado: string }) =>
     apiRequest<SoporteEtapaOrden>(`/ordenes/${ordenId}/soportes`, { method: "POST", body: datos }),
   /** Solo guarda el archivo: no cierra ni le avisa al comprador. */

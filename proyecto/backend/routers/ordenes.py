@@ -492,6 +492,26 @@ def enviar_comprobante_orden(
     return pagos_orden.a_dict(db, comprobante)
 
 
+@router.post("/{orden_id}/pagos/recibidos", status_code=status.HTTP_201_CREATED)
+def registrar_pago_recibido(
+    orden_id: str,
+    datos: ComprobantePagoOrdenCreate,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(requiere("operar")),
+):
+    """La empresa registra un pago que ya recibió, con su comprobante. Queda confirmado."""
+    from services import pagos_orden
+
+    orden = pagos_orden.orden_visible(db, _id_orden(orden_id), current_user)
+    usuario = db.query(Usuario).filter(Usuario.id == str(current_user["user_id"])).first()
+    comprobante = pagos_orden.registrar_recibido(
+        db, orden, usuario, current_user, archivo_id=datos.archivo_id, monto_cop=datos.monto_cop,
+        nota=datos.nota, hito_pago_id=datos.hito_pago_id,
+    )
+    db.commit()
+    return pagos_orden.a_dict(db, comprobante)
+
+
 @router.post("/{orden_id}/pagos/{comprobante_id}/confirmar")
 def confirmar_pago_orden(
     orden_id: str,

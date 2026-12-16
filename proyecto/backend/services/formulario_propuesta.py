@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import math
+import unicodedata
 from datetime import date, timedelta
 from typing import List, Literal, Optional
 from decimal import Decimal
@@ -357,10 +358,21 @@ def texto_tiempo(f: FormularioPropuesta | dict) -> str:
     return f"De {d['dias_min']} a {d['dias_max']} días desde el anticipo, {VIAS.get(d['via'], d['via'])}"
 
 
+def misma_ciudad(una: Optional[str], otra: Optional[str]) -> bool:
+    """«Bogotá» y «bogota » son la misma. Igual que `mismaCiudad` en `calculo.ts`."""
+    def limpia(x: Optional[str]) -> str:
+        sin_tildes = unicodedata.normalize("NFD", x or "")
+        return " ".join("".join(c for c in sin_tildes if not unicodedata.combining(c)).lower().split())
+
+    return bool(limpia(una)) and limpia(una) == limpia(otra)
+
+
 def texto_entrega(f: dict) -> str:
     """Hasta dónde llega el precio, en las palabras que lee el comprador. Mismas
     frases que `resumenEntrega` en `calculo.ts`."""
     ciudad = f.get("ciudad_destino")
+    if f.get("entrega_modo") == "cliente" and misma_ciudad(f.get("bodega_ciudad"), ciudad):
+        return f"Entrega en la bodega de la importadora en {f.get('bodega_ciudad')}."
     if f.get("entrega_modo") == "cliente":
         aprox = f.get("flete_aprox_cop")
         flete = f"el flete, aprox. {_pesos(aprox)}, lo pagas al recibir" if aprox else "el flete lo pagas al recibir"

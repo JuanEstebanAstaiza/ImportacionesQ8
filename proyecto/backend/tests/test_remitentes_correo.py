@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 import pytest
 
 import config
-from conftest import auth_headers_for, crear_empresa_importadora, crear_usuario_con_token
+from conftest import auth_headers_for, completar_nit_y_cuenta, crear_empresa_importadora, crear_usuario_con_token
 from models.configuracion import ConfiguracionPlataforma
 from models.notificacion import Notificacion
 
@@ -170,6 +170,7 @@ def test_verificacion_de_empresa_sale_de_notificaciones(client, db_session, corr
     importador.especialidad_producto = ["Textil"]
     importador.paises_origen = ["China"]
     importador.shipping_mark_prefijo = "vbz"
+    completar_nit_y_cuenta(db_session, importador)
     dueño.email_verificado = True
     dueño.activo = True
     db_session.commit()

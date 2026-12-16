@@ -146,6 +146,7 @@ def _con_certificaciones(db: Session, importadores: List[Importador], current_us
 
 def _recorte(respuesta: ImportadorResponse) -> ImportadorResponse:
     return respuesta.model_copy(update={
+        "nit": None,
         "calificacion_promedio": None,
         "tiempo_respuesta_promedio": None,
         "puntaje_publicidad": None,
@@ -1200,6 +1201,26 @@ async def listar_ordenes_activas_importador(
 
 # ==================== Personalización del perfil de empresa (Fase 2) ====================
 
+def _validar_cambio_de_nit(db: Session, importador: Importador, nit: Optional[str]) -> None:
+    """Un NIT por empresa, y el de una empresa ya verificada no lo cambia ella."""
+    if nit == importador.nit:
+        return
+    if importador.nit and importador.verificado:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Tu empresa ya está verificada: para cambiar el NIT, escríbele a soporte.",
+        )
+    # «900.123.456-1» y «900123456-1» son el mismo.
+    guardado = func.replace(func.replace(func.replace(Importador.nit, ".", ""), "-", ""), " ", "")
+    if nit and db.query(Importador.id).filter(
+        guardado == "".join(c for c in nit if c.isdigit()), Importador.id != importador.id,
+    ).first():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ese NIT ya está registrado en otra empresa. Revísalo o escríbele a soporte.",
+        )
+
+
 @router.put("/{importador_id}", response_model=ImportadorResponse)
 async def actualizar_perfil_importador(
     importador_id: str,
@@ -1227,6 +1248,8 @@ async def actualizar_perfil_importador(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Importador no encontrado")
 
     datos_actualizados = datos.model_dump(exclude_unset=True)
+    if "nit" in datos_actualizados:
+        _validar_cambio_de_nit(db, importador, datos_actualizados["nit"])
 
     # El frontend guarda el tier dentro de `perfil_publico`; la columna es la
     # fuente de verdad. El campo de primer nivel manda si llegan los dos.

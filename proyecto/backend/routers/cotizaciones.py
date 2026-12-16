@@ -2508,13 +2508,12 @@ async def pre_aceptar_propuesta(
         )
 
     if lado == "empresa" and solicitud.aceptar:
-        from services.comisiones import hay_deuda_vencida
+        from services.comisiones import bloqueo_por_deuda
 
-        if hay_deuda_vencida(db, propuesta.importador_id):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="La cuenta de la importadora tiene una fracción de comisión vencida e impaga.",
-            )
+        bloqueo = bloqueo_por_deuda(db, propuesta.importador_id)
+        if bloqueo:
+            # La pantalla muestra el motivo y lleva a «Mi cuenta con Zarpi».
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=bloqueo)
 
     from services.plazo_eleccion import vencer_eleccion
 

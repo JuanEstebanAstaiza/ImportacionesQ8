@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FocusEvent } from "react";
 import { AlertTriangle, Loader2, Save, Send } from "lucide-react";
 import { clsx } from "clsx";
 
@@ -17,6 +17,7 @@ import {
   formaPago,
   leerNumero,
   lineasCondiciones,
+  mismaCiudad,
   numeroCorto,
   numeroEnCampo,
   pesos,
@@ -69,6 +70,9 @@ type Props = {
   /** La cuenta dueña también guarda borradores sin enviarlos (revisión 9 dic, 39). */
   onGuardarBorrador?: (formulario: Formulario) => void;
 };
+
+/** Los campos que vienen llenos se reemplazan al escribir, sin borrar a mano. */
+const seleccionar = (e: FocusEvent<HTMLInputElement>) => e.currentTarget.select();
 
 function entregaPorDefecto(c: CondicionesPropuesta, ciudad: string): ModoEntrega {
   const destino = ciudad.trim().toLowerCase();
@@ -212,6 +216,9 @@ export function FormularioPropuesta({
     })
   );
 
+  // Bodega y comprador en la misma ciudad: recoge en la bodega y no hay flete que cotizar.
+  const enLaCiudad = mismaCiudad(bodegaCiudad, destino);
+
   const { campos: camposEmpaque, falta: faltaEmpaque } = leerEmpaque(empaque);
 
   const formulario: Formulario | null = precioOk && entregaOk
@@ -231,7 +238,7 @@ export function FormularioPropuesta({
         agencia: agencia.trim() || null,
         entrega_modo: entrega,
         entrega_valor_cop: entrega === "fijo" ? n.entrega : null,
-        flete_aprox_cop: entrega === "cliente" && n.flete > 0 ? n.flete : null,
+        flete_aprox_cop: entrega === "cliente" && !enLaCiudad && n.flete > 0 ? n.flete : null,
         via,
         dias_min: Math.round(n.min) || 0,
         dias_max: Math.round(n.max) || 0,
@@ -330,7 +337,7 @@ export function FormularioPropuesta({
               <ConPrefijo prefijo="USD"><input className={CLASE_INPUT} inputMode="decimal" value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="4,80" /></ConPrefijo>
             </Etiqueta>
             <Etiqueta texto="Cantidad">
-              <input className={CLASE_INPUT} inputMode="numeric" value={cantidad} onChange={(e) => setCantidad(e.target.value)} />
+              <input className={CLASE_INPUT} inputMode="numeric" value={cantidad} onFocus={seleccionar} onChange={(e) => setCantidad(e.target.value)} />
             </Etiqueta>
             <Etiqueta texto="Producto">
               <div className="flex h-10 items-center rounded-lg bg-muted/50 px-3 text-sm font-medium">
@@ -388,20 +395,22 @@ export function FormularioPropuesta({
           <div className="flex flex-col gap-2 sm:flex-row" role="radiogroup" aria-label="Entrega">
             <Opcion activa={entrega === "incluida"} onClick={() => setEntrega("incluida")} titulo="Incluida" detalle="Hasta su dirección" />
             <Opcion activa={entrega === "fijo"} onClick={() => setEntrega("fijo")} titulo="Valor fijo" detalle="Se suma y va en la factura" />
-            <Opcion activa={entrega === "cliente"} onClick={() => setEntrega("cliente")} titulo="A cargo del cliente" detalle="Transportadora, paga al recibir" />
+            <Opcion activa={entrega === "cliente"} onClick={() => setEntrega("cliente")} titulo={enLaCiudad ? "En tu bodega" : "A cargo del cliente"} detalle={enLaCiudad ? `La recibe en ${bodegaCiudad.trim()}` : "Transportadora, paga al recibir"} />
           </div>
           {entrega === "fijo" && (
             <Etiqueta texto={`Valor de la entrega en ${ciudadDestino}`} ayuda="Se suma al subtotal y va en la factura.">
               <ConPrefijo prefijo="$"><input className={CLASE_INPUT} inputMode="numeric" value={entregaValor} onChange={(e) => setEntregaValor(e.target.value)} /></ConPrefijo>
             </Etiqueta>
           )}
-          {entrega === "cliente" && (
+          {entrega === "cliente" && !enLaCiudad && (
             <Etiqueta texto={`Flete aproximado a ${ciudadDestino} (opcional)`} ayuda="No suma a tu total. Le sirve al cliente para saber cuánto le cuesta en su ciudad.">
               <ConPrefijo prefijo="$"><input className={CLASE_INPUT} inputMode="numeric" value={fleteAprox} onChange={(e) => setFleteAprox(e.target.value)} placeholder="220.000" /></ConPrefijo>
             </Etiqueta>
           )}
           <p className="text-xs text-muted-foreground">
-            {entrega === "cliente"
+            {entrega === "cliente" && enLaCiudad
+              ? `Tu entrega termina en tu bodega de ${bodegaCiudad.trim()}, con la constancia de recepción.`
+              : entrega === "cliente"
               ? `Tu entrega termina al despachar desde ${bodegaCiudad || "tu bodega"}. La guía de la transportadora es la constancia.`
               : `Tu entrega termina en la dirección del cliente en ${ciudadDestino}, con la constancia de recepción.`}
           </p>
@@ -430,8 +439,8 @@ export function FormularioPropuesta({
               <Opcion activa={via === "aereo"} onClick={() => elegirVia("aereo")} titulo="Aéreo" />
             </div>
             <div className="flex items-center gap-2 text-sm">
-              De <input className={`${CLASE_INPUT} !w-20`} inputMode="numeric" value={diasMin} onChange={(e) => setDiasMin(e.target.value)} aria-label="Días mínimos" />
-              a <input className={`${CLASE_INPUT} !w-20`} inputMode="numeric" value={diasMax} onChange={(e) => setDiasMax(e.target.value)} aria-label="Días máximos" />
+              De <input className={`${CLASE_INPUT} !w-20`} inputMode="numeric" value={diasMin} onFocus={seleccionar} onChange={(e) => setDiasMin(e.target.value)} aria-label="Días mínimos" />
+              a <input className={`${CLASE_INPUT} !w-20`} inputMode="numeric" value={diasMax} onFocus={seleccionar} onChange={(e) => setDiasMax(e.target.value)} aria-label="Días máximos" />
               <span className="text-muted-foreground">días desde el anticipo</span>
             </div>
           </div>
@@ -598,7 +607,7 @@ export function FormularioPropuesta({
                   </span>
                 )}
               </dt>
-              <dd><input className="h-8 w-24 rounded-md border border-border bg-background px-2 text-right text-sm" inputMode="decimal" value={trm} onChange={(e) => setTrm(e.target.value)} aria-label="TRM de esta propuesta" /></dd>
+              <dd><input className="h-8 w-24 rounded-md border border-border bg-background px-2 text-right text-sm" inputMode="decimal" value={trm} onFocus={seleccionar} onChange={(e) => setTrm(e.target.value)} aria-label="TRM de esta propuesta" /></dd>
             </div>
             <div className="flex justify-between gap-3 border-t border-border pt-2 font-medium"><dt>Subtotal</dt><dd>{totales ? pesos(totales.subtotal_cop) : "—"}</dd></div>
             <div className="flex items-center justify-between gap-3">

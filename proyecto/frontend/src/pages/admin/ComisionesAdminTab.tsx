@@ -8,6 +8,7 @@ import {
   type FraccionComision,
   type ObjecionComision,
 } from "@/services/comisiones.service";
+import { useConfirmacion } from "@shared/ui/ConfirmDialog";
 import { abrirArchivoEnPestana } from "@/utils/abrir-archivo";
 
 import { ConfiguracionComision } from "./ConfiguracionComision";
@@ -36,6 +37,7 @@ export function ComisionesAdminTab() {
   const [referencias, setReferencias] = useState<Record<string, string>>({});
   const [resoluciones, setResoluciones] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState<string | null>(null);
+  const [ventana, confirmar] = useConfirmacion();
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -52,6 +54,12 @@ export function ComisionesAdminTab() {
   useEffect(() => { void cargar(); }, [cargar]);
 
   const registrarPago = async (fraccion: FraccionComision) => {
+    const seguro = await confirmar({
+      titulo: `¿Registras el pago de ${fraccion.referencia ?? "esta fracción"} por ${COP.format(fraccion.total_cop)}?`,
+      descripcion: "Hazlo solo si el dinero ya llegó a la cuenta de Zarpi. La fracción queda «Pagada» para la importadora.",
+      confirmar: "Sí, registrar pago",
+    });
+    if (!seguro) return;
     setEnviando(fraccion.id);
     try {
       await comisionesService.registrarPago(fraccion.id, referencias[fraccion.id]?.trim() || undefined);
@@ -85,6 +93,7 @@ export function ComisionesAdminTab() {
 
   return (
     <div className="space-y-4">
+      {ventana}
       <div className="flex items-start gap-3 rounded-xl border border-border bg-card p-4">
         <WalletCards className="mt-1 h-5 w-5 text-primary" />
         <div>

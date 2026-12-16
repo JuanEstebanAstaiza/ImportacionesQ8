@@ -35,7 +35,8 @@ const PERMISO_DE_PANTALLA: Partial<Record<Screen, AccionEmpresa>> = {
   "imp-zarpi-account": "empresa",
   "courses": "empresa",
   "imp-quotes": "ver_solicitudes",
-  "create-response": "propuestas",
+  // Todos leen la propuesta enviada; la pantalla solo deja cotizar a quien tiene «propuestas».
+  "create-response": "ver_solicitudes",
   "chats": "chat",
   "liq-publicar": "operar",
   "liq-activar": "operar",

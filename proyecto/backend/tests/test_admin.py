@@ -10,7 +10,7 @@ from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.propuesta import Propuesta, EstadoPropuesta
 from models.orden import Orden, EstadoOrden
 from utils.security import hash_password, create_access_token
-from conftest import crear_usuario_con_token, crear_empresa_importadora, auth_headers_for, conectar_conversacion
+from conftest import crear_usuario_con_token, completar_nit_y_cuenta, crear_empresa_importadora, auth_headers_for, conectar_conversacion
 
 
 @pytest.fixture()
@@ -138,6 +138,7 @@ class TestVerificarYEstadoImportador:
         importador.especialidad_producto = ["Textiles"]
         importador.paises_origen = ["China"]
         importador.shipping_mark_prefijo = "adm"
+        completar_nit_y_cuenta(db_session, importador)
         dueño.email_verificado = True
         db_session.commit()
 

@@ -34,6 +34,7 @@ def construir_expediente(db: Session, importador) -> dict:
     from models.propuesta import Propuesta
     from models.resena import ResenaImportador
     from models.usuario import Usuario
+    from services import cuenta_registrada
     from services.permisos_empresa import cuenta_duena
 
     perfil = importador.perfil_publico if isinstance(importador.perfil_publico, dict) else {}
@@ -79,6 +80,9 @@ def construir_expediente(db: Session, importador) -> dict:
     especialidades = _lista(importador.especialidad_producto)
     paises = _lista(importador.paises_origen)
 
+    cuenta = cuenta_registrada.de_empresa(db, importador.id)
+    contacto = [str(perfil.get(clave) or "").strip() for clave in ("phone", "address")]
+
     obligatorios = [
         {
             "clave": "cuenta_duena",
@@ -93,6 +97,21 @@ def construir_expediente(db: Session, importador) -> dict:
             "detalle": "Confirma que hay alguien real detrás de la cuenta.",
             "cumple": bool(dueño and dueño.email_verificado),
             "valor": "Verificado" if (dueño and dueño.email_verificado) else "Sin verificar",
+        },
+        {
+            "clave": "nit",
+            "titulo": "NIT de la empresa",
+            "detalle": "Como aparece en la Cámara de comercio y el RUT. La empresa lo escribe en Expediente.",
+            "cumple": bool((importador.nit or "").strip()),
+            "valor": importador.nit or "Sin registrar",
+        },
+        {
+            "clave": "cuenta_registrada",
+            "titulo": "Cuenta Registrada",
+            "detalle": "Sin ella el comprador no puede pagar. La empresa la registra en Expediente.",
+            "cumple": cuenta is not None,
+            "valor": (f"{cuenta.banco} · ****{cuenta.ultimos_digitos}"
+                      f"{'' if cuenta.verificada_en else ' · por verificar'}" if cuenta else "Sin registrar"),
         },
         {
             "clave": "especialidad",
@@ -125,6 +144,13 @@ def construir_expediente(db: Session, importador) -> dict:
     ]
 
     recomendables = [
+        {
+            "clave": "contacto",
+            "titulo": "Teléfono y dirección",
+            "detalle": "Los de la empresa, en Expediente.",
+            "cumple": all(contacto),
+            "valor": " · ".join(x for x in contacto if x) or "Sin registrar",
+        },
         {
             "clave": "logo",
             "titulo": "Logo",

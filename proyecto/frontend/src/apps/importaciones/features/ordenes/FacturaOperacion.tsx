@@ -13,6 +13,7 @@ import { PendientesDeResena } from "@/features/resenas/PendientesDeResena";
 import { businessService, type BackendFacturaOperacion } from "@/services/business.service";
 import { pagosOrdenService } from "@/services/pagosOrden.service";
 import { useConfirmacion } from "@shared/ui/ConfirmDialog";
+import { ID_PAGOS } from "./PagoOrden";
 import { abrirArchivoEnPestana, descargarArchivo } from "@/utils/abrir-archivo";
 import { formatFechaColombia } from "@/utils/format";
 
@@ -184,6 +185,7 @@ function FormularioCierre({ ordenId, codigo, factura, onCambio }: {
     setErrores(nuevos);
     if (Object.keys(nuevos).length > 0) return;
 
+    const saldo = factura.saldo_pendiente_cop ?? 0;
     const seguro = await confirmar({
       titulo: "¿Cierras la operación?",
       descripcion: (
@@ -193,13 +195,22 @@ function FormularioCierre({ ordenId, codigo, factura, onCambio }: {
               <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="break-words font-medium">{texto}</dd></div>
             ))}
           </dl>
+          {saldo > 0 && (
+            <p role="alert" className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
+              Queda un saldo de {pesos(saldo)} sin confirmar.
+            </p>
+          )}
           <p>El comprador recibe la factura y le pedimos que valore a tu empresa.</p>
         </>
       ),
-      confirmar: "Sí, cerrar",
-      cancelar: "Volver",
+      confirmar: saldo > 0 ? "Cerrar igual" : "Sí, cerrar",
+      cancelar: saldo > 0 ? "Revisar pagos" : "Volver",
     });
-    if (!seguro) return;
+    if (!seguro) {
+      // La ventana bloquea el desplazamiento hasta que termina de cerrarse.
+      if (saldo > 0) window.setTimeout(() => document.getElementById(ID_PAGOS)?.scrollIntoView({ behavior: "smooth", block: "start" }), 200);
+      return;
+    }
     setTrabajando("cerrar");
     try {
       await pagosOrdenService.cerrar(ordenId, { numero: n, valor_cop: v, fecha_emision: fecha });

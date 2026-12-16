@@ -29,11 +29,21 @@ secreto() {
   fi
 }
 
+# Clave Fernet: 32 bytes en base64 url-safe.
+clave_cifrado() {
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -base64 32 | tr '+/' '-_'
+  else
+    python3 -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
+  fi
+}
+
 sed \
   -e "s|^DOMINIO=.*|DOMINIO=${DOMINIO}|" \
   -e "s|^CORS_ORIGINS=.*|CORS_ORIGINS=https://${DOMINIO},https://www.${DOMINIO}|" \
   -e "s|^FRONTEND_URL=.*|FRONTEND_URL=https://${DOMINIO}|" \
   -e "s|^SECRET_KEY=.*|SECRET_KEY=$(secreto)|" \
+  -e "s|^CLAVE_CIFRADO_DATOS=.*|CLAVE_CIFRADO_DATOS=$(clave_cifrado)|" \
   -e "s|^MYSQL_ROOT_PASSWORD=.*|MYSQL_ROOT_PASSWORD=$(secreto)|" \
   -e "s|^MYSQL_PASSWORD=.*|MYSQL_PASSWORD=$(secreto)|" \
   -e "s|^REDIS_PASSWORD=.*|REDIS_PASSWORD=$(secreto)|" \

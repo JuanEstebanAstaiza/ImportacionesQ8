@@ -363,6 +363,9 @@ export function sumarDias(dias: number): string {
  * frases que `texto_entrega` del backend.
  */
 export function resumenEntrega(f: FormularioPropuestaLeido): string {
+  if (f.entrega_modo === "cliente" && mismaCiudad(f.bodega_ciudad, f.ciudad_destino)) {
+    return `Entrega en la bodega de la importadora en ${f.bodega_ciudad}.`;
+  }
   if (f.entrega_modo === "cliente") {
     const flete = f.flete_aprox_cop && f.flete_aprox_cop > 0
       ? `el flete, aprox. ${pesos(f.flete_aprox_cop)}, lo pagas al recibir`
@@ -373,6 +376,13 @@ export function resumenEntrega(f: FormularioPropuestaLeido): string {
     return `Entrega en tu dirección en ${f.ciudad_destino}${f.entrega_valor_cop ? ` por ${pesos(f.entrega_valor_cop)}` : ""}, que va en la factura.`;
   }
   return `Entrega en tu dirección en ${f.ciudad_destino}, todo incluido.`;
+}
+
+/** «Bogotá» y «bogota » son la misma: ahí no hay flete nacional. Igual que `misma_ciudad` del backend. */
+export function mismaCiudad(una: string | null | undefined, otra: string | null | undefined): boolean {
+  const limpia = (x: string | null | undefined) =>
+    (x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/\s+/g, " ");
+  return limpia(una) !== "" && limpia(una) === limpia(otra);
 }
 
 /** La entrega en dos palabras, para listas. */
@@ -427,7 +437,10 @@ export function incluyeYNo(d: DatosPropuesta): { incluye: string[]; noIncluye: s
   if (f.requiere_permisos && f.permiso_cual) {
     (f.permiso_gestiona === "importadora" ? incluye : noIncluye).push(f.permiso_cual);
   }
-  if (f.entrega_modo === "cliente") noIncluye.push(`el flete de ${f.bodega_ciudad} a ${f.ciudad_destino}`);
+  if (f.entrega_modo === "cliente") {
+    if (mismaCiudad(f.bodega_ciudad, f.ciudad_destino)) incluye.push(`entrega en la bodega de ${f.bodega_ciudad}`);
+    else noIncluye.push(`el flete de ${f.bodega_ciudad} a ${f.ciudad_destino}`);
+  }
   else incluye.push(`entrega en ${f.ciudad_destino}`);
   return { incluye, noIncluye };
 }

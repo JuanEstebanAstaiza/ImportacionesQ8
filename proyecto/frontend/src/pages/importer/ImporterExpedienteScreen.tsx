@@ -6,6 +6,7 @@ import { Button, Card, Input } from "@shared/ui/design-system";
 import { PantallaPortal } from "@shared/layout/PantallaPortal";
 import type { SidebarCtrl } from "@/types/portal";
 import { CuentaRegistradaEmpresa } from "@apps/importaciones/features/importador/CuentaRegistrada";
+import { DatosEmpresaExpediente } from "@apps/importaciones/features/importador/DatosEmpresaExpediente";
 
 const REQUIERE_FECHA = new Set(["camara_comercio", "certificacion_bancaria"]);
 
@@ -28,7 +29,7 @@ function etiquetaEstado(estado: string): string {
   return etiquetas[estado] ?? estado;
 }
 
-export function ImporterExpedienteScreen({ sb }: { sb: SidebarCtrl }) {
+export function ImporterExpedienteScreen({ sb, onEmpresaCambio }: { sb: SidebarCtrl; onEmpresaCambio?: () => Promise<void> | void }) {
   const [expediente, setExpediente] = useState<BackendExpedienteImportador | null>(null);
   const [fechas, setFechas] = useState<Record<string, string>>({});
   const [cargando, setCargando] = useState(true);
@@ -54,6 +55,9 @@ export function ImporterExpedienteScreen({ sb }: { sb: SidebarCtrl }) {
   useEffect(() => {
     void cargar();
   }, []);
+
+  /** Tras guardar los datos o la cuenta: cambia lo que falta, sin volver a pintar «Cargando». */
+  const refrescar = () => businessService.getImporterExpediente().then(setExpediente).catch(() => undefined);
 
   const revisionVencida = useMemo(
     () => Boolean(expediente?.proxima_verificacion_en && new Date(expediente.proxima_verificacion_en).getTime() <= Date.now()),
@@ -127,6 +131,12 @@ export function ImporterExpedienteScreen({ sb }: { sb: SidebarCtrl }) {
           {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
           {aviso && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{aviso}</p>}
 
+          <DatosEmpresaExpediente
+            importadorId={expediente.importador_id}
+            nitVerificado={expediente.estado === "verificada"}
+            onGuardado={async () => { await refrescar(); await onEmpresaCambio?.(); }}
+          />
+
           <div className="grid gap-3">
             {expediente.documentos.map((doc) => (
               <Card key={doc.tipo} padding="md" className="space-y-3">
@@ -171,7 +181,7 @@ export function ImporterExpedienteScreen({ sb }: { sb: SidebarCtrl }) {
             ))}
           </div>
 
-          <CuentaRegistradaEmpresa />
+          <CuentaRegistradaEmpresa onGuardada={() => void refrescar()} />
 
           <div className="flex justify-end">
             <Button

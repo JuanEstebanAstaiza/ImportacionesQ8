@@ -25,6 +25,15 @@ def _crear_admin(db_session):
     return admin
 
 
+def _registrar_nit_y_cuenta(client, importador, dueño):
+    h = auth_headers_for(dueño)
+    r = client.put(f"/importadores/{importador.id}", json={"nit": f"900{uuid4().int % 1000000:06d}-1"}, headers=h)
+    assert r.status_code == 200, r.text
+    r = client.put("/importadores/cuenta-registrada", headers=h, json={
+        "banco": "Banco", "tipo_cuenta": "ahorros", "titular": "Prueba SAS", "numero_cuenta": "00001234"})
+    assert r.status_code == 200, r.text
+
+
 def _adjuntar_documentos_requeridos(client, db_session, importador, dueño):
     archivo = Archivo(
         id=str(uuid4()),
@@ -110,6 +119,13 @@ def test_expediente_privado_envio_y_revision_administrativa(client, db_session, 
     importador, dueño = crear_empresa_importadora(db_session, email_dueño=f"dueño_{uuid4().hex[:8]}@example.com")
     archivo = _adjuntar_documentos_requeridos(client, db_session, importador, dueño)
 
+    # Sin NIT ni Cuenta Registrada no se envía ni se aprueba (16 dic 2026).
+    expediente = client.get("/importadores/expediente", headers=auth_headers_for(dueño))
+    assert expediente.json()["faltantes"] == ["NIT de la empresa", "Cuenta Registrada"]
+    envio = client.post("/importadores/expediente/enviar", headers=auth_headers_for(dueño))
+    assert envio.status_code == 422 and "NIT" in envio.json()["detail"]
+    _registrar_nit_y_cuenta(client, importador, dueño)
+
     expediente = client.get("/importadores/expediente", headers=auth_headers_for(dueño))
     assert expediente.status_code == 200, expediente.text
     assert expediente.json()["faltantes"] == []
@@ -138,6 +154,28 @@ def test_expediente_privado_envio_y_revision_administrativa(client, db_session, 
     assert importador.estado == "inactivo"
     assert importador.verificado is False
     assert importador.perfil_publico["motivo_devolucion"] == "Adjunta una copia legible."
+
+
+def test_nit_unico_y_privado(client, db_session):
+    una, dueño = crear_empresa_importadora(db_session)
+    otra, otro_dueño = crear_empresa_importadora(db_session, nombre_empresa="Otra")
+    h = auth_headers_for(dueño)
+    ruta = f"/importadores/{una.id}"
+    assert client.put(ruta, json={"nit": "no tengo"}, headers=h).status_code == 422
+    r = client.put(ruta, json={"nit": " 900.123.456-1 "}, headers=h)
+    assert r.status_code == 200 and r.json()["nit"] == "900.123.456-1"
+    repetido = client.put(f"/importadores/{otra.id}", json={"nit": "900123456-1"}, headers=auth_headers_for(otro_dueño))
+    assert repetido.status_code == 409
+
+    # Lo ven la empresa y el admin; la competencia no.
+    assert client.get(ruta, headers=h).json()["nit"] == "900.123.456-1"
+    assert client.get(ruta, headers=auth_headers_for(_crear_admin(db_session))).json()["nit"] == "900.123.456-1"
+    assert client.get(ruta, headers=auth_headers_for(otro_dueño)).json().get("nit") is None
+
+    # El que Zarpi ya verificó no lo cambia la empresa.
+    una.verificado = True
+    db_session.commit()
+    assert client.put(ruta, json={"nit": "800123456"}, headers=h).status_code == 409
 
 
 def test_invitacion_equipo_es_de_un_solo_uso_y_la_persona_elige_clave(client, db_session, monkeypatch):

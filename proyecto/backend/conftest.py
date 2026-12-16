@@ -317,6 +317,17 @@ def admin_user(db_session):
     db_session.refresh(user)
     return user
 
+def completar_nit_y_cuenta(db_session, importador, nit="900123456-1"):
+    """Lo que Zarpi exige para verificar una empresa, además de su perfil."""
+    from models.importador import CuentaRegistrada
+    from utils.cifrado import cifrar
+    importador.nit = nit
+    db_session.add(CuentaRegistrada(
+        importador_id=importador.id, banco="Banco", tipo_cuenta="ahorros", titular="Prueba",
+        numero_cifrado=cifrar("00001234"), ultimos_digitos="1234"))
+    db_session.commit()
+
+
 def crear_empresa_importadora(db_session, nombre_empresa="Empresa Importadora Test", **kwargs):
     """
     Helper (no es un fixture) para crear en un solo paso una empresa importadora Y

@@ -134,6 +134,18 @@ def _faltantes(documentos: list[dict]) -> list[str]:
     ]
 
 
+def _datos_faltantes(db: Session, importador: Importador) -> list[str]:
+    """Lo que no es un documento y sin lo cual no se aprueba (16 dic 2026)."""
+    from services import cuenta_registrada
+
+    faltan = []
+    if not (importador.nit or "").strip():
+        faltan.append("NIT de la empresa")
+    if cuenta_registrada.de_empresa(db, importador.id) is None:
+        faltan.append("Cuenta Registrada")
+    return faltan
+
+
 def construir_expediente(db: Session, importador: Importador) -> dict:
     filas = db.query(DocumentoExpedienteImportador, Archivo.id).outerjoin(
         Archivo,
@@ -164,7 +176,8 @@ def construir_expediente(db: Session, importador: Importador) -> dict:
         "motivo_devolucion": importador.perfil_publico.get("motivo_devolucion")
         if isinstance(importador.perfil_publico, dict)
         else None,
-        "faltantes": _faltantes(documentos),
+        "nit": importador.nit,
+        "faltantes": _faltantes(documentos) + _datos_faltantes(db, importador),
         "documentos": documentos,
     }
 
@@ -250,7 +263,7 @@ def enviar_a_revision(db: Session, importador: Importador, usuario_id: str) -> d
     if expediente["faltantes"]:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail={"mensaje": "Completa o renueva los documentos faltantes.", "faltantes": expediente["faltantes"]},
+            detail=f"Para enviar el expediente falta: {', '.join(expediente['faltantes'])}.",
         )
 
     importador.estado = "inactivo"
@@ -346,7 +359,7 @@ def decidir_alta(
     if decision == "aprobar" and expediente["faltantes"]:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail={"mensaje": "No se puede aprobar un expediente incompleto o vencido.", "faltantes": expediente["faltantes"]},
+            detail=f"No se puede aprobar: falta o venció {', '.join(expediente['faltantes'])}.",
         )
 
     if decision == "aprobar":
