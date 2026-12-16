@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from "react";
-import { CheckCircle2, ChevronLeft, ClipboardList, FileText } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ClipboardList, FileText, Pencil } from "lucide-react";
 
 import { AppHeader } from "@shared/layout/AppHeader";
 import { Sidebar } from "@shared/layout/Sidebar";
@@ -13,6 +13,7 @@ import { leerPropuesta, type FormularioPropuesta as FormularioPropuestaDatos } f
 import { cantidadConUnidad } from "@/utils/formatos";
 import { usePuede } from "@shared/permisos/permisos";
 import { VersionesPropuesta } from "@apps/importaciones/features/propuestas/VersionesPropuesta";
+import { DetallePropuesta, TotalesPropuesta } from "@apps/importaciones/features/propuestas/DetallePropuesta";
 
 function extractFirstNumber(value: string | null | undefined): number {
   const text = String(value || "");
@@ -37,6 +38,8 @@ export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,exist
     void businessService.markQuoteViewed(quoteId).catch(()=>undefined);
   },[quoteId]);
   const [submitted,setSubmitted]=useState(false);
+  // Una propuesta enviada se abre para leerla; se edita solo al pulsar «Editar».
+  const [editando,setEditando]=useState(false);
   const [submittedTitle,setSubmittedTitle]=useState("Propuesta enviada");
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState("");
@@ -97,7 +100,7 @@ export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,exist
         await businessService.updateProposal(existingProposal.id, payload);
         if(esBorradorPendienteDeEnvio){
           await businessService.sendProposal(existingProposal.id);
-          setSubmittedTitle("Propuesta enviada al comprador");
+          setSubmittedTitle("Propuesta enviada");
         }else{
           setSubmittedTitle("Versión nueva enviada");
         }
@@ -110,6 +113,7 @@ export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,exist
         await onSubmitted();
       }
       setSubmitted(true);
+      setEditando(false);
     }catch(err){
       setError(err instanceof Error ? err.message : "No se pudo enviar la propuesta.");
     }finally{
@@ -117,7 +121,15 @@ export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,exist
     }
   }
   const activeNav="imp-quotes";
-  if(!quote){
+  const yaEnviada = Boolean(existingProposal) && !esBorradorPendienteDeEnvio;
+  if(quote&&existingProposal&&yaEnviada&&!editando){
+    return <PropuestaEnviada
+      propuesta={existingProposal} quote={quote} empresa={companyName} sb={sb} headerUser={headerUser} onBack={onBack}
+      aviso={submitted?submittedTitle:""}
+      onEditar={puede("propuestas")&&existingProposal.estado==="pendiente"&&!existingProposal.preaceptada_por_solicitante
+        ?()=>{setSubmitted(false);setError("");setEditando(true);}:undefined}/>;
+  }
+  if(!quote||!puede("propuestas")){
     return (
       <div className="flex h-screen bg-background overflow-hidden">
         <Sidebar {...sb} active={activeNav}/>
@@ -126,8 +138,8 @@ export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,exist
           <main className="flex-1 flex items-center justify-center p-6">
             <Card padding="lg" className="max-w-md w-full text-center border-dashed">
               <ClipboardList className="w-10 h-10 text-muted-foreground/40 mx-auto mb-3"/>
-              <p className="font-semibold">Solicitud no disponible</p>
-              <p className="text-sm text-muted-foreground mt-1">Sin datos reales de API para responder.</p>
+              <p className="font-semibold">{quote?"Todavía no hay propuesta enviada":"Solicitud no disponible"}</p>
+              <p className="text-sm text-muted-foreground mt-1">{quote?"La prepara alguien de tu equipo con el rol Cotizador o Administrador.":"Puede que ya no esté abierta o que no sea para tu empresa."}</p>
               <Button variant="secondary" className="mt-4" onClick={onBack}>Volver</Button>
             </Card>
           </main>
@@ -211,10 +223,65 @@ export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,exist
             guardando={saving}
             error={error}
             onEnviar={(f)=>{void submit(f);}}
-            onCancelar={onBack}
+            onCancelar={yaEnviada?()=>setEditando(false):onBack}
             onEditarCondiciones={puede("empresa")?onEditConditions:undefined}
             onGuardarBorrador={puedeGuardarBorrador?(f)=>{void guardarBorrador(f);}:undefined}
           />
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+/** Estado de una propuesta enviada, del lado de la empresa. */
+function estadoEnviada(p: BackendPropuesta): { texto: string; nota: string } {
+  if (p.estado === "aceptada") return { texto: "Conectada", nota: "El comprador la eligió y la operación ya está creada." };
+  if (p.estado === "rechazada") return { texto: "No elegida", nota: "Ya no se puede editar." };
+  if (p.preaceptada_por_solicitante) return { texto: "Elegida, por confirmar", nota: "El comprador la eligió: ya no se puede editar." };
+  return { texto: "Enviada", nota: "El comprador todavía no elige. Puedes editarla mientras tanto." };
+}
+
+/** La propuesta como la lee el comprador, sin formulario. */
+function PropuestaEnviada({propuesta,quote,empresa,sb,headerUser,onBack,aviso,onEditar}:{propuesta:BackendPropuesta;quote:Quote;empresa:string;sb:SidebarCtrl;headerUser:{name:string;company:string;initials:string};onBack:()=>void;aviso:string;onEditar?:()=>void}) {
+  const estado=estadoEnviada(propuesta);
+  const version=(propuesta.revisiones??0)+1;
+  return (
+    <div className="flex h-screen bg-background overflow-hidden">
+      <Sidebar {...sb} active="imp-quotes"/>
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <AppHeader user={headerUser} sb={sb}/>
+        <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
+          <div className="mx-auto max-w-6xl">
+            <Button variant="ghost" size="sm" icon={<ChevronLeft className="w-3.5 h-3.5"/>} onClick={onBack}>Volver</Button>
+            <div className="mt-2"><Breadcrumb items={[{label:"Solicitudes",onClick:onBack},{label:"Mi propuesta"}]}/></div>
+            <div className="mt-3 mb-4 flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h1 className="text-xl font-semibold">Mi propuesta</h1>
+                <p className="text-sm text-muted-foreground">{quote.code} · {quote.product}{quote.deliveryCity?` · ${quote.deliveryCity}`:""}</p>
+              </div>
+              {onEditar&&<Button variant="secondary" size="sm" icon={<Pencil className="w-3.5 h-3.5"/>} onClick={onEditar}>Editar</Button>}
+            </div>
+            {aviso&&(
+              <div role="status" className="mb-4 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0"/>
+                <span><strong>{aviso}.</strong> El comprador la ve así en su solicitud.</span>
+              </div>
+            )}
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+              <div className="order-2 min-w-0 lg:order-1"><DetallePropuesta propuesta={propuesta} empresa={empresa}/></div>
+              <div className="order-1 lg:order-2 lg:sticky lg:top-0">
+                <Card padding="md">
+                  <TotalesPropuesta propuesta={propuesta}/>
+                  <div className="mt-3 space-y-1 border-t border-border pt-3 text-xs text-muted-foreground">
+                    <p className="text-sm font-semibold text-foreground">{estado.texto}</p>
+                    <p>{estado.nota}</p>
+                    {propuesta.enviada_por&&<p>Enviada por {propuesta.enviada_por}</p>}
+                    {version>1&&<VersionesPropuesta propuestaId={propuesta.id} version={version} className="-ml-2"/>}
+                  </div>
+                </Card>
+              </div>
+            </div>
           </div>
         </main>
       </div>

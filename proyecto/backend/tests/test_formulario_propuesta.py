@@ -489,6 +489,9 @@ def test_frases_de_entrega():
     assert texto_entrega({**base, "entrega_modo": "cliente", "flete_aprox_cop": 220000}) == (
         cliente + "el flete, aprox. $220.000, lo pagas al recibir.")
     assert texto_entrega({**base, "entrega_modo": "cliente"}) == cliente + "el flete lo pagas al recibir."
+    # Bodega y comprador en la misma ciudad: no hay flete que nombrar.
+    misma = {**base, "entrega_modo": "cliente", "bodega_ciudad": "Bogotá", "ciudad_destino": "bogota "}
+    assert texto_entrega(misma) == "Entrega en la bodega de la importadora en Bogotá."
 
 
 def test_el_comprador_ve_el_valor_de_la_entrega_y_no_la_sigla(client, escenario):
