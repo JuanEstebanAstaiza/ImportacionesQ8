@@ -48,6 +48,8 @@ Array de `ImportadorResponse`:
 - `POST /admin/importadores/{id}/verificar` deja también el expediente verificado (`estado_expediente`, `fecha_verificacion`, `proxima_verificacion_en`).
 - Mi empresa: las certificaciones que marca la empresa son «declaradas» y no las ve el comprador (el recorte de la ficha solo deja la ciudad); lo que ve son los sellos que otorga Zarpi. El tiempo de respuesta declarado es una referencia interna. Una tarjeta «Qué ve el comprador» lo explica antes y después de la Conexión.
 
+**NIT y Cuenta Registrada obligatorios (2026-12-16).** La empresa los escribe en Expediente (`PUT /importadores/{id}` acepta `nit`; `409` si ya es de otra empresa o si la empresa está verificada). Sin ellos no se aprueba el alta ni se verifica. Las empresas ya verificadas conservan el sello. Migración `20261216_0073`: copia a la empresa el NIT que estaba solo en la cuenta dueña.
+
 ### `GET /importadores/asesores`
 
 - **Resumen:** Listar Asesores

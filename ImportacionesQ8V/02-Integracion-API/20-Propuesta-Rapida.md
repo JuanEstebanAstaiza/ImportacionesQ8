@@ -94,6 +94,8 @@ Una sola frase en todas partes: `resumenEntrega` (`calculo.ts`) y `texto_entrega
 | `fijo` | Entrega en tu dirección en {ciudad} por ${valor}, que va en la factura. | Tu dirección |
 | `cliente` | Puesto en la bodega de la importadora en {ciudad bodega}. Hasta {ciudad} va por transportadora; el flete, aprox. ${valor}, lo pagas al recibir. | Bodega {ciudad bodega} |
 
+Si la bodega está en la misma ciudad del comprador, la frase de `cliente` es «Entrega en la bodega de la importadora en {ciudad}.», sin transportadora ni flete (2026-12-16; compara sin tildes ni mayúsculas).
+
 Con «Valor fijo» el comprador ve ahora `entrega_valor_cop`. Las propuestas del formato anterior muestran el significado del incoterm, no la sigla.
 
 ### Vigencia (desde 2026-12-15)
