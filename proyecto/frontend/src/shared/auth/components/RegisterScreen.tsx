@@ -15,10 +15,10 @@ import type { RegisterRequest } from "@/types/auth";
 type RegUserType = "solicitante" | "importadora";
 type RegPersonType = "natural" | "juridica";
 
-export function RegisterScreen({onBack,onSuccess,onPolicy}:{onBack:()=>void;onSuccess:(email:string,role:"solicitante"|"importadora")=>void;onPolicy:(page:LegalPage)=>void}) {
-  const [userType,setUserType]=useState<RegUserType>("solicitante");
+export function RegisterScreen({onBack,onSuccess,onPolicy,publicarLotes=false}:{/** Llega de «Quiero publicar lotes» de Liquidaciones: solo publican las empresas. */publicarLotes?:boolean;onBack:()=>void;onSuccess:(email:string,role:"solicitante"|"importadora")=>void;onPolicy:(page:LegalPage)=>void}) {
+  const [userType,setUserType]=useState<RegUserType>(publicarLotes?"importadora":"solicitante");
   const [personType,setPersonType]=useState<RegPersonType>("natural");
-  const [paso,setPaso]=useState<"tipo"|"persona"|"formulario">("tipo");
+  const [paso,setPaso]=useState<"tipo"|"persona"|"formulario">(publicarLotes?"formulario":"tipo");
   const [acceptedTerms,setAcceptedTerms]=useState(false);
   const [acceptedData,setAcceptedData]=useState(false);
   const [acceptedPromotions,setAcceptedPromotions]=useState(false);
@@ -261,7 +261,7 @@ export function RegisterScreen({onBack,onSuccess,onPolicy}:{onBack:()=>void;onSu
         </div>
       </header>
 
-      <main className="relative flex flex-1 items-start justify-center px-4 py-6 sm:items-center sm:py-10">
+      <main className="relative flex flex-1 items-start justify-center overflow-hidden px-4 py-6 sm:items-center sm:py-10">
         {/* Fondo con z-0 */}
         <div className="absolute inset-0 z-0 pointer-events-none">
           <img
@@ -326,11 +326,11 @@ export function RegisterScreen({onBack,onSuccess,onPolicy}:{onBack:()=>void;onSu
 
               {paso === "formulario" && (
                 <>
-                  <h1 className="text-xl font-semibold tracking-tight mb-1">Crear cuenta</h1>
+                  <h1 className="text-xl font-semibold tracking-tight mb-1">{publicarLotes && userType === "importadora" ? "Publica tus lotes en Liquidaciones" : "Crear cuenta"}</h1>
                   <p className="text-sm text-muted-foreground mb-6">
-                    {userType === "importadora" ? "Empresa importadora" : personType === "natural" ? "Quiero importar · Persona natural" : "Quiero importar · Persona jurídica"}
+                    {publicarLotes && userType === "importadora" ? "Cuenta de empresa" : userType === "importadora" ? "Empresa importadora" : personType === "natural" ? "Quiero importar · Persona natural" : "Quiero importar · Persona jurídica"}
                     {" · "}
-                    <button type="button" onClick={() => setPaso(userType === "importadora" ? "tipo" : "persona")} className="underline">Cambiar</button>
+                    <button type="button" onClick={() => setPaso(userType === "importadora" ? "tipo" : "persona")} className="[font-size:inherit] underline">Cambiar</button>
                   </p>
                 </>
               )}
@@ -339,7 +339,11 @@ export function RegisterScreen({onBack,onSuccess,onPolicy}:{onBack:()=>void;onSu
             {paso === "formulario" && <div className="px-5 pb-6 sm:px-8 sm:pb-8">
               {userType === "importadora" ? (
                 <form onSubmit={submit} noValidate className="space-y-4">
-                  <p className="text-sm text-muted-foreground">Crea la cuenta de tu empresa. La ficha quedará inactiva hasta que el equipo revise el expediente.</p>
+                  <p className="text-sm text-muted-foreground">
+                    {publicarLotes
+                      ? <>Crea la cuenta de tu empresa y, al entrar, abres «Publicar liquidación». Si ya tienes cuenta, <button type="button" onClick={onBack} className="[font-size:inherit] font-medium text-primary underline dark:text-accent">inicia sesión</button>.</>
+                      : "Crea la cuenta de tu empresa. La ficha quedará inactiva hasta que el equipo revise el expediente."}
+                  </p>
                   <Input label="Nombre de la empresa" value={form.razonSocial} onChange={e=>f("razonSocial",e.target.value)} required/>
                   <Input label="NIT" value={form.nit} onChange={e=>f("nit",e.target.value)} required/>
                   <Input label="Nombre del representante" value={form.nombreRepresentante} onChange={e=>f("nombreRepresentante",e.target.value)} required/>
@@ -354,11 +358,11 @@ export function RegisterScreen({onBack,onSuccess,onPolicy}:{onBack:()=>void;onSu
                   <div className="space-y-3">
                     <label className="flex items-start gap-2.5 text-xs text-muted-foreground">
                       <input type="checkbox" checked={acceptedTerms} onChange={e=>setAcceptedTerms(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary"/>
-                      <span>Acepto los <button type="button" onClick={()=>onPolicy("terms")} className="underline">Términos y Condiciones</button>.</span>
+                      <span>Acepto los <button type="button" onClick={()=>onPolicy("terms")} className="[font-size:inherit] underline">Términos y Condiciones</button>.</span>
                     </label>
                     <label className="flex items-start gap-2.5 text-xs text-muted-foreground">
                       <input type="checkbox" checked={acceptedData} onChange={e=>setAcceptedData(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary"/>
-                      <span>Autorizo el tratamiento de mis datos según la <button type="button" onClick={()=>onPolicy("data")} className="underline">Política de Tratamiento de Datos</button>.</span>
+                      <span>Autorizo el tratamiento de mis datos según la <button type="button" onClick={()=>onPolicy("data")} className="[font-size:inherit] underline">Política de Tratamiento de Datos</button>.</span>
                     </label>
                     <label className="flex items-start gap-2.5 text-xs text-muted-foreground">
                       <input type="checkbox" checked={acceptedPromotions} onChange={e=>setAcceptedPromotions(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary"/>
@@ -369,7 +373,7 @@ export function RegisterScreen({onBack,onSuccess,onPolicy}:{onBack:()=>void;onSu
                   <Button type="submit" variant="primary" fullWidth loading={loading} disabled={!accepted} className="h-10 uppercase tracking-wide text-[13px]">
                     {!loading&&"Crear cuenta de empresa"}
                   </Button>
-                  <p className="text-center text-xs text-muted-foreground">¿Ya tienes cuenta? <button type="button" onClick={onBack} className="text-primary hover:underline font-medium">Iniciar sesión</button></p>
+                  <p className="text-center text-xs text-muted-foreground">¿Ya tienes cuenta? <button type="button" onClick={onBack} className="[font-size:inherit] text-primary hover:underline font-medium">Iniciar sesión</button></p>
                 </form>
               ):(
                 <form onSubmit={submit} noValidate>
@@ -413,11 +417,11 @@ export function RegisterScreen({onBack,onSuccess,onPolicy}:{onBack:()=>void;onSu
                     <div className="space-y-3 mt-1">
                       <label className="flex items-start gap-2.5 text-xs text-muted-foreground cursor-pointer">
                         <input type="checkbox" checked={acceptedTerms} onChange={e=>setAcceptedTerms(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary"/>
-                        <span>Acepto los <button type="button" onClick={()=>onPolicy("terms")} className="underline">Términos y Condiciones</button>.</span>
+                        <span>Acepto los <button type="button" onClick={()=>onPolicy("terms")} className="[font-size:inherit] underline">Términos y Condiciones</button>.</span>
                       </label>
                       <label className="flex items-start gap-2.5 text-xs text-muted-foreground cursor-pointer">
                         <input type="checkbox" checked={acceptedData} onChange={e=>setAcceptedData(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary"/>
-                        <span>Autorizo el tratamiento de mis datos según la <button type="button" onClick={()=>onPolicy("data")} className="underline">Política de Tratamiento de Datos</button>.</span>
+                        <span>Autorizo el tratamiento de mis datos según la <button type="button" onClick={()=>onPolicy("data")} className="[font-size:inherit] underline">Política de Tratamiento de Datos</button>.</span>
                       </label>
                       <label className="flex items-start gap-2.5 text-xs text-muted-foreground cursor-pointer">
                         <input type="checkbox" checked={acceptedPromotions} onChange={e=>setAcceptedPromotions(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary"/>
@@ -433,7 +437,7 @@ export function RegisterScreen({onBack,onSuccess,onPolicy}:{onBack:()=>void;onSu
                       className="mt-1 h-10 uppercase tracking-wide text-[13px] dark:bg-accent dark:hover:bg-accent dark:text-black">
                         {!loading&&"Crear cuenta"}
                     </Button>
-                    <p className="text-center text-xs text-muted-foreground">¿Ya tienes cuenta <button type="button" onClick={onBack} className="text-purple-600 dark:text-green-500 hover:underline font-medium">Iniciar sesión</button></p>
+                    <p className="text-center text-xs text-muted-foreground">¿Ya tienes cuenta <button type="button" onClick={onBack} className="[font-size:inherit] text-purple-600 dark:text-green-500 hover:underline font-medium">Iniciar sesión</button></p>
                   </div>
                 </form>
               )}

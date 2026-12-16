@@ -55,6 +55,16 @@ function mismaLinea(a: string, b: string): boolean {
   return n(a) === n(b);
 }
 
+/** Aviso cuando la importadora elegida no declara la línea del producto. */
+function AvisoLinea({importer,linea}:{importer:Importer|null|undefined;linea:string}) {
+  if(!importer||!linea||importer.categories.length===0||importer.categories.includes("General")||importer.categories.some((c)=>mismaLinea(c,linea)))return null;
+  return (
+    <p role="status" className="text-xs text-amber-700 dark:text-accent">
+      {importer.name} trabaja {importer.categories.join(", ")}. Puede que no responda una solicitud de {linea}.
+    </p>
+  );
+}
+
 export function Stepper({current}:{current:number}) {
   return (
     <div className="flex items-center">{STEPS.map((label,i)=>{
@@ -83,7 +93,7 @@ function normalizeTargetPriceInput(value: string): string {
 }
 function parseTargetPriceCurrency(value:string|undefined|null):string { const clean=(value||"").trim().toUpperCase(); if(!clean) return "USD"; return PRICE_CURRENCIES.includes(clean)?clean:"USD"; }
 
-function Step1({modalidad,setModalidad,selectedId,setSelectedId,preselectedId,importers,permiteAbierta=true,abiertasEnCurso,maximoAbiertas=2}:{modalidad:"dirigida"|"abierta"|null;setModalidad:(m:"dirigida"|"abierta")=>void;selectedId:string|null;setSelectedId:(id:string|null)=>void;preselectedId?:string;importers:Importer[];permiteAbierta?:boolean;abiertasEnCurso:number;maximoAbiertas?:number}) {
+function Step1({modalidad,setModalidad,selectedId,setSelectedId,preselectedId,importers,permiteAbierta=true,abiertasEnCurso,maximoAbiertas=2,linea,onLinea}:{linea:string;onLinea:(linea:string)=>void;modalidad:"dirigida"|"abierta"|null;setModalidad:(m:"dirigida"|"abierta")=>void;selectedId:string|null;setSelectedId:(id:string|null)=>void;preselectedId?:string;importers:Importer[];permiteAbierta?:boolean;abiertasEnCurso:number;maximoAbiertas?:number}) {
   const [cs,setCs]=useState("");const[cc,setCc]=useState("");const[ccat,setCcat]=useState("");const[cr,setCr]=useState("");
   const fi=importers.filter(imp=>{const ms=!cs||imp.name.toLowerCase().includes(cs.toLowerCase());
     const mc=!cc||imp.country===cc;
@@ -169,6 +179,14 @@ function Step1({modalidad,setModalidad,selectedId,setSelectedId,preselectedId,im
       {modalidad === "dirigida" && (
         <div>
           <h3 className="text-sm font-semibold mb-3 text-foreground">Selecciona una importadora</h3>
+
+          {/* La línea se pregunta antes de elegir: así se avisa aquí y no al final del formulario. */}
+          <div className="mb-4 max-w-sm">
+            <Select label="¿De qué línea es tu producto?" value={linea} onChange={(e) => onLinea(e.target.value)}>
+              <option value="">Seleccionar</option>
+              {LINES.map((l) => <option key={l}>{l}</option>)}
+            </Select>
+          </div>
 
           {/* FILTROS Y BÚSQUEDA */}
           <Card padding="sm" className="mb-4 bg-card border-border">
@@ -290,6 +308,8 @@ function Step1({modalidad,setModalidad,selectedId,setSelectedId,preselectedId,im
                         )}
                       </div>
                     </div>
+
+                    {sel && <div className="mb-3"><AvisoLinea importer={imp} linea={linea}/></div>}
 
                     {/* Botón de Selección */}
                     <button
@@ -734,12 +754,7 @@ function Step2({
               <option key={l}>{l}</option>
             ))}
           </Select>
-          {importer && form.productLine && importer.categories.length > 0 && !importer.categories.includes("General")
-            && !importer.categories.some((c) => mismaLinea(c, form.productLine)) && (
-            <p className="text-xs text-amber-700 dark:text-accent">
-              {importer.name} trabaja {importer.categories.join(", ")}. Puede que no responda una solicitud de {form.productLine}.
-            </p>
-          )}
+          <AvisoLinea importer={importer} linea={form.productLine}/>
           {/* La empresa arma la entrega de su propuesta con esto: hasta dónde
               llega su precio y cuánto cuesta llevarlo. */}
           <Input
@@ -1179,7 +1194,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
                     {step===1 && dirigidaFija && (
                       <Card padding="md"><div className="flex items-start gap-3"><Lock className="w-4 h-4 text-primary dark:text-accent flex-shrink-0 mt-0.5"/><div><p className="text-sm font-semibold">Solicitud dirigida a {origen?.nombreEmpresa||"la importadora que lo recomienda"}</p><p className="text-xs text-muted-foreground mt-1">Este producto lo recomendó esa importadora, así que la solicitud va solo a ella. Para pedir propuestas a otras empresas, crea una solicitud nueva desde Solicitudes.</p></div></div></Card>
                     )}
-                    {step===1 && !dirigidaFija && <Step1 modalidad={modalidad} setModalidad={m=>{setModalidad(m);setDesbloquearPorCredito(false);setStepError("");}} selectedId={selectedId} setSelectedId={(id)=>{setSelectedId(id);setDesbloquearPorCredito(false);setStepError("");}} preselectedId={preselectedImporterId} importers={importers} permiteAbierta={permiteAbierta} abiertasEnCurso={abiertasEnCurso} maximoAbiertas={maximoAbiertas}/>}
+                    {step===1 && !dirigidaFija && <Step1 modalidad={modalidad} setModalidad={m=>{setModalidad(m);setDesbloquearPorCredito(false);setStepError("");}} selectedId={selectedId} setSelectedId={(id)=>{setSelectedId(id);setDesbloquearPorCredito(false);setStepError("");}} preselectedId={preselectedImporterId} importers={importers} permiteAbierta={permiteAbierta} abiertasEnCurso={abiertasEnCurso} maximoAbiertas={maximoAbiertas} linea={form.productLine} onLinea={(linea)=>setForm(prev=>({...prev,productLine:linea}))}/>}
                     {step===2 && <Step2 form={form} setForm={setForm} importer={si} lugaresRecepcion={parametros.lugares_recepcion} onProductPhotoUploaded={(fileItem)=>setForm(prev=>{
                       const url=toApiPath(fileItem.storage_url||`/documentos/archivos/${fileItem.id}/descargar`);
                       if(prev.productPhotoUrls.length>=MAX_FOTOS_PRODUCTO||prev.productPhotoUrls.includes(url))return prev;

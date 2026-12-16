@@ -22,7 +22,7 @@ type Props = {
   autenticado: boolean;
   onIniciarSesion: () => void;
   onCrearCuenta: (intencion: "comprar" | "publicar") => void;
-  onEntrar: () => void;
+  onEntrar: (intencion?: "publicar") => void;
   onPolicy: (page: LegalPage) => void;
   onIrAImportaciones: () => void;
   /** Destinos del selector hacia el resto de apps de la suite. */
@@ -120,7 +120,7 @@ export function LandingLiquidaciones({ autenticado, onIniciarSesion, onCrearCuen
 
   // Quien ya tiene sesión no necesita registrarse: cualquier llamado lo lleva adentro.
   const comprar = () => (autenticado ? onEntrar() : onCrearCuenta("comprar"));
-  const publicar = () => (autenticado ? onEntrar() : onCrearCuenta("publicar"));
+  const publicar = () => (autenticado ? onEntrar("publicar") : onCrearCuenta("publicar"));
 
   return (
     <LandingShell
@@ -132,7 +132,7 @@ export function LandingLiquidaciones({ autenticado, onIniciarSesion, onCrearCuen
       autenticado={autenticado}
       onIniciarSesion={onIniciarSesion}
       onCrearCuenta={() => onCrearCuenta("comprar")}
-      onEntrar={onEntrar}
+      onEntrar={() => onEntrar()}
       textoEntrar="Entrar a Liquidaciones"
       onPolicy={onPolicy}
       notaPie="Zarpi conecta a las partes y deja registro. No vende, no recibe el dinero del lote ni hace la entrega."
