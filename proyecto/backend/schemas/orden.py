@@ -71,6 +71,8 @@ class FacturaOperacion(BaseModel):
     subida_en: Optional[datetime] = None
     subida_por: Optional[str] = None
     total_operacion_cop: Optional[int] = None
+    # Lo que falta por confirmar de los pagos; solo lo ve la empresa.
+    saldo_pendiente_cop: Optional[int] = None
     # La emisión va entre este día (creación de la operación) y hoy.
     fecha_minima: date
     puede_cerrar: bool = False

@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from models.documental import Archivo
 from models.orden import EstadoOrden, FacturaOrden, Orden, SoporteEtapaOrden
-from services import operacion_estado, permisos_empresa
+from services import operacion_estado, pagos_orden, permisos_empresa
 from services.documental_service import (
     EXTENSIONES_FACTURA, MAX_FACTURA_BYTES, MENSAJE_ARCHIVO_FACTURA, ORIGEN_FACTURA, soft_delete_file,
 )
@@ -89,6 +89,8 @@ def a_dict(db: Session, orden: Orden, current_user: dict) -> Optional[Dict]:
         "subida_en": factura.fecha_creacion if factura else None,
         "subida_por": quien,
         "total_operacion_cop": total_operacion(orden),
+        # Se avisa antes de cerrar; no lo impide (el saldo se puede pagar por fuera de Zarpi).
+        "saldo_pendiente_cop": None if rol == "solicitante" else pagos_orden.saldo_pendiente(db, orden),
         "fecha_minima": _fecha_minima(orden),
         "puede_cerrar": (
             not cerrada and de_la_empresa and orden.recibido_confirmado_en is not None

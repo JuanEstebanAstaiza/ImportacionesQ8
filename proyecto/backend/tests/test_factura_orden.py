@@ -63,6 +63,8 @@ def test_adjuntar_no_cierra_ni_le_avisa_al_comprador(client, db_session, recibid
     archivo_id, detalle = _adjuntar(client, recibida)
     assert detalle["estado"] == "entregado" and detalle["factura"]["archivo"]["id"] == archivo_id
     assert detalle["factura"]["puede_cerrar"] is True and detalle["factura"]["total_operacion_cop"] == TOTAL
+    # Sin pagos confirmados, la ventana de cierre avisa el saldo.
+    assert detalle["factura"]["saldo_pendiente_cop"] == TOTAL
     assert _avisos(db_session, recibida["cliente"]) == []
 
     # El comprador todavía no la ve ni la descarga.

@@ -27,6 +27,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from models.documental import Archivo
+from models.importador import Importador
 from models.orden import (
     ComprobantePagoOrden, EstadoComprobanteOrden, EstadoOrden, HitoPagoOrden,
     Orden, SoporteEtapaOrden,
@@ -268,6 +269,11 @@ def _iso(valor: Optional[datetime]) -> Optional[str]:
     return valor.isoformat() + "Z" if valor else None
 
 
+def _de_la_empresa(db: Session, c: ComprobantePagoOrden) -> bool:
+    """Lo registró la empresa (`registrar_recibido`), no el comprador."""
+    return c.subido_por != db.query(Orden.solicitante_id).filter(Orden.id == c.orden_id).scalar()
+
+
 def a_dict(db: Session, c: ComprobantePagoOrden) -> Dict:
     archivo = db.query(Archivo).filter(Archivo.id == c.archivo_id).first()
     return {
@@ -275,6 +281,7 @@ def a_dict(db: Session, c: ComprobantePagoOrden) -> Dict:
         "hito_pago_id": c.hito_pago_id,
         "estado": c.estado,
         "subido_por": c.subido_por,
+        "registrado_por_empresa": _de_la_empresa(db, c),
         "archivo": {
             "id": c.archivo_id,
             "nombre": archivo.nombre if archivo else None,
@@ -360,28 +367,20 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
             None,
         )
         if proximo_hito:
-            recibos = [c for c in comprobantes if c.hito_pago_id == proximo_hito.id]
-            puede_subir = es_cliente and not any(c.estado == EstadoComprobanteOrden.pendiente.value for c in recibos) and not pendiente
+            hay_pago_habilitado = not pendiente
             monto_hito = proximo_hito.monto_cop
             hito_id = proximo_hito.id
         else:
-            puede_subir, monto_hito, hito_id = False, None, None
+            hay_pago_habilitado, monto_hito, hito_id = False, None, None
     else:
-        confirmado_legacy = any(
-            c.estado == EstadoComprobanteOrden.confirmado.value for c in comprobantes
-        )
         pagado_cop = _monto_confirmado(comprobantes)
         hito_id = None
-        monto_hito = total_cop if orden.flujo_operativo_v2 else None
-        puede_subir = (
-            es_cliente and estado_actual == EstadoOrden.cotizacion_aceptada.value
-            and not confirmado_legacy and not pendiente
-        )
+        pago_parcial = any(c.estado == EstadoComprobanteOrden.confirmado.value for c in comprobantes)
+        # Con algo ya pagado el monto es libre, hasta el saldo: no se fija en el total.
+        monto_hito = total_cop if orden.flujo_operativo_v2 and not pago_parcial else None
+        hay_pago_habilitado = not pendiente and _pago_sin_hitos_habilitado(orden, comprobantes, total_cop)
 
-    saldo_pendiente_cop = (
-        max(int(total_cop) - pagado_cop, 0)
-        if isinstance(total_cop, int) and pagado_cop is not None else None
-    )
+    saldo_pendiente_cop = _saldo(total_cop, comprobantes)
     confirmado = saldo_pendiente_cop == 0 if saldo_pendiente_cop is not None else any(
         c.estado == EstadoComprobanteOrden.confirmado.value for c in comprobantes
     )
@@ -422,7 +421,7 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
             })
     cuenta = _cuenta_registrada(db, orden)
     # Sin Cuenta Registrada no hay a dónde pagar: el formulario no se ofrece.
-    puede_subir = puede_subir and cuenta is not None
+    hay_pago_habilitado = hay_pago_habilitado and cuenta is not None
     carpeta_id = None
     if es_cliente:
         # La carpeta se crea al nacer la orden; las anteriores la reciben aquí.
@@ -430,6 +429,7 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
         db.commit()
     return {
         "orden_id": orden.id,
+        "empresa": db.query(Importador.nombre_empresa).filter(Importador.id == orden.importador_id).scalar(),
         "codigo": codigo(orden),
         "estado_orden": _estado(orden),
         "etapa": etiqueta_etapa(orden),
@@ -439,7 +439,7 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
         "recibido_confirmado": orden.recibido_confirmado_en is not None,
         "pago_confirmado": confirmado,
         # Un solo estado de pagos para el chip, el chat y los avisos.
-        "estado_pago": estado_pago(hitos_db, comprobantes, obligatorios),
+        "estado_pago": estado_pago(hitos_db, comprobantes, obligatorios, saldo_pendiente_cop),
         "comprobante_por_revisar": pendiente,
         "monto_acordado": _monto_acordado(db, orden),
         # O1: el valor en pesos tal como lo aceptaron, con el IVA separado.
@@ -458,7 +458,9 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
         "puede_subir_soporte": orden.flujo_operativo_v2 and puede_subir_soporte(orden, current_user, siguiente),
         "precio_acordado_usd": orden.precio_acordado_usd,
         "carpeta_id": carpeta_id,
-        "puede_subir": puede_subir,
+        "puede_subir": es_cliente and hay_pago_habilitado,
+        # La empresa también registra un pago que recibió, aunque el comprador no suba nada.
+        "puede_registrar": hay_pago_habilitado and puede_revisar(orden, current_user),
         "puede_revisar": puede_revisar(orden, current_user) and pendiente,
         "comprobantes": [a_dict(db, c) for c in comprobantes],
         # «Paga solo a esta cuenta»: la Cuenta Registrada de la importadora.
@@ -486,6 +488,11 @@ MENSAJE_SIN_CUENTA = (
 )
 
 
+MENSAJE_SIN_CUENTA_EMPRESA = (
+    "Tu empresa todavía no registra su Cuenta Registrada. Un administrador la registra en Expediente."
+)
+
+
 def _tiene_cuenta_registrada(db: Session, orden: Orden) -> bool:
     from services import cuenta_registrada
 
@@ -499,24 +506,55 @@ def _cuenta_registrada(db: Session, orden: Orden) -> Optional[Dict]:
     return cuenta_registrada.a_dict(cuenta_registrada.de_empresa(db, orden.importador_id), completa=True)
 
 
+def _saldo(total_cop: Optional[int], comprobantes: List[ComprobantePagoOrden]) -> Optional[int]:
+    """Lo que falta por confirmar, o None si no consta el total o algún monto pagado."""
+    pagado = _monto_confirmado(comprobantes)
+    return max(int(total_cop) - pagado, 0) if isinstance(total_cop, int) and pagado is not None else None
+
+
+def saldo_pendiente(db: Session, orden: Orden) -> Optional[int]:
+    comprobantes = db.query(ComprobantePagoOrden).filter(ComprobantePagoOrden.orden_id == orden.id).all()
+    return _saldo(_total_acordado_cop(db, orden), comprobantes)
+
+
+def _pago_sin_hitos_habilitado(orden: Orden, comprobantes: List[ComprobantePagoOrden],
+                               total_cop: Optional[int]) -> bool:
+    """Sin calendario de pagos: se paga al aceptar, y lo que quede de saldo hasta el cierre."""
+    if _estado(orden) in (EstadoOrden.cerrada.value, EstadoOrden.cancelada.value):
+        return False
+    if any(c.estado == EstadoComprobanteOrden.confirmado.value for c in comprobantes):
+        return bool(_saldo(total_cop, comprobantes))
+    return True
+
+
 def estado_pago(hitos: List[HitoPagoOrden], comprobantes: List[ComprobantePagoOrden],
-                obligatorios: bool = True) -> Dict[str, str]:
-    """Anticipo pendiente · Comprobante en revisión · Anticipo pagado · Saldo pendiente · Pago completo."""
+                obligatorios: bool = True, saldo_cop: Optional[int] = 0) -> Dict[str, str]:
+    """Anticipo pendiente · Comprobante en revisión · Anticipo pagado · Saldo pendiente · Pago completo.
+
+    «Pago completo» sale de los números: con saldo por confirmar nunca se muestra."""
     confirmado = EstadoComprobanteOrden.confirmado.value
     if any(c.estado == EstadoComprobanteOrden.pendiente.value for c in comprobantes):
         return {"clave": "en_revision", "texto": "Comprobante en revisión"}
     if hitos:
         pagados = [h for h in hitos if any(c.hito_pago_id == h.id and c.estado == confirmado for c in comprobantes)]
         if len(pagados) == len(hitos):
-            return {"clave": "completo", "texto": "Pago completo"}
+            return _estado_con_saldo(saldo_cop)
         if pagados:
             return {"clave": "parcial", "texto": f"{pagados[-1].nombre} pagado · Saldo pendiente"}
         return {"clave": "pendiente", "texto": f"{hitos[0].nombre} pendiente"}
     if any(c.estado == confirmado for c in comprobantes):
-        return {"clave": "completo", "texto": "Pago completo"}
+        return _estado_con_saldo(saldo_cop)
     if not obligatorios:
         return {"clave": "opcional", "texto": "Pago opcional"}
     return {"clave": "pendiente", "texto": "Pago pendiente"}
+
+
+def _estado_con_saldo(saldo_cop: Optional[int]) -> Dict[str, str]:
+    if saldo_cop is None:
+        return {"clave": "parcial", "texto": "Comprobante confirmado"}
+    if saldo_cop > 0:
+        return {"clave": "saldo", "texto": "Saldo pendiente"}
+    return {"clave": "completo", "texto": "Pago completo"}
 
 
 def _indice_estado(estado: str) -> int:
@@ -634,68 +672,13 @@ def subir(db: Session, orden: Orden, usuario: Usuario, *, archivo_id: str,
         raise _error(status.HTTP_403_FORBIDDEN, "Solo el cliente de la operación envía el comprobante")
     if not _tiene_cuenta_registrada(db, orden):
         raise _error(status.HTTP_409_CONFLICT, MENSAJE_SIN_CUENTA)
-    if db.query(ComprobantePagoOrden.id).filter(
-        ComprobantePagoOrden.orden_id == orden.id,
-        ComprobantePagoOrden.estado == EstadoComprobanteOrden.pendiente.value,
-    ).first():
+    if _hay_pendiente(db, orden):
         raise _error(status.HTTP_409_CONFLICT, "Ya enviaste un comprobante: la empresa lo está revisando")
 
-    hitos = db.query(HitoPagoOrden).filter(
-        HitoPagoOrden.orden_id == orden.id,
-    ).order_by(HitoPagoOrden.numero).all()
-    hito = None
-    if hitos:
-        if not hito_pago_id:
-            raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "Selecciona el hito de pago que estás pagando.")
-        hito = next((h for h in hitos if h.id == hito_pago_id), None)
-        if hito is None:
-            raise _error(status.HTTP_404_NOT_FOUND, "Hito de pago no encontrado")
-        estado_actual = _estado(orden)
-        if _indice_estado(hito.estado_condicion) > _indice_estado(estado_actual):
-            raise _error(status.HTTP_409_CONFLICT, "Este pago todavía no está habilitado por su condición acordada.")
-        anterior_pendiente = next(
-            (h for h in hitos
-             if _indice_estado(h.estado_condicion) <= _indice_estado(estado_actual)
-             and not db.query(ComprobantePagoOrden.id).filter(
-                 ComprobantePagoOrden.hito_pago_id == h.id,
-                 ComprobantePagoOrden.estado == EstadoComprobanteOrden.confirmado.value,
-             ).first()),
-            None,
-        )
-        if anterior_pendiente is None or anterior_pendiente.id != hito.id:
-            raise _error(status.HTTP_409_CONFLICT, "Completa primero los hitos de pago anteriores.")
-        if monto_cop is None or monto_cop != hito.monto_cop:
-            raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "El monto debe coincidir con el valor acordado para este hito.")
-    else:
-        if _estado(orden) != EstadoOrden.cotizacion_aceptada.value or pago_confirmado(db, orden.id):
-            raise _error(status.HTTP_409_CONFLICT, "El pago de esta operación ya está confirmado o no está habilitado.")
-        if hito_pago_id:
-            raise _error(status.HTTP_404_NOT_FOUND, "Hito de pago no encontrado")
-        if orden.flujo_operativo_v2:
-            total = _total_acordado_cop(db, orden)
-            if total is not None and monto_cop != total:
-                raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "El monto debe coincidir con el total acordado.")
-
-    archivo = db.query(Archivo).filter(Archivo.id == archivo_id, Archivo.deleted_at.is_(None)).first()
-    if archivo is None or archivo.owner_user_id != usuario.id:
-        raise _error(status.HTTP_404_NOT_FOUND, "Archivo no encontrado")
-    if archivo.tipo_recurso not in TIPOS_ARCHIVO:
-        raise _error(status.HTTP_400_BAD_REQUEST, "El comprobante debe ser una imagen o un PDF")
-    if db.query(ComprobantePagoOrden.id).filter(ComprobantePagoOrden.archivo_id == archivo.id).first():
-        raise _error(status.HTTP_409_CONFLICT, "Ese archivo ya se envió como comprobante")
-
-    archivo.carpeta_id = carpeta_de_pagos(db, orden)
-    comprobante = ComprobantePagoOrden(
-        orden_id=orden.id,
-        hito_pago_id=hito.id if hito else None,
-        archivo_id=archivo.id,
-        subido_por=usuario.id,
-        monto_cop=monto_cop,
-        nota=(nota or "").strip()[:500] or None,
-        estado=EstadoComprobanteOrden.pendiente.value,
-    )
-    db.add(comprobante)
-    db.flush()
+    comprobante = _crear_comprobante(
+        db, orden, usuario, archivo_id=archivo_id, monto_cop=monto_cop, nota=nota, hito_pago_id=hito_pago_id)
+    # Queda en la carpeta de pagos de la operación del comprador.
+    db.query(Archivo).filter(Archivo.id == comprobante.archivo_id).first().carpeta_id = carpeta_de_pagos(db, orden)
 
     from services.notificacion_service import notificar
 
@@ -723,6 +706,100 @@ def subir(db: Session, orden: Orden, usuario: Usuario, *, archivo_id: str,
         "La empresa lo revisa y confirma el pago.",
         "comprobante_pago_orden", {"comprobante_id": comprobante.id},
     )
+    return comprobante
+
+
+def registrar_recibido(db: Session, orden: Orden, usuario: Usuario, current_user: dict, *, archivo_id: str,
+                       monto_cop: Optional[int], nota: Optional[str],
+                       hito_pago_id: Optional[str] = None) -> ComprobantePagoOrden:
+    """La empresa registra un pago que ya recibió, con su comprobante: queda confirmado de una vez.
+
+    Así la operación no depende de que el comprador suba el suyo (16 dic 2026)."""
+    if not puede_revisar(orden, current_user):
+        raise _error(status.HTTP_403_FORBIDDEN, permisos_empresa.MENSAJE_SIN_PERMISO)
+    # Serializa los recaudos: dos registros a la vez no confirman el mismo pago dos veces.
+    db.query(Orden).filter(Orden.id == orden.id).with_for_update().first()
+    if not _tiene_cuenta_registrada(db, orden):
+        raise _error(status.HTTP_409_CONFLICT, MENSAJE_SIN_CUENTA_EMPRESA)
+    if _hay_pendiente(db, orden):
+        raise _error(status.HTTP_409_CONFLICT,
+                     "El comprador ya envió un comprobante: confírmalo o recházalo antes de registrar otro.")
+    comprobante = _crear_comprobante(
+        db, orden, usuario, archivo_id=archivo_id, monto_cop=monto_cop, nota=nota, hito_pago_id=hito_pago_id)
+    return confirmar(db, orden, comprobante.id, current_user)
+
+
+def _hay_pendiente(db: Session, orden: Orden) -> bool:
+    return db.query(ComprobantePagoOrden.id).filter(
+        ComprobantePagoOrden.orden_id == orden.id,
+        ComprobantePagoOrden.estado == EstadoComprobanteOrden.pendiente.value,
+    ).first() is not None
+
+
+def _crear_comprobante(db: Session, orden: Orden, usuario: Usuario, *, archivo_id: str, monto_cop: Optional[int],
+                       nota: Optional[str], hito_pago_id: Optional[str]) -> ComprobantePagoOrden:
+    """Valida el pago que toca y el archivo, y lo deja por revisar. No avisa."""
+    hitos = db.query(HitoPagoOrden).filter(
+        HitoPagoOrden.orden_id == orden.id,
+    ).order_by(HitoPagoOrden.numero).all()
+    hito = None
+    if hitos:
+        if not hito_pago_id:
+            raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "Selecciona el hito de pago que estás pagando.")
+        hito = next((h for h in hitos if h.id == hito_pago_id), None)
+        if hito is None:
+            raise _error(status.HTTP_404_NOT_FOUND, "Hito de pago no encontrado")
+        estado_actual = _estado(orden)
+        if _indice_estado(hito.estado_condicion) > _indice_estado(estado_actual):
+            raise _error(status.HTTP_409_CONFLICT, "Este pago todavía no está habilitado por su condición acordada.")
+        anterior_pendiente = next(
+            (h for h in hitos
+             if _indice_estado(h.estado_condicion) <= _indice_estado(estado_actual)
+             and not db.query(ComprobantePagoOrden.id).filter(
+                 ComprobantePagoOrden.hito_pago_id == h.id,
+                 ComprobantePagoOrden.estado == EstadoComprobanteOrden.confirmado.value,
+             ).first()),
+            None,
+        )
+        if anterior_pendiente is None or anterior_pendiente.id != hito.id:
+            raise _error(status.HTTP_409_CONFLICT, "Completa primero los hitos de pago anteriores.")
+        if monto_cop is None or monto_cop != hito.monto_cop:
+            raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "El monto debe coincidir con el valor acordado para este hito.")
+    else:
+        previos = db.query(ComprobantePagoOrden).filter(ComprobantePagoOrden.orden_id == orden.id).all()
+        total = _total_acordado_cop(db, orden)
+        if not _pago_sin_hitos_habilitado(orden, previos, total):
+            raise _error(status.HTTP_409_CONFLICT, "El pago de esta operación ya está confirmado o no está habilitado.")
+        if hito_pago_id:
+            raise _error(status.HTTP_404_NOT_FOUND, "Hito de pago no encontrado")
+        if any(c.estado == EstadoComprobanteOrden.confirmado.value for c in previos):
+            saldo = _saldo(total, previos)
+            if not monto_cop or monto_cop > saldo:
+                raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                             f"Escribe el monto pagado, hasta el saldo pendiente de {_cop(saldo)}.")
+        elif orden.flujo_operativo_v2:
+            if total is not None and monto_cop != total:
+                raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "El monto debe coincidir con el total acordado.")
+
+    archivo = db.query(Archivo).filter(Archivo.id == archivo_id, Archivo.deleted_at.is_(None)).first()
+    if archivo is None or archivo.owner_user_id != usuario.id:
+        raise _error(status.HTTP_404_NOT_FOUND, "Archivo no encontrado")
+    if archivo.tipo_recurso not in TIPOS_ARCHIVO:
+        raise _error(status.HTTP_400_BAD_REQUEST, "El comprobante debe ser una imagen o un PDF")
+    if db.query(ComprobantePagoOrden.id).filter(ComprobantePagoOrden.archivo_id == archivo.id).first():
+        raise _error(status.HTTP_409_CONFLICT, "Ese archivo ya se envió como comprobante")
+
+    comprobante = ComprobantePagoOrden(
+        orden_id=orden.id,
+        hito_pago_id=hito.id if hito else None,
+        archivo_id=archivo.id,
+        subido_por=usuario.id,
+        monto_cop=monto_cop,
+        nota=(nota or "").strip()[:500] or None,
+        estado=EstadoComprobanteOrden.pendiente.value,
+    )
+    db.add(comprobante)
+    db.flush()
     return comprobante
 
 
@@ -839,15 +916,16 @@ def confirmar(db: Session, orden: Orden, comprobante_id: str, current_user: dict
     from services.notificacion_service import notificar
 
     hito = db.query(HitoPagoOrden).filter(HitoPagoOrden.id == c.hito_pago_id).first() if c.hito_pago_id else None
+    verbo = "registró" if _de_la_empresa(db, c) else "confirmó"
     que = f"el pago «{hito.nombre}»" if hito else "el pago"
     producto = _producto(db, orden)
     notificar(
         db,
         usuario_id=orden.solicitante_id,
         tipo="orden",
-        titulo="La empresa confirmó tu pago",
+        titulo=f"La empresa {verbo} tu pago",
         mensaje=(
-            f"La empresa confirmó {que} de tu operación{f' de {producto}' if producto else ''} "
+            f"La empresa {verbo} {que} de tu operación{f' de {producto}' if producto else ''} "
             f"({codigo(orden)}). Te avisaremos de cada cambio de etapa."
         ),
         data={"orden_id": orden.id, "comprobante_id": c.id, "evento": "pago_orden_confirmado"},
@@ -857,10 +935,11 @@ def confirmar(db: Session, orden: Orden, comprobante_id: str, current_user: dict
     estado = estado_pago(
         db.query(HitoPagoOrden).filter(HitoPagoOrden.orden_id == orden.id).order_by(HitoPagoOrden.numero).all(),
         db.query(ComprobantePagoOrden).filter(ComprobantePagoOrden.orden_id == orden.id).all(),
+        saldo_cop=saldo_pendiente(db, orden),
     )["texto"]
     _nota_en_chat(
         db, orden, current_user["user_id"],
-        f"La empresa confirmó {que}. Pagos: {estado}.",
+        f"La empresa {verbo} {que}. Pagos: {estado}.",
         "pago_orden_confirmado", {"comprobante_id": c.id},
     )
     return c

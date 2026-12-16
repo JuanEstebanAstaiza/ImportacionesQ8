@@ -14,7 +14,7 @@ from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.documental import Archivo, Carpeta
 from models.importador import CuentaRegistrada
 from models.notificacion import Notificacion
-from models.orden import EstadoOrden, Orden
+from models.orden import ComprobantePagoOrden, EstadoOrden, Orden
 from models.usuario import Usuario
 from utils.cifrado import cifrar
 from utils.security import hash_password
@@ -608,8 +608,100 @@ def test_orden_del_flujo_anterior_tampoco_se_cierra_sin_factura(client, db_sessi
     _cerrar_con_factura(client, db_session, orden, dueño, 7_000_000)
 
 
+def test_la_empresa_registra_un_pago_recibido(client, db_session, escenario):
+    """La operación no depende de que el comprador suba el comprobante."""
+    from models.comision import FraccionComision
+
+    orden, _ = _orden_v2(db_session, escenario, HITOS_DOCUMENTO)
+    cliente, dueño, h_dueño = escenario["cliente"], escenario["dueño"], auth_headers_for(escenario["dueño"])
+    pagos = client.get(f"/ordenes/{orden.id}/pagos", headers=h_dueño).json()
+    assert pagos["puede_registrar"] is True and pagos["puede_subir"] is False and pagos["empresa"] == "Pagos SAS"
+    datos = {"archivo_id": _archivo(db_session, dueño.id, "consignacion.pdf").id,
+             "hito_pago_id": pagos["hito_pago_disponible_id"], "monto_cop": pagos["monto_hito_disponible_cop"]}
+    ruta = f"/ordenes/{orden.id}/pagos/recibidos"
+    # Ni el comprador ni un archivo ajeno.
+    assert client.post(ruta, json=datos, headers=auth_headers_for(cliente)).status_code == 403
+    ajeno = {**datos, "archivo_id": _archivo(db_session, cliente.id, "ajeno.pdf").id}
+    assert client.post(ruta, json=ajeno, headers=h_dueño).status_code == 404
+
+    r = client.post(ruta, json=datos, headers=h_dueño)
+    assert r.status_code == 201, r.text
+    assert r.json()["estado"] == "confirmado" and r.json()["registrado_por_empresa"] is True
+    db_session.expire_all()
+    # Igual que al confirmar el del comprador: causa la comisión y le avisa.
+    assert db_session.query(FraccionComision).filter_by(comprobante_id=r.json()["id"]).count() == 1
+    avisos = db_session.query(Notificacion).filter_by(usuario_id=cliente.id).all()
+    assert any(n.titulo == "La empresa registró tu pago" for n in avisos)
+    vista = client.get(f"/ordenes/{orden.id}/pagos", headers=auth_headers_for(cliente)).json()
+    assert vista["comprobantes"][0]["registrado_por_empresa"] is True
+    # No se registra dos veces el mismo pago.
+    otra = {**datos, "archivo_id": _archivo(db_session, dueño.id, "otra.pdf").id}
+    assert client.post(ruta, json=otra, headers=h_dueño).status_code == 409
+
+
+def test_con_un_comprobante_por_revisar_la_empresa_no_registra_otro(client, db_session, escenario):
+    orden, cliente, dueño = escenario["orden"], escenario["cliente"], escenario["dueño"]
+    assert client.post(f"/ordenes/{orden.id}/pagos", json={"archivo_id": _archivo(db_session, cliente.id).id},
+                       headers=auth_headers_for(cliente)).status_code == 201
+    r = client.post(f"/ordenes/{orden.id}/pagos/recibidos",
+                    json={"archivo_id": _archivo(db_session, dueño.id).id}, headers=auth_headers_for(dueño))
+    assert r.status_code == 409 and "confírmalo o recházalo" in r.json()["detail"]
+
+
+def test_sin_calendario_se_puede_pagar_el_saldo(client, db_session, escenario):
+    """OP-4E97596A: pagó $15 M de $29 M y decía «Pago completo» sin dónde subir el resto."""
+    import json as _json
+
+    orden, dueño = escenario["orden"], escenario["dueño"]
+    h_dueño = auth_headers_for(dueño)
+    orden.condiciones_adicionales = _json.dumps({
+        "schema": "propuesta-v2", "formulario": {}, "condiciones": {},
+        "totales": {"subtotal_cop": 29_042_100, "total_cop": 29_042_100}})
+    orden.flujo_operativo_v2 = False
+    db_session.commit()
+    ruta = f"/ordenes/{orden.id}/pagos"
+
+    def registrar(monto, nombre):
+        return client.post(f"{ruta}/recibidos", headers=h_dueño, json={
+            "archivo_id": _archivo(db_session, dueño.id, nombre).id, "monto_cop": monto})
+
+    assert registrar(15_000_000, "uno.pdf").status_code == 201
+    pagos = client.get(ruta, headers=h_dueño).json()
+    assert pagos["estado_pago"]["texto"] == "Saldo pendiente" and pagos["saldo_pendiente_cop"] == 14_042_100
+    assert pagos["puede_registrar"] is True
+    assert registrar(20_000_000, "de-mas.pdf").status_code == 422
+    assert registrar(14_042_100, "dos.pdf").status_code == 201
+    pagos = client.get(ruta, headers=h_dueño).json()
+    assert pagos["estado_pago"]["texto"] == "Pago completo" and pagos["puede_registrar"] is False
+
+
+def test_el_saldo_no_se_fija_en_el_total(client, db_session, escenario):
+    """Con un pago parcial confirmado, la pantalla pedía el total y el servidor lo rechazaba."""
+    import json as _json
+
+    orden, dueño, cliente = escenario["orden"], escenario["dueño"], escenario["cliente"]
+    orden.condiciones_adicionales = _json.dumps({
+        "schema": "propuesta-v2", "formulario": {}, "condiciones": {},
+        "totales": {"subtotal_cop": 12_909_988, "total_cop": 12_909_988}})
+    orden.flujo_operativo_v2 = True
+    db_session.commit()
+    ruta = f"/ordenes/{orden.id}/pagos"
+    h_dueño = auth_headers_for(dueño)
+    assert client.get(ruta, headers=h_dueño).json()["monto_hito_disponible_cop"] == 12_909_988
+
+    db_session.add(ComprobantePagoOrden(
+        orden_id=orden.id, archivo_id=_archivo(db_session, cliente.id, "parcial.pdf").id, subido_por=cliente.id,
+        monto_cop=5_000_000, estado="confirmado"))
+    db_session.commit()
+    pagos = client.get(ruta, headers=h_dueño).json()
+    assert pagos["monto_hito_disponible_cop"] is None and pagos["saldo_pendiente_cop"] == 7_909_988
+    r = client.post(f"{ruta}/recibidos", headers=h_dueño, json={
+        "archivo_id": _archivo(db_session, dueño.id, "saldo.pdf").id, "monto_cop": 7_909_988})
+    assert r.status_code == 201, r.text
+
+
 def test_un_solo_estado_de_pagos():
-    from models.orden import ComprobantePagoOrden, HitoPagoOrden
+    from models.orden import HitoPagoOrden
     from services.pagos_orden import estado_pago
 
     anticipo = HitoPagoOrden(id="h1", numero=1, nombre="Anticipo")
@@ -625,6 +717,11 @@ def test_un_solo_estado_de_pagos():
     assert estado_pago(hitos, [recibo(anticipo, "confirmado")])["texto"] == "Anticipo pagado · Saldo pendiente"
     completo = [recibo(anticipo, "confirmado"), recibo(saldo, "confirmado")]
     assert estado_pago(hitos, completo) == {"clave": "completo", "texto": "Pago completo"}
+    # Sale de los números: con saldo por confirmar no dice «Pago completo».
+    suelto = [ComprobantePagoOrden(estado="confirmado", monto_cop=15_000_000)]
+    assert estado_pago([], suelto, saldo_cop=14_042_100) == {"clave": "saldo", "texto": "Saldo pendiente"}
+    assert estado_pago([], suelto, saldo_cop=0)["texto"] == "Pago completo"
+    assert estado_pago([], suelto, saldo_cop=None)["texto"] == "Comprobante confirmado"
     assert estado_pago([], [], obligatorios=False)["texto"] == "Pago opcional"
     assert estado_pago([], [])["texto"] == "Pago pendiente"
 
