@@ -83,6 +83,14 @@ MENSAJE_ESCALONES = f"Puedes ofrecer hasta {ESCALONES_MAXIMOS} escalones."
 MENSAJE_ESCALON_REPETIDO = "Cada escalón debe tener una cantidad distinta."
 MENSAJE_ESCALON_PRECIO = "Escribe el precio por unidad de cada escalón."
 MENSAJE_BAJO_PRIMER_ESCALON = "La cantidad no puede ser menor que la del primer escalón."
+# Bloque 1 · punto 7: una línea por cada referencia extra de la solicitud.
+REFERENCIAS_EXTRA_MAXIMAS = 9
+MENSAJE_REF_ESCALONES = "Con varias referencias no se ofrecen escalones."
+MENSAJE_REF_FALTA = "Cotiza cada referencia de la solicitud o márcala «No la trabajo»."
+MENSAJE_REF_MOTIVO = "Explica por qué no trabajas esa referencia."
+MENSAJE_REF_PRECIO = "Escribe la cantidad y el precio por unidad de cada referencia."
+MENSAJE_REF_EMPAQUE = "Completa el empaque de cada referencia: unidades por caja y las tres medidas."
+MENSAJE_REF_RANGO = "Para esa referencia puedes pedir de {desde} a {hasta} unidades."
 
 # Las cinco líneas del precio, en el orden en que se leen. El texto que ve la
 # gente está en `LINEAS_PRECIO` de `calculo.ts`.
@@ -245,6 +253,49 @@ class Escalon(BaseModel):
     lineas: Optional[LineasPrecio] = None
 
 
+class ReferenciaPropuesta(BaseModel):
+    """Una referencia extra de la solicitud: su cantidad, su precio por unidad sin
+    IVA puesto en la bodega del comprador y su empaque, o «No la trabajo»."""
+    ref_id: str = Field(..., min_length=1, max_length=12)
+    # Lo copia el servidor de la solicitud.
+    nombre: Optional[str] = Field(None, max_length=255)
+    no_la_trabajo: bool = False
+    motivo: Optional[str] = Field(None, max_length=300)
+    cantidad: Optional[float] = Field(None, gt=0, le=100_000_000)
+    # La que cotizó la importadora; si el comprador cambia `cantidad`, el rango sale de esta.
+    cantidad_cotizada: Optional[float] = Field(None, gt=0, le=100_000_000)
+    precio_unidad: Optional[int] = Field(None, ge=0, le=1_000_000_000)
+    unidades_por_caja: Optional[int] = Field(None, gt=0, le=100_000_000)
+    caja_largo_cm: Optional[float] = None
+    caja_ancho_cm: Optional[float] = None
+    caja_alto_cm: Optional[float] = None
+    caja_peso_kg: Optional[float] = None
+
+    @field_validator("caja_largo_cm", "caja_ancho_cm", "caja_alto_cm")
+    @classmethod
+    def medida_de_la_caja(cls, valor: Optional[float]) -> Optional[float]:
+        return _un_decimal(valor, LADO_MAXIMO_CM, MENSAJE_MEDIDAS)
+
+    @field_validator("caja_peso_kg")
+    @classmethod
+    def peso_de_la_caja(cls, valor: Optional[float]) -> Optional[float]:
+        return _un_decimal(valor, PESO_MAXIMO_KG, MENSAJE_PESO)
+
+    @model_validator(mode="after")
+    def limpia(self):
+        if self.no_la_trabajo:
+            self.motivo = _texto(self.motivo, 300)
+            self.cantidad = self.cantidad_cotizada = self.precio_unidad = self.unidades_por_caja = None
+            self.caja_largo_cm = self.caja_ancho_cm = self.caja_alto_cm = self.caja_peso_kg = None
+        else:
+            self.motivo = None
+        return self
+
+    @property
+    def cotizada(self) -> bool:
+        return not self.no_la_trabajo and bool(self.cantidad and self.precio_unidad)
+
+
 def _escalar(base: LineasPrecio, precio: int) -> LineasPrecio:
     """Las líneas del primer escalón llevadas a otro precio, en la misma proporción.
     Se redondea hacia abajo y el resto va al producto, para que sumen exacto.
@@ -259,6 +310,10 @@ class FormularioPropuesta(BaseModel):
     # (o la que eligió el comprador) y `lineas` son las de ese escalón.
     cantidad: float = Field(..., gt=0, le=100_000_000)
     escalones: List[Escalon] = Field(default_factory=list)
+    # Las referencias extra de la solicitud (la primera es la de `lineas`).
+    referencias: List[ReferenciaPropuesta] = Field(default_factory=list, max_length=REFERENCIAS_EXTRA_MAXIMAS)
+    # El nombre de la primera referencia; lo pone el servidor cuando hay varias.
+    nombre_principal: Optional[str] = Field(None, max_length=255)
     iva_pct: Literal[0, 5, 19] = 19
     # Formato único (ver el encabezado). Sin `lineas`, la propuesta es de las anteriores.
     lineas: Optional[LineasPrecio] = None
@@ -401,6 +456,11 @@ class FormularioPropuesta(BaseModel):
     def coherente(self):
         if self.pide_minimo is not True:
             self.cantidad_minima = None
+        if self.referencias:
+            if len(self.escalones) > 1:
+                raise ValueError(MENSAJE_REF_ESCALONES)
+            if len({r.ref_id for r in self.referencias}) != len(self.referencias):
+                raise ValueError(MENSAJE_REF_FALTA)
         if self.lineas is not None:
             self._formato_unico()
         elif not (self.precio_unitario_usd and self.logistica_valor is not None and self.trm
@@ -502,7 +562,43 @@ def falta_para_enviar(f: FormularioPropuesta | dict) -> Optional[str]:
         return MENSAJE_DIAS
     if d.get("anticipo_pct") is None:
         return MENSAJE_ANTICIPO
-    return falta_de_empaque(d)
+    for r in d.get("referencias") or []:
+        if r.get("no_la_trabajo"):
+            if len(r.get("motivo") or "") < 5:
+                return MENSAJE_REF_MOTIVO
+        elif not r.get("cantidad") or not r.get("precio_unidad"):
+            return MENSAJE_REF_PRECIO
+    falta = falta_de_empaque(d)
+    if falta:
+        return falta
+    for r in d.get("referencias") or []:
+        if not r.get("no_la_trabajo") and not (
+                r.get("unidades_por_caja") and all(r.get(f"caja_{lado}_cm") for lado in ("largo", "ancho", "alto"))):
+            return MENSAJE_REF_EMPAQUE
+    return None
+
+
+def revisar_referencias(f: FormularioPropuesta, de_la_solicitud: Optional[list], para_enviar: bool,
+                        nombre_principal: Optional[str] = None) -> None:
+    """Las líneas de la propuesta son las referencias extra de la solicitud, en su
+    orden y con su nombre. Un borrador puede tenerlas a medias."""
+    de_la_solicitud = de_la_solicitud or []
+    por_id = {r.ref_id: r for r in f.referencias}
+    if set(por_id) - {r["id"] for r in de_la_solicitud}:
+        raise CondicionesPropuestaIncompletas(MENSAJE_REF_FALTA)
+    if para_enviar and len(por_id) != len(de_la_solicitud):
+        raise CondicionesPropuestaIncompletas(MENSAJE_REF_FALTA)
+    ordenadas = []
+    for r in de_la_solicitud:
+        linea = por_id.get(r["id"])
+        if linea is None:
+            continue
+        linea.nombre = r.get("nombre")
+        if linea.cotizada and not linea.cantidad_cotizada:
+            linea.cantidad_cotizada = linea.cantidad
+        ordenadas.append(linea)
+    f.referencias = ordenadas
+    f.nombre_principal = nombre_principal if ordenadas else None
 
 
 def exigir_completa(f: FormularioPropuesta | dict) -> None:
@@ -548,24 +644,47 @@ def es_foto_de_propuesta_visible(db: Session, archivo_id: str, usuario) -> bool:
     )
 
 
-def calcular_empaque(f: FormularioPropuesta) -> Optional[dict]:
-    """Cajas, volumen y peso del pedido, o None si faltan datos. Mismo cálculo
-    que `calcularEmpaque` en `calculo.ts`: las medidas tienen un decimal, así
-    que el volumen se calcula con enteros (décimas de centímetro)."""
-    if not f.unidades_por_caja or not (f.caja_largo_cm and f.caja_ancho_cm and f.caja_alto_cm):
+def _empaque_de(cantidad: float, por_caja, largo, ancho, alto, peso) -> Optional[dict]:
+    if not por_caja or not (largo and ancho and alto):
         return None
-    cajas = math.ceil(f.cantidad / f.unidades_por_caja)
+    cajas = math.ceil(cantidad / por_caja)
     volumen = 1
-    for lado in (f.caja_largo_cm, f.caja_ancho_cm, f.caja_alto_cm):
+    for lado in (largo, ancho, alto):
         volumen *= _redondear(lado * 10)
     return {
         "cajas": cajas,
         "m3_por_caja": _redondear(volumen / 1e6) / 1e3,
         "m3_total": _redondear(cajas * volumen / 1e7) / 1e2,
-        "peso_total_kg": (
-            _redondear(cajas * _redondear(f.caja_peso_kg * 10)) / 10 if f.caja_peso_kg else None
-        ),
+        "peso_total_kg": _redondear(cajas * _redondear(peso * 10)) / 10 if peso else None,
     }
+
+
+def calcular_empaque(f: FormularioPropuesta) -> Optional[dict]:
+    """Cajas, volumen y peso del pedido, o None si faltan datos. Mismo cálculo
+    que `calcularEmpaque` en `calculo.ts`: las medidas tienen un decimal, así
+    que el volumen se calcula con enteros (décimas de centímetro). Con varias
+    referencias, la suma de todas las cotizadas y el detalle en `referencias`."""
+    principal = _empaque_de(f.cantidad, f.unidades_por_caja, f.caja_largo_cm, f.caja_ancho_cm,
+                            f.caja_alto_cm, f.caja_peso_kg)
+    if principal is None or not any(r.cotizada for r in f.referencias):
+        return principal
+    total = dict(principal)
+    detalle = []
+    for r in f.referencias:
+        if not r.cotizada:
+            continue
+        e = _empaque_de(r.cantidad, r.unidades_por_caja, r.caja_largo_cm, r.caja_ancho_cm,
+                        r.caja_alto_cm, r.caja_peso_kg)
+        if e is None:
+            return None
+        detalle.append({"ref_id": r.ref_id, **e})
+        total["cajas"] += e["cajas"]
+        total["m3_total"] = _redondear((total["m3_total"] + e["m3_total"]) * 100) / 100
+        total["peso_total_kg"] = (
+            _redondear((total["peso_total_kg"] + e["peso_total_kg"]) * 10) / 10
+            if total["peso_total_kg"] is not None and e["peso_total_kg"] is not None else None)
+    total["referencias"] = detalle
+    return total
 
 
 def calcular(f: FormularioPropuesta) -> dict:
@@ -601,9 +720,24 @@ def _calcular_lineas(f: FormularioPropuesta) -> dict:
     iva_unidad = _redondear(base * f.iva_pct / 100) if "iva" in f.incluye else 0
     unidad = base + iva_unidad
     subtotal, iva = _redondear(base * f.cantidad), _redondear(iva_unidad * f.cantidad)
+    producto = _redondear(lineas["producto"] * f.cantidad)
+    # Varias referencias: cada una a su precio en bodega; el total es la suma.
+    referencias = []
+    for r in f.referencias:
+        if not r.cotizada:
+            continue
+        iva_r = _redondear(r.precio_unidad * f.iva_pct / 100) if "iva" in f.incluye else 0
+        sub_r, iva_total_r = _redondear(r.precio_unidad * r.cantidad), _redondear(iva_r * r.cantidad)
+        referencias.append({"ref_id": r.ref_id, "cantidad": r.cantidad, "unitario_sin_iva_cop": r.precio_unidad,
+                            "unitario_cop": r.precio_unidad + iva_r, "subtotal_cop": sub_r,
+                            "iva_cop": iva_total_r, "total_cop": sub_r + iva_total_r})
+    principal_total = subtotal + iva
+    subtotal += sum(r["subtotal_cop"] for r in referencias)
+    iva += sum(r["iva_cop"] for r in referencias)
+    producto += sum(r["subtotal_cop"] for r in referencias)
     total = subtotal + iva
-    return {
-        "producto_cop": _redondear(lineas["producto"] * f.cantidad),
+    totales = {
+        "producto_cop": producto,
         "subtotal_cop": subtotal,
         "iva_cop": iva,
         "total_cop": total,
@@ -613,6 +747,10 @@ def _calcular_lineas(f: FormularioPropuesta) -> dict:
         "unitario_usd": _redondear(unidad / f.trm * 100) / 100 if f.trm else None,
         "total_usd": _redondear(total / f.trm * 100) / 100 if f.trm else None,
     }
+    if referencias:
+        totales["principal_total_cop"] = principal_total
+        totales["referencias"] = referencias
+    return totales
 
 
 def _redondear(valor: float) -> int:
@@ -762,13 +900,30 @@ def rango_de_cantidad(formulario: dict) -> tuple[float, float]:
     return desde, escalones[-1]["cantidad"] * FACTOR_ULTIMO_ESCALON
 
 
-def con_cantidad(datos: dict, cantidad: float) -> dict:
+def rango_de_referencia(referencia: dict) -> tuple[float, float]:
+    """Lo que el comprador puede pedir de una referencia extra sin preguntar: de lo
+    cotizado al doble, como una propuesta de un solo escalón."""
+    base = referencia.get("cantidad_cotizada") or referencia.get("cantidad")
+    return base, base * FACTOR_ULTIMO_ESCALON
+
+
+def con_cantidad(datos: dict, cantidad: float, cantidades: Optional[dict] = None) -> dict:
     """La propuesta con otra cantidad: precio del escalón que le toca, totales y
-    empaque de nuevo. Conserva las condiciones, la vigencia y la TRM con que se
-    envió: cambiar la cantidad no es una propuesta nueva."""
+    empaque de nuevo. `cantidades` cambia las de las referencias extra
+    ({ref_id: cantidad}). Conserva las condiciones, la vigencia y la TRM con que
+    se envió: cambiar la cantidad no es una propuesta nueva."""
     formulario = dict(datos["formulario"])
     formulario["escalones"] = escalones_de(formulario)
     formulario["cantidad"] = cantidad
+    if cantidades:
+        referencias = []
+        for r in formulario.get("referencias") or []:
+            r = dict(r)
+            if r["ref_id"] in cantidades and not r.get("no_la_trabajo"):
+                r["cantidad_cotizada"] = r.get("cantidad_cotizada") or r.get("cantidad")
+                r["cantidad"] = cantidades[r["ref_id"]]
+            referencias.append(r)
+        formulario["referencias"] = referencias
     f = FormularioPropuesta(**formulario)
     return {**datos, "formulario": _guardable(f), "totales": calcular(f), "empaque": calcular_empaque(f)}
 

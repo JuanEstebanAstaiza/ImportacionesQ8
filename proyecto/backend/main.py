@@ -17,6 +17,7 @@ from routers.entrada import router as entrada_router
 from routers.importadores import router as importadores_router
 from routers.cotizaciones import router as cotizaciones_router, propuestas_router
 from routers.ordenes import router as ordenes_router
+from routers.juntar_operaciones import router as juntar_operaciones_router
 from routers.comisiones import router as comisiones_router
 from routers.pagos import router as pagos_router, creditos_router
 from routers.usuarios import router as usuarios_router, asesores_router, cotizantes_router
@@ -346,6 +347,7 @@ app.include_router(entrada_router)
 app.include_router(importadores_router)
 app.include_router(cotizaciones_router)
 app.include_router(propuestas_router)
+app.include_router(juntar_operaciones_router)  # antes de ordenes: «/ordenes/juntar» no es un {orden_id}
 app.include_router(ordenes_router)
 app.include_router(comisiones_router)
 app.include_router(pagos_router)

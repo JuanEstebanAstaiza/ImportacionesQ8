@@ -26,6 +26,7 @@ import { AppHeader, USER } from "@shared/layout/AppHeader";
 import { formatFechaColombia } from "@/utils/format";
 import { inferLifecycleStageIndex, buildLifecycleTimeline } from "@apps/importaciones/features/ordenes/constants";
 import { useConfirmarPropuesta } from "@apps/importaciones/features/propuestas/useConfirmarPropuesta";
+import { ListaReferencias } from "@apps/importaciones/features/quotes/ListaReferencias";
 import { diasHabiles, usePlatformConfig } from "@/hooks/usePlatformConfig";
 import type { ChatConv } from "@/types/chat";
 import type { Order } from "@/types/order";
@@ -258,6 +259,7 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
               </Card>
               <Card padding="md"><h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><Receipt className="w-4 h-4 text-primary dark:text-accent"/>Información comercial</h3>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-3">{[["Cantidad",textoCantidadPedida(quote)],["Precio objetivo",quote.targetPrice],["Dónde lo recibes",quote.receivePlace||"—"],["Notas",quote.notes||"—"]].map(([k,v])=><div key={k}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-medium mt-0.5">{v}</p></div>)}</div>
+                <ListaReferencias referencias={quote.referenciasExtra} primera={`${quote.product} · ${textoCantidadPedida(quote)}`} className="mt-4"/>
               </Card>
               <Card padding="md">
                 <div className="flex flex-col gap-2 mb-3 sm:flex-row sm:items-center sm:justify-between">

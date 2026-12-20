@@ -6,7 +6,7 @@ from .propuesta import Propuesta, EstadoPropuesta, PreguntaPropuesta
 from .aclaracion_cotizacion import AclaracionCotizacion
 from .orden import (
     Orden, HistorialEstadosOrden, DocumentoOrden, EstadoOrden, TipoDocumentoOrden,
-    ComprobantePagoOrden, HitoPagoOrden, SoporteEtapaOrden, FacturaOrden, FotoOrden,
+    ComprobantePagoOrden, HitoPagoOrden, SoporteEtapaOrden, FacturaOrden, FotoOrden, UnionOperacion,
 )
 from .comision import CambioConfigComision, ComisionOrden, FraccionComision, ObjecionComision, EventoComision
 from .pago import Pago, EstadoPago

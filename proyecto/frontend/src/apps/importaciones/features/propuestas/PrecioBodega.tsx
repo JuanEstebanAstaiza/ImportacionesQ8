@@ -5,6 +5,7 @@ import { clsx } from "clsx";
 import {
   conceptosFuera, conIva, desglose, llegaATuBodega, numeroCorto, pesos, puestoEn, textoDias, type DatosPropuesta,
 } from "./calculo";
+import { LineasReferencias, tieneReferencias } from "./LineasReferencias";
 
 /**
  * El precio por unidad puesto en la bodega del comprador: lo primero y lo más
@@ -15,6 +16,8 @@ export function PrecioEnBodega({ datos, tamano = "md", conDias = true }: {
   datos: DatosPropuesta; tamano?: "md" | "lg"; conDias?: boolean;
 }) {
   const t = datos.totales;
+  // Varias referencias: el precio por unidad no dice nada; manda el total, y debajo una línea por referencia.
+  const varias = tieneReferencias(datos);
   return (
     <div>
       {llegaATuBodega(datos)
@@ -25,16 +28,26 @@ export function PrecioEnBodega({ datos, tamano = "md", conDias = true }: {
           </p>
         )}
       <p className={clsx("mt-0.5 font-bold tracking-tight", tamano === "lg" ? "text-4xl" : "text-2xl")}>
-        {pesos(t.unitario_cop)} <span className="text-base font-semibold text-muted-foreground">c/u</span>
+        {varias
+          ? <>{pesos(t.total_cop)} <span className="text-base font-semibold text-muted-foreground">total</span></>
+          : <>{pesos(t.unitario_cop)} <span className="text-base font-semibold text-muted-foreground">c/u</span></>}
       </p>
       <p className={clsx("text-xs", conIva(datos) ? "text-muted-foreground" : "font-semibold text-yellow-800 dark:text-yellow-200")}>
         {conIva(datos) ? "IVA incluido" : "Sin IVA"}
       </p>
-      <dl className="mt-2 space-y-1 text-sm">
-        <div className="flex justify-between gap-3">
-          <dt className="text-muted-foreground">Total {numeroCorto(datos.formulario.cantidad, 2)} u</dt>
-          <dd className="font-semibold">{pesos(t.total_cop)}</dd>
+      {varias && (
+        <div className="mt-2">
+          <p className="mb-1.5 text-xs text-muted-foreground">{(datos.formulario.referencias?.length ?? 0) + 1} referencias · una operación</p>
+          <LineasReferencias datos={datos} conMotivo={tamano === "lg"} />
         </div>
+      )}
+      <dl className="mt-2 space-y-1 text-sm">
+        {!varias && (
+          <div className="flex justify-between gap-3">
+            <dt className="text-muted-foreground">Total {numeroCorto(datos.formulario.cantidad, 2)} u</dt>
+            <dd className="font-semibold">{pesos(t.total_cop)}</dd>
+          </div>
+        )}
         {conDias && (
           <div className="flex justify-between gap-3">
             <dt className="text-muted-foreground">Llega{llegaATuBodega(datos) ? "" : ` a ${datos.formulario.bodega_ciudad}`}</dt>

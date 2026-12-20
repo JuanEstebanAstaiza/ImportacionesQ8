@@ -6,6 +6,7 @@ import {
   formaPago, incluyeYNo, pagosDe, pesos, textoTiempo, fechaCorta, resumenEmpaque,
   resumenEntrega, textoRegistros, estaVencida, DOCUMENTOS_AL_CLIENTE,
 } from "./calculo";
+import { sinCotizar } from "./LineasReferencias";
 import { NotaPrecio } from "./PrecioBodega";
 import { valoracionDe } from "./TarjetaPropuesta";
 import type { DatosPropuesta } from "./calculo";
@@ -176,6 +177,16 @@ function filasPrincipales(mejores: ReturnType<typeof mejoresDe>, cantidad: numbe
       alerta: (d) => d !== null && !conIva(d),
     },
     {
+      titulo: "Referencias",
+      valor: (_p, d) => {
+        const refs = d?.formulario.referencias;
+        if (!refs?.length) return RAYA;
+        const fuera = sinCotizar(d);
+        return fuera ? `${refs.length + 1 - refs.filter((r) => r.no_la_trabajo).length} de ${refs.length + 1} · sin ${fuera}` : `Las ${refs.length + 1}`;
+      },
+      alerta: (d) => Boolean(sinCotizar(d)),
+    },
+    {
       titulo: "Llega a tu bodega", mejor: mejores.dias, etiqueta: "Primero",
       valor: (p, d) => (d ? <>{textoDias(d.formulario)}{!llegaATuBodega(d) && <small className="block">a {d.formulario.bodega_ciudad}</small>}</> : p.tiempo_estimado_entrega || RAYA),
     },
@@ -231,7 +242,7 @@ export function ComparadorPropuestas({ propuestas, accion }: {
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60">
-            {filasPrincipales(mejores, cantidad).map(({ titulo, valor, mejor, etiqueta, alerta }) => (
+            {filasPrincipales(mejores, cantidad).filter((fila) => fila.titulo !== "Referencias" || columnas.some(({ datos }) => datos?.formulario.referencias?.length)).map(({ titulo, valor, mejor, etiqueta, alerta }) => (
               <tr key={titulo}>
                 <th scope="row" className={celdaTitulo}>{titulo}</th>
                 {columnas.map(({ propuesta, datos }) => {

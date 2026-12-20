@@ -72,6 +72,34 @@ export interface Empaque {
   m3_por_caja: number;
   m3_total: number;
   peso_total_kg: number | null;
+  /** Con varias referencias: el empaque de cada referencia extra (el total ya las suma). */
+  referencias?: Array<Omit<Empaque, "referencias"> & { ref_id: string }>;
+}
+
+/**
+ * Una referencia extra de la solicitud en la propuesta (bloque 1, punto 7): su
+ * cantidad, su precio por unidad sin IVA puesto en la bodega y su empaque, o
+ * «No la trabajo» con el motivo. La primera referencia es la de `lineas`.
+ */
+export interface ReferenciaPropuesta extends Omit<CamposEmpaque, "pide_minimo" | "cantidad_minima"> {
+  ref_id: string;
+  nombre?: string | null;
+  no_la_trabajo?: boolean;
+  motivo?: string | null;
+  cantidad?: number | null;
+  /** La que cotizó la importadora, si el comprador cambió `cantidad`. */
+  cantidad_cotizada?: number | null;
+  precio_unidad?: number | null;
+}
+
+export interface TotalReferencia {
+  ref_id: string;
+  cantidad: number;
+  unitario_sin_iva_cop: number;
+  unitario_cop: number;
+  subtotal_cop: number;
+  iva_cop: number;
+  total_cop: number;
 }
 
 export type LineaPrecio = "producto" | "flete_internacional" | "aranceles" | "transporte_bodega" | "servicio";
@@ -123,6 +151,10 @@ export interface FormularioPropuesta extends CamposEmpaque {
   cantidad: number;
   /** Vacío: un solo precio. Con escalones, el primero es el de `lineas`. */
   escalones?: EscalonPropuesta[];
+  /** Las referencias extra de la solicitud. */
+  referencias?: ReferenciaPropuesta[];
+  /** El nombre de la primera referencia; lo pone el servidor cuando hay varias. */
+  nombre_principal?: string | null;
   iva_pct: IvaPct;
   lineas: LineasPrecio;
   incluye: ConceptoIncluido[];
@@ -174,6 +206,9 @@ export interface TotalesPropuestaLeidos {
   /** Solo para referencia: los calcula el servidor con la TRM del día. */
   unitario_usd?: number | null;
   total_usd?: number | null;
+  /** Con varias referencias: el total de la primera y el de cada referencia cotizada. */
+  principal_total_cop?: number;
+  referencias?: TotalReferencia[];
 }
 
 /** Lo que el backend guarda en `condiciones_adicionales` (schema "propuesta-v2"). */
@@ -187,6 +222,8 @@ export interface DatosPropuesta {
   variacion_maxima_pct: number;
   /** La cantidad que eligió el comprador, si la cambió (la importadora la confirma). */
   cantidad_del_comprador?: number | null;
+  /** Lo que cambió el comprador en las referencias extra ({ref_id: cantidad}). */
+  cantidades_del_comprador?: Record<string, number> | null;
 }
 
 export const FORMAS_PAGO: Record<string, string> = {
@@ -316,26 +353,68 @@ export function resumenEmpaque(d: DatosPropuesta): { total: string; caja: string
   const f = d.formulario;
   return {
     total: textoEmpaque(d.empaque),
-    caja: textoCaja(f, d.empaque),
+    // Con varias referencias cada una trae su caja: la descripción de una sola confundiría.
+    caja: d.empaque.referencias?.length ? "Suma de las cajas de cada referencia cotizada" : textoCaja(f, d.empaque),
     minimo: f.pide_minimo && f.cantidad_minima ? `${numeroCorto(f.cantidad_minima)} unidades` : null,
   };
 }
 
-/** El precio se cierra por unidad y el total es ese precio por la cantidad. Igual que `_calcular_lineas` del backend. */
-export function calcular(f: Pick<FormularioPropuesta, "lineas" | "incluye" | "iva_pct" | "cantidad">): TotalesPropuestaLeidos {
+/** Una referencia extra entra en el total: la trabaja y tiene cantidad y precio. */
+export function referenciaCotizada(r: ReferenciaPropuesta): r is ReferenciaPropuesta & { cantidad: number; precio_unidad: number } {
+  return !r.no_la_trabajo && Boolean(r.cantidad) && Boolean(r.precio_unidad);
+}
+
+/** El precio se cierra por unidad y el total es ese precio por la cantidad; con
+ *  varias referencias, la suma de todas. Igual que `_calcular_lineas` del backend. */
+export function calcular(f: Pick<FormularioPropuesta, "lineas" | "incluye" | "iva_pct" | "cantidad"> & { referencias?: ReferenciaPropuesta[] }): TotalesPropuestaLeidos {
   const base = LINEAS_PRECIO.reduce((suma, { clave, concepto }) =>
     suma + (concepto && !f.incluye.includes(concepto) ? 0 : f.lineas[clave] ?? 0), 0);
-  const ivaUnidad = f.incluye.includes("iva") ? Math.round((base * f.iva_pct) / 100) : 0;
+  const ivaDe = (precio: number) => (f.incluye.includes("iva") ? Math.round((precio * f.iva_pct) / 100) : 0);
+  const ivaUnidad = ivaDe(base);
   const subtotal = Math.round(base * f.cantidad);
   const iva = Math.round(ivaUnidad * f.cantidad);
+  const referencias: TotalReferencia[] = (f.referencias ?? []).filter(referenciaCotizada).map((r) => {
+    const sub = Math.round(r.precio_unidad * r.cantidad);
+    const ivaR = Math.round(ivaDe(r.precio_unidad) * r.cantidad);
+    return { ref_id: r.ref_id, cantidad: r.cantidad, unitario_sin_iva_cop: r.precio_unidad,
+      unitario_cop: r.precio_unidad + ivaDe(r.precio_unidad), subtotal_cop: sub, iva_cop: ivaR, total_cop: sub + ivaR };
+  });
+  const subtotalTodo = subtotal + referencias.reduce((s, r) => s + r.subtotal_cop, 0);
+  const ivaTodo = iva + referencias.reduce((s, r) => s + r.iva_cop, 0);
   return {
-    subtotal_cop: subtotal,
-    iva_cop: iva,
-    total_cop: subtotal + iva,
+    subtotal_cop: subtotalTodo,
+    iva_cop: ivaTodo,
+    total_cop: subtotalTodo + ivaTodo,
     unitario_sin_iva_cop: base,
     iva_unitario_cop: ivaUnidad,
     unitario_cop: base + ivaUnidad,
+    ...(referencias.length ? { principal_total_cop: subtotal + iva, referencias } : {}),
   };
+}
+
+/** El empaque de todo el pedido: el de la primera referencia más el de cada
+ *  referencia cotizada. Igual que `calcular_empaque` del backend. */
+export function empaqueDelPedido(f: CamposEmpaque & { cantidad: number; referencias?: ReferenciaPropuesta[] }): Empaque | null {
+  const principal = calcularEmpaque(f);
+  const cotizadas = (f.referencias ?? []).filter(referenciaCotizada);
+  if (!principal || !cotizadas.length) return principal;
+  const total: Empaque = { ...principal, referencias: [] };
+  for (const r of cotizadas) {
+    const e = calcularEmpaque({ ...r, cantidad: r.cantidad });
+    if (!e) return null;
+    total.referencias!.push({ ref_id: r.ref_id, ...e });
+    total.cajas += e.cajas;
+    total.m3_total = Math.round((total.m3_total + e.m3_total) * 100) / 100;
+    total.peso_total_kg = total.peso_total_kg != null && e.peso_total_kg != null
+      ? Math.round((total.peso_total_kg + e.peso_total_kg) * 10) / 10 : null;
+  }
+  return total;
+}
+
+/** Lo que el comprador puede pedir de una referencia extra sin preguntar. Igual que `rango_de_referencia`. */
+export function rangoDeReferencia(r: ReferenciaPropuesta): { desde: number; hasta: number } | null {
+  const base = r.cantidad_cotizada ?? r.cantidad;
+  return base ? { desde: base, hasta: base * FACTOR_ULTIMO_ESCALON } : null;
 }
 
 // ── Escalones de cantidad ─────────────────────────────────────────────────────
@@ -377,17 +456,20 @@ export function rangoDeCantidad(f: FormularioPropuestaLeido): { desde: number; h
   return { desde: Math.max(escalones[0].cantidad, minimo), hasta: escalones[escalones.length - 1].cantidad * FACTOR_ULTIMO_ESCALON };
 }
 
-/** La propuesta con otra cantidad, como la recalcula el servidor (`con_cantidad`). */
-export function conCantidad(d: DatosPropuesta, cantidad: number): DatosPropuesta {
+/** La propuesta con otra cantidad (y otras cantidades de las referencias extra),
+ *  como la recalcula el servidor (`con_cantidad`). */
+export function conCantidad(d: DatosPropuesta, cantidad: number, cantidades?: Record<string, number>): DatosPropuesta {
   const f = d.formulario;
   const escalon = escalonPara(escalonesDe(f), cantidad);
   if (!escalon || !f.incluye) return d;
-  const formulario = { ...f, cantidad, lineas: escalon.lineas };
+  const referencias = f.referencias?.map((r) => (cantidades?.[r.ref_id] != null && !r.no_la_trabajo
+    ? { ...r, cantidad_cotizada: r.cantidad_cotizada ?? r.cantidad, cantidad: cantidades[r.ref_id] } : r));
+  const formulario = { ...f, cantidad, lineas: escalon.lineas, referencias };
   return {
     ...d,
     formulario,
-    totales: calcular({ lineas: escalon.lineas, incluye: f.incluye, iva_pct: f.iva_pct, cantidad }),
-    empaque: calcularEmpaque(formulario),
+    totales: calcular({ lineas: escalon.lineas, incluye: f.incluye, iva_pct: f.iva_pct, cantidad, referencias }),
+    empaque: empaqueDelPedido(formulario),
   };
 }
 
@@ -496,7 +578,10 @@ export function mejoresDe(propuestas: Array<{ id: string; datos: DatosPropuesta 
     const ganadoras = conValor.filter((x) => x.v === minimo);
     return new Set(conValor.length > 1 && ganadoras.length < conValor.length ? ganadoras.map((x) => x.id) : []);
   };
-  const mismaCantidad = new Set(comparables.map((p) => p.datos.formulario.cantidad)).size === 1;
+  // El total solo se compara si cotizan lo mismo: la misma cantidad y las mismas referencias.
+  const loQueCotiza = (d: DatosPropuesta) => [d.formulario.cantidad,
+    ...(d.formulario.referencias ?? []).map((r) => (referenciaCotizada(r) ? `${r.ref_id}:${r.cantidad}` : `${r.ref_id}:no`))].join("|");
+  const mismaCantidad = new Set(comparables.map((p) => loQueCotiza(p.datos))).size === 1;
   return {
     precio: menores((d) => d.totales.unitario_cop),
     total: mismaCantidad ? menores((d) => d.totales.total_cop) : new Set(),
@@ -512,7 +597,7 @@ export function vistaPrevia(f: FormularioPropuesta, condiciones: CondicionesProp
     schema: "propuesta-v2",
     formulario: { ...f, entrega_modo: f.incluye.includes("entrega") ? "incluida" : "cliente", hitos_pago: hitos },
     totales: calcular(f),
-    empaque: calcularEmpaque(f),
+    empaque: empaqueDelPedido(f),
     condiciones,
     vigencia_hasta: sumarDias(condiciones.vigencia_dias),
     variacion_maxima_pct: VARIACION_MAXIMA_PCT,

@@ -1,5 +1,6 @@
 import { apiRequest, getStoredToken, resolveApiUrl } from "@/services/api-client";
 import type { CondicionesPropuesta, FormularioPropuesta } from "@apps/importaciones/features/propuestas/calculo";
+import type { ReferenciaExtra } from "@/types/quote";
 
 /** Sello otorgado por la plataforma, tal como llega en el catálogo. */
 export interface BackendCertificacionOtorgada {
@@ -94,6 +95,7 @@ export interface BackendCotizacion {
   modo_cantidad?: "exacta" | "aprox" | "presupuesto";
   presupuesto_min_cop?: number | null;
   presupuesto_max_cop?: number | null;
+  referencias_extra?: ReferenciaExtra[];
   precio_objetivo_usd: number | null;
   precio_objetivo_moneda?: string | null;
   moneda_precio_objetivo?: string | null;
@@ -223,6 +225,7 @@ export interface CreateCotizacionPayload {
   modo_cantidad?: "exacta" | "aprox" | "presupuesto";
   presupuesto_min_cop?: number | null;
   presupuesto_max_cop?: number | null;
+  referencias_extra?: ReferenciaExtra[];
   precio_objetivo_usd?: number;
   precio_objetivo_moneda?: string;
   moneda_precio_objetivo?: string;
@@ -487,6 +490,8 @@ export interface PreAceptarPropuestaPayload {
   cuenta_id?: string;
   /** Solo el comprador: cuántas unidades quiere. */
   cantidad?: number;
+  /** Solo el comprador, con varias referencias: la cantidad de cada referencia extra. */
+  cantidades?: Record<string, number>;
 }
 
 export interface StartNegotiationPayload {
@@ -721,6 +726,8 @@ export interface BackendOrder {
   cerrada_en?: string | null;
   /** Quién la cerró; solo del lado de la empresa. */
   cerrada_por?: string | null;
+  /** Juntar operaciones: esta pasó a otra y quedó cancelada. */
+  unida_a_orden_id?: string | null;
   historial_estados: BackendEstadoOrdenItem[];
   documentos_adjuntos: BackendDocumentoOrdenItem[];
 }
@@ -1034,7 +1041,7 @@ export const businessService = {
     return apiRequest<BackendCotizacion>(`/cotizaciones/${id}/cerrar-sin-elegir`, { method: "POST", body: { motivo, detalle: detalle || null } });
   },
 
-  resubmitQuote(id: string, payload: { nombre_producto: string; descripcion_cliente: string; cantidad_minima: number | null; modo_cantidad?: "exacta" | "aprox" | "presupuesto"; presupuesto_min_cop?: number | null; presupuesto_max_cop?: number | null; ciudad_entrega: string; fotos_producto: string[]; link_referencia?: string; no_puede_cambiar?: string; tiene_proveedor: boolean; cotizacion_proveedor_archivo_id?: string; lugar_recepcion: string; medidas?: string; color?: string; fecha_requerida?: string | null }): Promise<BackendCotizacion> {
+  resubmitQuote(id: string, payload: { nombre_producto: string; descripcion_cliente: string; cantidad_minima: number | null; modo_cantidad?: "exacta" | "aprox" | "presupuesto"; presupuesto_min_cop?: number | null; presupuesto_max_cop?: number | null; referencias_extra?: ReferenciaExtra[]; ciudad_entrega: string; fotos_producto: string[]; link_referencia?: string; no_puede_cambiar?: string; tiene_proveedor: boolean; cotizacion_proveedor_archivo_id?: string; lugar_recepcion: string; medidas?: string; color?: string; fecha_requerida?: string | null }): Promise<BackendCotizacion> {
     return apiRequest<BackendCotizacion>(`/cotizaciones/${id}/reenviar`, { method: "PUT", body: payload });
   },
 
@@ -1474,7 +1481,7 @@ export const businessService = {
   preAcceptProposal(
     propuestaId: string,
     aceptar: boolean,
-    extra?: { motivo_eleccion?: MotivoEleccion; motivo_detalle?: string; cuenta_id?: string; cantidad?: number },
+    extra?: { motivo_eleccion?: MotivoEleccion; motivo_detalle?: string; cuenta_id?: string; cantidad?: number; cantidades?: Record<string, number> },
   ): Promise<BackendPropuesta> {
     return apiRequest<BackendPropuesta>(`/propuestas/${propuestaId}/pre-aceptar`, {
       method: "POST",

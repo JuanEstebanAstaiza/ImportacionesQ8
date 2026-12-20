@@ -3,6 +3,7 @@ import { CheckCircle2, MessageSquareQuote, RefreshCw } from "lucide-react";
 import type { BackendPropuesta } from "@/services/business.service";
 import { Button } from "@shared/ui/design-system";
 import { estaVencida, leerPropuesta, rangoDeCantidad } from "./calculo";
+import { sinCotizar } from "./LineasReferencias";
 import type { useEleccionPropuesta } from "./useEleccionPropuesta";
 
 /**
@@ -10,7 +11,7 @@ import type { useEleccionPropuesta } from "./useEleccionPropuesta";
  * elección o, si venció, pedir que la actualicen. El mismo en la lista, el
  * detalle y el comparador.
  */
-export function BotonEleccion({ propuesta: p, empresa, hermanas, eleccion, texto, cantidad, size, className }: {
+export function BotonEleccion({ propuesta: p, empresa, hermanas, eleccion, texto, cantidad, cantidades, size, className }: {
   propuesta: BackendPropuesta;
   empresa: string;
   /** Todas las propuestas de la solicitud. */
@@ -19,6 +20,8 @@ export function BotonEleccion({ propuesta: p, empresa, hermanas, eleccion, texto
   texto?: string;
   /** La cantidad que eligió el comprador en el detalle, si la cambió. */
   cantidad?: number | null;
+  /** Las que cambió de las referencias extra ({ref_id: cantidad}). */
+  cantidades?: Record<string, number> | null;
   size?: "sm";
   className?: string;
 }) {
@@ -50,8 +53,8 @@ export function BotonEleccion({ propuesta: p, empresa, hermanas, eleccion, texto
   }
   return (
     <Button variant="primary" {...comun} loading={eleccion.guardando} icon={size ? undefined : <CheckCircle2 className="h-4 w-4" />}
-      onClick={() => { void eleccion.elegir(p, empresa, otras.some((x) => x.estado === "pendiente"), otra ?? undefined); }}>
-      {texto ?? (otra ? `Elegir ${otra.toLocaleString("es-CO")} unidades` : "Elegir esta propuesta")}
+      onClick={() => { void eleccion.elegir(p, empresa, otras.some((x) => x.estado === "pendiente"), otra ?? undefined, cantidades ?? undefined); }}>
+      {texto ?? (otra ? `Elegir ${otra.toLocaleString("es-CO")} unidades` : sinCotizar(datos) ? `Elegir sin ${sinCotizar(datos)}` : "Elegir esta propuesta")}
     </Button>
   );
 }

@@ -11,7 +11,7 @@ from uuid import UUID
 
 import config
 from schemas.cotizacion import (
-    MENSAJE_SIN_REFERENCIA, validar_cantidad, CotizacionCreate, CotizacionResponse, PropuestaCreate, PropuestaResponse,
+    MENSAJE_SIN_REFERENCIA, MENSAJE_REFERENCIAS_PRESUPUESTO, validar_cantidad, validar_referencias, CotizacionCreate, CotizacionResponse, PropuestaCreate, PropuestaResponse,
     PropuestaAceptadaRequest, PreaceptarPropuestaRequest, ImportadorPendienteResponse, MatchingStatusResponse,
     RechazoCotizacionRequest,
     NoConfirmarPropuestaRequest,
@@ -886,6 +886,10 @@ async def crear_cotizacion(
     from models.usuario import Usuario
 
     user_id_str = str(UUID(current_user["user_id"]))  # Convertir a string para SQLite
+    try:
+        referencias_extra = cotizacion_data.referencias_limpias()
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
 
     solicitante_query = db.query(Usuario).filter(Usuario.id == user_id_str)
     if cotizacion_data.modalidad == "abierta":
@@ -1101,6 +1105,7 @@ async def crear_cotizacion(
         modo_cantidad=cotizacion_data.modo_cantidad,
         presupuesto_min_cop=cotizacion_data.presupuesto_min_cop,
         presupuesto_max_cop=cotizacion_data.presupuesto_max_cop,
+        referencias_extra=referencias_extra,
         precio_objetivo_usd=cotizacion_data.precio_objetivo_usd,
         moneda_precio_objetivo=(cotizacion_data.precio_objetivo_moneda or "USD").upper(),
         incoterm=(cotizacion_data.incoterm or "DDP").upper(),
@@ -1367,6 +1372,11 @@ def reenviar_cotizacion(
         cantidad, desde, hasta = validar_cantidad(
             datos.modo_cantidad, datos.cantidad_minima, cotizacion.unidad_cantidad,
             datos.presupuesto_min_cop, datos.presupuesto_max_cop)
+        referencias_extra = (
+            validar_referencias(datos.referencias_extra, datos.modo_cantidad, cotizacion.unidad_cantidad)
+            if datos.referencias_extra is not None else cotizacion.referencias_extra)
+        if referencias_extra and datos.modo_cantidad == "presupuesto":
+            raise ValueError(MENSAJE_REFERENCIAS_PRESUPUESTO)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
     _validar_adjunto_proveedor(db, datos.cotizacion_proveedor_archivo_id, cotizacion.solicitante_id)
@@ -1386,6 +1396,7 @@ def reenviar_cotizacion(
     cotizacion.cantidad_minima = cantidad
     cotizacion.modo_cantidad = datos.modo_cantidad
     cotizacion.presupuesto_min_cop, cotizacion.presupuesto_max_cop = desde, hasta
+    cotizacion.referencias_extra = referencias_extra or None
     cotizacion.fotos_producto = datos.fotos_producto or None
     cotizacion.foto_producto = datos.fotos_producto[0] if datos.fotos_producto else None
     cotizacion.campos_personalizados_valores = _con_ciudad_entrega(cotizacion.campos_personalizados_valores, datos.ciudad_entrega)
@@ -1538,6 +1549,7 @@ def _con_ciudad_entrega(valores: Optional[dict], ciudad: Optional[str]) -> Optio
 
 def _campos_propuesta(
     db: Session, propuesta: PropuestaCreate, importador_id: str, *, para_enviar: bool = True,
+    cotizacion: Optional[Cotizacion] = None,
 ) -> dict:
     """Precio, tiempo, incoterm y condiciones de la propuesta. Con el formulario
     nuevo los calcula el servidor (services/formulario_propuesta.py). Un borrador
@@ -1549,9 +1561,12 @@ def _campos_propuesta(
     if propuesta.formulario is not None:
         from services.formulario_propuesta import (
             CondicionesPropuestaIncompletas, armar, exigir_completa, revisar_archivos_y_contacto,
+            revisar_referencias,
         )
 
         try:
+            revisar_referencias(propuesta.formulario, cotizacion.referencias_extra if cotizacion else None,
+                                para_enviar, cotizacion.nombre_producto if cotizacion else None)
             if para_enviar:
                 exigir_completa(propuesta.formulario)
             revisar_archivos_y_contacto(db, propuesta.formulario, importador_id)
@@ -1763,7 +1778,7 @@ async def enviar_propuesta(
         id=str(uuid4()),  # Convertir a string para SQLite
         cotizacion_id=cotizacion_id_str,
         importador_id=importador_id_str,
-        **_campos_propuesta(db, propuesta, importador_id_str),
+        **_campos_propuesta(db, propuesta, importador_id_str, cotizacion=cotizacion),
         estado=EstadoPropuesta.pendiente,
         creado_por_usuario_id=user_id_str,
         enviada_por_usuario_id=user_id_str,
@@ -1883,7 +1898,7 @@ async def crear_borrador_propuesta(
         id=str(uuid4()),
         cotizacion_id=cotizacion_id_str,
         importador_id=importador_id_str,
-        **_campos_propuesta(db, propuesta, importador_id_str, para_enviar=False),
+        **_campos_propuesta(db, propuesta, importador_id_str, para_enviar=False, cotizacion=cotizacion),
         estado=EstadoPropuesta.borrador,
         creado_por_usuario_id=user_id_str
     )
@@ -1937,6 +1952,7 @@ async def editar_propuesta(
     campos = _campos_propuesta(
         db, propuesta, propuesta_db.importador_id,
         para_enviar=propuesta_db.estado != EstadoPropuesta.borrador.value,
+        cotizacion=propuesta_db.cotizacion,
     )
     version_anterior = None
     if propuesta_db.estado == EstadoPropuesta.pendiente.value:
@@ -2013,8 +2029,8 @@ def _cantidades(cantidad: float) -> str:
     return f"{cantidad:,.0f}".replace(",", ".") if float(cantidad).is_integer() else f"{cantidad:g}"
 
 
-def _cambiar_cantidad(db: Session, propuesta: Propuesta, cotizacion: Cotizacion, cantidad: float,
-                      usuario: dict) -> None:
+def _cambiar_cantidad(db: Session, propuesta: Propuesta, cotizacion: Cotizacion, cantidad: Optional[float],
+                      usuario: dict, cantidades: Optional[dict] = None) -> None:
     """El comprador elige otra cantidad: la propuesta pasa a una versión nueva con el
     precio del escalón que le toca. Lo de la operación (anticipo, comisión, etapas,
     empaque) sale de esa versión."""
@@ -2024,19 +2040,32 @@ def _cambiar_cantidad(db: Session, propuesta: Propuesta, cotizacion: Cotizacion,
     datos = fp.leer(propuesta.condiciones_adicionales)
     if not datos or not (datos.get("formulario") or {}).get("lineas"):
         raise HTTPException(status_code=409, detail="Esta propuesta no permite cambiar la cantidad.")
-    if not float(cantidad).is_integer():
+    formulario = datos["formulario"]
+    cantidad = formulario.get("cantidad") if cantidad is None else cantidad
+    referencias = {r["ref_id"]: r for r in formulario.get("referencias") or [] if not r.get("no_la_trabajo")}
+    cambios = {k: v for k, v in (cantidades or {}).items() if v != (referencias.get(k) or {}).get("cantidad")}
+    if any(not float(c).is_integer() for c in [cantidad, *cambios.values()]):
         raise HTTPException(status_code=422, detail="La cantidad en unidades debe ser un número entero.")
-    if cantidad == datos["formulario"].get("cantidad"):
+    if cantidad == formulario.get("cantidad") and not cambios:
         return
-    desde, hasta = fp.rango_de_cantidad(datos["formulario"])
+    desde, hasta = fp.rango_de_cantidad(formulario)
     if not desde <= cantidad <= hasta:
         raise HTTPException(
             status_code=409,
             detail=f"Esta propuesta va de {_cantidades(desde)} a {_cantidades(hasta)} unidades. Pide el precio para {_cantidades(cantidad)}.",
         )
+    for ref_id, nueva in cambios.items():
+        if ref_id not in referencias:
+            raise HTTPException(status_code=422, detail=fp.MENSAJE_REF_FALTA)
+        r_desde, r_hasta = fp.rango_de_referencia(referencias[ref_id])
+        if not r_desde <= nueva <= r_hasta:
+            raise HTTPException(status_code=409, detail=fp.MENSAJE_REF_RANGO.format(
+                desde=_cantidades(r_desde), hasta=_cantidades(r_hasta)))
     anterior = _version_anterior(propuesta)
-    nuevos = fp.con_cantidad(datos, cantidad)
+    nuevos = fp.con_cantidad(datos, cantidad, cambios)
     nuevos["cantidad_del_comprador"] = cantidad
+    if cambios or datos.get("cantidades_del_comprador"):
+        nuevos["cantidades_del_comprador"] = {**(datos.get("cantidades_del_comprador") or {}), **cambios}
     propuesta.condiciones_adicionales = json.dumps(nuevos, ensure_ascii=False)
     propuesta.cantidad = cantidad
     if nuevos["totales"].get("total_usd"):
@@ -2764,13 +2793,14 @@ async def pre_aceptar_propuesta(
 
     from services.eventos import TiposEvento, evento_propuesta
 
-    if solicitud.cantidad is not None:
+    if solicitud.cantidad is not None or solicitud.cantidades:
         if lado != "solicitante" or not solicitud.aceptar:
             raise HTTPException(status_code=400, detail="La cantidad solo la elige el comprador al elegir la propuesta.")
-        if propuesta.preaceptada_por_solicitante and solicitud.cantidad != propuesta.cantidad:
+        if propuesta.preaceptada_por_solicitante and (
+                (solicitud.cantidad is not None and solicitud.cantidad != propuesta.cantidad) or solicitud.cantidades):
             raise HTTPException(status_code=409, detail="Retira tu elección para cambiar la cantidad.")
         if not propuesta.preaceptada_por_solicitante:
-            _cambiar_cantidad(db, propuesta, cotizacion, solicitud.cantidad, current_user)
+            _cambiar_cantidad(db, propuesta, cotizacion, solicitud.cantidad, current_user, solicitud.cantidades)
 
     if lado == "solicitante":
         era_elegida = propuesta.preaceptada_por_solicitante

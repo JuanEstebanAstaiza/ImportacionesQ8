@@ -53,6 +53,7 @@ Documentación **orientada al desarrollador frontend/fullstack** para conectar e
 | [[37-Videos-de-Zarpi]] | Videos por lugar, editables en el admin, con reproductor que carga al tocar |
 | [[38-Propuesta-en-Bodega]] | Formato único de propuesta: precio por unidad en la bodega del comprador, fotos reales y fotos del lote |
 | [[39-Cotizar-por-Presupuesto]] | Solicitud por presupuesto, propuesta con hasta 3 escalones y el comprador que elige la cantidad antes de la operación |
+| [[40-Varias-Referencias]] | Hasta 10 referencias en una solicitud, una línea por referencia o «No la trabajo», un solo total y una operación; juntar operaciones antes del anticipo |
 | [[29-Planes]] | Planes de acceso con pago manual: sección Planes del inicio, inscripción pública con comprobante, cupos y lista de espera, activación en Admin › Planes, saldo del plan y devolución a las 72 horas sin propuestas |
 | [[28-Pagos-Manuales-y-Modulos]] | Comprobantes de pago (tokens, suscripción, reto), 1 token por cotización, módulos (académico, registro, cobro) y carpetas por módulo |
 | `Zarpi.postman_collection.json` | Importar en Postman o Insomnia |

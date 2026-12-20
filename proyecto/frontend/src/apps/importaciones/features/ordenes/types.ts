@@ -1,3 +1,4 @@
+import type { DatosPropuesta } from "@apps/importaciones/features/propuestas/calculo";
 export interface OrderHistoryItem {estado:string;fecha:string;nota:string|null;/** Solo del lado de la empresa. */por?:string|null;}
 export interface OrderDocumentItem {name:string;date:string;status:string;url:string;type:string;por?:string|null;}
 export interface LifecycleDocItem {label:string;name:string;status:string;url:string|null;source:string;}
@@ -15,6 +16,10 @@ export interface Order {
   fotos?:BackendFotosOperacion|null;
   cerradaEn?:string|null;
   cerradaPor?:string|null;
+  /** Se juntó con otra operación (bloque 1, punto 7). */
+  unidaAOrdenId?:string|null;
   /** Cajas, volumen y mínimo del proveedor; null en las operaciones anteriores al 15 dic 2026. */
   empaque?:{total:string;caja:string;minimo:string|null}|null;
+  /** Con varias referencias (bloque 1, punto 7): la propuesta, para pintar una línea por referencia. */
+  conReferencias?:DatosPropuesta|null;
 }

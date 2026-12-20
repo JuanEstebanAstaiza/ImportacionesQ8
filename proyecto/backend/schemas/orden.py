@@ -147,6 +147,8 @@ class OrdenResponse(BaseModel):
     factura: Optional[FacturaOperacion] = None
     cerrada_en: Optional[datetime] = None
     cerrada_por: Optional[str] = None
+    # Juntar operaciones: esta pasó a otra operación (quedó cancelada).
+    unida_a_orden_id: Optional[str] = None
     historial_estados: List[EstadoOrdenItem]
     documentos_adjuntos: List[DocumentoOrdenItem]
 

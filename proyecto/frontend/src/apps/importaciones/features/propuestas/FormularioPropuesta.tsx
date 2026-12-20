@@ -40,6 +40,8 @@ import { GuiaPropuesta } from "./GuiaPropuesta";
 import { DesglosePrecio, PrecioEnBodega, QueIncluye } from "./PrecioBodega";
 import type { ReferenciaSolicitud } from "./ProductoOfrecido";
 import { SeccionEmpaque, empaqueInicial, leerEmpaque } from "./SeccionEmpaque";
+import { SeccionReferencias, leerReferencias, referenciasIniciales } from "./SeccionReferencias";
+import type { ReferenciaExtra } from "@/types/quote";
 import {
   SeccionEscalones, errorEscalones, escalonesIniciales, escalonesParaEnviar, filasDeEscalones, type Presupuesto,
 } from "./SeccionEscalones";
@@ -67,6 +69,8 @@ export interface CotizacionDePropuesta {
   presupuesto?: Presupuesto | null;
   /** Cantidad para la que el comprador pidió precio, fuera de los escalones. */
   cantidadPedida?: number | null;
+  /** Las otras referencias de la solicitud: cada una se cotiza o se marca «No la trabajo». */
+  referenciasExtra?: ReferenciaExtra[];
 }
 
 type Props = {
@@ -105,6 +109,8 @@ export function FormularioPropuesta({
   const [cantidad, setCantidad] = useState(() => numeroEnCampo(primero?.cantidad ?? previa?.cantidad ?? (cotizacion.cantidad > 0 ? cotizacion.cantidad : null)));
   const [lineas, setLineas] = useState(() => lineasIniciales(primero?.lineas ?? previa?.lineas));
   const [extras, setExtras] = useState(() => escalonesIniciales(previa));
+  const [otras, setOtras] = useState(() => referenciasIniciales(cotizacion.referenciasExtra, previa?.referencias));
+  const conReferencias = otras.length > 0;
   const [incluye, setIncluye] = useState<ConceptoIncluido[]>(previa?.incluye ?? TODO_INCLUIDO);
   const [iva, setIva] = useState<IvaPct>(previa?.iva_pct ?? 19);
   const [destino, setDestino] = useState(previa?.ciudad_destino ?? cotizacion.ciudad ?? "");
@@ -171,6 +177,7 @@ export function FormularioPropuesta({
   const nFlete = leerNumero(bodega.flete);
   const leidas = leerLineas(lineas, incluye);
   const { campos: camposEmpaque, falta: faltaEmpaque } = leerEmpaque(empaque);
+  const { referencias, falta: faltaReferencias } = leerReferencias(otras);
   const malEtapas = etapas ? errorEtapas(etapas, nAnticipo) : null;
 
   // Escalones: el primero es la cantidad y las líneas de arriba.
@@ -180,7 +187,7 @@ export function FormularioPropuesta({
   const pedida = cotizacion.cantidadPedida ?? null;
   const ultima = Math.max(...filas.map((f) => f.cantidad));
   // La que ve primero el comprador: la que pidió, la que cabe en su presupuesto o la primera.
-  const mostrada = malEscalones || !extras.length ? base.cantidad
+  const mostrada = malEscalones || !extras.length || conReferencias ? base.cantidad
     : pedida && pedida >= base.cantidad && pedida <= ultima * FACTOR_ULTIMO_ESCALON ? pedida
     : cotizacion.presupuesto ? escalonParaPresupuesto(filas.filter((f) => f.total > 0), cotizacion.presupuesto.hasta)?.cantidad ?? base.cantidad
     : base.cantidad;
@@ -203,7 +210,9 @@ export function FormularioPropuesta({
 
   const formulario: Formulario = {
     cantidad: mostrada,
-    escalones: malEscalones ? [] : escalonesParaEnviar(base, extras),
+    escalones: malEscalones || conReferencias ? [] : escalonesParaEnviar(base, extras),
+    referencias,
+    nombre_principal: conReferencias ? cotizacion.producto : null,
     iva_pct: iva,
     lineas: lineasMostradas,
     incluye,
@@ -255,6 +264,7 @@ export function FormularioPropuesta({
     ...(faltaEmpaque.length ? [`Completa el empaque: ${faltaEmpaque.join(", ")}.`] : []),
     ...(diasValidos ? [] : ["Indica en cuántos días llega a la bodega."]),
     ...(nAnticipo === null ? [`Indica el anticipo, entre 0 y ${ANTICIPO_MAXIMO_PCT} %.`] : []),
+    ...(faltaReferencias ? [faltaReferencias] : []),
     ...faltaBase,
   ];
 
@@ -344,8 +354,15 @@ export function FormularioPropuesta({
           bodega={bodega} onBodega={(cambio) => setBodega((b) => ({ ...b, ...cambio }))} revisar={revisar}
         />
 
-        <SeccionEscalones filas={filas} extras={extras} onExtras={setExtras} presupuesto={cotizacion.presupuesto ?? null}
-          cantidadPedida={pedida} onCantidadPedida={cotizarLaPedida} error={malEscalones} revisar={revisar} />
+        {/* Escalones solo con una referencia (decisión del 20 dic). */}
+        {conReferencias ? (
+          <SeccionReferencias solicitud={cotizacion.referenciasExtra ?? []} valor={otras} onCambio={setOtras}
+            incluye={incluye} iva={iva} totales={datos.totales} principal={{ nombre: cotizacion.producto, cantidad: base.cantidad }}
+            revisar={revisar} falta={faltaReferencias} />
+        ) : (
+          <SeccionEscalones filas={filas} extras={extras} onExtras={setExtras} presupuesto={cotizacion.presupuesto ?? null}
+            cantidadPedida={pedida} onCantidadPedida={cotizarLaPedida} error={malEscalones} revisar={revisar} />
+        )}
 
         <SeccionEmpaque
           valor={empaque}

@@ -69,6 +69,7 @@ export function mapBackendQuoteToUi(cot: BackendCotizacion, importers: Importer[
     modoCantidad: cot.modo_cantidad ?? "exacta",
     presupuestoMin: cot.presupuesto_min_cop ?? null,
     presupuestoMax: cot.presupuesto_max_cop ?? null,
+    referenciasExtra: cot.referencias_extra ?? [],
     unit: cot.unidad_cantidad === "m3" ? "m3" : "unidades",
     targetPrice: targetPriceValue !== null ? `${targetPriceValue} ${currency}` : "N/A",
     targetPriceCurrency: currency,

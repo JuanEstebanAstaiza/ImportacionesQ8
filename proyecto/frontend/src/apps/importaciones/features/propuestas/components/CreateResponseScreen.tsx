@@ -227,6 +227,7 @@ export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,exist
               presupuesto: quote.modoCantidad === "presupuesto" && quote.presupuestoMin && quote.presupuestoMax
                 ? { desde: quote.presupuestoMin, hasta: quote.presupuestoMax } : null,
               cantidadPedida: existingProposal?.cantidad_pedida ?? null,
+              referenciasExtra: quote.referenciasExtra ?? [],
               cliente: clientName,
               ciudad: quote.deliveryCity,
               referencia: referenciaDe(quote),

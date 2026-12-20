@@ -34,7 +34,9 @@ import { textoResumenComprador } from "@apps/importaciones/features/importador/r
 import { AclaracionesSolicitud } from "@apps/importaciones/features/propuestas/AclaracionesSolicitud";
 import { usePuede } from "@shared/permisos/permisos";
 import { useConfirmarPropuesta } from "@apps/importaciones/features/propuestas/useConfirmarPropuesta";
+import { ListaReferencias } from "@apps/importaciones/features/quotes/ListaReferencias";
 import { escalonPara, escalonesDe, leerPropuesta, pesos, textoEmpaque } from "@apps/importaciones/features/propuestas/calculo";
+import { LineasReferencias, tieneReferencias } from "@apps/importaciones/features/propuestas/LineasReferencias";
 
 export function AdvisorQuoteDetailModal({quote,open,onClose,proposal,onConfirmProposal,onProposalDeclined,onActualizarPrecio}:{quote:Quote|null;open:boolean;onClose:()=>void;proposal?:BackendPropuesta;onConfirmProposal?:(propuestaId:string,cuentaId?:string)=>Promise<void>;onProposalDeclined?:()=>Promise<void>;
   /** Abre la propuesta para cambiar el precio (la elección se retira y el comprador vuelve a elegir). */
@@ -148,6 +150,7 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,proposal,onConfirmPr
             {extras.map(([k, v]) => dato(k, v))}
             {dato("Notas", quote.notes, "col-span-2 sm:col-span-3")}
           </div>
+          <ListaReferencias referencias={quote.referenciasExtra} primera={`${quote.product} · ${textoCantidadPedida(quote)}`} className="mt-4" />
           {quote.cotizacionProveedorArchivoId && <Button variant="secondary" size="sm" className="mt-4" onClick={() => { void abrirArchivoEnPestana(`/documentos/archivos/${quote.cotizacionProveedorArchivoId}/descargar`).then((r) => { if (!r.ok) setConfirmationError(r.motivo || "No se pudo abrir el archivo."); }).catch((e) => setConfirmationError(e instanceof Error ? e.message : "No se pudo abrir el archivo.")); }}>Ver cotización del proveedor</Button>}
           {confirmationError && <p role="alert" className="text-sm text-destructive">{confirmationError}</p>}
         </Card>
@@ -181,9 +184,15 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,proposal,onConfirmPr
               <CheckCircle2 className="w-5 h-5 text-amber-700 dark:text-accent flex-shrink-0 mt-0.5" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-amber-900 dark:!text-accent">
-                  {pedida ? `El comprador pidió ${pedida.cantidad.toLocaleString("es-CO")} unidades` : "El comprador eligió tu propuesta"}
+                  {pedida ? (tieneReferencias(datosPropuesta) ? "El comprador ajustó las cantidades" : `El comprador pidió ${pedida.cantidad.toLocaleString("es-CO")} unidades`) : "El comprador eligió tu propuesta"}
                 </p>
-                {pedida && (
+                {pedida && datosPropuesta && tieneReferencias(datosPropuesta) && (
+                  <div className="mt-2 rounded-lg border border-amber-200 bg-white/70 p-2.5 text-foreground dark:border-accent/30 dark:bg-transparent">
+                    <LineasReferencias datos={datosPropuesta} conMotivo={false} />
+                    <p className="mt-2 flex justify-between border-t border-border pt-2 text-sm font-semibold"><span>Total</span><span>{pesos(pedida.total)}</span></p>
+                  </div>
+                )}
+                {pedida && !tieneReferencias(datosPropuesta) && (
                   <div className="mt-2 rounded-lg border border-amber-200 bg-white/70 p-2.5 text-sm text-foreground dark:border-accent/30 dark:bg-transparent">
                     <p className="text-xs text-muted-foreground">Precio del escalón de {pedida.escalon.toLocaleString("es-CO")} u</p>
                     <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
@@ -206,7 +215,7 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,proposal,onConfirmPr
                     onClick={() => { setConfirmationError(""); void confirmar(proposal.id); }}
                     className="dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/90"
                   >
-                    {pedida ? `Confirmar ${pedida.cantidad.toLocaleString("es-CO")} u` : "Confirmar y crear operación"}
+                    {pedida && !tieneReferencias(datosPropuesta) ? `Confirmar ${pedida.cantidad.toLocaleString("es-CO")} u` : pedida ? "Confirmar cantidades" : "Confirmar y crear operación"}
                   </Button>
                   {pedida && onActualizarPrecio && puede("propuestas") && <Button variant="secondary" size="sm" onClick={onActualizarPrecio}>Actualizar precio</Button>}
                   {pedida && onProposalDeclined && <Button variant="secondary" size="sm" onClick={()=>setShowDecline("cantidad")}>No puedo con esa cantidad</Button>}

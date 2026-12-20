@@ -1,4 +1,4 @@
-from sqlalchemy import BigInteger, Column, Date, String, Float, Boolean, DateTime, Text, ForeignKey, Integer, UniqueConstraint, false
+from sqlalchemy import BigInteger, Column, Date, String, Float, Boolean, DateTime, JSON, Text, ForeignKey, Integer, UniqueConstraint, false
 from sqlalchemy.orm import relationship, object_session
 from uuid import uuid4
 from datetime import datetime
@@ -86,6 +86,8 @@ class Orden(Base):
     producto_no_coincide = Column(Boolean, default=False, server_default=false(), nullable=False)
     cerrada_en = Column(DateTime, nullable=True)
     cerrada_por = Column(String(36), nullable=True)
+    # Juntar operaciones (bloque 1, punto 7): esta se juntó con aquella y quedó cancelada.
+    unida_a_orden_id = Column(String(36), nullable=True, index=True)
     # Copia congelada de la marca de embarque en el momento de crear la orden
     # ("ctl-prendascontrol"). Se guarda y no se recalcula: si la empresa cambia
     # su prefijo más adelante, las cajas ya rotuladas y los documentos emitidos
@@ -114,6 +116,25 @@ class Orden(Base):
 
     def __repr__(self):
         return f"<Orden(id={self.id}, estado={self.estado})>"
+
+class UnionOperacion(Base):
+    """La importadora propone juntar operaciones del mismo comprador antes del
+    anticipo; el comprador la confirma o no. `ordenes_ids` incluye la base."""
+    __tablename__ = "uniones_operacion"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    importador_id = Column(String(36), nullable=False, index=True)
+    solicitante_id = Column(String(36), nullable=False, index=True)
+    orden_base_id = Column(String(36), ForeignKey("ordenes.id"), nullable=False)
+    ordenes_ids = Column(JSON, nullable=False)
+    # pendiente → confirmada | rechazada | retirada
+    estado = Column(String(20), nullable=False, default="pendiente", index=True)
+    propuesta_por = Column(String(36), nullable=False)
+    respondida_por = Column(String(36), nullable=True)
+    motivo = Column(String(300), nullable=True)
+    fecha_creacion = Column(DateTime, nullable=False, default=datetime.utcnow)
+    respondida_en = Column(DateTime, nullable=True)
+
 
 class HistorialEstadosOrden(Base):
     __tablename__ = "historial_estados_orden"

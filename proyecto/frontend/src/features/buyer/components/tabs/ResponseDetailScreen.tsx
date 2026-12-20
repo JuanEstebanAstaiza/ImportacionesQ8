@@ -19,7 +19,7 @@ import { ComparadorPropuestas } from "@apps/importaciones/features/propuestas/Co
 import { DetallePropuesta, TotalesPropuesta } from "@apps/importaciones/features/propuestas/DetallePropuesta";
 import { PreguntasPropuesta } from "@apps/importaciones/features/propuestas/PreguntasPropuesta";
 import { BotonEleccion } from "@apps/importaciones/features/propuestas/BotonEleccion";
-import { ElegirCantidad } from "@apps/importaciones/features/propuestas/ElegirCantidad";
+import { ElegirCantidad, referenciasFueraDeRango } from "@apps/importaciones/features/propuestas/ElegirCantidad";
 import { conCantidad, leerPropuesta, rangoDeCantidad } from "@apps/importaciones/features/propuestas/calculo";
 import { referenciaDe } from "@apps/importaciones/features/quotes/referencia";
 import { VersionesPropuesta } from "@apps/importaciones/features/propuestas/VersionesPropuesta";
@@ -39,6 +39,8 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
   const [comparando, setComparando] = useState(false);
   // La cantidad que el comprador está mirando; null = la de la propuesta.
   const [cantidadElegida, setCantidadElegida] = useState<number | null>(null);
+  // Con varias referencias: lo que cambió de cada referencia extra.
+  const [cantidadesElegidas, setCantidadesElegidas] = useState<Record<string, number>>({});
   const preguntasRef = useRef<HTMLDivElement | null>(null);
   const eleccion = useEleccionPropuesta(async () => { await onRefreshData?.(); });
 
@@ -67,9 +69,13 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
     && !enviada.preaceptada_por_solicitante && !resp.vencida;
   const cantidad = puedeCambiarCantidad ? cantidadElegida ?? cantidadActual : cantidadActual;
   const rango = datos ? rangoDeCantidad(datos.formulario) : null;
+  const cantidades = puedeCambiarCantidad ? cantidadesElegidas : {};
+  const refsFuera = datos ? referenciasFueraDeRango(datos, cantidades) : [];
+  const cambiaron = Object.keys(cantidades).length > 0;
   // Lo que se ve (precio, total, anticipo, empaque) va con la cantidad elegida.
-  const p = datos && rango && cantidad !== cantidadActual && cantidad >= rango.desde && cantidad <= rango.hasta
-    ? { ...enviada, cantidad, condiciones_adicionales: JSON.stringify(conCantidad(datos, cantidad)) }
+  const p = datos && rango && (cantidad !== cantidadActual || cambiaron) && !refsFuera.length
+    && cantidad >= rango.desde && cantidad <= rango.hasta
+    ? { ...enviada, cantidad, condiciones_adicionales: JSON.stringify(conCantidad(datos, cantidad, cantidades)) }
     : enviada;
   const importadora = importers.find((i) => i.id === resp.importerId) ?? null;
   const empresa = p.empresa?.nombre_empresa || importadora?.name || "Empresa importadora";
@@ -104,15 +110,16 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
     if (p.estado === "aceptada") {
       return <Button variant="primary" className={clase} icon={<ShoppingCart className="h-4 w-4" />} onClick={() => sb.onNav("orders")}>Ir a la operación</Button>;
     }
+    if (refsFuera.length) return <Button variant="primary" className={clase} disabled>Revisa las cantidades</Button>;
     return <BotonEleccion propuesta={enviada} empresa={empresa} hermanas={hermanas} eleccion={eleccion} className={clase}
-      cantidad={puedeCambiarCantidad ? cantidad : null} />;
+      cantidad={puedeCambiarCantidad ? cantidad : null} cantidades={cambiaron ? cantidades : null} />;
   })();
 
   const apagada = p.estado === "pendiente" && resp.vencida && !p.preaceptada_por_solicitante;
   const estado = p.estado === "aceptada"
     ? { tono: "verde", texto: orden ? `La importadora confirmó y se creó la operación ${orden.code}.` : "La importadora confirmó tu elección." }
     : p.preaceptada_por_solicitante
-      ? { tono: "verde", texto: `${datos?.cantidad_del_comprador ? `Pediste ${cantidadConUnidad(String(datos.cantidad_del_comprador), quote.unit, true)}. Falta que la importadora confirme la cantidad` : "Elegiste esta propuesta. Falta que la importadora la confirme"}${p.confirmar_hasta ? `, hasta el ${formatFechaColombia(p.confirmar_hasta)}` : ""}.` }
+      ? { tono: "verde", texto: `${datos?.cantidades_del_comprador ? "Ajustaste las cantidades. Falta que la importadora las confirme" : datos?.cantidad_del_comprador ? `Pediste ${cantidadConUnidad(String(datos.cantidad_del_comprador), quote.unit, true)}. Falta que la importadora confirme la cantidad` : "Elegiste esta propuesta. Falta que la importadora la confirme"}${p.confirmar_hasta ? `, hasta el ${formatFechaColombia(p.confirmar_hasta)}` : ""}.` }
       : p.estado === "pendiente" && resp.vencida
         ? { tono: "ambar", texto: `Esta propuesta venció el ${resp.validaHasta}. El precio puede haber cambiado.${p.actualizacion_pedida_en ? " Ya pediste que la actualicen: te avisamos cuando llegue la versión nueva." : ""}` }
         : null;
@@ -139,7 +146,7 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
                         {resenas > 0 ? `${p.empresa?.calificacion_promedio.toFixed(1)} de 5 (${resenas} ${resenas === 1 ? "reseña" : "reseñas"})` : "Sin reseñas todavía"}
                         {entregadas > 0 && ` · ${entregadas} ${entregadas === 1 ? "operación entregada" : "operaciones entregadas"}`}
                       </p>
-                      <p className="mt-1 text-sm">{quote.product} · {cantidadConUnidad(p.cantidad != null ? String(p.cantidad) : quote.minQuantity, quote.unit)}</p>
+                      <p className="mt-1 text-sm">{quote.product} · {cantidadConUnidad(p.cantidad != null ? String(p.cantidad) : quote.minQuantity, quote.unit)}{quote.referenciasExtra?.length ? ` y ${quote.referenciasExtra.length} ${quote.referenciasExtra.length === 1 ? "referencia más" : "referencias más"}` : ""}</p>
                       <p className="text-xs text-muted-foreground">
                         Para tu solicitud <button type="button" className="font-mono text-xs font-medium text-primary hover:underline dark:text-accent" onClick={volverASolicitud}>{quote.code}</button> · recibida el {resp.date}
                         {(p.revisiones ?? 0) > 0 && ` · versión ${(p.revisiones ?? 0) + 1}`}
@@ -160,6 +167,7 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
 
                 {puedeCambiarCantidad && datos && (
                   <ElegirCantidad datos={datos} cantidad={cantidad} onCantidad={setCantidadElegida}
+                    cantidades={cantidades} onCantidades={setCantidadesElegidas}
                     cantidadPedida={enviada.cantidad_pedida ?? null}
                     presupuesto={quote.modoCantidad === "presupuesto" && quote.presupuestoMin && quote.presupuestoMax
                       ? { desde: quote.presupuestoMin, hasta: quote.presupuestoMax } : null} />

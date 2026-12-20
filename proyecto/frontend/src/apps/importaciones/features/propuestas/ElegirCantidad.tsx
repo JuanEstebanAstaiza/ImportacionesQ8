@@ -2,9 +2,18 @@ import { AlertTriangle, Minus, Plus } from "lucide-react";
 import { clsx } from "clsx";
 
 import {
-  anticipoDe, calcular, conCantidad, escalonesDe, escalonPara, numeroCorto, pesos, rangoDeCantidad, textoEmpaque,
-  type DatosPropuesta,
+  anticipoDe, calcular, conCantidad, escalonesDe, escalonPara, numeroCorto, pesos, rangoDeCantidad, rangoDeReferencia,
+  textoEmpaque, type DatosPropuesta, type ReferenciaPropuesta,
 } from "./calculo";
+
+/** Las cantidades de las referencias extra que no se pueden pedir sin preguntar. */
+export function referenciasFueraDeRango(datos: DatosPropuesta, cantidades: Record<string, number>): ReferenciaPropuesta[] {
+  return (datos.formulario.referencias ?? []).filter((r) => {
+    const n = cantidades[r.ref_id];
+    const rango = rangoDeReferencia(r);
+    return !r.no_la_trabajo && n != null && rango != null && (n < rango.desde || n > rango.hasta);
+  });
+}
 
 /**
  * «Elige cuántas unidades» (bloque 1, punto 9). El comprador toca un escalón o
@@ -12,10 +21,13 @@ import {
  * con el escalón que le toca. Fuera de los escalones, el botón principal pide el
  * precio a la importadora en la misma propuesta.
  */
-export function ElegirCantidad({ datos, cantidad, onCantidad, presupuesto, cantidadPedida }: {
+export function ElegirCantidad({ datos, cantidad, onCantidad, cantidades = {}, onCantidades, presupuesto, cantidadPedida }: {
   datos: DatosPropuesta;
   cantidad: number;
   onCantidad: (cantidad: number) => void;
+  /** Con varias referencias: la cantidad de cada referencia extra que cambió el comprador. */
+  cantidades?: Record<string, number>;
+  onCantidades?: (cantidades: Record<string, number>) => void;
   presupuesto?: { desde: number; hasta: number } | null;
   cantidadPedida?: number | null;
 }) {
@@ -27,8 +39,10 @@ export function ElegirCantidad({ datos, cantidad, onCantidad, presupuesto, canti
   const filas = escalones.map((e) => ({
     ...e, ...calcular({ lineas: e.lineas, incluye: f.incluye ?? [], iva_pct: f.iva_pct, cantidad: e.cantidad }),
   }));
+  const otras = (f.referencias ?? []).filter((r) => !r.no_la_trabajo && r.cantidad);
+  const refsFuera = referenciasFueraDeRango(datos, cantidades);
   const fuera = cantidad < rango.desde || cantidad > rango.hasta;
-  const vista = fuera ? null : conCantidad(datos, cantidad);
+  const vista = fuera || refsFuera.length ? null : conCantidad(datos, cantidad, cantidades);
   const anticipo = vista ? anticipoDe(vista) : null;
   const escalon = escalonPara(filas, cantidad);
   const siguiente = filas.find((e) => e.cantidad > cantidad);
@@ -70,7 +84,7 @@ export function ElegirCantidad({ datos, cantidad, onCantidad, presupuesto, canti
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <span className="text-sm text-muted-foreground">Otra cantidad</span>
+        <span className="text-sm text-muted-foreground">{otras.length ? f.nombre_principal ?? "Referencia 1" : "Otra cantidad"}</span>
         <div className="flex items-center rounded-lg border border-border">
           <button type="button" aria-label="Menos" onClick={() => paso(-10)} className="flex h-9 w-9 items-center justify-center hover:bg-muted"><Minus className="h-4 w-4" /></button>
           <input aria-label="Cantidad" inputMode="numeric" className="h-9 w-24 border-x border-border bg-background text-center text-sm outline-none"
@@ -79,14 +93,40 @@ export function ElegirCantidad({ datos, cantidad, onCantidad, presupuesto, canti
         </div>
       </div>
 
+      {otras.length > 0 && onCantidades && (
+        <div className="mt-2 space-y-2">
+          {otras.map((r) => {
+            const valor = cantidades[r.ref_id] ?? r.cantidad ?? 0;
+            const rangoR = rangoDeReferencia(r);
+            const malo = refsFuera.includes(r);
+            return (
+              <div key={r.ref_id}>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="min-w-0 flex-1 text-sm text-muted-foreground">{r.nombre}</span>
+                  <input aria-label={`Cantidad de ${r.nombre}`} inputMode="numeric"
+                    className={clsx("h-9 w-28 rounded-lg border bg-background text-center text-sm outline-none", malo ? "border-destructive" : "border-border")}
+                    value={valor ? String(valor) : ""}
+                    onChange={(e) => onCantidades({ ...cantidades, [r.ref_id]: Number(e.target.value.replace(/\D/g, "").slice(0, 9)) || 0 })} />
+                </div>
+                {malo && rangoR && (
+                  <p className="mt-1 text-xs text-destructive">
+                    De {r.nombre} puedes pedir de {numeroCorto(rangoR.desde)} a {numeroCorto(rangoR.hasta)} u. Para otra cantidad, pregúntale a la importadora.
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {vista && escalon ? (
         <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-4">
-          <div><dt className="text-xs text-muted-foreground">Precio c/u</dt><dd className="font-medium">{pesos(vista.totales.unitario_cop)}</dd></div>
+          {!otras.length && <div><dt className="text-xs text-muted-foreground">Precio c/u</dt><dd className="font-medium">{pesos(vista.totales.unitario_cop)}</dd></div>}
           {vista.empaque && <div><dt className="text-xs text-muted-foreground">Empaque</dt><dd className="font-medium">{textoEmpaque(vista.empaque)}</dd></div>}
           <div><dt className="text-xs text-muted-foreground">Total</dt><dd className="font-semibold">{pesos(vista.totales.total_cop)}</dd></div>
           {anticipo && <div><dt className="text-xs text-muted-foreground">Anticipo {anticipo.pct} %</dt><dd className="font-medium">{pesos(anticipo.monto)}</dd></div>}
         </dl>
-      ) : cantidad > 0 && (
+      ) : cantidad > 0 && !refsFuera.length && (
         <p className="mt-3 text-sm text-muted-foreground">
           {cantidad < rango.desde
             ? `Esta propuesta empieza en ${numeroCorto(rango.desde)} u.`

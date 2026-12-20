@@ -27,6 +27,8 @@ export interface Quote {
   /** Presupuesto en pesos, puesto en su bodega con IVA. */
   presupuestoMin?: number | null;
   presupuestoMax?: number | null;
+  /** De la segunda referencia en adelante (la primera es `product`). */
+  referenciasExtra?: ReferenciaExtra[];
   targetPrice: string;
   targetPriceCurrency?: string;
   incoterm: string;
@@ -77,4 +79,13 @@ export interface Quote {
   cerradaEn?: string | null;
   plazoSuspendidoEn?: string | null;
   aclaracionesPreviasHabilitadas?: boolean;
+}
+/** Una referencia más de la solicitud (bloque 1, punto 7). */
+export interface ReferenciaExtra {
+  id: string;
+  nombre: string;
+  descripcion?: string | null;
+  cantidad: number;
+  fotos: string[];
+  enlace?: string | null;
 }

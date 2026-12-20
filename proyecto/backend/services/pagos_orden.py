@@ -480,8 +480,8 @@ def _valor_en_pesos(propuesta: Optional[Dict]) -> Optional[Dict]:
         "subtotal_cop": totales.get("subtotal_cop"),
         "iva_cop": totales.get("iva_cop"),
         "total_cop": totales.get("total_cop"),
-        "unitario_sin_iva_cop": totales.get("unitario_sin_iva_cop"),
-        "unitario_con_iva_cop": totales.get("unitario_cop"),
+        "unitario_sin_iva_cop": None if totales.get("referencias") else totales.get("unitario_sin_iva_cop"),
+        "unitario_con_iva_cop": None if totales.get("referencias") else totales.get("unitario_cop"),
     }
 
 

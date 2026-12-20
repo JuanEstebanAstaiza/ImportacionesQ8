@@ -65,6 +65,8 @@ class Cotizacion(Base):
     nombre_producto = Column(String(255), nullable=False)
     descripcion_cliente = Column(Text, nullable=False)
     link_referencia = Column(String(500), nullable=True)
+    # De la segunda referencia en adelante: [{id, nombre, descripcion, cantidad, fotos, enlace}].
+    referencias_extra = Column(JSON, nullable=True)
     # «Lo que no puede cambiar»: lo que la propuesta tiene que respetar sí o sí.
     no_puede_cambiar = Column(String(300), nullable=True)
     linea_producto = Column(String(100), nullable=False)

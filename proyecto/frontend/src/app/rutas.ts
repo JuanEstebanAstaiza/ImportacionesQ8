@@ -46,6 +46,7 @@ export type Screen =
   | "team-channel"
   | "orders"
   | "order-detail"
+  | "juntar-operaciones"
   | "documentos"
   | "pagos"
   | "courses"
@@ -190,6 +191,8 @@ export const RUTAS: Ruta[] = [
   { screen: "responses", path: "/respuestas" },
   { screen: "response-detail", path: "/respuestas", param: "response" },
   { screen: "orders", path: "/ordenes" },
+  // Juntar operaciones del mismo comprador antes del anticipo (importadora; bloque 1, punto 7).
+  { screen: "juntar-operaciones", path: "/operaciones/juntar" },
   { screen: "order-detail", path: "/ordenes", param: "order" },
   { screen: "importer-profile", path: "/empresas", param: "importer" },
   // Tendencias: feed y ficha públicos. Las rutas fijas van antes que la ficha

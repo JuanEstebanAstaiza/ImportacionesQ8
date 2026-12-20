@@ -39,6 +39,57 @@ MENSAJE_PRESUPUESTO = "Escribe cuánto quieres invertir: desde y hasta."
 MENSAJE_RANGO = "El valor «hasta» debe ser mayor que «desde»."
 PRESUPUESTO_MAXIMO_COP = 100_000_000_000
 ModoCantidad = Literal["exacta", "aprox", "presupuesto"]
+# Bloque 1 · punto 7: varias referencias en una solicitud. La primera va en los
+# campos de siempre; las demás, en `referencias_extra`.
+REFERENCIAS_MAXIMAS = 10
+MENSAJE_REFERENCIAS = f"Llegaste al máximo de {REFERENCIAS_MAXIMAS} referencias. Crea otra solicitud para las demás."
+MENSAJE_REFERENCIA_NOMBRE = "Escribe qué producto es cada referencia."
+MENSAJE_REFERENCIA_FOTO = "Muestra cada referencia: agrega una foto, una captura o un enlace."
+MENSAJE_REFERENCIAS_PRESUPUESTO = "Con varias referencias, escribe la cantidad de cada una."
+
+
+class ReferenciaSolicitud(BaseModel):
+    """Una referencia más de la solicitud (la segunda en adelante)."""
+    id: Optional[str] = Field(None, max_length=12)
+    nombre: str = Field(..., max_length=255)
+    descripcion: Optional[str] = Field(None, max_length=1000)
+    cantidad: Optional[float] = None
+    fotos: List[str] = Field(default_factory=list, max_length=10)
+    enlace: Optional[str] = Field(None, max_length=500)
+
+    @field_validator("enlace")
+    @classmethod
+    def enlace_completo(cls, v: Optional[str]) -> Optional[str]:
+        return _enlace(v)
+
+
+def validar_referencias(referencias: List["ReferenciaSolicitud"], modo: str, unidad: str) -> Optional[list]:
+    """Las referencias extra limpias para guardar (None si no hay), con un id
+    corto que la propuesta usa para cotizar cada una."""
+    from uuid import uuid4
+
+    if not referencias:
+        return None
+    if len(referencias) > REFERENCIAS_MAXIMAS - 1:
+        raise ValueError(MENSAJE_REFERENCIAS)
+    if modo == "presupuesto":
+        raise ValueError(MENSAJE_REFERENCIAS_PRESUPUESTO)
+    limpias, ids = [], set()
+    for r in referencias:
+        nombre = (r.nombre or "").strip()
+        if not nombre:
+            raise ValueError(MENSAJE_REFERENCIA_NOMBRE)
+        cantidad, _, _ = validar_cantidad("exacta", r.cantidad, unidad, None, None)
+        fotos = list(dict.fromkeys(u.strip() for u in r.fotos if u and u.strip()))
+        if any(len(u) > 500 for u in fotos):
+            raise ValueError("La dirección de una foto supera los 500 caracteres")
+        if not fotos and not r.enlace:
+            raise ValueError(MENSAJE_REFERENCIA_FOTO)
+        rid = r.id if r.id and r.id not in ids else uuid4().hex[:8]
+        ids.add(rid)
+        limpias.append({"id": rid, "nombre": nombre, "descripcion": limpiar_opcional(r.descripcion),
+                        "cantidad": cantidad, "fotos": fotos, "enlace": r.enlace})
+    return limpias
 
 
 def validar_cantidad(modo: str, cantidad: Optional[float], unidad: str,
@@ -203,6 +254,8 @@ class CotizacionCreate(BaseModel):
     modo_cantidad: ModoCantidad = "exacta"
     presupuesto_min_cop: Optional[int] = Field(None, gt=0, le=PRESUPUESTO_MAXIMO_COP)
     presupuesto_max_cop: Optional[int] = Field(None, gt=0, le=PRESUPUESTO_MAXIMO_COP)
+    # De la segunda referencia en adelante (máximo 9 más).
+    referencias_extra: List[ReferenciaSolicitud] = Field(default_factory=list)
     unidad_cantidad: Literal["unidades", "m3"] = Field(
         default="unidades", description="Unidad de la cantidad: 'unidades' o 'm3' (metros cúbicos)"
     )
@@ -305,6 +358,9 @@ class CotizacionCreate(BaseModel):
             self.presupuesto_min_cop, self.presupuesto_max_cop)
         return self
 
+    def referencias_limpias(self) -> Optional[list]:
+        return validar_referencias(self.referencias_extra, self.modo_cantidad, self.unidad_cantidad)
+
     @model_validator(mode="after")
     def validar_proveedor(self):
         if self.tiene_proveedor is True and not self.cotizacion_proveedor_archivo_id:
@@ -362,7 +418,13 @@ class CotizacionResponse(BaseModel):
     bloqueada: bool = False
     foto_producto: Optional[str]
     fotos_producto: List[str] = Field(default_factory=list, validate_default=True)
+    referencias_extra: List[dict] = Field(default_factory=list)
     origen: str = "directa"
+
+    @field_validator("referencias_extra", mode="before")
+    @classmethod
+    def sin_referencias_extra(cls, v):
+        return v or []
     tendencia_item_id: Optional[str] = None
     catalogo_producto_id: Optional[str] = None
 
@@ -487,6 +549,8 @@ class ReenvioCotizacionRequest(BaseModel):
     modo_cantidad: ModoCantidad = "exacta"
     presupuesto_min_cop: Optional[int] = Field(None, gt=0, le=PRESUPUESTO_MAXIMO_COP)
     presupuesto_max_cop: Optional[int] = Field(None, gt=0, le=PRESUPUESTO_MAXIMO_COP)
+    # Si no viene, las referencias extra no cambian.
+    referencias_extra: Optional[List[ReferenciaSolicitud]] = None
     ciudad_entrega: str = Field(min_length=2, max_length=100)
     lugar_recepcion: Optional[str] = Field(None, max_length=80)
     medidas: Optional[str] = Field(None, max_length=300)
@@ -660,6 +724,8 @@ class PreaceptarPropuestaRequest(BaseModel):
     # Solo el comprador: cuántas unidades quiere (la propuesta se recalcula con el
     # escalón que le toca y la importadora confirma).
     cantidad: Optional[float] = Field(None, gt=0, le=100_000_000)
+    # Varias referencias: la cantidad de cada referencia extra ({ref_id: cantidad}).
+    cantidades: Optional[Dict[str, float]] = Field(None, max_length=9)
 
 
 class PedirActualizacionRequest(BaseModel):

@@ -1,4 +1,5 @@
 import { EtiquetaPrueba } from "@/features/admin/CuentaPrueba";
+import { ListaReferencias } from "@apps/importaciones/features/quotes/ListaReferencias";
 import { useCallback, useEffect, useState } from "react";
 import { businessService, type BackendCotizacion, type ContextoRevision, type PendienteVencimiento } from "@/services/business.service";
 import type { SidebarCtrl } from "@/types/portal";
@@ -136,6 +137,7 @@ export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
               <ul className="mt-1 list-disc pl-5">{contexto.contactos_detectados.map((c, i) => <li key={i}>{c.campo}: {c.valor}</li>)}</ul>
             </div>}
             <p className="text-sm">{textoCantidadPedida({ minQuantity: actual.cantidad_minima, unit: actual.unidad_cantidad, modoCantidad: actual.modo_cantidad, presupuestoMin: actual.presupuesto_min_cop, presupuestoMax: actual.presupuesto_max_cop }, true)} · {actual.pais_importacion} · {actual.ciudad_entrega || "Ciudad no indicada"}</p>
+            <ListaReferencias referencias={actual.referencias_extra} primera={actual.nombre_producto} />
             <p className="text-sm">Dónde lo recibe: {actual.lugar_recepcion || <span className="text-destructive">sin indicar (no se puede publicar)</span>}</p>
             {(actual.medidas || actual.color || actual.fecha_requerida) && <p className="text-sm text-muted-foreground">
               {[actual.medidas && `Medidas: ${actual.medidas}`, actual.color && `Color: ${actual.color}`,

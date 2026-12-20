@@ -81,6 +81,7 @@ def _a_respuesta(db: Session, orden: Orden, current_user: dict, *, detalle: bool
         factura=factura_orden.a_dict(db, orden, current_user) if detalle else None,
         cerrada_en=orden.cerrada_en,
         cerrada_por=quienes.get(str(orden.cerrada_por)),
+        unida_a_orden_id=orden.unida_a_orden_id,
         historial_estados=[
             {
                 "id": str(h.id),

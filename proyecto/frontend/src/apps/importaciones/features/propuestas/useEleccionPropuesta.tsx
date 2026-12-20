@@ -14,7 +14,7 @@ import { Modal } from "@shared/ui/kit/Modal";
  */
 export function useEleccionPropuesta(onCambio: () => Promise<void>) {
   const [ventanaConfirmacion, pedirConfirmacion] = useConfirmacion();
-  const [eligiendo, setEligiendo] = useState<{ id: string; empresa: string; cantidad?: number } | null>(null);
+  const [eligiendo, setEligiendo] = useState<{ id: string; empresa: string; cantidad?: number; cantidades?: Record<string, number> } | null>(null);
   const [motivo, setMotivo] = useState<MotivoEleccion | null>(null);
   const [detalle, setDetalle] = useState("");
   const [error, setError] = useState("");
@@ -22,7 +22,7 @@ export function useEleccionPropuesta(onCambio: () => Promise<void>) {
   const [guardando, setGuardando] = useState(false);
 
   async function decidir(id: string, aceptar: boolean,
-    extra?: { motivo_eleccion?: MotivoEleccion; motivo_detalle?: string; cantidad?: number }) {
+    extra?: { motivo_eleccion?: MotivoEleccion; motivo_detalle?: string; cantidad?: number; cantidades?: Record<string, number> }) {
     setError("");
     setMensaje("");
     setGuardando(true);
@@ -41,26 +41,28 @@ export function useEleccionPropuesta(onCambio: () => Promise<void>) {
   }
 
   /** `cantidad`: la que eligió el comprador, si no es la de la propuesta. */
-  async function elegir(propuesta: BackendPropuesta, empresa: string, hayOtras: boolean, cantidad?: number) {
+  async function elegir(propuesta: BackendPropuesta, empresa: string, hayOtras: boolean, cantidad?: number,
+    cantidades?: Record<string, number>) {
     setError("");
     const otraCantidad = cantidad != null && cantidad !== propuesta.cantidad ? cantidad : undefined;
+    const otras = cantidades && Object.keys(cantidades).length ? cantidades : undefined;
     if (hayOtras) {
       setMotivo(null);
       setDetalle("");
-      setEligiendo({ id: propuesta.id, empresa, cantidad: otraCantidad });
+      setEligiendo({ id: propuesta.id, empresa, cantidad: otraCantidad, cantidades: otras });
       return;
     }
     const ok = await pedirConfirmacion({
-      titulo: otraCantidad
-        ? `¿Pides ${otraCantidad.toLocaleString("es-CO")} unidades a ${empresa}?`
+      titulo: otraCantidad || otras
+        ? otraCantidad ? `¿Pides ${otraCantidad.toLocaleString("es-CO")} unidades a ${empresa}?` : `¿Pides esas cantidades a ${empresa}?`
         : `¿Eliges la propuesta de ${empresa}?`,
-      descripcion: otraCantidad
+      descripcion: otraCantidad || otras
         ? "La importadora confirma la cantidad dentro de su plazo y ahí se crea la operación. Mientras tanto puedes retirar tu elección."
         : "La importadora tiene un plazo para confirmarla y crear la operación. Mientras tanto puedes retirar tu elección.",
       confirmar: "Sí, elegir",
       irreversible: false,
     });
-    if (ok) await decidir(propuesta.id, true, otraCantidad ? { cantidad: otraCantidad } : undefined);
+    if (ok) await decidir(propuesta.id, true, otraCantidad || otras ? { cantidad: otraCantidad, cantidades: otras } : undefined);
   }
 
   async function retirar(propuesta: BackendPropuesta) {
@@ -120,7 +122,7 @@ export function useEleccionPropuesta(onCambio: () => Promise<void>) {
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setEligiendo(null)}>Cancelar</Button>
             <Button variant="primary" disabled={!motivo} loading={guardando}
-              onClick={() => { if (eligiendo && motivo) void decidir(eligiendo.id, true, { motivo_eleccion: motivo, motivo_detalle: detalle.trim() || undefined, cantidad: eligiendo.cantidad }); }}>
+              onClick={() => { if (eligiendo && motivo) void decidir(eligiendo.id, true, { motivo_eleccion: motivo, motivo_detalle: detalle.trim() || undefined, cantidad: eligiendo.cantidad, cantidades: eligiendo.cantidades }); }}>
               Elegir esta propuesta
             </Button>
           </div>

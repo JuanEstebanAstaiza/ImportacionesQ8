@@ -9,6 +9,8 @@ import { RecepcionOperacion } from "@apps/importaciones/features/ordenes/Recepci
 import { FotosOperacion } from "@apps/importaciones/features/ordenes/FotosOperacion";
 import { FacturaOperacion } from "@apps/importaciones/features/ordenes/FacturaOperacion";
 import { EstadoOperacion } from "@apps/importaciones/features/ordenes/EstadoOperacion";
+import { LineasReferencias } from "@apps/importaciones/features/propuestas/LineasReferencias";
+import { PropuestasJuntar, SolicitudesUnidas } from "@apps/importaciones/features/ordenes/PropuestaJuntar";
 
 import { Avatar, Button, Card, ContactBtn, openSmartContact, Timeline } from "@shared/ui/design-system";
 
@@ -157,15 +159,19 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
               </div>
             </div>
           </Card>
+          {order.unidaAOrdenId&&<Card padding="md" className="mb-5 border-primary/40 dark:border-accent/40"><p className="text-sm font-semibold">Esta operación se juntó con otra</p><p className="text-xs text-muted-foreground mt-0.5">Sus referencias, pagos y seguimiento siguen en una sola operación.</p><a href={`/ordenes/${order.unidaAOrdenId}`} className="inline-block mt-2 text-sm font-medium text-primary dark:text-accent">Ver la operación conjunta</a></Card>}
+          {esCliente&&!order.unidaAOrdenId&&<div className="mb-5"><PropuestasJuntar ordenId={order.id} onJuntadas={(id)=>{if(id===order.id)void onRefresh?.();else window.location.assign(`/ordenes/${id}`);}}/></div>}
           <div className="flex gap-5 items-start">
             <div className="flex-1 min-w-0 space-y-5">
               <Card padding="md"><h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><Receipt className="w-4 h-4 text-primary dark:text-accent"/>Resumen comercial</h3>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3">{[["Producto",order.product],["Cantidad",order.quantity],["Precio por unidad",order.unitPrice],["Shipping mark",order.shippingMark||"Sin marca"],["Valor total",order.totalValue]].map(([k,v])=>(
                   <div key={k} className={k==="Producto"?"col-span-2 sm:col-span-1":""}><p className="text-xs text-muted-foreground">{k}</p><p className={clsx("text-sm font-medium mt-0.5",k==="Valor total"&&"text-primary dark:text-accent font-semibold")}>{v}</p></div>
                 ))}
+                {order.conReferencias&&<div className="col-span-2 sm:col-span-3"><p className="text-xs text-muted-foreground mb-1.5">{(order.conReferencias.formulario.referencias?.length??0)+1} referencias · una operación</p><LineasReferencias datos={order.conReferencias}/></div>}
                 {order.empaque&&<div className="col-span-2 sm:col-span-3"><p className="text-xs text-muted-foreground">Empaque</p><p className="text-sm font-medium mt-0.5">{order.empaque.total}</p><p className="text-xs text-muted-foreground mt-0.5">{order.empaque.caja}{order.empaque.minimo&&` · El proveedor vende desde ${order.empaque.minimo}`}</p></div>}
                 </div>
                 <div className="mt-4 pt-3 border-t border-border flex items-center gap-2"><FileText className="w-3.5 h-3.5 text-muted-foreground"/><span className="text-xs text-muted-foreground">Solicitud de origen:</span><span className="text-xs font-mono font-medium">{order.quoteCode}</span></div>
+                <SolicitudesUnidas ordenId={order.id}/>
               </Card>
               <RecepcionOperacion ordenId={order.id} estado={order.status} recepcion={order.recepcion} fotos={order.fotos} esCliente={esCliente} onCambio={async()=>{await onRefresh?.();}}/>
               <FacturaOperacion ordenId={order.id} codigo={order.code} estado={order.status} recibido={!!order.recepcion?.recibido_confirmado_en} factura={order.factura} cerradaEn={order.cerradaEn} cerradaPor={order.cerradaPor} esCliente={esCliente} onCambio={async()=>{await onRefresh?.();}}/>
