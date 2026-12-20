@@ -36,9 +36,20 @@ import { textoResumenComprador } from "@apps/importaciones/features/importador/r
 import { useConfirmarPropuesta } from "@apps/importaciones/features/propuestas/useConfirmarPropuesta";
 import { usePuede } from "@shared/permisos/permisos";
 import { formatFechaColombia } from "@/utils/format";
+import { parseBackendDate } from "@/utils/date";
 
 /** Estados en los que la solicitud todavía recibe propuestas. */
 const SE_COTIZA=new Set(["created","directed","open","responses"]);
+
+/** «Vence en 5 días» mientras se puede cotizar; «Venció el 10 de dic» después. */
+function textoPlazo(q:Quote):string{
+  if(!q.fechaLimitePropuestas)return "";
+  const limite=parseBackendDate(q.fechaLimitePropuestas);
+  const dias=Math.ceil((limite.getTime()-Date.now())/86_400_000);
+  if(dias<=0)return `Venció el ${limite.toLocaleDateString("es-CO",{timeZone:"America/Bogota",day:"numeric",month:"short"})}`;
+  if(!SE_COTIZA.has(q.status))return "";
+  return dias===1?"Vence en menos de un día":`Vence en ${dias} días`;
+}
 
 export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenChat,onAssignAdvisor,proposalsByQuoteId,onConfirmProposal,onRechazada}:{sb:SidebarCtrl;onRespond:(id:string)=>void;quotes:Quote[];advisors:CompanyAdvisor[];chats:ChatConv[];onOpenChat:(conversationId:string)=>void;onAssignAdvisor:(quoteId:string,advisorId:string|null)=>Promise<void>;proposalsByQuoteId:Record<string,BackendPropuesta>;onConfirmProposal:(propuestaId:string,cuentaId?:string)=>Promise<void>;onRechazada:()=>Promise<void>}) {
   const puede=usePuede();
@@ -179,6 +190,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                     <td className="px-5 py-3">
                       <p className="font-medium truncate max-w-[200px]">{q.product}</p>
                       <p className="text-xs text-muted-foreground">{q.code}{cupoDe(q)&&!cupoDe(q)!.lleno?` · quedan ${cupoDe(q)!.quedan} de ${cupoDe(q)!.tope} cupos`:""}</p>
+                      {!enviadaPropia(q)&&textoPlazo(q)&&<p className="text-xs font-medium text-muted-foreground">{textoPlazo(q)}</p>}
                       {textoResumenComprador(q)&&<p className="text-xs text-muted-foreground truncate max-w-[260px]" title="Quién pide (sin su nombre ni contacto)">{textoResumenComprador(q)}</p>}
                     </td>
                     <td className="px-3 py-3 hidden md:table-cell"><span className={clsx("px-2 py-0.5 text-xs rounded-md font-medium dark:!bg-accent/10 dark:!text-accent",q.mode==="Dirigida"?"bg-blue-50 text-blue-700":"bg-orange-50 text-orange-700")}>{q.mode}</span></td>

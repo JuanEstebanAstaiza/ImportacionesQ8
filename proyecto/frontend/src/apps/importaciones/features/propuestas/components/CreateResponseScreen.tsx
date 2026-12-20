@@ -239,7 +239,7 @@ function estadoEnviada(p: BackendPropuesta): { texto: string; nota: string } {
   if (p.estado === "aceptada") return { texto: "Conectada", nota: "El comprador la eligió y la operación ya está creada." };
   if (p.estado === "rechazada") return { texto: "No elegida", nota: "Ya no se puede editar." };
   if (p.preaceptada_por_solicitante) return { texto: "Elegida, por confirmar", nota: "El comprador la eligió: ya no se puede editar." };
-  return { texto: "Enviada", nota: "El comprador todavía no elige. Puedes editarla mientras tanto." };
+  return { texto: "Enviada", nota: "El comprador todavía no elige." };
 }
 
 /** La propuesta como la lee el comprador, sin formulario. */
@@ -260,12 +260,17 @@ function PropuestaEnviada({propuesta,quote,empresa,sb,headerUser,onBack,aviso,on
                 <h1 className="text-xl font-semibold">Mi propuesta</h1>
                 <p className="text-sm text-muted-foreground">{quote.code} · {quote.product}{quote.deliveryCity?` · ${quote.deliveryCity}`:""}</p>
               </div>
-              {onEditar&&<Button variant="secondary" size="sm" icon={<Pencil className="w-3.5 h-3.5"/>} onClick={onEditar}>Editar</Button>}
+              {onEditar&&(
+                <div className="flex flex-col items-start gap-1 sm:items-end">
+                  <Button variant="secondary" size="sm" icon={<Pencil className="w-3.5 h-3.5"/>} onClick={onEditar}>Editar</Button>
+                  <p className="text-xs text-muted-foreground">Se puede editar hasta que la elijan.</p>
+                </div>
+              )}
             </div>
             {aviso&&(
               <div role="status" className="mb-4 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0"/>
-                <span><strong>{aviso}.</strong> El comprador la ve así en su solicitud.</span>
+                <span><strong>{aviso}.</strong> El comprador ya la ve así en su solicitud.</span>
               </div>
             )}
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
