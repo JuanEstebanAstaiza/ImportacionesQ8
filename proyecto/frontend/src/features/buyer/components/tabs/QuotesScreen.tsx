@@ -22,6 +22,7 @@ import { sellosTierVisibles, TierBadge } from "@apps/importaciones/features/coti
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AvisoListaEspera } from "@/features/buyer/components/AvisoListaEspera";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
+import { TarjetaVideo, VerComo } from "@shared/videos/TarjetaVideo";
 import type { QuoteResponse } from "@/types/response";
 import { cantidadConUnidad } from "@/utils/formatos";
 
@@ -87,7 +88,7 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
         <main className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
           <div>
             <Breadcrumb items={[{ label: "Inicio" }, { label: "Solicitudes" }]} />
-            <div className="flex items-center justify-between mt-3">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <h1 className="text-xl font-semibold tracking-tight">Solicitudes</h1>
                 
@@ -139,10 +140,14 @@ export function QuotesScreen({ onNewQuote, onViewDetail, onRefreshQuotes, credit
                 </div>}
               </div>
 
-              <Button variant="primary" className="dark:bg-accent dark:text-black dark:hover:bg-accent/80" icon={<Plus className="w-4 h-4" />} onClick={onNewQuote} disabled={enListaEspera}>Nueva solicitud</Button>
+              <div className="flex items-center gap-4">
+                <Button variant="primary" className="whitespace-nowrap dark:bg-accent dark:text-black dark:hover:bg-accent/80" icon={<Plus className="w-4 h-4" />} onClick={onNewQuote} disabled={enListaEspera}>Nueva solicitud</Button>
+                <VerComo lugar="panel_comprador" />
+              </div>
             </div>
           </div>
           {enListaEspera && <AvisoListaEspera />}
+          {quotes.length === 0 && <TarjetaVideo lugar="panel_comprador" />}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Card padding="md">

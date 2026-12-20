@@ -44,6 +44,7 @@ from .documental import (
     OrdenDocumento,
 )
 from .landing import LandingBlock, LandingAlly, LandingNews
+from .video_zarpi import VideoZarpi
 from .tier import UmbralTierCotizante, MovimientoPuntoCotizacion
 from .recepcion_cotizacion import RecepcionCotizacion
 from .evento import Evento
@@ -155,6 +156,7 @@ __all__ = [
     "MensajeAdjunto",
     "OrdenDocumento",
     "LandingBlock",
+    "VideoZarpi",
     "LandingAlly",
     "LandingNews",
     "ConsentimientoRegistro",

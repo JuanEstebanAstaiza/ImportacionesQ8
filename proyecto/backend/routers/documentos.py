@@ -44,7 +44,7 @@ from schemas.documental import (
     FavoritoToggle,
     ResourceTagAssign,
 )
-from services import acceso_chat, factura_orden
+from services import acceso_chat, factura_orden, videos_zarpi
 from services.altas_importadores import filtro_verificacion_vigente
 from services.documental_service import (
     MAX_FACTURA_BYTES,
@@ -1106,6 +1106,7 @@ async def descargar_archivo(
         or _es_imagen_publica_de_empresa(db, archivo_id)
         or _es_recurso_publico_de_landing(db, archivo_id)
         or _es_portada_publica_de_tendencia(db, archivo_id)
+        or videos_zarpi.es_portada(db, archivo_id)
         or (file_row.tipo_recurso == "imagen" and _es_foto_de_perfil(db, archivo_id))
     )
 

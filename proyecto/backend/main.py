@@ -41,6 +41,7 @@ from routers.reto import router as reto_router
 from routers.comprobantes import router as comprobantes_router
 from routers.planes import router as planes_router
 from routers.condiciones_propuesta import router as condiciones_propuesta_router
+from routers.videos_zarpi import router as videos_zarpi_router
 from liquidaciones.router import router as liquidaciones_router
 from maquilas.router import router as maquilas_router
 from utils.limiter import limiter
@@ -375,6 +376,7 @@ app.include_router(reto_router)
 app.include_router(comprobantes_router)
 app.include_router(planes_router)
 app.include_router(condiciones_propuesta_router)
+app.include_router(videos_zarpi_router)
 app.include_router(liquidaciones_router)
 app.include_router(maquilas_router)
 

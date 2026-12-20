@@ -6,6 +6,7 @@ import { Button, Card, Input } from "@shared/ui/design-system";
 import { PantallaPortal } from "@shared/layout/PantallaPortal";
 import type { SidebarCtrl } from "@/types/portal";
 import { CuentaRegistradaEmpresa } from "@apps/importaciones/features/importador/CuentaRegistrada";
+import { TarjetaVideo } from "@shared/videos/TarjetaVideo";
 import { DatosEmpresaExpediente } from "@apps/importaciones/features/importador/DatosEmpresaExpediente";
 
 const REQUIERE_FECHA = new Set(["camara_comercio", "certificacion_bancaria"]);
@@ -112,6 +113,7 @@ export function ImporterExpedienteScreen({ sb, onEmpresaCambio }: { sb: SidebarC
         <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Cargando expediente…</div>
       ) : expediente ? (
         <div className="mx-auto max-w-4xl space-y-5">
+          {expediente.faltantes.length > 0 && <TarjetaVideo lugar="dashboard_importadora" />}
           <Card padding="md" className="space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>

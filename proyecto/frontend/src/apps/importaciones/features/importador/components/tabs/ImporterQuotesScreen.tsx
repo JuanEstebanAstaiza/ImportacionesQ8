@@ -31,6 +31,7 @@ import { AppHeader, USER_IMPORTADORA } from "@shared/layout/AppHeader";
 import { AdvisorQuoteDetailModal } from "@/features/advisor/components/tabs/AdvisorQuoteDetailModal";
 import type { CompanyAdvisor } from "@/types/portal";
 import type { ChatConv } from "@/types/chat";
+import { VerComo } from "@shared/videos/TarjetaVideo";
 import { cupoDe } from "@apps/importaciones/features/propuestas/cupo";
 import { textoResumenComprador } from "@apps/importaciones/features/importador/resumenComprador";
 import { useConfirmarPropuesta } from "@apps/importaciones/features/propuestas/useConfirmarPropuesta";
@@ -120,7 +121,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
         <main className="flex-1 overflow-y-auto px-6 py-6 space-y-5">
           <div>
             <Breadcrumb items={[{label:"Inicio",onClick:()=>sb.onNav("imp-dashboard")},{label:"Solicitudes"}]}/>
-            <h1 className="text-xl font-semibold mt-3">Solicitudes recibidas</h1>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1"><h1 className="text-xl font-semibold">Solicitudes recibidas</h1><VerComo lugar="operar_importadora"/></div>
           </div>
 
           {esperandoConfirmacion.length>0&&(
@@ -175,7 +176,8 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
           </div>
           <Card padding="none">
             <table className="w-full text-sm">
-              <thead>
+              {/* En celular cada solicitud va en bloque: el estado y los botones no caben al lado. */}
+              <thead className="hidden sm:table-header-group">
                 <tr className="border-b border-border text-xs text-muted-foreground uppercase tracking-wide">
                   <th className="text-left px-5 py-3 font-medium">Solicitud</th>
                   <th className="text-left px-3 py-3 font-medium hidden md:table-cell">Modalidad</th>
@@ -184,18 +186,18 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                   <th className="text-right px-5 py-3 font-medium">Acciones</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody className="block divide-y divide-border sm:table-row-group">
                 {filtered.map(q=>(
-                  <tr key={q.id} className="hover:bg-muted/30 dark:hover:!bg-accent/10 transition-colors">
-                    <td className="px-5 py-3">
-                      <p className="font-medium truncate max-w-[200px]">{q.product}</p>
+                  <tr key={q.id} className="flex flex-wrap items-center justify-between sm:table-row hover:bg-muted/30 dark:hover:!bg-accent/10 transition-colors">
+                    <td className="w-full px-5 pt-3 sm:w-auto sm:pb-3">
+                      <p className="font-medium truncate max-w-[260px] sm:max-w-[200px]">{q.product}</p>
                       <p className="text-xs text-muted-foreground">{q.code}{cupoDe(q)&&!cupoDe(q)!.lleno?` · quedan ${cupoDe(q)!.quedan} de ${cupoDe(q)!.tope} cupos`:""}</p>
                       {!enviadaPropia(q)&&textoPlazo(q)&&<p className="text-xs font-medium text-muted-foreground">{textoPlazo(q)}</p>}
                       {textoResumenComprador(q)&&<p className="text-xs text-muted-foreground truncate max-w-[260px]" title="Quién pide (sin su nombre ni contacto)">{textoResumenComprador(q)}</p>}
                     </td>
                     <td className="px-3 py-3 hidden md:table-cell"><span className={clsx("px-2 py-0.5 text-xs rounded-md font-medium dark:!bg-accent/10 dark:!text-accent",q.mode==="Dirigida"?"bg-blue-50 text-blue-700":"bg-orange-50 text-orange-700")}>{q.mode}</span></td>
                     <td className="px-3 py-3 text-xs text-muted-foreground hidden sm:table-cell">{q.date}</td>
-                    <td className="px-3 py-3">{esperandoConfirmacion.includes(q)?<Badge variant="warning" label="Elegida, por confirmar"/>:q.operacionCerrada?<Badge variant="success" label="Cerrada"/>:<Badge variant={q.status}/>}</td>
+                    <td className="py-3 pl-5 sm:px-3">{esperandoConfirmacion.includes(q)?<Badge variant="warning" label="Elegida, por confirmar"/>:q.operacionCerrada?<Badge variant="success" label="Cerrada"/>:<Badge variant={q.status}/>}</td>
                     <td className="px-5 py-3">
                       <div className="flex items-center justify-end gap-1">
                         <Button variant="ghost" size="sm" className="dark:border dark:border-accent/80 dark:bg-accent/10 dark:text-accent dark:hover:bg-accent/20" icon={<Eye className="w-3.5 h-3.5"/>} title="Ver detalle" onClick={()=>setDetalle(q)}/>

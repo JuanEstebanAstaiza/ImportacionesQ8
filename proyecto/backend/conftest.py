@@ -167,6 +167,7 @@ from models.documental import (  # noqa: F401 — registra metadata de gestión 
     MensajeAdjunto, OrdenDocumento,
 )
 from models.certificacion import Certificacion, CertificacionImportador  # noqa: F401
+from models.video_zarpi import VideoZarpi  # noqa: F401
 from models.notificacion import Notificacion  # noqa: F401
 from models.recepcion_cotizacion import RecepcionCotizacion  # noqa: F401
 from models.evento import Evento  # noqa: F401
@@ -932,6 +933,7 @@ def cleanup_test_db(db_session, isolate_test_filesystem):
         # Los sellos referencian empresas y admins: van antes que ambos.
         db_session.query(CertificacionImportador).delete()
         db_session.query(Certificacion).delete()
+        db_session.query(VideoZarpi).delete()
         db_session.query(Importador).delete()
         db_session.query(Usuario).delete()
         db_session.query(CategoriaCotizante).delete()

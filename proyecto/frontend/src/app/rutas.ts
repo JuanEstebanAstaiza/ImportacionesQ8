@@ -22,6 +22,7 @@ export type Screen =
   | "crear-cuenta"
   | "elegir-perfil"
   | "puerta-empresas"
+  | "para-importadoras"
   | "register"
   | "register-lotes"
   | "accept-invitation"
@@ -68,6 +69,7 @@ export type Screen =
   | "admin-asignacion"
   | "admin-solicitudes"
   | "admin-landing"
+  | "admin-videos"
   | "admin-correos"
   | "create-response"
   | "notifications"
@@ -161,6 +163,8 @@ export const RUTAS: Ruta[] = [
   { screen: "elegir-perfil", path: "/elegir-perfil" },
   // La puerta de empresas. `/empresas/<id>` es el perfil de una importadora.
   { screen: "puerta-empresas", path: "/empresas" },
+  // Página pública para importadoras, con el video de cómo registrarse.
+  { screen: "para-importadoras", path: "/importadoras" },
   { screen: "register", path: "/empresas/registro" },
   { screen: "register-lotes", path: "/empresas/vender-lotes" },
   { screen: "accept-invitation", path: "/aceptar-invitacion" },
@@ -261,6 +265,7 @@ export const RUTAS: Ruta[] = [
   { screen: "admin-asignacion", path: "/admin/asignacion" },
   { screen: "admin-solicitudes", path: "/admin/solicitudes" },
   { screen: "admin-landing", path: "/admin/landing" },
+  { screen: "admin-videos", path: "/admin/contenido/inicio" },
   { screen: "admin-correos", path: "/admin/correos" },
   { screen: "admin-tipografia", path: "/admin/tipografia" },
   { screen: "admin-reto", path: "/admin/reto" },

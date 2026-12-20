@@ -36,6 +36,8 @@ import type { PrefillSolicitud } from "@apps/importaciones/features/tendencias/p
 import { CatalogosEmpresa } from "@apps/importaciones/features/catalogos/CatalogosEmpresa";
 import { CatalogosComprador } from "@apps/importaciones/features/catalogos/CatalogosComprador";
 import { LandingScreen, PantallaPublica } from "@/pages/public/LandingScreen";
+import { ParaImportadoras } from "@/pages/public/ParaImportadoras";
+import { VideosZarpi } from "@/features/admin/VideosZarpi";
 import { useAuth } from "@/hooks/useAuth";
 import { useAutoRefresh, type AutoRefreshReason } from "@/hooks/useAutoRefresh";
 import { useChatSocket } from "@/hooks/useChatSocket";
@@ -230,7 +232,7 @@ function getHomeScreenForRole(role: UserRole | "admin"): Screen {
 
 
 /** Pantallas que se ven sin sesión. */
-const PANTALLAS_PUBLICAS: Screen[] = ["landing", "login", "entrar-codigo", "crear-cuenta", "puerta-empresas", "register", "register-lotes", "accept-invitation", "reset-password", "detener-cuenta", "policy-data", "policy-terms", "policy-payments", "policy-cookies", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
+const PANTALLAS_PUBLICAS: Screen[] = ["landing", "login", "entrar-codigo", "crear-cuenta", "puerta-empresas", "register", "register-lotes", "accept-invitation", "reset-password", "detener-cuenta", "policy-data", "policy-terms", "policy-payments", "policy-cookies", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "para-importadoras", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
 /** Las de entrada: con sesión no se quedan ahí, van al inicio de la cuenta (o a `volver`). */
 const PANTALLAS_ENTRADA: Screen[] = ["landing", "login", "entrar-codigo", "crear-cuenta", "puerta-empresas", "register", "register-lotes", "reset-password"];
 
@@ -1556,6 +1558,7 @@ export default function App() {
     "admin-asignacion": ["admin"],
     "admin-solicitudes": ["admin"],
     "admin-landing": ["admin"],
+    "admin-videos": ["admin"],
     "admin-correos": ["admin"],
     "admin-tipografia": ["admin"],
     // Zarpi Liquidaciones: la misma cuenta de cotizante o empresa entra al módulo.
@@ -1744,7 +1747,7 @@ export default function App() {
   />;
   // Las landings públicas enlazan las plataformas de la suite que estén encendidas.
   const irALiquidaciones=platformConfig.modulo_liquidaciones_habilitado?()=>goTo("liq-landing"):undefined;
-  if(screen==="landing" || (screen==="planes-inscripcion" && platformConfigLoading))return <LandingScreen ventaPlanes={platformConfig.venta_planes} destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} cotizacionesGratisLanzamiento={platformConfig.cotizaciones_gratis_lanzamiento} onLiquidaciones={irALiquidaciones} onLogin={()=>goTo("login")} onRegister={()=>goTo("login")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onInscribirse={clave=>{setPlanElegido(clave);goTo("planes-inscripcion");}} onListaEspera={()=>goTo("lista-espera")}/>;
+  if(screen==="landing" || (screen==="planes-inscripcion" && platformConfigLoading))return <LandingScreen onImportadoras={()=>goTo("para-importadoras")} onVerImportadoras={()=>entrarPara(rutaDe("dashboard"))} ventaPlanes={platformConfig.venta_planes} destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} cotizacionesGratisLanzamiento={platformConfig.cotizaciones_gratis_lanzamiento} onLiquidaciones={irALiquidaciones} onLogin={()=>goTo("login")} onRegister={()=>goTo("login")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onInscribirse={clave=>{setPlanElegido(clave);goTo("planes-inscripcion");}} onListaEspera={()=>goTo("lista-espera")}/>;
   // «Avísame cuando abra» (sección Planes): lista de espera de la apertura al público.
   if(screen==="lista-espera")return <ListaEsperaApertura
     producto={productoListaEspera}
@@ -1838,6 +1841,7 @@ export default function App() {
     if(screen==="admin-cursos")return <CoursesPortalScreen sb={sb} active="admin-cursos" role="importadora" headerUser={USER} companyName="Zarpi" cursosDeZarpi onGoDashboard={()=>goTo("admin-dashboard")} SidebarComponent={Sidebar} HeaderComponent={AppHeader}/>;
     if(screen==="admin-planes")return <PantallaPortal sb={sb} active="admin-planes" titulo="Planes"><PlanesAdmin/></PantallaPortal>;
     if(screen==="admin-cuentas-empresas")return <PantallaPortal sb={sb} active="admin-cuentas-empresas" titulo="Cuentas por verificar"><CuentasPorVerificar/></PantallaPortal>;
+    if(screen==="admin-videos")return <PantallaPortal sb={sb} active="admin-videos" titulo="Videos"><VideosZarpi/></PantallaPortal>;
     if(screen==="admin-presentaciones")return <PantallaPortal sb={sb} active="admin-presentaciones" titulo="Presentaciones de empresas"><RevisionPresentaciones/></PantallaPortal>;
     if(screen==="admin-cursos-accesos")return <PantallaPortal sb={sb} active="admin-cursos-accesos" titulo="Accesos a cursos"><AccesosCursos/></PantallaPortal>;
     if(screen==="admin-modulos")return <PantallaPortal sb={sb} active="admin-modulos" titulo="Módulos"><ModulosPlataforma onCambio={recargarPlatformConfig}/></PantallaPortal>;
@@ -1864,12 +1868,14 @@ export default function App() {
     return null;
   };
 
-  if(!isAuthenticated&&!isInitializing&&(screen==="tendencias"||screen==="tendencia-detalle"||screen==="reto")){
+  // «Para importadoras» se ve igual con sesión o sin ella.
+  if(screen==="para-importadoras"||(!isAuthenticated&&!isInitializing&&(screen==="tendencias"||screen==="tendencia-detalle"||screen==="reto"))){
     return (
-      <PantallaPublica activa={screen==="reto"?"reto":"tendencias"} ventaPlanes={platformConfig.venta_planes} destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} onLiquidaciones={irALiquidaciones} onLanding={()=>goTo("landing")} onPlanes={irAPlanesDelInicio} onLogin={()=>entrarPara(rutaActual)} onRegister={()=>entrarPara(rutaActual)} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}>
+      <PantallaPublica activa={screen==="reto"?"reto":screen==="para-importadoras"?"importadoras":"tendencias"} onImportadoras={()=>goTo("para-importadoras")} ventaPlanes={platformConfig.venta_planes} destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} onLiquidaciones={irALiquidaciones} onLanding={()=>goTo("landing")} onPlanes={irAPlanesDelInicio} onLogin={()=>entrarPara(rutaActual)} onRegister={()=>entrarPara(rutaActual)} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}>
         {screen==="tendencias"&&<TendenciasFeed rol={null} onAbrir={abrirTendencia} onPedirPropuestas={pedirPropuestasDesde} onEnviarEnlace={()=>entrarPara(rutaDe("tendencias-enviar"))} onRegistrarse={()=>entrarPara(rutaActual)} onIniciarSesion={()=>entrarPara(rutaActual)}/>}
         {screen==="tendencia-detalle"&&<TendenciaFicha id={selectedTendenciaId} rol={null} onVolver={()=>goTo("tendencias")} onPedirPropuestas={pedirPropuestasDesde} onRegistrarse={()=>entrarPara(rutaActual)} onIniciarSesion={()=>entrarPara(rutaActual)}/>}
         {screen==="reto"&&<RetoPagina autenticado={false} onIrARegistro={()=>entrarPara(rutaActual)} onEnviarEnlace={()=>entrarPara(rutaDe("tendencias-enviar"))}/>}
+        {screen==="para-importadoras"&&<ParaImportadoras onRegistrar={()=>goTo("register")} onEntrar={()=>goTo("login")}/>}
       </PantallaPublica>
     );
   }
