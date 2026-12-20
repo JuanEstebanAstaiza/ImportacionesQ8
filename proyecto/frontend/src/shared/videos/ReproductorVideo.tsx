@@ -62,8 +62,7 @@ export function ReproductorVideo({ video, onVerPasos, className }: {
   }, [estado]);
 
   const alCargarMarco = () => {
-    // Bunny no avisa siempre; con la página cargada basta.
-    if (encuadre.proveedor === "bunny") { setEstado((e) => (e === "cargando" ? "listo" : e)); return; }
+    // Bunny y Vimeo avisan solos; un video de Bunny que no existe carga un «404» y no avisa.
     if (encuadre.proveedor !== "youtube") return;
     const origen = new URL(encuadre.embed_url).origin;
     const enviar = (mensaje: object) => marco.current?.contentWindow?.postMessage(JSON.stringify(mensaje), origen);

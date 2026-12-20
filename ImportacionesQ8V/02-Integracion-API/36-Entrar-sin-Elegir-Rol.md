@@ -14,7 +14,7 @@ Punto 3 del Bloque 1 (17 dic 2026). Una sola puerta con el correo: el rol sale d
 | `/empresas/registro`, `/empresas/vender-lotes` | Registro de empresa ya elegido |
 
 Al entrar: comprador a Solicitudes, importadora al Dashboard, quien se registró para vender lotes (`vende_lotes`) a Mis
-lotes, el equipo a su panel. `?volver=` gana: lo ponen los enlaces a algo concreto, Tendencias, el reto y Liquidaciones, y
+lotes, el equipo a su panel. `?volver=` gana: lo ponen los enlaces a algo concreto, Tendencias, el reto, Liquidaciones y Maquilas (cada rol cae en su inicio de ese módulo), y
 solo se aceptan direcciones de la propia app.
 
 ## Dos perfiles en un correo
@@ -47,6 +47,8 @@ La migración 0077 abre el registro, apaga «Solo publican con plan» y libera l
 deja a los compradores nuevos en lista de espera, pero entran.
 
 ## Google
+**Apagado por decisión del 20 dic 2026.** Se enciende al definir `GOOGLE_CLIENT_ID` en el servidor.
+
 
 `GOOGLE_CLIENT_ID` en el servidor (id OAuth de tipo «Aplicación web» con `https://zarpi.co` en los orígenes de JavaScript).
 Vacío, el botón no aparece.

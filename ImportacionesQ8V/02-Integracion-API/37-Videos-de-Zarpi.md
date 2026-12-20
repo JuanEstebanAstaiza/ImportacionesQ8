@@ -24,6 +24,7 @@ Un espacio por lugar, que el admin cambia en **Contenido › Videos** (`/admin/c
 - 9:16 en celular y 16:9 en computador (desde 768 px). Si solo hay una versión, sale esa.
 - No arranca solo: se ve la portada y el reproductor se pide al tocarla. Sin portada subida se usa la de YouTube.
 - Si el video no existe o tarda más de 15 s, sale «No pudimos cargar el video» con el paso a los textos.
+- Bunny avisa «ready» cuando el video existe; si no existe carga un «404» sin avisar, y por eso se espera el aviso.
 - Con el video del inicio apagado, «Cómo funciona» queda solo en texto, como antes.
 - «Ocultar» se recuerda en el navegador.
 

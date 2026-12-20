@@ -517,6 +517,7 @@ export default function App() {
     // se conservan mientras se esté en las pantallas que los usan.
     const deEntrada = PANTALLAS_ENTRADA.includes(screen);
     const entrada = new URLSearchParams(window.location.search);
+    if (screen !== "reset-password") entrada.delete("token");
     if (volver && screen !== "landing") entrada.set("volver", volver); else entrada.delete("volver");
     const query =
       screen === "planes-inscripcion"
@@ -1150,7 +1151,11 @@ export default function App() {
   function irTrasEntrar(rol:UserRole|"admin",vendeLotes?:boolean){
     // Sin pasar por `popstate`: React lo pintaría antes de enterarse de que ya hay sesión.
     const destino=volver?destinoDe(volver):null;
-    if(destino){setVolver("");abrirDestino(destino);return;}
+    if(destino){
+      setVolver("");
+      if(destino.screen==="maq-landing"&&(rol==="solicitante"||rol==="importadora"||rol==="maquiladora"))goTo(MAQUILAS.inicio(rol));else abrirDestino(destino);
+      return;
+    }
     goTo(rol==="importadora"&&vendeLotes&&platformConfig.modulo_liquidaciones_habilitado?"liq-mis-lotes":getHomeScreenForRole(rol));
   }
   function goTo(s:Screen){setPrevScreen(screen);setScreen(s);setRutaDesconocida(false);if(s!=="lista-espera")setProductoListaEspera(undefined);}
@@ -1720,8 +1725,9 @@ export default function App() {
     autenticado:isAuthenticated,
     destinos:destinosSuite,
     notificationCounts:suiteNotificationCounts,
-    onIniciarSesion:()=>goTo("login"),
-    onCrearCuenta:()=>goTo("login"),
+    // Desde Maquilas se vuelve a Maquilas (`irTrasEntrar` elige el inicio de cada rol).
+    onIniciarSesion:()=>entrarPara(screen==="maq-landing"?rutaDe(screen):""),
+    onCrearCuenta:()=>entrarPara(screen==="maq-landing"?rutaDe(screen):""),
     onEntrar:()=>goTo(getHomeScreenForRole(userRole)),
     onPolicy:(page:LegalPage)=>goTo(PANTALLA_LEGAL[page]),
   };
@@ -1731,7 +1737,7 @@ export default function App() {
     onEntrar={()=>navegarModulo(userRole==="admin"||userRole==="soporte"?"maq-admin-verificacion":MAQUILAS.inicio(userRole as UserRole))}/>;
   // Registro propio de las maquiladoras (las empresas importadoras las sigue creando el equipo).
   if(screen==="maq-registro"&&!registroAbierto())return <RegistroCerrado producto="maquilas" correoContacto={platformConfig.correo_contacto} onLogin={()=>goTo("login")} onLanding={()=>goTo("maq-landing")} onListaEspera={()=>goTo("lista-espera")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}/>;
-  if(screen==="maq-registro")return <RegistroMaquila onVolver={()=>goTo("maq-landing")} onLogin={()=>goTo("login")} onRegistrada={(email)=>{setLoginPrefillEmail(email);goTo("login");}} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}/>;
+  if(screen==="maq-registro")return <RegistroMaquila onVolver={()=>goTo("maq-landing")} onLogin={()=>entrarPara(rutaDe("maq-landing"))} onRegistrada={(email)=>{setLoginPrefillEmail(email);entrarPara(rutaDe("maq-landing"));}} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}/>;
   if(screen==="liq-landing")return <LandingLiquidaciones
     destinosSuite={destinosSuite}
     notificationCounts={suiteNotificationCounts}
@@ -1779,7 +1785,12 @@ export default function App() {
       onEntrar={()=>{setUserRole("importadora");setVolver("");goTo(alEntrar);}}
       onYaTengoCuenta={correo=>{if(correo)setLoginPrefillEmail(correo);entrarPara(vendeLotes?rutaDe(alEntrar):"");}}/>;
   }
-  if(screen==="accept-invitation")return <AcceptInvitationScreen token={new URLSearchParams(window.location.search).get("token")??""} onBack={()=>goTo("login")} onAccepted={(email)=>{setLoginPrefillEmail(email);goTo("login");}}/>;
+  if(screen==="accept-invitation")return <AcceptInvitationScreen token={new URLSearchParams(window.location.search).get("token")??""} onBack={()=>goTo("login")}
+    onAccepted={(email)=>{
+      setLoginPrefillEmail(email);
+      // Si había otra cuenta abierta en este navegador, se cierra: se entra con la que se acaba de crear.
+      void (isAuthenticated?signOut():Promise.resolve()).then(()=>entrarPara(""));
+    }}/>;
   if(screen==="detener-cuenta")return <DetenerCambioCuenta token={new URLSearchParams(window.location.search).get("token")??""} onInicio={()=>goTo("login")}/>;
   if(screen==="reset-password")return <ResetPasswordScreen token={resetToken} onBackToLogin={()=>goTo("login")}/>;
   // Pasar de un documento legal a otro no toca `prevScreen`, para que «Volver»
@@ -1790,7 +1801,7 @@ export default function App() {
     onEntrar={handleLogin} onEmpresa={()=>goTo("register")} onLotes={platformConfig.modulo_liquidaciones_habilitado?()=>goTo("register-lotes"):undefined}
     googleClientId={platformConfig.google_client_id} correoInicial={loginPrefillEmail}/>;
   if(screen==="elegir-perfil"&&isAuthenticated&&dosPerfiles)return <ElegirPerfil {...propsEntrada} perfiles={authUser?.perfiles??[]}
-    onElegido={sesion=>abrirPerfil(iniciarSesionCon,sesion,volver)}/>;
+    onElegido={sesion=>abrirPerfil(iniciarSesionCon,sesion,volver===rutaDe("maq-landing")?rutaDe(MAQUILAS.inicio(sesion.rol as UserRole)):volver)}/>;
 
   const renderPrivateScreen = () => {
     if (permisosEmpresa && !pantallaPermitida(screen, permisosEmpresa)) {
