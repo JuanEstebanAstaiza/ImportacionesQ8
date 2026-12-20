@@ -49,6 +49,8 @@ class Orden(Base):
     cotizacion_id = Column(String(36), ForeignKey("cotizaciones.id"), nullable=False, unique=True)
     importador_id = Column(String(36), nullable=False)
     solicitante_id = Column(String(36), nullable=False)
+    # La cuenta con la que nació: se conserva aunque la importadora cambie la suya.
+    cuenta_id = Column(String(36), nullable=True)
     # Asesor de la empresa que reclamó la cotización de origen (heredado al
     # crear la orden). NULL si nadie la reclamó antes de aceptar la propuesta.
     asesor_asignado_id = Column(String(36), ForeignKey("usuarios.id"), nullable=True)

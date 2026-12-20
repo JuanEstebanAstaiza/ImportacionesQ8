@@ -25,13 +25,14 @@ def _crear_admin(db_session):
     return admin
 
 
-def _registrar_nit_y_cuenta(client, importador, dueño):
+def _registrar_nit_y_cuenta(client, db_session, importador, dueño):
+    from conftest import inscribir_cuenta
+
     h = auth_headers_for(dueño)
     r = client.put(f"/importadores/{importador.id}", json={"nit": f"900{uuid4().int % 1000000:06d}-1"}, headers=h)
     assert r.status_code == 200, r.text
-    r = client.put("/importadores/cuenta-registrada", headers=h, json={
-        "banco": "Banco", "tipo_cuenta": "ahorros", "titular": "Prueba SAS", "numero_cuenta": "00001234"})
-    assert r.status_code == 200, r.text
+    db_session.refresh(importador)
+    inscribir_cuenta(client, db_session, dueño)
 
 
 def _adjuntar_documentos_requeridos(client, db_session, importador, dueño):
@@ -124,7 +125,7 @@ def test_expediente_privado_envio_y_revision_administrativa(client, db_session, 
     assert expediente.json()["faltantes"] == ["NIT de la empresa", "Cuenta Registrada"]
     envio = client.post("/importadores/expediente/enviar", headers=auth_headers_for(dueño))
     assert envio.status_code == 422 and "NIT" in envio.json()["detail"]
-    _registrar_nit_y_cuenta(client, importador, dueño)
+    _registrar_nit_y_cuenta(client, db_session, importador, dueño)
 
     expediente = client.get("/importadores/expediente", headers=auth_headers_for(dueño))
     assert expediente.status_code == 200, expediente.text

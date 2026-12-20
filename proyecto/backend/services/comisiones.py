@@ -26,8 +26,6 @@ IVA_PORCENTAJE = Decimal("19.00")
 CLAVE_TRAMOS = "comisiones.tramos"
 CLAVE_IVA = "comisiones.iva_pct"
 # Cuenta de Zarpi a la que la importadora paga su comisión (la edita el admin).
-CLAVE_CUENTA_PAGO = "comisiones.cuenta_pago"
-TIPOS_CUENTA_PAGO = {"ahorros", "corriente"}
 MAX_TRAMOS = 10
 # Con cuántos días de anticipación avisa el panel de la importadora.
 DIAS_AVISO_VENCIMIENTO = 3
@@ -656,22 +654,7 @@ def registrar_objecion(
     return objecion
 
 
-def cuenta_pago(db: Session) -> Optional[dict]:
-    """Cuenta de Zarpi para pagar la comisión; None si el admin no la ha configurado."""
-    from services import configuracion
-
-    crudo = configuracion.obtener(db, CLAVE_CUENTA_PAGO)
-    if not crudo:
-        return None
-    try:
-        datos = json.loads(crudo)
-    except ValueError:
-        logger.warning("Cuenta de pago de comisiones ilegible.")
-        return None
-    return datos if isinstance(datos, dict) and datos.get("numero_cuenta") else None
-
-
-def _es_link_epayco(link: str) -> bool:
+def es_link_epayco(link: str) -> bool:
     """Solo ePayco y por https: es el botón con el que las importadoras pagan."""
     try:
         partes = urlsplit(link)
@@ -680,30 +663,6 @@ def _es_link_epayco(link: str) -> bool:
         return False
     return partes.scheme == "https" and any(
         host == dominio or host.endswith(f".{dominio}") for dominio in ("epayco.co", "epayco.com", "payco.link"))
-
-
-def guardar_cuenta_pago(db: Session, datos: dict, usuario_id: str) -> dict:
-    """Valida y guarda la cuenta de Zarpi. No hace commit."""
-    from services import configuracion
-
-    numero = "".join(ch for ch in str(datos.get("numero_cuenta") or "") if ch.isdigit())
-    limpio = {
-        "banco": str(datos.get("banco") or "").strip()[:80],
-        "tipo_cuenta": str(datos.get("tipo_cuenta") or "").strip(),
-        "titular": str(datos.get("titular") or "").strip()[:150],
-        "nit": str(datos.get("nit") or "").strip()[:30] or None,
-        "numero_cuenta": numero,
-        "instrucciones": str(datos.get("instrucciones") or "").strip()[:500] or None,
-        "link_epayco": str(datos.get("link_epayco") or "").strip()[:500] or None,
-    }
-    if limpio["link_epayco"] and not _es_link_epayco(limpio["link_epayco"]):
-        raise ValueError("El link de pago debe empezar por https:// y ser de ePayco (payco.link o epayco.co).")
-    if not limpio["banco"] or not limpio["titular"] or limpio["tipo_cuenta"] not in TIPOS_CUENTA_PAGO:
-        raise ValueError("Completa banco, tipo de cuenta y titular.")
-    if not 6 <= len(numero) <= 20:
-        raise ValueError("El número de cuenta debe tener entre 6 y 20 dígitos.")
-    configuracion.guardar(db, CLAVE_CUENTA_PAGO, json.dumps(limpio, ensure_ascii=False), str(usuario_id))
-    return limpio
 
 
 def referencia_fraccion(fraccion: FraccionComision) -> str:

@@ -1436,9 +1436,10 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                         </div>
                         {isClient&&<Avatar initials={msg.authorName?initialsFromName(msg.authorName):"AG"} size="sm" src={userPhotoUrl ? resolveApiUrl(userPhotoUrl) : undefined}/>}
                       </div>
-                      {conv.type==="orden" && !msg.system && (msg.advertenciaCuenta || posibleCambioDeCuenta(msg.text)) && (
-                        <div role="alert" className="my-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900">
-                          <strong>Cuidado.</strong> Un cambio de cuenta bancaria no se hace por chat. Verifica la cuenta por un canal oficial antes de pagar.
+                      {!msg.system && (msg.advertenciaCuenta || (conv.type==="orden" && posibleCambioDeCuenta(msg.text))) && (
+                        <div role="alert" className="my-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
+                          Este mensaje tiene un número de cuenta. En Zarpi solo pagas a la cuenta verificada de la operación.
+                          {refOrderId && <button type="button" className="ml-1 font-semibold underline underline-offset-2" onClick={()=>onViewOrder(refOrderId)}>Ver cuenta verificada</button>}
                         </div>
                       )}
                     </div>
@@ -1449,6 +1450,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
 
               {/* Input */}
               <div className="flex-shrink-0 border-t border-border bg-white px-4 py-3">
+                <p className="mb-2 text-[11px] text-muted-foreground">Los mensajes no se pueden borrar ni editar. Quedan como registro.</p>
                 <input
                   ref={fileInputRef}
                   type="file"

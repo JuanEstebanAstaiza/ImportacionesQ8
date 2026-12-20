@@ -66,7 +66,7 @@ Usa estas mismas pantallas, con el menú filtrado por sus roles (cotizador, oper
 
 ### Ajustes de la prueba del 16 dic 2026
 
-- **Expediente:** «Datos de la empresa» (NIT, teléfono, dirección) y la Cuenta Registrada, que al guardarse queda en un resumen con «Cambiar cuenta». El NIT de una empresa verificada solo lo cambia soporte.
+- **Expediente:** «Datos de la empresa» (NIT, teléfono, dirección) y el resumen de la Cuenta Registrada, que abre «Cuentas inscritas» ([[35-Seguridad-de-Cuentas-Bancarias]]). El NIT de una empresa verificada solo lo cambia soporte.
 - **Solicitudes:** las vencidas o cerradas muestran «Ver», no «Cotizar».
 - **Mi propuesta:** una propuesta enviada abre en solo lectura; «Editar» aparece mientras el comprador no elija. Al enviar se llega a esa misma vista con «Propuesta enviada».
 - **Dashboard:** aviso de comisión vencida o por vencer.

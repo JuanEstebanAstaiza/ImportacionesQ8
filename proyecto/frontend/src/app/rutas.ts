@@ -46,6 +46,10 @@ export type Screen =
   | "imp-dashboard"
   | "imp-profile"
   | "imp-expediente"
+  | "imp-cuentas"
+  | "imp-cuenta-nueva"
+  | "detener-cuenta"
+  | "admin-cuentas-empresas"
   | "imp-advisors"
   | "imp-quotes"
   | "admin-dashboard"
@@ -146,6 +150,8 @@ export const RUTAS: Ruta[] = [
   { screen: "register", path: "/registro" },
   { screen: "accept-invitation", path: "/aceptar-invitacion" },
   { screen: "reset-password", path: "/restablecer-password" },
+  // «No fui yo» del aviso de cambio de cuenta: /cuenta/detener?token=… (pública)
+  { screen: "detener-cuenta", path: "/cuenta/detener" },
   { screen: "policy-data", path: "/politica-de-datos" },
   { screen: "policy-terms", path: "/terminos" },
   { screen: "policy-payments", path: "/politica-de-pagos" },
@@ -213,6 +219,8 @@ export const RUTAS: Ruta[] = [
   { screen: "imp-advisors", path: "/empresa/equipo" },
   { screen: "imp-profile", path: "/empresa/perfil" },
   { screen: "imp-expediente", path: "/empresa/expediente" },
+  { screen: "imp-cuentas", path: "/empresa/expediente/cuentas" },
+  { screen: "imp-cuenta-nueva", path: "/empresa/expediente/cuentas/nueva" },
   { screen: "imp-catalogos", path: "/empresa/catalogos" },
   { screen: "imp-zarpi-account", path: "/empresa/cuenta-zarpi" },
 
@@ -229,6 +237,7 @@ export const RUTAS: Ruta[] = [
   { screen: "admin-dashboard", path: "/admin" },
   { screen: "admin-comisiones", path: "/admin/comisiones" },
   { screen: "admin-empresas", path: "/admin/empresas" },
+  { screen: "admin-cuentas-empresas", path: "/admin/empresas/cuentas" },
   { screen: "admin-usuarios", path: "/admin/usuarios" },
   { screen: "admin-cotizantes", path: "/admin/cotizantes" },
   { screen: "admin-soporte", path: "/admin/soporte" },

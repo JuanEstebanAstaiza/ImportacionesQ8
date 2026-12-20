@@ -181,7 +181,7 @@ export function ImporterExpedienteScreen({ sb, onEmpresaCambio }: { sb: SidebarC
             ))}
           </div>
 
-          <CuentaRegistradaEmpresa onGuardada={() => void refrescar()} />
+          <CuentaRegistradaEmpresa />
 
           <div className="flex justify-end">
             <Button

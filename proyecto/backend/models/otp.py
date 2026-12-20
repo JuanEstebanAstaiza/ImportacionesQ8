@@ -10,6 +10,9 @@ from database import Base
 class PropositoOtp(str, enum.Enum):
     verificacion_email = "verificacion_email"
     login_tardio = "login_tardio"
+    # Cambiar la cuenta adonde llega la plata (services/codigo_seguridad.py).
+    cuenta_empresa = "cuenta_empresa"
+    cuenta_zarpi = "cuenta_zarpi"
 
 
 class CodigoOtp(Base):
@@ -26,6 +29,9 @@ class CodigoOtp(Base):
     otp_hash = Column(String(64), nullable=False)
     challenge_token_hash = Column(String(64), nullable=True, unique=True, index=True)
     device_hash = Column(String(64), nullable=True)
+    # Resumen de los datos que confirma: si cambian, el código no sirve.
+    contexto_hash = Column(String(64), nullable=True)
+    bloqueado_hasta = Column(DateTime, nullable=True)
     expira_en = Column(DateTime, nullable=False)
     intentos = Column(Integer, default=0, server_default="0", nullable=False)
     usado = Column(Boolean, default=False, nullable=False)

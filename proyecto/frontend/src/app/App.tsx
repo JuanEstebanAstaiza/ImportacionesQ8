@@ -48,6 +48,8 @@ import { useSupportActions } from "@/hooks/useSupportActions";
 import { useChatActions } from "@/hooks/useChatActions";
 import { useQuoteActions } from "@/hooks/useQuoteActions";
 import { useAdvisorActions } from "@/hooks/useAdvisorActions";
+import { CuentasPorVerificar } from "@/features/admin/CuentasPorVerificar";
+import { DetenerCambioCuenta } from "@/pages/public/DetenerCambioCuenta";
 import { useOrderActions } from "@/hooks/useOrderActions";
 import { useDocumentActions } from "@/hooks/useDocumentActions";
 import { mapBackendChatMessage } from "@shared/chat/mappers";
@@ -326,7 +328,7 @@ export function getQuoteAttachmentLinks(quote: Quote): string[] {
 // ----------------------------------------------------------------------------------------------------
 
 // ----------------------------------------------------------------------------------------------------
-const IMPORTER_ROUTES: Screen[] = ["imp-dashboard", "imp-profile", "imp-expediente", "imp-advisors", "imp-quotes", "imp-catalogos", "imp-zarpi-account"];
+const IMPORTER_ROUTES: Screen[] = ["imp-dashboard", "imp-profile", "imp-expediente", "imp-cuentas", "imp-cuenta-nueva", "imp-advisors", "imp-quotes", "imp-catalogos", "imp-zarpi-account"];
 const BUYER_ROUTES: Screen[] = ["dashboard", "importer-profile", "quotes", "new-quote", "quote-detail", "responses", "response-detail", "orders", "order-detail", "catalogos"];
 
 // ----------------------------------------------------------------------------------------------------
@@ -897,7 +899,7 @@ export default function App() {
     if (isInitializing || isAuthenticated) {
       return;
     }
-    const publicScreens: Screen[] = ["landing", "login", "register", "accept-invitation", "reset-password", "policy-data", "policy-terms", "policy-payments", "policy-cookies", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
+    const publicScreens: Screen[] = ["landing", "login", "register", "accept-invitation", "reset-password", "detener-cuenta", "policy-data", "policy-terms", "policy-payments", "policy-cookies", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
     if (!publicScreens.includes(screen)) {
       // Un enlace de un módulo sin sesión lleva a la landing de ese módulo; si la
       // sesión acaba de vencer, al login, que explica por qué.
@@ -1491,12 +1493,14 @@ export default function App() {
     ]);
   }
 
-  const publicScreens: Screen[] = ["landing", "login", "register", "accept-invitation", "reset-password", "policy-data", "policy-terms", "policy-payments", "policy-cookies", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
+  const publicScreens: Screen[] = ["landing", "login", "register", "accept-invitation", "reset-password", "detener-cuenta", "policy-data", "policy-terms", "policy-payments", "policy-cookies", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
   const screenAllowedByRole: Partial<Record<Screen, UserRole[]>> = {
     "courses": ["solicitante", "importadora"],
     "imp-dashboard": ["importadora"],
     "imp-profile": ["importadora"],
     "imp-expediente": ["importadora"],
+    "imp-cuentas": ["importadora"],
+    "imp-cuenta-nueva": ["importadora"],
     "imp-advisors": ["importadora"],
     "imp-quotes": ["importadora"],
     "imp-zarpi-account": ["importadora"],
@@ -1524,6 +1528,7 @@ export default function App() {
     "admin-dashboard": ["admin"],
     "admin-comisiones": ["admin"],
     "admin-empresas": ["admin"],
+    "admin-cuentas-empresas": ["admin"],
     "admin-usuarios": ["admin"],
     "admin-cotizantes": ["admin"],
     // ?nica área del panel que comparte el equipo de atención al cliente.
@@ -1746,6 +1751,7 @@ export default function App() {
   />;
   if(screen==="register")return <RegisterScreen publicarLotes={publicarLotes} onBack={()=>goTo("login")} onSuccess={(email,role)=>{setLoginPrefillEmail(email);setLoginPrefillRol(role);goTo("login");}} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}/>;
   if(screen==="accept-invitation")return <AcceptInvitationScreen token={new URLSearchParams(window.location.search).get("token")??""} onBack={()=>goTo("login")} onAccepted={(email)=>{setLoginPrefillEmail(email);setLoginPrefillRol("importadora");goTo("login");}}/>;
+  if(screen==="detener-cuenta")return <DetenerCambioCuenta token={new URLSearchParams(window.location.search).get("token")??""} onInicio={()=>goTo("login")}/>;
   if(screen==="reset-password")return <ResetPasswordScreen token={resetToken} onBackToLogin={()=>goTo("login")}/>;
   // Pasar de un documento legal a otro no toca `prevScreen`, para que «Volver»
   // regrese a donde estaba el usuario antes de abrir el primero.
@@ -1802,6 +1808,7 @@ export default function App() {
     // Cursos propios de Zarpi: el mismo tablero y editor que usan las importadoras.
     if(screen==="admin-cursos")return <CoursesPortalScreen sb={sb} active="admin-cursos" role="importadora" headerUser={USER} companyName="Zarpi" cursosDeZarpi onGoDashboard={()=>goTo("admin-dashboard")} SidebarComponent={Sidebar} HeaderComponent={AppHeader}/>;
     if(screen==="admin-planes")return <PantallaPortal sb={sb} active="admin-planes" titulo="Planes"><PlanesAdmin/></PantallaPortal>;
+    if(screen==="admin-cuentas-empresas")return <PantallaPortal sb={sb} active="admin-cuentas-empresas" titulo="Cuentas por verificar"><CuentasPorVerificar/></PantallaPortal>;
     if(screen==="admin-presentaciones")return <PantallaPortal sb={sb} active="admin-presentaciones" titulo="Presentaciones de empresas"><RevisionPresentaciones/></PantallaPortal>;
     if(screen==="admin-cursos-accesos")return <PantallaPortal sb={sb} active="admin-cursos-accesos" titulo="Accesos a cursos"><AccesosCursos/></PantallaPortal>;
     if(screen==="admin-modulos")return <PantallaPortal sb={sb} active="admin-modulos" titulo="Módulos"><ModulosPlataforma onCambio={recargarPlatformConfig}/></PantallaPortal>;

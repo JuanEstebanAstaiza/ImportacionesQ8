@@ -588,6 +588,8 @@ class PreaceptarPropuestaRequest(BaseModel):
     # Al cerrarse la orden queda como motivo de descarte de las demás.
     motivo_eleccion: Optional[Literal["precio", "tiempo", "condiciones", "otro"]] = None
     motivo_detalle: Optional[str] = Field(None, max_length=500)
+    # Solo la empresa, al crear la operación: a cuál de sus cuentas verificadas se paga.
+    cuenta_id: Optional[str] = Field(None, max_length=36)
 
 # ==================== Estado de matching de cotizaciones abiertas ====================
 

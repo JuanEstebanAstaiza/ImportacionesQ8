@@ -11,7 +11,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from models.curso import Curso, EstadoCurso
-from models.documental import Archivo, Carpeta, CursoRecurso
+from models.documental import Archivo, Carpeta, CursoRecurso, MensajeAdjunto
 
 DOC_EXTENSIONS = {"pdf", "doc", "docx", "pptx", "xls", "xlsx", "txt"}
 IMAGE_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
@@ -226,6 +226,20 @@ def extract_document_file_id_from_url(value: Optional[str]) -> Optional[str]:
     if not match:
         return None
     return match.group(1)
+
+
+def exigir_borrable(db: Session, *, archivo_id: Optional[str] = None, carpeta_id: Optional[str] = None) -> None:
+    """Lo enviado por el chat y las certificaciones de cuenta quedan como registro: no se borran."""
+    from models.importador import CuentaRegistrada
+
+    filtro = Archivo.id == archivo_id if archivo_id else Archivo.carpeta_id == carpeta_id
+    vivos = db.query(Archivo.id).filter(filtro, Archivo.deleted_at.is_(None))
+    if vivos.join(MensajeAdjunto, MensajeAdjunto.archivo_id == Archivo.id).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="Lo que se envía por el chat queda como registro y no se puede borrar.")
+    if vivos.join(CuentaRegistrada, CuentaRegistrada.certificacion_archivo_id == Archivo.id).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="Es la certificación de una cuenta inscrita y no se puede borrar.")
 
 
 def soft_delete_file(archivo: Archivo) -> None:

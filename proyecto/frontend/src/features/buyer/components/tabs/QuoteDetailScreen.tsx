@@ -45,7 +45,7 @@ import { ReenviarSolicitud } from "./ReenviarSolicitud";
 import { EstadoSolicitud } from "@apps/importaciones/features/solicitudes/EstadoSolicitud";
 import { CerrarSinElegir } from "@apps/importaciones/features/solicitudes/CerrarSinElegir";
 
-export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefreshQuotes,chats,orders,onDuplicate,userRole,onConfirmProposal,onVerPropuesta}:{quoteId:string;quotes:Quote[];onBack:()=>void;onOpenChat:(id:string)=>void;sb:SidebarCtrl;onRefreshQuotes?:()=>Promise<void>;chats:ChatConv[];orders:Order[];onDuplicate:(quote:Quote)=>void;userRole:UserRole|"admin";onConfirmProposal?:(propuestaId:string)=>Promise<void>;onVerPropuesta?:(propuestaId:string)=>void}) {
+export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefreshQuotes,chats,orders,onDuplicate,userRole,onConfirmProposal,onVerPropuesta}:{quoteId:string;quotes:Quote[];onBack:()=>void;onOpenChat:(id:string)=>void;sb:SidebarCtrl;onRefreshQuotes?:()=>Promise<void>;chats:ChatConv[];orders:Order[];onDuplicate:(quote:Quote)=>void;userRole:UserRole|"admin";onConfirmProposal?:(propuestaId:string,cuentaId?:string)=>Promise<void>;onVerPropuesta?:(propuestaId:string)=>void}) {
   const quote=quotes.find(q=>q.id===quoteId)??null;
   const [proposals,setProposals]=useState<BackendPropuesta[]>([]);
   const [loadingProposals,setLoadingProposals]=useState(true);

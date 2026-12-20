@@ -35,7 +35,7 @@ os.environ.setdefault("ASIGNACION_COTIZACIONES", "automatica")
 os.environ.setdefault("ASIGNACION_CUPO_POR_SOLICITUD", "1000")
 
 import pytest
-from datetime import datetime
+from datetime import datetime, timedelta
 from sqlalchemy import create_engine, Column, String, Boolean, DateTime, Text, Integer, Float, JSON
 from sqlalchemy.orm import sessionmaker
 
@@ -326,6 +326,79 @@ def completar_nit_y_cuenta(db_session, importador, nit="900123456-1"):
         importador_id=importador.id, banco="Banco", tipo_cuenta="ahorros", titular="Prueba",
         numero_cifrado=cifrar("00001234"), ultimos_digitos="1234"))
     db_session.commit()
+
+
+CODIGO = "123456"
+
+
+def fijar_codigo(db_session, usuario, codigo=CODIGO):
+    """El código sale por correo y se guarda como hash: aquí se fija el último que pidió."""
+    from models.otp import CodigoOtp
+    from utils.security import hash_token
+    fila = db_session.query(CodigoOtp).filter(CodigoOtp.usuario_id == usuario.id).order_by(
+        CodigoOtp.fecha_creacion.desc()).first()
+    fila.otp_hash = hash_token(codigo)
+    db_session.commit()
+
+
+def _olvidar_codigos(db_session, usuario):
+    """Entre dos códigos hay que esperar un minuto; los tests no esperan."""
+    from models.otp import CodigoOtp
+    db_session.query(CodigoOtp).filter(CodigoOtp.usuario_id == usuario.id).delete()
+    db_session.commit()
+
+
+def datos_de_cuenta(db_session, dueño, numero="123-456789-01", banco="Bancolombia", **cambios):
+    from models.documental import Archivo
+    from models.importador import Importador
+    archivo = Archivo(owner_user_id=dueño.id, nombre="certificacion.pdf", extension="pdf",
+                      mime_type="application/pdf", tipo_recurso="documento")
+    db_session.add(archivo)
+    db_session.commit()
+    nit = db_session.query(Importador.nit).filter(Importador.id == dueño.importador_id).scalar()
+    return {"banco": banco, "tipo_cuenta": "ahorros", "titular": "Pagos SAS", "nit_titular": nit or "900123456-1",
+            "numero_cuenta": numero, "numero_cuenta_repetido": numero, "certificacion_archivo_id": archivo.id,
+            "certificacion_fecha": (datetime.utcnow() - timedelta(days=2)).date().isoformat(), **cambios}
+
+
+def inscribir_cuenta(client, db_session, dueño, **cambios):
+    """Pide el código y confirma: la cuenta queda por verificar."""
+    headers = auth_headers_for(dueño)
+    datos = datos_de_cuenta(db_session, dueño, **cambios)
+    _olvidar_codigos(db_session, dueño)
+    r = client.post("/importadores/cuentas/codigo", json=datos, headers=headers)
+    assert r.status_code == 200, r.text
+    fijar_codigo(db_session, dueño)
+    r = client.post("/importadores/cuentas", json={**datos, "codigo": CODIGO}, headers=headers)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def datos_cuenta_zarpi(db_session, admin, **cambios):
+    admin.password_hash = hash_password("Admin-2026")
+    db_session.commit()
+    return {"banco": "Bancolombia", "tipo_cuenta": "corriente", "titular": "Zarpi SAS", "nit": "901.000.000-1",
+            "numero_cuenta": "123-45678-90", "numero_cuenta_repetido": "1234567890", "password": "Admin-2026", **cambios}
+
+
+def cambiar_cuenta_zarpi(client, db_session, admin, activar=True, **cambios):
+    """Contraseña, código y nota. Con `activar` se adelantan las 24 horas de espera."""
+    import json
+    from models.configuracion import ConfiguracionPlataforma
+    usuario, headers = admin
+    datos = datos_cuenta_zarpi(db_session, usuario, **cambios)
+    ruta = "/comisiones/admin/cuenta-pago"
+    _olvidar_codigos(db_session, usuario)
+    r = client.post(f"{ruta}/codigo", json=datos, headers=headers)
+    assert r.status_code == 200, r.text
+    fijar_codigo(db_session, usuario)
+    r = client.put(ruta, json={**datos, "codigo": CODIGO, "nota": "Cuenta oficial"}, headers=headers)
+    assert r.status_code == 200, r.text
+    if activar:
+        fila = db_session.query(ConfiguracionPlataforma).filter_by(clave="comisiones.cuenta_pago_pendiente").one()
+        fila.valor = json.dumps({**json.loads(fila.valor), "activa_desde": datetime.utcnow().isoformat()})
+        db_session.commit()
+    return r.json()
 
 
 def crear_empresa_importadora(db_session, nombre_empresa="Empresa Importadora Test", **kwargs):
@@ -814,6 +887,10 @@ def cleanup_test_db(db_session, isolate_test_filesystem):
         db_session.query(ProductoCatalogo).delete()
         db_session.query(CatalogoEmpresa).delete()
 
+        from models.historial_cuenta import HistorialCuenta
+        from models.importador import CuentaRegistrada
+        db_session.query(HistorialCuenta).delete()
+        db_session.query(CuentaRegistrada).delete()
         db_session.query(Pago).delete()
         db_session.query(EventoComision).delete()
         db_session.query(CambioConfigComision).delete()

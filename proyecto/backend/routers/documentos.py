@@ -54,6 +54,7 @@ from services.documental_service import (
     clonar_archivo_para_chat,
     create_document_file,
     ensure_file_not_linked_to_active_course,
+    exigir_borrable,
     infer_extension,
     soft_delete_file,
 )
@@ -357,6 +358,7 @@ async def eliminar_carpeta(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Carpeta no encontrada")
     _folder_owner_check(folder, user_id)
     factura_orden.exigir_borrable(db, carpeta_id=carpeta_id)
+    exigir_borrable(db, carpeta_id=carpeta_id)
 
     now = datetime.utcnow()
     folder.deleted_at = now
@@ -522,6 +524,7 @@ async def eliminar_archivo(
 
     ensure_file_not_linked_to_active_course(db, archivo_id)
     factura_orden.exigir_borrable(db, archivo_id=archivo_id)
+    exigir_borrable(db, archivo_id=archivo_id)
     soft_delete_file(file_row)
     db.commit()
     return {"success": True}

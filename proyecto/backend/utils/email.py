@@ -255,6 +255,7 @@ def enviar_correo_notificacion(
     enlace_relativo: str = "",
     buzon: str = BUZON_POR_DEFECTO,
     nombre: str = "",
+    boton: str = "",
 ) -> bool:
     """Réplica por correo de una notificación in-app.
 
@@ -269,7 +270,7 @@ def enviar_correo_notificacion(
         (f"Hola {primer_nombre},\n\n" if primer_nombre else "")
         + f"{titulo}\n\n"
         f"{mensaje}\n\n"
-        f"Ábrelo en Zarpi: {enlace}\n\n"
+        f"{boton or 'Ábrelo en Zarpi'}: {enlace}\n\n"
         f"— Zarpi"
     )
     parrafos = "".join(
@@ -277,7 +278,7 @@ def enviar_correo_notificacion(
     )
     cuerpo_html = construir_html_zarpi(
         titulo,
-        parrafos + boton_html("Abrir en Zarpi" if enlace_relativo else "Entrar a Zarpi", enlace),
+        parrafos + boton_html(boton or ("Abrir en Zarpi" if enlace_relativo else "Entrar a Zarpi"), enlace),
         saludo=primer_nombre,
     )
     return enviar_correo(destinatario, f"{titulo} — Zarpi", cuerpo_texto, cuerpo_html, buzon=buzon)
@@ -312,6 +313,22 @@ def enviar_correo_otp(destinatario: str, otp: str, proposito: str) -> bool:
         # Nunca en producción ni en tests.
         logger.warning("OTP de desarrollo para %s (%s): %s", destinatario, proposito, otp)
     return enviar_correo(destinatario, asunto, cuerpo_texto, cuerpo_html, buzon=BUZON_CODIGOS)
+
+
+def enviar_correo_codigo_cambio(destinatario: str, codigo: str, asunto: str, minutos: int) -> bool:
+    """Código para confirmar un cambio delicado. `asunto`: qué se confirma («inscribir la cuenta …»)."""
+    titulo = f"Tu código para {asunto}"
+    aviso = (f"Caduca en {minutos} minutos. No se lo des a nadie: Zarpi nunca te lo pide. "
+             "Si no pediste este cambio, cambia tu contraseña de inmediato.")
+    cuerpo_html = construir_html_zarpi(
+        titulo,
+        f'<p style="font-size:30px;font-weight:700;letter-spacing:6px;color:#4f46e5;">{escape(codigo)}</p>'
+        f"<p>{escape(aviso)}</p>",
+    )
+    if not config.SMTP_HOST and config.APP_ENV in ("development", "local"):
+        logger.warning("Código de desarrollo para %s (%s): %s", destinatario, asunto, codigo)
+    return enviar_correo(destinatario, f"{titulo} — Zarpi", f"{titulo}: {codigo}\n\n{aviso}", cuerpo_html,
+                         buzon=BUZON_CODIGOS)
 
 
 def enviar_correo_acceso_nuevo(destinatario: str) -> bool:

@@ -366,9 +366,9 @@ def decidir_alta(
         from services import cuenta_registrada
 
         # Aprobar el expediente es comparar la cuenta con la certificación bancaria.
-        cuenta = cuenta_registrada.de_empresa(db, importador.id)
-        if cuenta is not None and cuenta.verificada_en is None:
-            cuenta_registrada.verificar(db, importador.id, {"user_id": admin_id, "rol": "admin"})
+        cuenta = cuenta_registrada.principal(db, importador.id) is None and cuenta_registrada.por_verificar(db, importador.id)
+        if cuenta:
+            cuenta_registrada.aprobar(db, cuenta.id, admin_id)
         importador.estado = "activo"
         importador.verificado = True
         importador.estado_expediente = "verificada"

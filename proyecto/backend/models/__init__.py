@@ -1,5 +1,6 @@
 from .usuario import Usuario
 from .importador import CuentaRegistrada, Importador
+from .historial_cuenta import HistorialCuenta
 from .cotizacion import Cotizacion, EstadoCotizacion
 from .propuesta import Propuesta, EstadoPropuesta, PreguntaPropuesta
 from .aclaracion_cotizacion import AclaracionCotizacion
@@ -70,6 +71,7 @@ from .registro import (
 __all__ = [
     "Usuario",
     "CuentaRegistrada",
+    "HistorialCuenta",
     "ArticuloAyuda",
     "CategoriaCotizante",
     "Plan",

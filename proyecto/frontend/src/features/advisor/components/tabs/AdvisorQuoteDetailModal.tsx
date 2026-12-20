@@ -35,7 +35,7 @@ import { AclaracionesSolicitud } from "@apps/importaciones/features/propuestas/A
 import { usePuede } from "@shared/permisos/permisos";
 import { useConfirmarPropuesta } from "@apps/importaciones/features/propuestas/useConfirmarPropuesta";
 
-export function AdvisorQuoteDetailModal({quote,open,onClose,proposal,onConfirmProposal,onProposalDeclined}:{quote:Quote|null;open:boolean;onClose:()=>void;proposal?:BackendPropuesta;onConfirmProposal?:(propuestaId:string)=>Promise<void>;onProposalDeclined?:()=>Promise<void>}) {
+export function AdvisorQuoteDetailModal({quote,open,onClose,proposal,onConfirmProposal,onProposalDeclined}:{quote:Quote|null;open:boolean;onClose:()=>void;proposal?:BackendPropuesta;onConfirmProposal?:(propuestaId:string,cuentaId?:string)=>Promise<void>;onProposalDeclined?:()=>Promise<void>}) {
   const puede = usePuede();
   const { ventana: ventanaConfirmacion, confirmando, confirmar } = useConfirmarPropuesta(onConfirmProposal);
   const [confirmationError, setConfirmationError] = useState("");

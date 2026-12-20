@@ -483,27 +483,27 @@ def _valor_en_pesos(propuesta: Optional[Dict]) -> Optional[Dict]:
 
 
 MENSAJE_SIN_CUENTA = (
-    "La importadora todavía no registra su cuenta bancaria. "
+    "La importadora todavía no tiene una cuenta verificada por Zarpi. "
     "No pagues hasta ver la Cuenta Registrada en la operación."
 )
 
 
 MENSAJE_SIN_CUENTA_EMPRESA = (
-    "Tu empresa todavía no registra su Cuenta Registrada. Un administrador la registra en Expediente."
+    "Tu empresa todavía no tiene una Cuenta Registrada verificada. Un administrador la inscribe en Expediente."
 )
 
 
 def _tiene_cuenta_registrada(db: Session, orden: Orden) -> bool:
     from services import cuenta_registrada
 
-    return cuenta_registrada.de_empresa(db, orden.importador_id) is not None
+    return cuenta_registrada.de_orden(db, orden) is not None
 
 
 def _cuenta_registrada(db: Session, orden: Orden) -> Optional[Dict]:
     from services import cuenta_registrada
 
     # Quien llega aquí es parte de la operación (o admin): ya hubo Conexión.
-    return cuenta_registrada.a_dict(cuenta_registrada.de_empresa(db, orden.importador_id), completa=True)
+    return cuenta_registrada.a_dict(cuenta_registrada.de_orden(db, orden), completa=True)
 
 
 def _saldo(total_cop: Optional[int], comprobantes: List[ComprobantePagoOrden]) -> Optional[int]:

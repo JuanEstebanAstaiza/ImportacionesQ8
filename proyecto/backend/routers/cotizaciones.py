@@ -2687,9 +2687,13 @@ async def pre_aceptar_propuesta(
                 cotizacion.shipping_mark_sufijo,
             )
 
+            from services import cuenta_registrada
+
             nueva_orden = Orden(
                 id=str(gen_uuid()),
                 cotizacion_id=cotizacion.id,
+                cuenta_id=cuenta_registrada.para_operacion_nueva(
+                    db, propuesta.importador_id, solicitud.cuenta_id if lado != "solicitante" else None),
                 importador_id=propuesta.importador_id,
                 solicitante_id=cotizacion.solicitante_id,
                 asesor_asignado_id=cotizacion.asesor_asignado_id,

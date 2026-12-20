@@ -44,9 +44,9 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
 
 **Valor acordado (O1, desde 2026-12-08).** `GET /ordenes/{id}/pagos` trae `valor`: `{subtotal_cop, iva_cop, total_cop, unitario_sin_iva_cop, unitario_con_iva_cop}`, sacado de la propuesta aceptada (`null` en las de formato anterior). La sección «Pago» muestra el total con IVA, subtotal + IVA y el precio por unidad «+ IVA» y «con IVA».
 
-**Cuenta Registrada (desde 2026-12-08).** Es la cuenta bancaria de la empresa donde el comprador debe pagar. La empresa la declara junto a la certificación bancaria del expediente; el número se guarda cifrado (`utils/cifrado.py`) y solo se muestran los últimos dígitos fuera de la operación. Tabla `cuentas_registradas` (`20261208_0064`).
+**Cuenta Registrada (cambió el 2026-12-20).** El comprador solo ve la cuenta **verificada** con la que nació su operación (`ordenes.cuenta_id`), con el aviso fijo «Paga solo a esta cuenta…». Cómo se inscribe, se aprueba y se detiene: [[35-Seguridad-de-Cuentas-Bancarias]]. El número se guarda cifrado (`utils/cifrado.py`).
 
-**Sin Cuenta Registrada no se paga (punto 43, 2026-12-10).** Mientras la empresa no la registre, `GET /ordenes/{id}/pagos` devuelve `puede_subir: false` (el comprador solo ve el aviso «No pagues…») y `POST /ordenes/{id}/pagos` responde `409`.
+**Sin Cuenta Registrada no se paga (punto 43, 2026-12-10).** Mientras la empresa no tenga una verificada, `GET /ordenes/{id}/pagos` devuelve `puede_subir: false` (el comprador solo ve el aviso «No pagues…») y `POST /ordenes/{id}/pagos` responde `409`.
 
 **Un solo estado de pagos (punto 49, 2026-12-10).** `GET /ordenes/{id}/pagos` trae `estado_pago: {clave, texto}` (`pagos_orden.estado_pago`): `pendiente` («Anticipo pendiente», con el nombre del primer hito), `en_revision` («Comprobante en revisión»), `parcial` («Anticipo pagado · Saldo pendiente»), `completo` («Pago completo») u `opcional` («Pago opcional», pagos apagados y sin hitos). Lo usan el chip de «Pago» y la nota del chat al confirmar un pago. La nota y el aviso del cambio de etapa leen la etapa anterior con `etiqueta_etapa` (ya no dicen «anticipo pendiente» con el anticipo pagado), y los avisos de comprobante ya no dicen «pasarla a producción».
 
@@ -58,8 +58,8 @@ Cuando las dos partes aceptan la propuesta se genera la orden, pero todavía no 
 
 | Método | Ruta | Quién | Qué hace |
 |---|---|---|---|
-| GET | `/importadores/cuenta-registrada` | Cuenta dueña de la importadora | Su cuenta, completa, o `null` |
-| PUT | `/importadores/cuenta-registrada` | Cuenta dueña de la importadora | Body: `{banco, tipo_cuenta: "ahorros" \| "corriente", titular, numero_cuenta}` (6 a 20 dígitos, si no `422`). Guardar lo mismo no cambia nada; cualquier cambio quita la verificación y deja el evento `cuenta_registrada_cambiada` con los últimos dígitos |
+| GET | `/importadores/cuenta-registrada` | Administrador de la importadora | Su cuenta principal, solo con los últimos 4 dígitos, o `null` |
+| POST | `/importadores/cuentas/codigo`, `/importadores/cuentas` | Administrador de la importadora | Pedir el código e inscribir una cuenta ([[35-Seguridad-de-Cuentas-Bancarias]]) |
 | PUT | `/admin/importadores/{id}/cuenta-registrada/verificar` | Admin | La marca verificada (`verificada_por`, `verificada_en`) y deja el evento `cuenta_registrada_verificada` |
 
 - Aprobar el alta (`decidir_alta` con «aprobar») verifica la cuenta si aún no lo está. Desde el 2026-12-16 **es obligatoria**, igual que el NIT: sin alguno de los dos, enviar, aprobar o verificar responde con lo que falta.
@@ -121,7 +121,7 @@ La comisión se calcula sobre el subtotal acordado antes de IVA con tasas margin
 | POST | `/comisiones/admin/fracciones/{fraccion_id}/pago` | Admin | Registra el pago de una fracción y su referencia opcional |
 | POST | `/comisiones/admin/objeciones/{objecion_id}/resolver` | Admin | Body: `{resolucion}`; deja constancia de la revisión |
 | GET | `/comisiones/cuenta-pago` | Cuentas de una importadora y admin | `{cuenta}`: la cuenta de Zarpi para pagar la comisión (`null` sin configurar) |
-| PUT | `/comisiones/admin/cuenta-pago` | Admin | Body: `{banco, tipo_cuenta, titular, numero_cuenta, nit?, instrucciones?, link_epayco?}` (el link, solo `https` y de ePayco). Se guarda en `configuracion_plataforma` (`comisiones.cuenta_pago`) |
+| PUT | `/comisiones/admin/cuenta-pago` | Admin | Contraseña, código y nota; rige a las 24 horas ([[35-Seguridad-de-Cuentas-Bancarias]]) |
 | POST | `/comisiones/fracciones/{fraccion_id}/comprobante` | Cuenta dueña de la importadora | Body: `{archivo_id}`. Deja el evento `comprobante_enviado` y avisa al admin; devuelve la referencia |
 | GET | `/comisiones/aviso` | Administrador de la importadora | `{aviso}`: comisión vencida o por vencer (`vencida`, `cantidad`, `total_cop`, `vence_en`), o `null`. Alimenta el aviso del Dashboard |
 

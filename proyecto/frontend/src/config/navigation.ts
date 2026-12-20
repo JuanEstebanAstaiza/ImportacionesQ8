@@ -1,6 +1,6 @@
 import {
   Award, BookOpen, Building2, ClipboardList, CreditCard, DatabaseBackup, Film,
-  FileText, FolderOpen, Flame, GitCompare, GraduationCap, Layers, LayoutGrid,
+  FileText, FolderOpen, Flame, GitCompare, GraduationCap, Landmark, Layers, LayoutGrid,
   LibraryBig, LifeBuoy, Mail, MessageSquare, Palette, ShoppingCart, Sparkles,
   PenTool, SlidersHorizontal, ToggleRight, Trophy, Type, Users, WalletCards,
 } from "lucide-react";
@@ -26,6 +26,7 @@ export const NAV_IMPORTADORA: NavItem[] = [
 ];
 export const NAV_ADMIN: NavItem[] = [
   { icon: LayoutGrid, label: "Resumen", key: "admin-dashboard" }, { icon: Building2, label: "Empresas", key: "admin-empresas" },
+  { icon: Landmark, label: "Cuentas por verificar", key: "admin-cuentas-empresas" },
   { icon: WalletCards, label: "Comisiones", key: "admin-comisiones" },
   { icon: Film, label: "Presentaciones", key: "admin-presentaciones" }, { icon: GitCompare, label: "Asignación", key: "admin-asignacion" },
   { icon: ClipboardList, label: "Solicitudes por revisar", key: "admin-solicitudes" },

@@ -6,7 +6,7 @@ from uuid import UUID as PyUUID, uuid4
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel
-from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session, aliased
 
@@ -22,7 +22,7 @@ from models.certificacion import Certificacion, CertificacionImportador
 from models.solicitud_recreacion import SolicitudRecreacion, EstadoSolicitudRecreacion
 from models.credito import MovimientoCredito, TipoMovimientoCredito
 from schemas.importador import AdminCrearImportadorRequest, AdminCrearImportadorResponse, ImportadorResponse
-from schemas.altas import AceptarAltaImportadorRequest, AltaImportadorAdminItem
+from schemas.altas import AceptarAltaImportadorRequest, AltaImportadorAdminItem, RechazoCuenta
 from services import cuentas_prueba
 from schemas.admin import (
     AlcanceCuentaPrueba,
@@ -136,12 +136,62 @@ async def verificar_cuenta_registrada(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_rol("admin")),
 ):
-    """El equipo comparó la Cuenta Registrada con la certificación bancaria."""
+    """El equipo comparó la cuenta por verificar de la empresa con su certificación bancaria."""
     from services import cuenta_registrada
 
-    cuenta = cuenta_registrada.verificar(db, importador_id, current_user)
+    cuenta = cuenta_registrada.por_verificar(db, importador_id)
+    if cuenta is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="La empresa no tiene cuentas por verificar.")
+    cuenta_registrada.aprobar(db, cuenta.id, current_user["user_id"])
     db.commit()
     return cuenta_registrada.a_dict(cuenta, completa=True)
+
+
+@router.get("/cuentas-bancarias", dependencies=[Depends(require_rol("admin"))])
+async def listar_cuentas_bancarias(
+    estado: str = Query("por_verificar", pattern="^(por_verificar|verificada|rechazada|reemplazada|detenida)$"),
+    db: Session = Depends(get_db),
+):
+    from services import cuenta_registrada
+
+    return cuenta_registrada.para_revisar(db, estado)
+
+
+@router.get("/importadores/{importador_id}/historial-cuentas", dependencies=[Depends(require_rol("admin"))])
+async def historial_cuentas_importador(importador_id: str, db: Session = Depends(get_db)):
+    from services import historial_cuentas
+
+    return historial_cuentas.listar(db, importador_id)
+
+
+@router.post("/cuentas-bancarias/{cuenta_id}/aprobar")
+async def aprobar_cuenta_bancaria(
+    cuenta_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin")),
+):
+    from services import cuenta_registrada, historial_cuentas
+
+    cuenta = cuenta_registrada.aprobar(db, cuenta_id, current_user["user_id"], historial_cuentas.origen(request))
+    db.commit()
+    return cuenta_registrada.a_dict(cuenta, completa=False)
+
+
+@router.post("/cuentas-bancarias/{cuenta_id}/rechazar")
+async def rechazar_cuenta_bancaria(
+    cuenta_id: str,
+    datos: RechazoCuenta,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin")),
+):
+    from services import cuenta_registrada, historial_cuentas
+
+    cuenta = cuenta_registrada.rechazar(
+        db, cuenta_id, current_user["user_id"], datos.motivo, historial_cuentas.origen(request))
+    db.commit()
+    return cuenta_registrada.a_dict(cuenta, completa=False)
 
 
 @router.put("/altas/{importador_id}", response_model=dict)

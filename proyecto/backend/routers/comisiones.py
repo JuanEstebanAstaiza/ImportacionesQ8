@@ -1,17 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from schemas.comision import (
     ComprobanteComisionCreate,
     ConfiguracionComisionUpdate,
     CuentaPagoComision,
+    CuentaPagoConfirmar,
     ObjecionComisionCreate,
     PagoComisionRegistro,
     ResolucionObjecionComision,
     SimulacionComision,
 )
-from services import comisiones
+from config import RATE_LIMIT_OTP
+from models.usuario import Usuario
+from services import comisiones, cuenta_zarpi, historial_cuentas
 from utils.dependencies import get_current_user, get_db, require_rol
+from utils.limiter import limiter
 
 router = APIRouter(prefix="/comisiones", tags=["Comisiones Zarpi"])
 
@@ -44,21 +48,56 @@ def cuenta_pago_comisiones(
     """Cuenta de Zarpi a la que la importadora paga la comisión (null si falta configurarla)."""
     if current_user.get("rol") != "admin" and not current_user.get("importador_id"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Solo las importadoras ven la cuenta de pago de Zarpi.")
-    return {"cuenta": comisiones.cuenta_pago(db)}
+    return {"cuenta": cuenta_zarpi.vigente(db)}
 
 
-@router.put("/admin/cuenta-pago")
-def guardar_cuenta_pago_comisiones(
+def _admin(db: Session, current_user: dict) -> Usuario:
+    return db.query(Usuario).filter(Usuario.id == str(current_user["user_id"])).first()
+
+
+@router.get("/admin/cuenta-pago", dependencies=[Depends(require_rol("admin"))])
+def panel_cuenta_zarpi(db: Session = Depends(get_db)):
+    """La cuenta activa, el cambio que espera sus 24 horas y el historial."""
+    return cuenta_zarpi.panel(db)
+
+
+@router.post("/admin/cuenta-pago/codigo")
+@limiter.limit(RATE_LIMIT_OTP)
+def pedir_codigo_cuenta_zarpi(
+    request: Request,
     datos: CuentaPagoComision,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_rol("admin")),
 ):
-    try:
-        cuenta = comisiones.guardar_cuenta_pago(db, datos.model_dump(), current_user["user_id"])
-    except ValueError as error:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error))
+    return cuenta_zarpi.pedir_codigo(
+        db, datos.model_dump(exclude={"password"}), datos.password, _admin(db, current_user))
+
+
+@router.put("/admin/cuenta-pago")
+@limiter.limit(RATE_LIMIT_OTP)
+def cambiar_cuenta_zarpi(
+    request: Request,
+    datos: CuentaPagoConfirmar,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin")),
+):
+    """Contraseña, código y nota. Rige 24 horas después."""
+    cuenta_zarpi.cambiar(
+        db, datos.model_dump(exclude={"password", "codigo", "nota"}), datos.password, datos.codigo, datos.nota,
+        _admin(db, current_user), historial_cuentas.origen(request))
     db.commit()
-    return {"cuenta": cuenta}
+    return cuenta_zarpi.panel(db)
+
+
+@router.delete("/admin/cuenta-pago/pendiente")
+def cancelar_cambio_cuenta_zarpi(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin")),
+):
+    cuenta_zarpi.cancelar(db, _admin(db, current_user), historial_cuentas.origen(request))
+    db.commit()
+    return cuenta_zarpi.panel(db)
 
 
 @router.post("/fracciones/{fraccion_id}/comprobante", status_code=status.HTTP_201_CREATED)

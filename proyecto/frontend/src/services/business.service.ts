@@ -470,6 +470,7 @@ export interface PreAceptarPropuestaPayload {
   aceptar: boolean;
   motivo_eleccion?: MotivoEleccion;
   motivo_detalle?: string;
+  cuenta_id?: string;
 }
 
 export interface StartNegotiationPayload {
@@ -1048,14 +1049,6 @@ export const businessService = {
     });
   },
 
-  getRegisteredAccount(): Promise<CuentaRegistrada | null> {
-    return apiRequest<CuentaRegistrada | null>("/importadores/cuenta-registrada", { method: "GET" });
-  },
-
-  saveRegisteredAccount(payload: { banco: string; tipo_cuenta: string; titular: string; numero_cuenta: string }): Promise<CuentaRegistrada> {
-    return apiRequest<CuentaRegistrada>("/importadores/cuenta-registrada", { method: "PUT", body: payload });
-  },
-
   submitImporterExpediente(): Promise<BackendExpedienteImportador> {
     return apiRequest<BackendExpedienteImportador>("/importadores/expediente/enviar", { method: "POST" });
   },
@@ -1423,11 +1416,11 @@ export const businessService = {
   preAcceptProposal(
     propuestaId: string,
     aceptar: boolean,
-    motivo?: { motivo_eleccion: MotivoEleccion; motivo_detalle?: string },
+    extra?: { motivo_eleccion?: MotivoEleccion; motivo_detalle?: string; cuenta_id?: string },
   ): Promise<BackendPropuesta> {
     return apiRequest<BackendPropuesta>(`/propuestas/${propuestaId}/pre-aceptar`, {
       method: "POST",
-      body: { aceptar, ...(motivo ?? {}) } satisfies PreAceptarPropuestaPayload,
+      body: { aceptar, ...(extra ?? {}) } satisfies PreAceptarPropuestaPayload,
     });
   },
 
