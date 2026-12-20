@@ -397,6 +397,9 @@ def resumen(db: Session, orden: Orden, current_user: dict) -> Dict:
         else not obligatorios or estado_actual != EstadoOrden.cotizacion_aceptada.value
         or pago_confirmado(db, orden.id)
     )
+    from services import fotos_operacion
+
+    puede_avanzar_estado = puede_avanzar_estado and fotos_operacion.bloqueo(orden) is None
     soportes = db.query(SoporteEtapaOrden).filter(
         SoporteEtapaOrden.orden_id == orden.id,
         # La factura tiene su propia tarjeta (services/factura_orden.py).

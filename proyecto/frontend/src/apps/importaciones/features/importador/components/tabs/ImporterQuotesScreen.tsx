@@ -140,7 +140,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                       <div className="flex-1 min-w-0">
                         <p className="font-medium truncate">{q.product}</p>
                         <p className="text-xs text-muted-foreground">
-                          {q.code} · {leerPropuesta(propuesta.condiciones_adicionales) ? `${pesosCop(leerPropuesta(propuesta.condiciones_adicionales)!.totales.total_cop)} con IVA` : `US$${propuesta.precio_ofrecido_usd}`} · {propuesta.tiempo_estimado_entrega}
+                          {q.code} · {leerPropuesta(propuesta.condiciones_adicionales) ? `${pesosCop(leerPropuesta(propuesta.condiciones_adicionales)!.totales.unitario_cop)} c/u · total ${pesosCop(leerPropuesta(propuesta.condiciones_adicionales)!.totales.total_cop)}` : `US$${propuesta.precio_ofrecido_usd}`} · {propuesta.tiempo_estimado_entrega}
                         </p>
                         {propuesta.confirmar_hasta&&(
                           <p className="text-xs font-medium text-amber-800 dark:!text-accent">Confirma antes del {formatFechaColombia(propuesta.confirmar_hasta)}; si no, la elección se cancela sola.</p>
@@ -193,6 +193,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                       <p className="font-medium truncate max-w-[260px] sm:max-w-[200px]">{q.product}</p>
                       <p className="text-xs text-muted-foreground">{q.code}{cupoDe(q)&&!cupoDe(q)!.lleno?` · quedan ${cupoDe(q)!.quedan} de ${cupoDe(q)!.tope} cupos`:""}</p>
                       {!enviadaPropia(q)&&textoPlazo(q)&&<p className="text-xs font-medium text-muted-foreground">{textoPlazo(q)}</p>}
+                      {proposalsByQuoteId[q.id]?.actualizacion_pedida_en&&proposalsByQuoteId[q.id].estado==="pendiente"&&<p className="text-xs font-medium text-amber-800 dark:text-amber-200">Tu propuesta venció: el comprador pidió el precio actualizado.</p>}
                       {textoResumenComprador(q)&&<p className="text-xs text-muted-foreground truncate max-w-[260px]" title="Quién pide (sin su nombre ni contacto)">{textoResumenComprador(q)}</p>}
                     </td>
                     <td className="px-3 py-3 hidden md:table-cell"><span className={clsx("px-2 py-0.5 text-xs rounded-md font-medium dark:!bg-accent/10 dark:!text-accent",q.mode==="Dirigida"?"bg-blue-50 text-blue-700":"bg-orange-50 text-orange-700")}>{q.mode}</span></td>

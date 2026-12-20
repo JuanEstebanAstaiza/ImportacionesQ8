@@ -4,15 +4,18 @@ import { Check, ClipboardCheck, CreditCard, MapPin, Minus, Package } from "lucid
 import type { BackendPropuesta } from "@/services/business.service";
 import { Card } from "@shared/ui/design-system";
 import {
-  estaVencida, etapasDePago, fechaCorta, formaPago, incluyeYNo, leerPropuesta, lineasCondiciones, pagosDe, pesos,
-  resumenEmpaque, resumenEntrega, textoRegistros, textoTiempo,
+  anticipoDe, conIva, estaVencida, etapasDePago, fechaCorta, formaPago, incluyeYNo, leerPropuesta, lineasCondiciones,
+  llegaATuBodega, pagosDe, pesos, resumenEmpaque, resumenEntrega, textoDias, textoRegistros, textoTiempo, type DatosPropuesta,
 } from "./calculo";
 import { entregaDePropuesta, leerCondicionesPropuesta } from "./presentacion";
+import { DesglosePrecio, NotaPrecio, PrecioEnBodega, QueIncluye } from "./PrecioBodega";
+import { ProductoOfrecido, type ReferenciaSolicitud } from "./ProductoOfrecido";
 
 /**
- * Lo que el comprador lee de una propuesta, en orden: resumen, entrega y plazo,
- * pagos, empaque y qué incluye. Los totales y los botones los pone la pantalla.
- * Las propuestas del formato anterior muestran solo lo que traen.
+ * Lo que el comprador lee de una propuesta, en orden: resumen con cómo se arma el
+ * precio, su referencia al lado de las fotos reales, entrega y plazo, pagos,
+ * empaque y qué incluye. El precio y los botones los pone la pantalla. Las
+ * propuestas de formatos anteriores muestran solo lo que traen.
  */
 
 function Bloque({ titulo, icono, children }: { titulo: string; icono: ReactNode; children: ReactNode }) {
@@ -45,27 +48,37 @@ export function TotalesPropuesta({ propuesta }: { propuesta: BackendPropuesta })
       </>
     );
   }
-  const t = d.totales;
+  return <TotalesDeDatos datos={d} />;
+}
+
+export function TotalesDeDatos({ datos }: { datos: DatosPropuesta }) {
+  const t = datos.totales;
   const fila = (nombre: string, valor: string) => (
     <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{nombre}</dt><dd className="font-medium">{valor}</dd></div>
   );
   return (
     <>
-      <p className="text-3xl font-bold tracking-tight">{pesos(t.total_cop)}</p>
-      <p className="text-xs text-muted-foreground">Total en pesos, IVA incluido</p>
-      <p className="mt-1 text-sm"><strong>{pesos(t.unitario_cop)}</strong> <span className="text-muted-foreground">por unidad, con IVA</span></p>
+      <PrecioEnBodega datos={datos} tamano="lg" />
       <dl className="mt-3 space-y-1.5 border-t border-border pt-3 text-sm">
-        {fila("Subtotal", pesos(t.subtotal_cop))}
         {/* Las propuestas anteriores al desglose no registran el IVA: no se pinta «$0». */}
-        {t.unitario_sin_iva_cop != null && fila(`IVA ${d.formulario.iva_pct} %`, pesos(t.iva_cop))}
-        {t.unitario_sin_iva_cop != null && fila("Por unidad sin IVA", pesos(t.unitario_sin_iva_cop))}
-        {fila(estaVencida(d) ? "Venció el" : "Válida hasta", fechaCorta(d.vigencia_hasta))}
+        {t.unitario_sin_iva_cop != null && fila("Subtotal", pesos(t.subtotal_cop))}
+        {t.unitario_sin_iva_cop != null && conIva(datos) && fila(`IVA ${datos.formulario.iva_pct} %`, pesos(t.iva_cop))}
+        {fila(estaVencida(datos) ? "Venció el" : "Válida hasta", fechaCorta(datos.vigencia_hasta))}
       </dl>
+      <div className="mt-3"><NotaPrecio /></div>
     </>
   );
 }
 
-export function DetallePropuesta({ propuesta, empresa }: { propuesta: BackendPropuesta; empresa: string }) {
+type PropsDetalle = {
+  empresa: string;
+  /** Lo que el comprador mostró al pedir, para ponerlo al lado de las fotos de la propuesta. */
+  referencia?: ReferenciaSolicitud;
+  lado?: "comprador" | "empresa";
+  onPreguntar?: () => void;
+};
+
+export function DetallePropuesta({ propuesta, empresa, ...resto }: PropsDetalle & { propuesta: BackendPropuesta }) {
   const d = leerPropuesta(propuesta.condiciones_adicionales);
   const entrega = entregaDePropuesta(propuesta);
 
@@ -82,21 +95,34 @@ export function DetallePropuesta({ propuesta, empresa }: { propuesta: BackendPro
     );
   }
 
+  return <DetalleDeDatos datos={d} empresa={empresa} {...resto} />;
+}
+
+const SIN_REFERENCIA: ReferenciaSolicitud = { fotos: [], enlace: null, noPuedeCambiar: null };
+
+export function DetalleDeDatos({ datos: d, empresa, referencia = SIN_REFERENCIA, lado, onPreguntar }: PropsDetalle & { datos: DatosPropuesta }) {
   const f = d.formulario;
+  const anticipo = anticipoDe(d);
   const empaque = resumenEmpaque(d);
   const pagos = pagosDe(d);
   const { incluye, noIncluye } = incluyeYNo(d);
 
   return (
     <div className="space-y-4">
-      <Card padding="md">
+      <Card padding="md" className="space-y-3">
+        <QueIncluye datos={d} deQuien={lado === "empresa" ? "su" : "tu"} />
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
-          <Dato titulo="Entrega">{entrega.corta}</Dato>
-          <Dato titulo="Plazo">{f.dias_min} a {f.dias_max} días</Dato>
+          <Dato titulo={llegaATuBodega(d) ? `Llega a ${lado === "empresa" ? "su" : "tu"} bodega` : `Llega a ${f.bodega_ciudad}`}>{textoDias(f)}</Dato>
+          {anticipo
+            ? <Dato titulo={`Anticipo ${anticipo.pct} %`}>{anticipo.pct ? pesos(anticipo.monto) : "Sin anticipo"}</Dato>
+            : <Dato titulo="Pagos">{etapasDePago(d)}</Dato>}
+          {empaque && <Dato titulo="Empaque">{empaque.total}</Dato>}
           <Dato titulo={estaVencida(d) ? "Venció el" : "Válida hasta"}>{fechaCorta(d.vigencia_hasta)}</Dato>
-          <Dato titulo="Pagos">{etapasDePago(d)}</Dato>
         </dl>
+        <DesglosePrecio datos={d} />
       </Card>
+
+      <ProductoOfrecido datos={d} referencia={referencia} lado={lado} onPreguntar={onPreguntar} />
 
       <Bloque titulo="Entrega y plazo" icono={<MapPin />}>
         <p>{resumenEntrega(f)}</p>
@@ -117,7 +143,7 @@ export function DetallePropuesta({ propuesta, empresa }: { propuesta: BackendPro
               <li key={i} className="flex items-start justify-between gap-4 py-2 first:pt-0 last:pb-0">
                 <span className="min-w-0">
                   <span className="block font-medium">{i + 1}. {pago.nombre} · {pago.porcentaje}</span>
-                  <span className="block text-xs text-muted-foreground">{pago.cuando}. {pago.condicion}</span>
+                  <span className="block text-xs text-muted-foreground">{pago.detalle}</span>
                 </span>
                 <span className="flex-shrink-0 font-semibold">{pesos(pago.monto)}</span>
               </li>

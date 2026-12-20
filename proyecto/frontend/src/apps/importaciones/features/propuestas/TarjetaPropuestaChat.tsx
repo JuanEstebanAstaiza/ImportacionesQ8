@@ -3,7 +3,6 @@ import { MessageCircle } from "lucide-react";
 import { clsx } from "clsx";
 
 import {
-  dolares,
   DOCUMENTOS_AL_CLIENTE,
   fechaCorta,
   formaPago,
@@ -17,6 +16,7 @@ import {
   textoTiempo,
   type DatosPropuesta,
 } from "./calculo";
+import { DesglosePrecio, PrecioEnBodega } from "./PrecioBodega";
 
 /**
  * La propuesta como tarjeta en el chat de la negociación. La crea el backend al
@@ -83,20 +83,17 @@ export function TarjetaPropuestaChat({ datos, esCliente, reemplazada, onElegir, 
       <div className="space-y-3 px-4 py-4">
         <p className="text-sm text-muted-foreground">{producto} · {f.cantidad.toLocaleString("es-CO")} unidades</p>
         <div>
-          <p className="text-3xl font-bold tracking-tight">{pesos(t.total_cop)}</p>
-          <p className="text-xs text-muted-foreground">Total con IVA. {DOCUMENTOS_AL_CLIENTE}.</p>
-          {t.unitario_sin_iva_cop != null && (
-            <p className="mt-1 text-sm"><strong>{pesos(t.unitario_sin_iva_cop)}</strong> <span className="text-muted-foreground">por unidad sin IVA</span></p>
-          )}
-          <p className="mt-1 text-sm">
-            <strong>{pesos(t.unitario_cop)}</strong> <span className="text-muted-foreground">por unidad con IVA · ≈ {dolares(t.unitario_usd)}</span>
-          </p>
+          <PrecioEnBodega datos={d} tamano="lg" conDias={false} />
+          <p className="mt-1 text-xs text-muted-foreground">{DOCUMENTOS_AL_CLIENTE}.</p>
         </div>
 
         <dl className="space-y-1 rounded-lg bg-muted/40 px-3 py-2 text-xs">
           <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal comercial</dt><dd>{pesos(t.subtotal_cop)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">IVA · {f.iva_pct} %</dt><dd>{pesos(t.iva_cop)}</dd></div>
         </dl>
+
+        <DesglosePrecio datos={d} />
+        {f.es_alternativa && <Fila titulo="Alternativa similar">{f.que_cambia}</Fila>}
 
         {empaque && (
           <Fila titulo="Empaque">
@@ -106,7 +103,7 @@ export function TarjetaPropuestaChat({ datos, esCliente, reemplazada, onElegir, 
         <Fila titulo="Entrega">{resumenEntrega(f)}</Fila>
         <Fila titulo="Tiempo">{textoTiempo(f)}.</Fila>
         <Fila titulo="Pago">
-          {pagosDe(d).map((pago) => `${pago.nombre}: ${pago.porcentaje} · ${pago.cuando} · ${pago.condicion}`).join("; ")
+          {pagosDe(d).map((pago) => `${pago.nombre}: ${pago.porcentaje} · ${pago.detalle}`).join("; ")
             || formaPago(d.condiciones.forma_pago)}.
           {" "}Solo a la cuenta de {empresa} que ves en Zarpi.
         </Fila>

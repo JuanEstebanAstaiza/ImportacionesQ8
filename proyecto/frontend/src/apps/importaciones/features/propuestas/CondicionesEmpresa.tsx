@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Check, Loader2, Lock, Plus, Save, X } from "lucide-react";
+import { Check, Loader2, Lock, Save } from "lucide-react";
 import { clsx } from "clsx";
 
 import { businessService } from "@/services/business.service";
@@ -11,14 +11,14 @@ import {
   igualParaTodas,
   type CondicionesPropuesta,
   type IvaPct,
-  type ModoEntrega,
   type RangoDias,
 } from "./calculo";
 
 /**
  * «Mi empresa › Condiciones de tus propuestas». Se llenan una vez; cada
- * propuesta las trae listas y en cada una se pueden ajustar la bodega, la
- * entrega, el tiempo y el IVA. Solo la cuenta dueña las cambia.
+ * propuesta las trae listas y en cada una se pueden ajustar la bodega, el
+ * tiempo y el IVA. El anticipo y qué incluye el precio se escriben en cada
+ * propuesta (formato único). Solo la cuenta dueña las cambia.
  */
 
 const CLASE_INPUT =
@@ -77,7 +77,6 @@ export function CondicionesEmpresa({ puedeEditar }: { puedeEditar: boolean }) {
   const [c, setC] = useState<CondicionesPropuesta | null>(null);
   const diasPropuestas = usePlatformConfig().config.parametros_importacion.dias_propuestas;
   const [guardadas, setGuardadas] = useState<CondicionesPropuesta | null>(null);
-  const [nuevaCiudad, setNuevaCiudad] = useState("");
   const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
@@ -93,19 +92,9 @@ export function CondicionesEmpresa({ puedeEditar }: { puedeEditar: boolean }) {
   const set = (cambios: Partial<CondicionesPropuesta>) => setC((x) => (x ? { ...x, ...cambios } : x));
   const cambiado = JSON.stringify(c) !== JSON.stringify(guardadas);
   const rangoMal = [c.tiempo_maritimo, c.tiempo_aereo].some((r) => r.minimo < 1 || r.maximo < r.minimo);
-  const pagoFaltante = !c.forma_pago.trim();
-
-  const agregarCiudad = () => {
-    const ciudad = nuevaCiudad.trim();
-    if (ciudad && !c.ciudades_entrega_incluida.some((x) => x.toLowerCase() === ciudad.toLowerCase())) {
-      set({ ciudades_entrega_incluida: [...c.ciudades_entrega_incluida, ciudad] });
-    }
-    setNuevaCiudad("");
-  };
 
   const guardar = async () => {
     if (rangoMal) { toast.error("Revisa los tiempos de entrega: el máximo tiene que ser igual o mayor que el mínimo."); return; }
-    if (pagoFaltante) { toast.error("Indica las condiciones de pago de tu empresa."); return; }
     setGuardando(true);
     try {
       const { configuradas: _c, ...datos } = await businessService.saveProposalConditions(c);
@@ -132,28 +121,9 @@ export function CondicionesEmpresa({ puedeEditar }: { puedeEditar: boolean }) {
             <Campo texto="Ciudad de tu bodega"><input className={CLASE_INPUT} value={c.bodega_ciudad} onChange={(e) => set({ bodega_ciudad: e.target.value })} placeholder="Cali" maxLength={100} /></Campo>
             <Campo texto="Dirección"><input className={CLASE_INPUT} value={c.bodega_direccion} onChange={(e) => set({ bodega_direccion: e.target.value })} maxLength={200} /></Campo>
           </div>
-          <Campo texto="Entrega incluida en">
-            <div className="flex flex-wrap gap-2">
-              {c.ciudades_entrega_incluida.map((ciudad) => (
-                <span key={ciudad} className="inline-flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-sm">
-                  {ciudad}
-                  <button type="button" aria-label={`Quitar ${ciudad}`} onClick={() => set({ ciudades_entrega_incluida: c.ciudades_entrega_incluida.filter((x) => x !== ciudad) })}>
-                    <X className="h-3.5 w-3.5 text-muted-foreground hover:text-foreground" />
-                  </button>
-                </span>
-              ))}
-              <span className="inline-flex items-center gap-1">
-                <input className="h-8 w-36 rounded-full border border-border bg-background px-3 text-sm" value={nuevaCiudad}
-                  onChange={(e) => setNuevaCiudad(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); agregarCiudad(); } }}
-                  placeholder="Agregar ciudad" maxLength={100} aria-label="Agregar ciudad" />
-                <button type="button" onClick={agregarCiudad} className="rounded-full p-1 text-primary hover:bg-muted dark:text-accent" aria-label="Agregar"><Plus className="h-4 w-4" /></button>
-              </span>
-            </div>
-          </Campo>
-          <Campo texto="Para otras ciudades, por defecto">
-            <Opciones<ModoEntrega> etiqueta="Entrega para otras ciudades" valor={c.entrega_otras_ciudades} onChange={(v) => set({ entrega_otras_ciudades: v })}
-              opciones={[{ v: "cliente", t: "A cargo del cliente, por transportadora" }, { v: "fijo", t: "Valor fijo que pongo en cada propuesta" }, { v: "incluida", t: "Incluida en todo el país" }]} />
-          </Campo>
+          <p className="text-xs text-muted-foreground">
+            En cada propuesta el precio llega hasta la bodega del comprador. Si en alguna no entregas allá, tu precio queda puesto en esta ciudad.
+          </p>
         </Bloque>
 
         <Bloque titulo="Tiempos, vigencia e IVA">
@@ -179,13 +149,7 @@ export function CondicionesEmpresa({ puedeEditar }: { puedeEditar: boolean }) {
           </div>
         </Bloque>
 
-        <Bloque titulo="Pago y recepción">
-          <Campo texto="Forma de pago">
-            <textarea className={`${CLASE_INPUT} h-auto min-h-[72px] py-2`} value={c.forma_pago}
-              onChange={(e) => set({ forma_pago: e.target.value })} maxLength={500}
-              placeholder="Escribe las condiciones acordadas para el pago" />
-          </Campo>
-          <p className="text-xs text-muted-foreground">Los porcentajes de ejemplo no son obligatorios; indica las condiciones propias de tu empresa.</p>
+        <Bloque titulo="Seguro y recepción">
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={c.seguro_incluido} onChange={(e) => set({ seguro_incluido: e.target.checked })} />
             Incluir seguro de transporte en todas mis propuestas
@@ -230,7 +194,7 @@ export function CondicionesEmpresa({ puedeEditar }: { puedeEditar: boolean }) {
         <div className="flex justify-end gap-2">
           <button type="button" disabled={!cambiado || guardando} onClick={() => guardadas && setC(guardadas)}
             className="h-10 rounded-lg border border-border px-4 text-sm font-medium hover:bg-muted disabled:opacity-50">Cancelar</button>
-          <button type="button" disabled={!cambiado || guardando || pagoFaltante} onClick={() => void guardar()}
+          <button type="button" disabled={!cambiado || guardando} onClick={() => void guardar()}
             className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-50 dark:bg-accent dark:text-accent-foreground">
             {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Guardar condiciones
           </button>

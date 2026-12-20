@@ -437,7 +437,8 @@ class TestCotizacionSchemas:
             linea_producto="Textiles",
             tipo_calidad="estandar",
             cantidad_minima=500,
-            incoterm="FOB"
+            incoterm="FOB",
+            link_referencia="alibaba.com/product-detail/camiseta.html",
         )
         
         assert cotizacion.modalidad == "abierta"

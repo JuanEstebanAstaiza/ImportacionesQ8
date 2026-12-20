@@ -58,3 +58,7 @@ export function ConPrefijo({ prefijo, children }: { prefijo: string; children: R
     </div>
   );
 }
+
+export function Aviso({ children }: { children: ReactNode }) {
+  return <p role="alert" className="mt-1 text-xs text-destructive">{children}</p>;
+}

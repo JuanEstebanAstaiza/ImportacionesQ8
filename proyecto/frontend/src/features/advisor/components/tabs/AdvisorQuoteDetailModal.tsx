@@ -105,8 +105,9 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,proposal,onConfirmPr
             {dato("Calidad", conMayuscula(quote.quality))}
             {dato("Personalización", quote.personalizationLevel)}
             {dato("Descripción", quote.description, "col-span-2 sm:col-span-3")}
+            {quote.noPuedeCambiar && dato("Lo que no puede cambiar", quote.noPuedeCambiar, "col-span-2 sm:col-span-3")}
             {linkReferencia && dato(
-              "Link de referencia",
+              "Enlace de referencia",
               <a href={linkReferencia} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-primary dark:text-accent hover:underline break-all">
                 <ExternalLink className="w-3.5 h-3.5 flex-shrink-0"/>{quote.referenceLink}
               </a>,

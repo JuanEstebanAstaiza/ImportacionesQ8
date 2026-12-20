@@ -400,6 +400,7 @@ def configuracion_publica(db=Depends(get_db)):
     from utils.security_middleware import MAX_UPLOAD_BYTES
 
     from services import modulos, parametros_importacion
+    from services.whatsapp_service import whatsapp_configurado
 
     # Los módulos los enciende el admin en tiempo real (configuracion_plataforma).
     modulo_educativo = modulos.activo(db, "academico")
@@ -417,6 +418,8 @@ def configuracion_publica(db=Depends(get_db)):
         "registro_abierto": registro_abierto,
         # «Continuar con Google»; vacío, el botón no aparece.
         "google_client_id": app_config.GOOGLE_CLIENT_ID,
+        # Solo se promete un aviso por WhatsApp si de verdad puede salir.
+        "avisos_whatsapp": whatsapp_configurado(),
         "cobro_cotizaciones": cobro_cotizaciones,
         "cotizaciones_gratis_lanzamiento": gratis_lanzamiento,
         "cursos_gratis": modulos.activo(db, "gratuidad_cursos"),

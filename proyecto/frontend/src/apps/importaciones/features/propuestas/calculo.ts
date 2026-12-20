@@ -1,5 +1,7 @@
 /**
- * Propuesta rápida: dos precios, empaque, entrega, tiempo y permisos.
+ * Formato único de propuesta: cinco líneas en pesos por unidad, el IVA calculado
+ * y la suma, que es el precio puesto en la bodega del comprador. Las propuestas
+ * anteriores al 20 dic 2026 (sin `lineas`) se siguen leyendo con sus totales.
  *
  * Mismo cálculo que `backend/services/formulario_propuesta.py`. El navegador lo
  * hace para mostrar el total mientras se escribe; al enviar, el servidor lo
@@ -72,13 +74,47 @@ export interface Empaque {
   peso_total_kg: number | null;
 }
 
+export type LineaPrecio = "producto" | "flete_internacional" | "aranceles" | "transporte_bodega" | "servicio";
+export type ConceptoIncluido = "producto" | "flete" | "nacionalizacion" | "iva" | "entrega";
+/** Pesos por unidad, sin IVA. En un borrador puede faltar alguna. */
+export type LineasPrecio = Record<LineaPrecio, number | null>;
+
+/** Las mismas líneas para todas las importadoras, en el orden en que se leen. */
+export const LINEAS_PRECIO: Array<{ clave: LineaPrecio; etiqueta: string; comprador: string; concepto?: ConceptoIncluido }> = [
+  { clave: "producto", etiqueta: "Producto en China", comprador: "Producto en China" },
+  { clave: "flete_internacional", etiqueta: "Flete internacional", comprador: "Flete internacional", concepto: "flete" },
+  { clave: "aranceles", etiqueta: "Aranceles y nacionalización", comprador: "Aranceles y nacionalización", concepto: "nacionalizacion" },
+  { clave: "transporte_bodega", etiqueta: "Transporte a la bodega del comprador", comprador: "Transporte a tu bodega", concepto: "entrega" },
+  { clave: "servicio", etiqueta: "Servicio de la importadora", comprador: "Servicio de la importadora" },
+];
+
+export const CONCEPTOS_INCLUIDOS: Array<{ clave: ConceptoIncluido; etiqueta: string; texto: string }> = [
+  { clave: "producto", etiqueta: "Producto", texto: "producto" },
+  { clave: "flete", etiqueta: "Flete", texto: "flete internacional" },
+  { clave: "nacionalizacion", etiqueta: "Nacionalización", texto: "nacionalización" },
+  { clave: "iva", etiqueta: "IVA", texto: "IVA" },
+  { clave: "entrega", etiqueta: "Entrega en bodega", texto: "entrega en la bodega" },
+];
+
+export const FOTOS_MINIMAS = 3;
+export const FOTOS_MAXIMAS = 10;
+export const ANTICIPO_MAXIMO_PCT = 50;
+
+export interface EspecificacionProducto { nombre: string; valor: string; }
+
+/** Lo que manda el formulario. Los totales, la TRM y las fechas los pone el servidor. */
 export interface FormularioPropuesta extends CamposEmpaque {
-  precio_unitario_usd: number;
   cantidad: number;
-  logistica_valor: number;
-  logistica_moneda: "USD" | "COP";
-  trm: number;
   iva_pct: IvaPct;
+  lineas: LineasPrecio;
+  incluye: ConceptoIncluido[];
+  anticipo_pct: number | null;
+  /** Rutas `/documentos/archivos/{id}/descargar`. */
+  fotos: string[];
+  video: string | null;
+  es_alternativa: boolean | null;
+  que_cambia: string | null;
+  especificaciones: EspecificacionProducto[];
   bodega_ciudad: string;
   bodega_direccion: string | null;
   ciudad_destino: string;
@@ -89,8 +125,9 @@ export interface FormularioPropuesta extends CamposEmpaque {
   entrega_valor_cop: number | null;
   flete_aprox_cop: number | null;
   via: Via;
-  dias_min: number;
-  dias_max: number;
+  /** En el formato único son iguales: los días calendario hasta la bodega. */
+  dias_min: number | null;
+  dias_max: number | null;
   requiere_permisos: boolean;
   permiso_cual: string | null;
   permiso_gestiona: "importadora" | "cliente";
@@ -99,41 +136,27 @@ export interface FormularioPropuesta extends CamposEmpaque {
   hitos_pago?: HitoPagoPropuesta[];
 }
 
-type CamposPrivadosFormulario =
-  | "precio_unitario_usd"
-  | "logistica_valor"
-  | "logistica_moneda"
-  | "trm"
+/** Los que no traen las propuestas anteriores, o que la API no le manda al comprador. */
+type CamposQuePuedenFaltar =
+  | "lineas" | "incluye" | "anticipo_pct" | "fotos" | "video" | "es_alternativa" | "que_cambia" | "especificaciones"
   | "entrega_valor_cop"
   | "compartir_desglose_zarpi";
 
 export type FormularioPropuestaLeido =
-  Omit<FormularioPropuesta, CamposPrivadosFormulario> &
-  Partial<Pick<FormularioPropuesta, CamposPrivadosFormulario>>;
+  Omit<FormularioPropuesta, CamposQuePuedenFaltar> &
+  Partial<Pick<FormularioPropuesta, CamposQuePuedenFaltar>>;
 
-export interface TotalesPropuesta {
-  producto_usd: number;
-  producto_cop: number;
-  logistica_cop: number;
-  entrega_cop: number;
+export interface TotalesPropuestaLeidos {
   subtotal_cop: number;
   iva_cop: number;
   total_cop: number;
   unitario_sin_iva_cop?: number;
+  iva_unitario_cop?: number;
   unitario_cop: number;
-  unitario_usd: number;
-  total_usd: number;
+  /** Solo para referencia: los calcula el servidor con la TRM del día. */
+  unitario_usd?: number | null;
+  total_usd?: number | null;
 }
-
-type ComponentesPrivadosTotales =
-  | "producto_usd"
-  | "producto_cop"
-  | "logistica_cop"
-  | "entrega_cop";
-
-export type TotalesPropuestaLeidos =
-  Omit<TotalesPropuesta, ComponentesPrivadosTotales> &
-  Partial<Pick<TotalesPropuesta, ComponentesPrivadosTotales>>;
 
 /** Lo que el backend guarda en `condiciones_adicionales` (schema "propuesta-v2"). */
 export interface DatosPropuesta {
@@ -162,6 +185,7 @@ export const VIAS: Record<Via, string> = { maritimo: "marítimo", aereo: "aéreo
 /** Lo que el diseño fija para todas las importadoras. */
 export const VARIACION_MAXIMA_PCT = 10;
 export const igualParaTodas = (diasPropuestas = 3) => [
+  `Las mismas cinco líneas de precio, en pesos por unidad, hasta la bodega del comprador.`,
   `Precio cerrado en pesos, con IVA. Variación máxima de ${VARIACION_MAXIMA_PCT} % por supuestos declarados y con aprobación del cliente.`,
   "Punto de entrega exacto en cada propuesta.",
   `Propuesta completa en máximo ${diasPropuestas} día${diasPropuestas === 1 ? "" : "s"} hábil${diasPropuestas === 1 ? "" : "es"}.`,
@@ -203,11 +227,6 @@ function miles(n: number, decimales: number): string {
 
 export function pesos(n: number | null | undefined): string {
   return n !== null && n !== undefined && Number.isFinite(n) ? "$" + miles(n, 0) : "—";
-}
-
-export function dolares(n: number | null | undefined): string {
-  if (n === null || n === undefined || !Number.isFinite(n)) return "—";
-  return "USD " + miles(n, Math.abs(n - Math.round(n)) < 0.005 ? 0 : 2);
 }
 
 /** Para mostrar un número en un campo: «4,8», «1.700». */
@@ -282,31 +301,142 @@ export function resumenEmpaque(d: DatosPropuesta): { total: string; caja: string
   };
 }
 
-export function calcular(f: FormularioPropuesta): TotalesPropuesta {
-  const productoUsd = f.precio_unitario_usd * f.cantidad;
-  const productoCop = productoUsd * f.trm;
-  const logisticaCop = f.logistica_moneda === "USD" ? f.logistica_valor * f.trm : f.logistica_valor;
-  const entregaCop = f.entrega_modo === "fijo" ? f.entrega_valor_cop || 0 : 0;
-  const subtotal = productoCop + logisticaCop + entregaCop;
-  const iva = (subtotal * f.iva_pct) / 100;
-  const total = subtotal + iva;
+/** El precio se cierra por unidad y el total es ese precio por la cantidad. Igual que `_calcular_lineas` del backend. */
+export function calcular(f: Pick<FormularioPropuesta, "lineas" | "incluye" | "iva_pct" | "cantidad">): TotalesPropuestaLeidos {
+  const base = LINEAS_PRECIO.reduce((suma, { clave, concepto }) =>
+    suma + (concepto && !f.incluye.includes(concepto) ? 0 : f.lineas[clave] ?? 0), 0);
+  const ivaUnidad = f.incluye.includes("iva") ? Math.round((base * f.iva_pct) / 100) : 0;
+  const subtotal = Math.round(base * f.cantidad);
+  const iva = Math.round(ivaUnidad * f.cantidad);
   return {
-    producto_usd: Math.round(productoUsd * 100) / 100,
-    producto_cop: Math.round(productoCop),
-    logistica_cop: Math.round(logisticaCop),
-    entrega_cop: Math.round(entregaCop),
-    subtotal_cop: Math.round(subtotal),
-    iva_cop: Math.round(iva),
-    total_cop: Math.round(total),
-    unitario_sin_iva_cop: Math.round(subtotal / f.cantidad),
-    unitario_cop: Math.round(total / f.cantidad),
-    unitario_usd: Math.round((total / f.cantidad / f.trm) * 100) / 100,
-    total_usd: Math.round((total / f.trm) * 100) / 100,
+    subtotal_cop: subtotal,
+    iva_cop: iva,
+    total_cop: subtotal + iva,
+    unitario_sin_iva_cop: base,
+    iva_unitario_cop: ivaUnidad,
+    unitario_cop: base + ivaUnidad,
   };
 }
 
-export function textoTiempo(f: Pick<FormularioPropuesta, "dias_min" | "dias_max" | "via">): string {
+/** «45 días», o «40 a 50 días» en las propuestas anteriores. */
+export function textoDias(f: Pick<FormularioPropuestaLeido, "dias_min" | "dias_max">): string {
+  if (!f.dias_max) return "Por definir";
+  return f.dias_min && f.dias_min !== f.dias_max ? `${f.dias_min} a ${f.dias_max} días` : `${f.dias_max} ${f.dias_max === 1 ? "día" : "días"}`;
+}
+
+export function textoTiempo(f: Pick<FormularioPropuestaLeido, "dias_min" | "dias_max" | "via" | "anticipo_pct">): string {
+  if (!f.dias_max) return "Por definir";
+  if (f.dias_min === f.dias_max) return `${f.dias_max} días desde ${f.anticipo_pct === 0 ? "la confirmación" : "el anticipo"}, ${VIAS[f.via]}`;
   return `De ${f.dias_min} a ${f.dias_max} días desde el anticipo, ${VIAS[f.via]}`;
+}
+
+// ── El precio puesto en bodega, en las palabras que lee cada lado ─────────────
+
+/** Si el precio llega hasta la bodega del comprador. */
+export function llegaATuBodega(d: DatosPropuesta): boolean {
+  return d.formulario.entrega_modo !== "cliente";
+}
+
+/** Si el precio trae IVA. Las propuestas anteriores siempre lo traen. */
+export function conIva(d: DatosPropuesta): boolean {
+  return d.formulario.incluye?.includes("iva") ?? true;
+}
+
+/** «Puesto en tu bodega en Medellín», o «Puesto en Cali» si la importadora no entrega allá. */
+export function puestoEn(d: DatosPropuesta): string {
+  const f = d.formulario;
+  return llegaATuBodega(d) ? `Puesto en tu bodega en ${f.ciudad_destino}` : `Puesto en ${f.bodega_ciudad}`;
+}
+
+/** Lo que no está en el precio, para marcarlo: «flete», «IVA»… */
+export function conceptosFuera(d: DatosPropuesta): string[] {
+  const incluye = d.formulario.incluye;
+  if (!incluye) return llegaATuBodega(d) ? [] : [`entrega en ${d.formulario.ciudad_destino}`];
+  return CONCEPTOS_INCLUIDOS.filter(({ clave }) => !incluye.includes(clave))
+    .map(({ clave, texto }) => (clave === "entrega" ? `entrega en ${d.formulario.ciudad_destino}` : texto));
+}
+
+/** Una línea del desglose: `valor` null es «no incluido». */
+export interface LineaDesglose { etiqueta: string; valor: number | null; }
+
+/** «Cómo se arma el precio», por unidad; null en las propuestas anteriores, que no lo traen. */
+export function desglose(d: DatosPropuesta): LineaDesglose[] | null {
+  const { lineas, incluye = [] } = d.formulario;
+  if (!lineas) return null;
+  return [
+    ...LINEAS_PRECIO.map(({ clave, comprador, concepto }) => ({
+      etiqueta: comprador,
+      valor: concepto && !incluye.includes(concepto) ? null : lineas[clave] ?? 0,
+    })),
+    { etiqueta: `IVA${d.formulario.iva_pct !== 19 ? ` (${d.formulario.iva_pct} %)` : ""}`, valor: conIva(d) ? d.totales.iva_unitario_cop ?? 0 : null },
+  ];
+}
+
+/** Lo que se paga al aceptar; null si la propuesta anterior no definió etapas. */
+export function anticipoDe(d: DatosPropuesta): { pct: number; monto: number } | null {
+  const hitos = d.formulario.hitos_pago ?? [];
+  if (d.formulario.anticipo_pct == null && !hitos.length) return null;
+  const pct = d.formulario.anticipo_pct
+    ?? hitos.filter((h) => h.estado_condicion === "cotizacion_aceptada").reduce((s, h) => s + Number(h.porcentaje), 0);
+  return { pct, monto: Math.round((d.totales.total_cop * pct) / 100) };
+}
+
+/** Anticipo al aceptar y saldo al llegar a bodega. Igual que `hitos_del_anticipo` del backend. */
+export function hitosDelAnticipo(pct: number): HitoPagoPropuesta[] {
+  const saldo: HitoPagoPropuesta = {
+    nombre: "Saldo", porcentaje: 100 - pct, estado_condicion: "bodega_local", condicion: "Al llegar a la bodega, antes de la entrega",
+  };
+  return pct
+    ? [{ nombre: "Anticipo", porcentaje: pct, estado_condicion: "cotizacion_aceptada", condicion: "Al aceptar la operación" }, saldo]
+    : [saldo];
+}
+
+/** Si los pagos son solo el anticipo y el saldo que salen del porcentaje. */
+export function sonPagosDelAnticipo(hitos: HitoPagoPropuesta[] | undefined, pct: number | null | undefined): boolean {
+  if (!hitos?.length || pct == null) return true;
+  const esperados = hitosDelAnticipo(pct);
+  return hitos.length === esperados.length && hitos.every((h, i) =>
+    h.estado_condicion === esperados[i].estado_condicion && Number(h.porcentaje) === esperados[i].porcentaje
+    && h.nombre === esperados[i].nombre && h.condicion === esperados[i].condicion);
+}
+
+/**
+ * Lo mejor de cada fila entre las propuestas que se pueden comparar: las que
+ * llegan a la bodega del comprador con todo incluido y no han vencido. Un
+ * precio «puesto en Cali» no compite con uno puesto en Medellín.
+ */
+export function mejoresDe(propuestas: Array<{ id: string; datos: DatosPropuesta | null }>): {
+  precio: Set<string>; total: Set<string>; dias: Set<string>; anticipo: Set<string>;
+} {
+  const comparables = propuestas.filter((p): p is { id: string; datos: DatosPropuesta } =>
+    p.datos !== null && !estaVencida(p.datos) && conceptosFuera(p.datos).length === 0);
+  const menores = (valor: (d: DatosPropuesta) => number | null | undefined) => {
+    const conValor = comparables.map((p) => ({ id: p.id, v: valor(p.datos) })).filter((x): x is { id: string; v: number } => x.v != null);
+    const minimo = Math.min(...conValor.map((x) => x.v));
+    const ganadoras = conValor.filter((x) => x.v === minimo);
+    return new Set(conValor.length > 1 && ganadoras.length < conValor.length ? ganadoras.map((x) => x.id) : []);
+  };
+  const mismaCantidad = new Set(comparables.map((p) => p.datos.formulario.cantidad)).size === 1;
+  return {
+    precio: menores((d) => d.totales.unitario_cop),
+    total: mismaCantidad ? menores((d) => d.totales.total_cop) : new Set(),
+    dias: menores((d) => d.formulario.dias_max),
+    anticipo: menores((d) => anticipoDe(d)?.pct),
+  };
+}
+
+/** Los datos tal como los guardará el servidor, para la vista previa del formulario. */
+export function vistaPrevia(f: FormularioPropuesta, condiciones: CondicionesPropuesta): DatosPropuesta {
+  const hitos = f.hitos_pago?.length ? f.hitos_pago : f.anticipo_pct == null ? [] : hitosDelAnticipo(f.anticipo_pct);
+  return {
+    schema: "propuesta-v2",
+    formulario: { ...f, entrega_modo: f.incluye.includes("entrega") ? "incluida" : "cliente", hitos_pago: hitos },
+    totales: calcular(f),
+    empaque: calcularEmpaque(f),
+    condiciones,
+    vigencia_hasta: sumarDias(condiciones.vigencia_dias),
+    variacion_maxima_pct: VARIACION_MAXIMA_PCT,
+  };
 }
 
 /** Datos de una propuesta del formato nuevo, o null si es de las anteriores. */
@@ -363,6 +493,7 @@ export function sumarDias(dias: number): string {
  * frases que `texto_entrega` del backend.
  */
 export function resumenEntrega(f: FormularioPropuestaLeido): string {
+  if (f.lineas && f.entrega_modo !== "cliente") return `Puesto en tu bodega en ${f.ciudad_destino}.`;
   if (f.entrega_modo === "cliente" && mismaCiudad(f.bodega_ciudad, f.ciudad_destino)) {
     return `Entrega en la bodega de la importadora en ${f.bodega_ciudad}.`;
   }
@@ -387,7 +518,7 @@ export function mismaCiudad(una: string | null | undefined, otra: string | null 
 
 /** La entrega en dos palabras, para listas. */
 export function entregaCorta(f: FormularioPropuestaLeido): string {
-  return f.entrega_modo === "cliente" ? `Bodega ${f.bodega_ciudad}` : "Tu dirección";
+  return f.entrega_modo === "cliente" ? `Puesto en ${f.bodega_ciudad}` : `Tu bodega en ${f.ciudad_destino}`;
 }
 
 /** Si pasó el último día para elegirla (hora de Colombia). */
@@ -396,8 +527,15 @@ export function estaVencida(d: DatosPropuesta): boolean {
   return Boolean(d.vigencia_hasta) && d.vigencia_hasta.slice(0, 10) < hoy;
 }
 
+/** «Al llegar a la bodega, antes de la entrega», sin repetir la etapa si la condición ya la dice. */
+function cuandoSePaga(hito: HitoPagoPropuesta): string {
+  const etapa = ESTADOS_HITO_PAGO.find((e) => e.value === hito.estado_condicion)?.label ?? hito.estado_condicion;
+  const inicio = (texto: string) => texto.trim().toLowerCase().split(/\s+/).slice(0, 2).join(" ");
+  return inicio(hito.condicion) === inicio(etapa) ? hito.condicion : `${etapa} · ${hito.condicion}`;
+}
+
 /** Los pagos acordados con su valor; el último ajusta el redondeo, como en la operación. */
-export function pagosDe(d: DatosPropuesta): Array<{ nombre: string; porcentaje: string; cuando: string; condicion: string; monto: number }> {
+export function pagosDe(d: DatosPropuesta): Array<{ nombre: string; porcentaje: string; detalle: string; monto: number }> {
   const hitos = d.formulario.hitos_pago ?? [];
   let resto = d.totales.total_cop;
   return hitos.map((hito, i) => {
@@ -406,8 +544,7 @@ export function pagosDe(d: DatosPropuesta): Array<{ nombre: string; porcentaje: 
     return {
       nombre: hito.nombre,
       porcentaje: `${numeroCorto(hito.porcentaje, 2)} %`,
-      cuando: ESTADOS_HITO_PAGO.find((e) => e.value === hito.estado_condicion)?.label ?? hito.estado_condicion,
-      condicion: hito.condicion,
+      detalle: cuandoSePaga(hito),
       monto,
     };
   });
@@ -429,11 +566,16 @@ export function textoRegistros(f: FormularioPropuestaLeido): string {
 /** Qué incluye y qué no, para la tarjeta del cliente. */
 export function incluyeYNo(d: DatosPropuesta): { incluye: string[]; noIncluye: string[] } {
   const f = d.formulario;
-  const incluye = ["compra en China", "flete internacional"];
+  const incluye: string[] = [];
   const noIncluye: string[] = [];
-  if (d.condiciones.seguro_incluido) incluye.push("seguro");
-  else noIncluye.push("seguro");
-  incluye.push("nacionalización");
+  const poner = (concepto: ConceptoIncluido, texto: string) => {
+    (f.incluye?.includes(concepto) ?? true ? incluye : noIncluye).push(texto);
+  };
+  poner("producto", "compra en China");
+  poner("flete", "flete internacional");
+  (d.condiciones.seguro_incluido ? incluye : noIncluye).push("seguro");
+  poner("nacionalizacion", "nacionalización");
+  if (f.incluye) poner("iva", "IVA");
   if (f.requiere_permisos && f.permiso_cual) {
     (f.permiso_gestiona === "importadora" ? incluye : noIncluye).push(f.permiso_cual);
   }
@@ -441,7 +583,7 @@ export function incluyeYNo(d: DatosPropuesta): { incluye: string[]; noIncluye: s
     if (mismaCiudad(f.bodega_ciudad, f.ciudad_destino)) incluye.push(`entrega en la bodega de ${f.bodega_ciudad}`);
     else noIncluye.push(`el flete de ${f.bodega_ciudad} a ${f.ciudad_destino}`);
   }
-  else incluye.push(`entrega en ${f.ciudad_destino}`);
+  else incluye.push(f.lineas ? `entrega en tu bodega en ${f.ciudad_destino}` : `entrega en ${f.ciudad_destino}`);
   return { incluye, noIncluye };
 }
 

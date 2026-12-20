@@ -108,7 +108,8 @@ def _confirmar(db: Session, orden: Orden, *, automatico: bool, ahora: datetime) 
         )
 
 
-def confirmar(db: Session, orden: Orden, usuario: dict, ahora: Optional[datetime] = None) -> None:
+def confirmar(db: Session, orden: Orden, usuario: dict, ahora: Optional[datetime] = None,
+              fotos: Optional[list] = None) -> None:
     """El comprador confirma que lo recibió completo."""
     if str(usuario.get("user_id")) != str(orden.solicitante_id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo el comprador de la operación confirma el recibido")
@@ -118,13 +119,25 @@ def confirmar(db: Session, orden: Orden, usuario: dict, ahora: Optional[datetime
             "La operación no está esperando tu confirmación de recibido" if orden.recibido_confirmado_en is None
             else "Ya confirmaste el recibido de esta operación",
         )
+    if fotos:
+        from services import fotos_operacion
+
+        fotos_operacion.guardar(db, orden, usuario["user_id"], fotos, fotos_operacion.RECIBIDO)
     _confirmar(db, orden, automatico=False, ahora=ahora or datetime.utcnow())
 
 
 def reportar_novedad(db: Session, orden: Orden, usuario: dict, motivo: str,
-                     ahora: Optional[datetime] = None) -> str:
-    """Abre una disputa con lo que pasó; el plazo para confirmar se detiene. Devuelve el id."""
-    from models.disputa import Disputa, EstadoDisputa, MensajeDisputa, TipoMensajeDisputa
+                     ahora: Optional[datetime] = None, *, fotos: Optional[list] = None,
+                     no_coincide: bool = False) -> str:
+    """Abre una disputa con lo que pasó; el plazo para confirmar se detiene. Devuelve el id.
+
+    `no_coincide`: lo que llegó no es lo de la foto de la propuesta. Pide la foto del
+    comprador como prueba y cuenta en la valoración de la importadora (resena_service).
+    """
+    from models.disputa import (
+        Disputa, EstadoDisputa, EvidenciaDisputa, MensajeDisputa, TipoEvidenciaDisputa, TipoMensajeDisputa,
+    )
+    from services import fotos_operacion
 
     ahora = ahora or datetime.utcnow()
     user_id = str(usuario.get("user_id"))
@@ -139,7 +152,11 @@ def reportar_novedad(db: Session, orden: Orden, usuario: dict, motivo: str,
     if abierta or orden.en_disputa:
         raise HTTPException(status.HTTP_409_CONFLICT, "Ya hay una novedad abierta para esta operación")
 
+    if no_coincide and not fotos:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Sube una foto de lo que llegó.")
+
     orden.en_disputa = True
+    orden.producto_no_coincide = bool(no_coincide)
     orden.motivo_disputa = motivo
     orden.novedad_recepcion = motivo
     orden.novedad_reportada_en = ahora
@@ -154,6 +171,13 @@ def reportar_novedad(db: Session, orden: Orden, usuario: dict, motivo: str,
         id=str(uuid4()), disputa_id=disputa.id, autor_id=user_id,
         contenido=f"Novedad en la entrega: {motivo}", tipo=TipoMensajeDisputa.sistema.value,
     ))
+    if fotos:
+        for foto in fotos_operacion.guardar(db, orden, user_id, fotos, fotos_operacion.RECIBIDO):
+            db.add(EvidenciaDisputa(
+                id=str(uuid4()), disputa_id=disputa.id, subido_por_usuario_id=user_id,
+                url=f"/documentos/archivos/{foto.archivo_id}/descargar", tipo=TipoEvidenciaDisputa.imagen.value,
+                descripcion="Foto de lo que recibió el comprador",
+            ))
     operacion_estado.anotar_en_chat(
         db, orden=orden, remitente_id=user_id,
         contenido=f"El comprador reportó una novedad en la entrega: {motivo}",

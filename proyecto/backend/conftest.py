@@ -146,7 +146,7 @@ from models.importador import Importador
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.propuesta import Propuesta, EstadoPropuesta
 from models.orden import (
-    Orden, HistorialEstadosOrden, DocumentoOrden, EstadoOrden, ComprobantePagoOrden,
+    Orden, HistorialEstadosOrden, DocumentoOrden, EstadoOrden, ComprobantePagoOrden, FotoOrden,
 )
 from models.comision import CambioConfigComision, ComisionOrden, FraccionComision, ObjecionComision, EventoComision
 from models.pago import Pago, EstadoPago
@@ -249,7 +249,22 @@ def client(db_session, monkeypatch):
     
     app.dependency_overrides[get_db] = override_get_db
     
-    client = TestClient(app)
+    class Cliente(TestClient):
+        """Pone una referencia a las solicitudes de las pruebas que no tratan de ella."""
+
+        def post(self, url, *args, **kwargs):
+            datos = kwargs.get("json")
+            if url == "/cotizaciones" and isinstance(datos, dict) and not (
+                {"fotos_producto", "foto_producto", "link_referencia"} & datos.keys()
+            ):
+                kwargs["json"] = {**datos, "link_referencia": "https://www.alibaba.com/product-detail/muestra.html"}
+            return super().post(url, *args, **kwargs)
+
+    # La mayoría de pruebas envía propuestas con un precio suelto porque trata de cupos,
+    # plazos o permisos; la regla se prueba en tests/test_propuesta_en_bodega.py.
+    monkeypatch.setattr("services.formulario_propuesta.SOLO_FORMATO_UNICO", False)
+
+    client = Cliente(app)
     
     yield client
     
@@ -900,6 +915,7 @@ def cleanup_test_db(db_session, isolate_test_filesystem):
         db_session.query(ObjecionComision).delete()
         db_session.query(FraccionComision).delete()
         db_session.query(ComisionOrden).delete()
+        db_session.query(FotoOrden).delete()
         db_session.query(ComprobantePagoOrden).delete()
         db_session.query(OrdenDocumento).delete()
         db_session.query(DocumentoOrden).delete()

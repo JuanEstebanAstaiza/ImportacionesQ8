@@ -524,6 +524,9 @@ async def eliminar_archivo(
 
     ensure_file_not_linked_to_active_course(db, archivo_id)
     factura_orden.exigir_borrable(db, archivo_id=archivo_id)
+    from services import fotos_operacion
+
+    fotos_operacion.exigir_borrable(db, archivo_id)
     exigir_borrable(db, archivo_id=archivo_id)
     soft_delete_file(file_row)
     db.commit()
@@ -1056,6 +1059,7 @@ def _es_foto_de_producto_visible(db: Session, archivo_id: str, user_id: str) -> 
     ve la empresa que la cotiza), las portadas propuestas en Tendencias (el
     equipo aprobador) y las de un catálogo de empresa (sus clientes)."""
     from services.catalogos import es_foto_de_catalogo_visible, es_foto_de_cotizacion_visible
+    from services.formulario_propuesta import es_foto_de_propuesta_visible
     from services.tendencias_virales import es_portada_visible
 
     usuario = db.query(Usuario).filter(Usuario.id == user_id).first()
@@ -1065,6 +1069,7 @@ def _es_foto_de_producto_visible(db: Session, archivo_id: str, user_id: str) -> 
         es_foto_de_cotizacion_visible(db, archivo_id, usuario)
         or es_portada_visible(db, archivo_id, usuario)
         or es_foto_de_catalogo_visible(db, archivo_id, usuario)
+        or es_foto_de_propuesta_visible(db, archivo_id, usuario)
     )
 
 
@@ -1118,9 +1123,10 @@ async def descargar_archivo(
 
     if not allowed and current_user is not None:
         # Comprobante del pago de una orden: el cliente, la empresa y el admin.
-        from services import pagos_orden
+        from services import fotos_operacion, pagos_orden
 
-        allowed = pagos_orden.puede_ver_archivo(db, archivo_id, current_user)
+        allowed = (pagos_orden.puede_ver_archivo(db, archivo_id, current_user)
+                   or fotos_operacion.acceso_al_archivo(db, archivo_id, current_user))
 
     if not allowed and current_user is not None:
         user_id = _current_user_id(current_user)

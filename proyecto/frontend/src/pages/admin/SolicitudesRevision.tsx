@@ -5,6 +5,7 @@ import type { SidebarCtrl } from "@/types/portal";
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
 import { Button, Card, Input, Textarea } from "@shared/ui/design-system";
+import { EnlaceReferencia } from "@apps/importaciones/features/propuestas/ProductoOfrecido";
 import { ImagenArchivo } from "@shared/ui/files/ImagenArchivo";
 import { formatFechaColombia } from "@/utils/format";
 import { abrirArchivoEnPestana } from "@/utils/abrir-archivo";
@@ -135,11 +136,13 @@ export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
             </div>}
             <p className="text-sm">{actual.cantidad_minima} {actual.unidad_cantidad || "unidades"} · {actual.pais_importacion} · {actual.ciudad_entrega || "Ciudad no indicada"}</p>
             <p className="text-sm">Dónde lo recibe: {actual.lugar_recepcion || <span className="text-destructive">sin indicar (no se puede publicar)</span>}</p>
-            {(actual.medidas || actual.color || actual.fecha_requerida || actual.link_referencia) && <p className="text-sm text-muted-foreground">
+            {(actual.medidas || actual.color || actual.fecha_requerida) && <p className="text-sm text-muted-foreground">
               {[actual.medidas && `Medidas: ${actual.medidas}`, actual.color && `Color: ${actual.color}`,
-                actual.fecha_requerida && `Lo necesita para: ${actual.fecha_requerida}`, actual.link_referencia && `Enlace: ${actual.link_referencia}`].filter(Boolean).join(" · ")}
+                actual.fecha_requerida && `Lo necesita para: ${actual.fecha_requerida}`].filter(Boolean).join(" · ")}
             </p>}
             <p className="text-sm whitespace-pre-wrap">{actual.descripcion_cliente}</p>
+            {actual.no_puede_cambiar && <p className="text-sm">No puede cambiar: {actual.no_puede_cambiar}</p>}
+            <EnlaceReferencia url={actual.link_referencia} />
             {actual.notas_adicionales && <p className="text-sm whitespace-pre-wrap">{actual.notas_adicionales}</p>}
             <p className="text-sm">Proveedor: {actual.tiene_proveedor == null ? "Sin indicar" : actual.tiene_proveedor ? "Sí" : "No"}</p>
             {actual.tiene_proveedor && actual.cotizacion_proveedor_archivo_id && <div className="space-y-2">

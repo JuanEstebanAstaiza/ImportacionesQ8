@@ -6,7 +6,7 @@ import { Button } from "@shared/ui/design-system";
 import { Modal } from "@shared/ui/kit/Modal";
 import { businessService, type PropuestaVersion } from "@/services/business.service";
 import { formatFechaColombia } from "@/utils/format";
-import { ESTADOS_HITO_PAGO, leerPropuesta, pesos, resumenEmpaque, resumenEntrega } from "@apps/importaciones/features/propuestas/calculo";
+import { ESTADOS_HITO_PAGO, leerPropuesta, pesos, resumenEmpaque, resumenEntrega, textoDias } from "@apps/importaciones/features/propuestas/calculo";
 
 /**
  * Historial de versiones de una propuesta: la actual y cada versión anterior a
@@ -22,6 +22,7 @@ interface Resumen {
   unitario: string;
   tiempo: string;
   cantidad: string;
+  producto: string;
   empaque: string;
   minimo: string;
   entrega: string;
@@ -35,6 +36,7 @@ const ETIQUETAS: Record<Exclude<keyof Resumen, "v2">, string> = {
   unitario: "Precio por unidad",
   tiempo: "Tiempo de entrega",
   cantidad: "Cantidad",
+  producto: "Producto",
   empaque: "Empaque",
   minimo: "Mínimo del proveedor",
   entrega: "Entrega",
@@ -52,6 +54,7 @@ function resumir(v: PropuestaVersion): Resumen {
       unitario: "—",
       tiempo: v.tiempo_estimado_entrega || "—",
       cantidad: v.cantidad != null ? v.cantidad.toLocaleString("es-CO") : "—",
+      producto: "—",
       empaque: "—",
       minimo: "—",
       entrega: "—",
@@ -67,8 +70,12 @@ function resumir(v: PropuestaVersion): Resumen {
     v2: true,
     total: pesos(datos.totales.total_cop),
     unitario: pesos(datos.totales.unitario_cop),
-    tiempo: v.tiempo_estimado_entrega || `${f.dias_min}–${f.dias_max} días`,
+    tiempo: v.tiempo_estimado_entrega || textoDias(f),
     cantidad: (v.cantidad ?? f.cantidad).toLocaleString("es-CO"),
+    producto: [
+      f.es_alternativa == null ? "" : f.es_alternativa ? `Alternativa similar: ${f.que_cambia}` : "El mismo de la referencia",
+      f.fotos?.length ? `${f.fotos.length} fotos` : "",
+    ].filter(Boolean).join(" · ") || "—",
     empaque: empaque ? `${empaque.total} (${empaque.caja})` : "—",
     minimo: empaque?.minimo ?? "—",
     entrega: resumenEntrega(f),

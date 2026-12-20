@@ -80,6 +80,8 @@ class ResumenResenasResponse(BaseModel):
     puntualidad: Optional[float] = None
     calidad_producto: Optional[float] = None
     comunicacion: Optional[float] = None
+    # Operaciones en las que el comprador dijo que lo recibido no era lo de la foto.
+    no_coincidieron: int = 0
 
 
 class OrdenResenableItem(BaseModel):

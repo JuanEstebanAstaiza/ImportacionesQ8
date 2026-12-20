@@ -1418,6 +1418,7 @@ export default function App() {
       productName:quote.product||"",
       description:quote.description||"",
       referenceLink:quote.referenceLink||"",
+      noPuedeCambiar:quote.noPuedeCambiar||"",
       productPhotoUrls:quote.productPhotoUrls??[],
       country:quote.country||"",
       productLine:quote.productLine||"",

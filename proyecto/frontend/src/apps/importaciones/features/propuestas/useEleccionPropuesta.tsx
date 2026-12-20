@@ -66,6 +66,21 @@ export function useEleccionPropuesta(onCambio: () => Promise<void>) {
     if (ok) await decidir(propuesta.id, false);
   }
 
+  async function pedirActualizacion(propuesta: BackendPropuesta, empresa: string) {
+    setError("");
+    setMensaje("");
+    setGuardando(true);
+    try {
+      await businessService.requestProposalUpdate(propuesta.id);
+      setMensaje(`Le pedimos a ${empresa} el precio actualizado. Te avisamos cuando lo envíe.`);
+      await onCambio();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo pedir la actualización.");
+    } finally {
+      setGuardando(false);
+    }
+  }
+
   const ventanas = (
     <>
       {ventanaConfirmacion}
@@ -104,5 +119,5 @@ export function useEleccionPropuesta(onCambio: () => Promise<void>) {
     </>
   );
 
-  return { elegir, retirar, ventanas, error, mensaje, guardando };
+  return { elegir, retirar, pedirActualizacion, ventanas, error, mensaje, guardando };
 }

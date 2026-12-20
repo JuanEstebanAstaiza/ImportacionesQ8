@@ -1,6 +1,6 @@
 import type { BackendPropuesta } from "@/services/business.service";
 import type { QuoteResponse, ResponseStatus } from "@/types/response";
-import { estaVencida, fechaCorta, leerPropuesta, pesos as pesosCop, textoLibre } from "@apps/importaciones/features/propuestas/calculo";
+import { conIva, estaVencida, fechaCorta, leerPropuesta, pesos as pesosCop, textoLibre } from "@apps/importaciones/features/propuestas/calculo";
 import { entregaDePropuesta } from "@apps/importaciones/features/propuestas/presentacion";
 
 function formatShortDate(value: string): string {
@@ -22,7 +22,7 @@ export function mapBackendProposalToUiResponse(p: BackendPropuesta): QuoteRespon
     id: p.id,
     importerId: p.importador_id,
     quoteId: p.cotizacion_id,
-    price: datos ? `${pesosCop(datos.totales.total_cop)} COP con IVA` : `${p.precio_ofrecido_usd} USD`,
+    price: datos ? `${pesosCop(datos.totales.unitario_cop)} c/u · total ${pesosCop(datos.totales.total_cop)} ${conIva(datos) ? "con IVA" : "sin IVA"}` : `${p.precio_ofrecido_usd} USD`,
     deliveryTime: p.tiempo_estimado_entrega,
     entrega: entregaDePropuesta(p).corta,
     validaHasta: datos ? fechaCorta(datos.vigencia_hasta) : "",

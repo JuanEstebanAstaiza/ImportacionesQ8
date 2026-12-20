@@ -10,6 +10,7 @@ import type { Quote } from "@/types/quote";
 import { businessService, type BackendPropuesta, type CreatePropuestaPayload } from "@/services/business.service";
 import { FormularioPropuesta } from "@apps/importaciones/features/propuestas/FormularioPropuesta";
 import { leerPropuesta, type FormularioPropuesta as FormularioPropuestaDatos } from "@apps/importaciones/features/propuestas/calculo";
+import { referenciaDe } from "@apps/importaciones/features/quotes/referencia";
 import { cantidadConUnidad } from "@/utils/formatos";
 import { usePuede } from "@shared/permisos/permisos";
 import { VersionesPropuesta } from "@apps/importaciones/features/propuestas/VersionesPropuesta";
@@ -54,10 +55,10 @@ export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,exist
   const esPropuestaYaVista = existingProposal?.estado === "pendiente";
   const revisionesPrevias = existingProposal?.revisiones ?? 0;
   const tituloPantalla = esPropuestaYaVista ? "Editar mi propuesta" : "Nueva propuesta";
-  // La propuesta guardada en el formato nuevo se edita tal cual; una del formato
-  // anterior (precio en USD y texto libre) se rehace con el formulario.
+  // La propuesta con las cinco líneas se edita tal cual; a una de un formato
+  // anterior (precio en USD) se le llenan las líneas y las fotos que no traía.
   const inicial = leerPropuesta(existingProposal?.condiciones_adicionales);
-  const esFormatoAnterior = Boolean(existingProposal) && !inicial;
+  const esFormatoAnterior = Boolean(existingProposal) && !inicial?.formulario.lineas;
   const textoEnviar = esPropuestaYaVista ? "Enviar versión nueva" : "Enviar propuesta";
 
   // Se guarda borrador de una propuesta nueva o de un borrador sin enviar (revisión 9 dic, 39).
@@ -180,7 +181,16 @@ export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,exist
             <Button variant="ghost" size="sm" icon={<ChevronLeft className="w-3.5 h-3.5"/>} onClick={onBack}>Volver</Button>
           </div>
           <Breadcrumb items={[{label:"Solicitudes",onClick:onBack},{label:tituloPantalla}]}/>
-          <h1 className="text-xl font-semibold mt-3 mb-4">{tituloPantalla}</h1>
+          <h1 className="text-xl font-semibold mt-3">{tituloPantalla} · {quote.product}</h1>
+          <p className="mb-4 mt-0.5 text-sm text-muted-foreground">
+            {[clientName || (quote.deliveryCity ? `Comprador en ${quote.deliveryCity}` : "Comprador"), cantidadConUnidad(quote.minQuantity, quote.unit), quote.code, "formato único de Zarpi"].join(" · ")}
+          </p>
+          {existingProposal?.actualizacion_pedida_en&&(
+            <div className="mb-4 p-3 rounded-lg border border-amber-200 bg-amber-50 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200 flex items-start gap-2">
+              <FileText className="w-4 h-4 mt-0.5 flex-shrink-0"/>
+              <span><strong>El comprador pidió un precio actualizado.</strong> Tu propuesta venció: revisa las líneas y envíala de nuevo.</span>
+            </div>
+          )}
           {esPropuestaYaVista&&(
             <div className="mb-4 p-3 rounded-lg border border-sky-200 bg-sky-50 text-sm text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200 flex items-start gap-2">
               <FileText className="w-4 h-4 mt-0.5 flex-shrink-0"/>
@@ -197,7 +207,7 @@ export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,exist
           {esFormatoAnterior&&(
             <div className="mb-4 p-3 rounded-lg border border-amber-200 bg-amber-50 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200 flex items-start gap-2">
               <FileText className="w-4 h-4 mt-0.5 flex-shrink-0"/>
-              <span>Esta propuesta se hizo con el formulario anterior (precio en USD). Llénala de nuevo: al guardarla queda con precio cerrado en pesos.</span>
+              <span>Esta propuesta se hizo con el formulario anterior. Llena las cinco líneas del precio y sube las fotos: así el comprador la puede comparar con las demás.</span>
             </div>
           )}
           {esBorradorPendienteDeEnvio&&(
@@ -216,6 +226,7 @@ export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,exist
               cantidadTexto: cantidadConUnidad(quote.minQuantity, quote.unit),
               cliente: clientName,
               ciudad: quote.deliveryCity,
+              referencia: referenciaDe(quote),
             }}
             empresa={companyName}
             inicial={inicial}
@@ -267,6 +278,12 @@ function PropuestaEnviada({propuesta,quote,empresa,sb,headerUser,onBack,aviso,on
                 </div>
               )}
             </div>
+            {propuesta.actualizacion_pedida_en&&propuesta.estado==="pendiente"&&(
+              <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                <FileText className="mt-0.5 h-4 w-4 flex-shrink-0"/>
+                <span><strong>El comprador pidió un precio actualizado.</strong> Tu propuesta venció y así no la puede elegir. Pulsa «Editar», revisa las líneas y envíala de nuevo.</span>
+              </div>
+            )}
             {aviso&&(
               <div role="status" className="mb-4 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0"/>
@@ -274,7 +291,7 @@ function PropuestaEnviada({propuesta,quote,empresa,sb,headerUser,onBack,aviso,on
               </div>
             )}
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
-              <div className="order-2 min-w-0 lg:order-1"><DetallePropuesta propuesta={propuesta} empresa={empresa}/></div>
+              <div className="order-2 min-w-0 lg:order-1"><DetallePropuesta propuesta={propuesta} empresa={empresa} referencia={referenciaDe(quote)} lado="empresa"/></div>
               <div className="order-1 lg:order-2 lg:sticky lg:top-0">
                 <Card padding="md">
                   <TotalesPropuesta propuesta={propuesta}/>

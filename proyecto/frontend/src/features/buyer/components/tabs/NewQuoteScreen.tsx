@@ -3,6 +3,7 @@ import { Lock, Building2, Info, AlertCircle, CheckCircle2, ChevronRight, Search,
 import { clsx } from "clsx";
 import { toast } from "sonner";
 
+import { errorReferencia } from "@apps/importaciones/features/quotes/referencia";
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 
 import { DocumentUploadButton } from "@shared/ui/files/DocumentUploadButton";
@@ -82,10 +83,10 @@ export function Stepper({current}:{current:number}) {
   );
 }
 
-export interface QuoteFormState {productName:string;description:string;referenceLink:string;productPhotoUrls:string[];country:string;productLine:string;quality:string;customization:string;purpose:"ecommerce"|"corporativo";minQuantity:string;unit:"unidades"|"m3";targetPrice:string;targetPriceCurrency:string;incoterm:string;notes:string;shippingMarkSufijo:string;deliveryCity:string;tieneProveedor:""|"si"|"no";proveedorArchivoId:string;receivePlace:string;dimensions:string;color:string;neededBy:string;}
+export interface QuoteFormState {productName:string;description:string;referenceLink:string;noPuedeCambiar:string;productPhotoUrls:string[];country:string;productLine:string;quality:string;customization:string;purpose:"ecommerce"|"corporativo";minQuantity:string;unit:"unidades"|"m3";targetPrice:string;targetPriceCurrency:string;incoterm:string;notes:string;shippingMarkSufijo:string;deliveryCity:string;tieneProveedor:""|"si"|"no";proveedorArchivoId:string;receivePlace:string;dimensions:string;color:string;neededBy:string;}
 /** Igual que `MAX_FOTOS_PRODUCTO` en backend/schemas/cotizacion.py. */
 const MAX_FOTOS_PRODUCTO=10;
-const EMPTY_FORM:QuoteFormState={productName:"",description:"",referenceLink:"",productPhotoUrls:[],country:"",productLine:"",quality:"",customization:"",purpose:"ecommerce",minQuantity:"",unit:"unidades",targetPrice:"",targetPriceCurrency:"COP",incoterm:"DDP",notes:"",shippingMarkSufijo:"",deliveryCity:"",tieneProveedor:"",proveedorArchivoId:"",receivePlace:"",dimensions:"",color:"",neededBy:""};
+const EMPTY_FORM:QuoteFormState={productName:"",description:"",referenceLink:"",noPuedeCambiar:"",productPhotoUrls:[],country:"",productLine:"",quality:"",customization:"",purpose:"ecommerce",minQuantity:"",unit:"unidades",targetPrice:"",targetPriceCurrency:"COP",incoterm:"DDP",notes:"",shippingMarkSufijo:"",deliveryCity:"",tieneProveedor:"",proveedorArchivoId:"",receivePlace:"",dimensions:"",color:"",neededBy:""};
 const PRICE_CURRENCIES=["USD","EUR","COP","MXN","CLP","PEN","GBP"];
 const TIER_ORDER:Record<string,number>={Bronze:0,Silver:1,Gold:2,"Élite":3};
 const POSITIVE_DECIMAL_INPUT = /^\d*\.?\d*$/;
@@ -538,7 +539,7 @@ function Step2({
 }) {
   // Si ya trae algún detalle opcional (una solicitud duplicada), se muestra abierto.
   // Se decide al montar: si después se borran, no se cierra solo.
-  const abiertoAlInicio = useRef(Boolean(form.referenceLink || form.dimensions || form.color || form.neededBy || form.targetPrice
+  const abiertoAlInicio = useRef(Boolean(form.dimensions || form.color || form.neededBy || form.targetPrice
     || form.quality || form.customization || form.notes || form.shippingMarkSufijo)).current;
   const upd = (f: keyof QuoteFormState, v: string) =>
     setForm((p) => ({ ...p, [f]: v }));
@@ -560,9 +561,9 @@ function Step2({
         <div className="space-y-4">
           <div>
             <p className="text-sm font-medium mb-1.5 text-foreground">
-              Fotos{" "}
+              Muéstranos el producto{" "}
               <span className="text-xs text-muted-foreground font-normal">
-                (obligatorio, al menos 1 y hasta {MAX_FOTOS_PRODUCTO})
+                (al menos una: foto, captura o enlace)
               </span>
             </p>
             <div
@@ -614,8 +615,8 @@ function Step2({
                 <div className="text-center py-3">
                   <Upload className="w-6 h-6 text-muted-foreground/50 mx-auto mb-2" />
                   <p className="text-sm text-muted-foreground">
-                    Sube fotos reales del producto: el producto, la etiqueta, el
-                    empaque, las medidas
+                    Sube fotos o capturas del producto: cómo se ve, la etiqueta,
+                    el empaque, las medidas
                   </p>
                   <p className="text-xs text-muted-foreground/60 mt-1">
                     PNG, JPG, JPEG o WebP · la primera será la portada
@@ -639,6 +640,22 @@ function Step2({
               </div>
             </div>
           </div>
+          <Input
+            label="Enlace de referencia (reel, TikTok, Alibaba, tienda)"
+            placeholder="https://www.instagram.com/reel/…"
+            type="url"
+            value={form.referenceLink}
+            onChange={(e) => upd("referenceLink", e.target.value)}
+            className={CLASE_SELECT}
+          />
+          <Input
+            label="Lo que no puede cambiar (opcional)"
+            placeholder="Ej. Tapa de bambú, vidrio grueso"
+            maxLength={300}
+            value={form.noPuedeCambiar}
+            onChange={(e) => upd("noPuedeCambiar", e.target.value)}
+            className={CLASE_SELECT}
+          />
           <div className="space-y-2">
             <label htmlFor="tiene-proveedor" className="text-sm font-medium">¿Ya tienes proveedor en el exterior? *</label>
             <select id="tiene-proveedor" className="w-full rounded-lg border border-border bg-background p-2 text-sm" value={form.tieneProveedor} onChange={(e) => setForm((prev) => ({...prev, tieneProveedor: e.target.value as QuoteFormState["tieneProveedor"], proveedorArchivoId: ""}))}>
@@ -798,14 +815,6 @@ function Step2({
           <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
         </summary>
         <div className="space-y-4 border-t border-border px-5 py-4">
-          <Input
-            label="Enlace de referencia (opcional)"
-            placeholder="https://proveedor.com/producto"
-            type="url"
-            value={form.referenceLink}
-            onChange={(e) => upd("referenceLink", e.target.value)}
-            className={CLASE_SELECT}
-          />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
               label="Medidas (opcional)"
@@ -1032,7 +1041,8 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
     }
     if(step===2){
       if(!form.productName.trim()){setStepError("Escribe qué producto es.");return;}
-      if(!form.productPhotoUrls.length){setStepError("Adjunta al menos una foto del producto.");return;}
+      const faltaReferencia=errorReferencia(form.productPhotoUrls,form.referenceLink,origen!=null);
+      if(faltaReferencia){setStepError(faltaReferencia);return;}
       if(!form.tieneProveedor || (form.tieneProveedor==="si"&&!form.proveedorArchivoId)){setStepError("Indica si tienes proveedor y adjunta su cotización si corresponde.");return;}
       const descripcion=form.description.trim();
       if(descripcion.length<DESCRIPCION_MINIMA){
@@ -1075,7 +1085,8 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
       return;
     }
 
-    if(!form.productPhotoUrls.length){setStepError("Adjunta al menos una foto del producto.");setStep(2);return;}
+    const faltaReferencia=errorReferencia(form.productPhotoUrls,form.referenceLink,origen!=null);
+    if(faltaReferencia){setStepError(faltaReferencia);setStep(2);return;}
     if(!form.tieneProveedor || (form.tieneProveedor==="si"&&!form.proveedorArchivoId)){setStepError("Indica si tienes proveedor y adjunta su cotización si corresponde.");setStep(2);return;}
     const parsedMinQuantity=Number(form.minQuantity.replace(",","."));
     if(!Number.isFinite(parsedMinQuantity)||parsedMinQuantity<=0||(form.unit==="unidades"&&!Number.isInteger(parsedMinQuantity))){setStepError("Indica una cantidad mayor a cero; las unidades deben ser enteras.");setStep(2);return;}
@@ -1101,7 +1112,8 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
       pais_importacion:form.country,
       nombre_producto:form.productName,
       descripcion_cliente:form.description.trim(),
-      link_referencia:form.referenceLink||undefined,
+      link_referencia:form.referenceLink.trim()||undefined,
+      no_puede_cambiar:form.noPuedeCambiar.trim()||undefined,
       linea_producto:form.productLine,
       tipo_calidad:tipoCalidad,
       nivel_personalizacion:form.customization||undefined,

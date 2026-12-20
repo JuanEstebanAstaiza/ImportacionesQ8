@@ -27,6 +27,8 @@ export interface Quote {
   description?: string;
   notes?: string;
   referenceLink?: string;
+  /** «Lo que no puede cambiar»: lo que la propuesta tiene que respetar. */
+  noPuedeCambiar?: string | null;
   productPhotoUrls?: string[];
   personalizationLevel?: string;
   importMode?: string;
@@ -57,6 +59,8 @@ export interface Quote {
   /** Abiertas: propuestas enviadas (cupos ocupados) y el tope. */
   propuestasEnviadas?: number | null;
   cupoPropuestas?: number | null;
+  /** Para el comprador: importadoras que la tienen y aún no le responden. */
+  importadorasCotizando?: number | null;
   /** Vista de la importadora: comprador anónimo (tipo de negocio, ciudad, si ya importó). */
   resumenComprador?: { tipoNegocio: string | null; ciudad: string | null; haImportado: boolean } | null;
   /** Estado para el comprador (ver `EstadoSolicitud`) y decisión E. */

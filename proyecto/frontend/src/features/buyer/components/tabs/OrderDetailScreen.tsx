@@ -6,6 +6,7 @@ import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 
 import { PagoOrden } from "@apps/importaciones/features/ordenes/PagoOrden";
 import { RecepcionOperacion } from "@apps/importaciones/features/ordenes/RecepcionOperacion";
+import { FotosOperacion } from "@apps/importaciones/features/ordenes/FotosOperacion";
 import { FacturaOperacion } from "@apps/importaciones/features/ordenes/FacturaOperacion";
 import { EstadoOperacion } from "@apps/importaciones/features/ordenes/EstadoOperacion";
 
@@ -109,6 +110,8 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
   // El cierre no se marca aquí: va con la factura, en su tarjeta.
   const siguienteEsCierre = siguienteEstadoOrden?.key === "cerrada";
   const esperaPago = siguienteEstadoOrden !== null && !puedeAvanzarEstado;
+  // El despacho espera las fotos del lote y el plazo del comprador para revisarlas.
+  const esperaFotos = order.fotos?.bloqueo ?? null;
   const cliente = order.cliente;
   const whatsappCliente = enlaceWhatsApp(cliente?.whatsapp || cliente?.telefono);
   const datosCabecera: [string,string][] = esCliente
@@ -164,8 +167,9 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                 </div>
                 <div className="mt-4 pt-3 border-t border-border flex items-center gap-2"><FileText className="w-3.5 h-3.5 text-muted-foreground"/><span className="text-xs text-muted-foreground">Solicitud de origen:</span><span className="text-xs font-mono font-medium">{order.quoteCode}</span></div>
               </Card>
-              <RecepcionOperacion ordenId={order.id} estado={order.status} recepcion={order.recepcion} esCliente={esCliente} onCambio={async()=>{await onRefresh?.();}}/>
+              <RecepcionOperacion ordenId={order.id} estado={order.status} recepcion={order.recepcion} fotos={order.fotos} esCliente={esCliente} onCambio={async()=>{await onRefresh?.();}}/>
               <FacturaOperacion ordenId={order.id} codigo={order.code} estado={order.status} recibido={!!order.recepcion?.recibido_confirmado_en} factura={order.factura} cerradaEn={order.cerradaEn} cerradaPor={order.cerradaPor} esCliente={esCliente} onCambio={async()=>{await onRefresh?.();}}/>
+              <FotosOperacion ordenId={order.id} fotos={order.fotos} esCliente={esCliente} onCambio={async()=>{await onRefresh?.();}}/>
               {(esCliente||puede("ver_pagos"))&&<PagoOrden ordenId={order.id} estadoOrden={order.status} esCliente={esCliente} onPagoConfirmado={setPuedeAvanzarEstado} onOrdenActualizada={onRefresh}/>}
               <div ref={seguimientoRef}>
                 <Card padding="md">
@@ -183,12 +187,14 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                         </p>
                       ):siguienteEstadoOrden?(
                         <div className="flex items-center gap-3 flex-wrap">
-                          <Button variant="primary" size="sm" loading={isAdvancing} disabled={esperaPago}
+                          <Button variant="primary" size="sm" loading={isAdvancing} disabled={esperaPago||esperaFotos!==null}
                             onClick={()=>{void avanzarEstado();}}>
                             Marcar «{siguienteEstadoOrden.label}»
                           </Button>
                           <p className="text-xs text-muted-foreground">
-                            {esperaPago
+                            {esperaFotos
+                              ?esperaFotos
+                              :esperaPago
                               ?"Antes, sube el soporte de la etapa y confirma los pagos que tocan en «Pagos del cliente»."
                               :"El cliente lo verá en el chat de seguimiento y recibirá el aviso."}
                           </p>

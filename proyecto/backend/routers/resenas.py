@@ -32,7 +32,9 @@ from schemas.resena import (
     RespuestaEmpresaRequest,
     ResumenResenasResponse,
 )
-from services.resena_service import promedio_de_campo, recalcular_calificacion, resumen_de
+from services.resena_service import (
+    no_coincidieron, promedio_calidad, promedio_de_campo, recalcular_calificacion, resumen_de,
+)
 from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in, requiere
 
 logger = logging.getLogger("importacionesq8")
@@ -167,7 +169,8 @@ async def resumen_de_importador(
         total=resumen["total"],
         reparto=resumen["reparto"],
         puntualidad=promedio_de_campo(db, importador_id_str, ResenaImportador.puntualidad),
-        calidad_producto=promedio_de_campo(db, importador_id_str, ResenaImportador.calidad_producto),
+        calidad_producto=promedio_calidad(db, importador_id_str),
+        no_coincidieron=no_coincidieron(db, importador_id_str),
         comunicacion=promedio_de_campo(db, importador_id_str, ResenaImportador.comunicacion),
     )
 

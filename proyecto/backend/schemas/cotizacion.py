@@ -25,6 +25,16 @@ def limpiar_opcional(v: Optional[str]) -> Optional[str]:
     v = (v or "").strip()
     return v or None
 
+
+
+def _enlace(v: Optional[str]) -> Optional[str]:
+    from utils.enlace_referencia import normalizar
+
+    return normalizar(v)
+
+
+MENSAJE_SIN_REFERENCIA = "Muéstranos el producto: agrega una foto, una captura o un enlace."
+
 from services.formulario_propuesta import FormularioPropuesta
 from utils.shipping_mark import LONGITUD_MAX_SUFIJO, normalizar_segmento
 
@@ -162,7 +172,8 @@ class CotizacionCreate(BaseModel):
     nivel_personalizacion: Optional[str] = None
     nombre_producto: str = Field(..., min_length=1, max_length=255, description="Nombre del producto a importar")
     descripcion_cliente: str = Field(..., min_length=10, description="Descripción detallada del producto")
-    link_referencia: Optional[str] = None
+    link_referencia: Optional[str] = Field(None, max_length=500)
+    no_puede_cambiar: Optional[str] = Field(None, max_length=300, description="Lo que la propuesta tiene que respetar")
     linea_producto: str = Field(..., min_length=1, max_length=100, description="Categoría/línea del producto")
     tipo_calidad: str = Field(..., description="Tipo de calidad: 'economica', 'estandar' o 'premium'")
     modalidad_importacion: Optional[str] = None
@@ -213,10 +224,15 @@ class CotizacionCreate(BaseModel):
     def pais_fuera_de_colombia(cls, v: str) -> str:
         return validar_pais_origen(v)
 
-    @field_validator("lugar_recepcion", "medidas", "color")
+    @field_validator("lugar_recepcion", "medidas", "color", "no_puede_cambiar")
     @classmethod
     def limpiar_textos_opcionales(cls, v: Optional[str]) -> Optional[str]:
         return limpiar_opcional(v)
+
+    @field_validator("link_referencia")
+    @classmethod
+    def enlace_completo(cls, v: Optional[str]) -> Optional[str]:
+        return _enlace(v)
 
     @field_validator("fecha_requerida")
     @classmethod
@@ -251,6 +267,9 @@ class CotizacionCreate(BaseModel):
             self.foto_producto = self.fotos_producto[0]
         elif self.fotos_producto is not None:
             self.foto_producto = None
+        # Lo que viene de Tendencias o de un catálogo ya muestra el producto.
+        if self.origen == "directa" and not self.fotos_producto and not self.link_referencia:
+            raise ValueError(MENSAJE_SIN_REFERENCIA)
         return self
 
     @model_validator(mode="after")
@@ -334,6 +353,7 @@ class CotizacionResponse(BaseModel):
     nombre_producto: str
     descripcion_cliente: str
     link_referencia: Optional[str]
+    no_puede_cambiar: Optional[str] = None
     linea_producto: str
     tipo_calidad: str
     modalidad_importacion: Optional[str]
@@ -390,6 +410,8 @@ class CotizacionResponse(BaseModel):
     # `/configuracion-publica` → `parametros_importacion.propuestas_por_abierta`.
     propuestas_enviadas: Optional[int] = None
     cupo_propuestas: Optional[int] = None
+    # Para el comprador: cuántas la tienen y aún no responden.
+    importadoras_cotizando: Optional[int] = None
     # Solo en la vista de una importadora (ver `_vista_para_empresa`).
     resumen_comprador: Optional[ResumenCompradorResponse] = None
 
@@ -438,11 +460,18 @@ class ReenvioCotizacionRequest(BaseModel):
     medidas: Optional[str] = Field(None, max_length=300)
     color: Optional[str] = Field(None, max_length=120)
     fecha_requerida: Optional[date] = None
-    fotos_producto: List[str] = Field(min_length=1, max_length=MAX_FOTOS_PRODUCTO)
+    fotos_producto: List[str] = Field(default_factory=list, max_length=MAX_FOTOS_PRODUCTO)
+    link_referencia: Optional[str] = Field(None, max_length=500)
+    no_puede_cambiar: Optional[str] = Field(None, max_length=300)
     tiene_proveedor: bool
     cotizacion_proveedor_archivo_id: Optional[str] = None
 
-    @field_validator("lugar_recepcion", "medidas", "color")
+    @field_validator("link_referencia")
+    @classmethod
+    def enlace_completo(cls, v: Optional[str]) -> Optional[str]:
+        return _enlace(v)
+
+    @field_validator("lugar_recepcion", "medidas", "color", "no_puede_cambiar")
     @classmethod
     def limpiar_textos_opcionales(cls, v: Optional[str]) -> Optional[str]:
         return limpiar_opcional(v)
@@ -532,6 +561,7 @@ class PropuestaResponse(BaseModel):
     # no es la que comparó al principio.
     revisiones: int = 0
     fecha_modificacion: Optional[datetime] = None
+    actualizacion_pedida_en: Optional[datetime] = None
     motivo_descarte: Optional[str] = None
     motivo_descarte_detalle: Optional[str] = None
     # Solo para el comprador: la empresa que la envió y su cumplimiento.

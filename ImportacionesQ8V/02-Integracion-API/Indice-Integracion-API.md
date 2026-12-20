@@ -51,6 +51,7 @@ Documentación **orientada al desarrollador frontend/fullstack** para conectar e
 | [[35-Seguridad-de-Cuentas-Bancarias]] | Código, revisión, historial y espera al cambiar la cuenta de una importadora o la de Zarpi |
 | [[36-Entrar-sin-Elegir-Rol]] | Una sola entrada con el correo, código, Google, dos perfiles y datos del negocio |
 | [[37-Videos-de-Zarpi]] | Videos por lugar, editables en el admin, con reproductor que carga al tocar |
+| [[38-Propuesta-en-Bodega]] | Formato único de propuesta: precio por unidad en la bodega del comprador, fotos reales y fotos del lote |
 | [[29-Planes]] | Planes de acceso con pago manual: sección Planes del inicio, inscripción pública con comprobante, cupos y lista de espera, activación en Admin › Planes, saldo del plan y devolución a las 72 horas sin propuestas |
 | [[28-Pagos-Manuales-y-Modulos]] | Comprobantes de pago (tokens, suscripción, reto), 1 token por cotización, módulos (académico, registro, cobro) y carpetas por módulo |
 | `Zarpi.postman_collection.json` | Importar en Postman o Insomnia |
