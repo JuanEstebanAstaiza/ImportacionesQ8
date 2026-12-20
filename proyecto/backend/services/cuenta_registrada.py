@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional
 
 from fastapi import HTTPException
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from models.documental import Archivo
@@ -286,13 +287,10 @@ def aprobar(db: Session, cuenta_id: str, admin_id: str, desde: Optional[dict] = 
     if cuenta.reemplaza_id:
         reemplazada = db.query(CuentaRegistrada).filter(
             CuentaRegistrada.id == cuenta.reemplaza_id, CuentaRegistrada.estado == VERIFICADA).first()
+    _fijar_operaciones(db, importador.id, anterior or cuenta)
     ahora = datetime.utcnow()
     cuenta.estado = VERIFICADA
     cuenta.verificada_por, cuenta.verificada_en, cuenta.activa_desde = str(admin_id), ahora, ahora
-    # Las operaciones en curso que aún no tenían cuenta quedan con la que ya se les mostraba o, si no había, con esta.
-    db.query(Orden).filter(
-        Orden.importador_id == importador.id, Orden.cuenta_id.is_(None), Orden.estado.notin_(ESTADOS_FINALES),
-    ).update({Orden.cuenta_id: (anterior or cuenta).id}, synchronize_session=False)
     if reemplazada:
         reemplazada.estado = REEMPLAZADA
     if anterior is None or reemplazada:
@@ -310,6 +308,18 @@ def aprobar(db: Session, cuenta_id: str, admin_id: str, desde: Optional[dict] = 
         evento="cuenta_verificada")
     _avisar_compradores(db, importador, cuenta)
     return cuenta
+
+
+def _fijar_operaciones(db: Session, importador_id: str, cuenta: CuentaRegistrada) -> None:
+    """Las operaciones en curso sin una cuenta que el comprador pueda ver quedan con la que ya se les mostraba.
+
+    Se llama antes de cambiar la principal: si no, a mitad de la operación verían otra cuenta.
+    """
+    visibles = [c.id for c in lista(db, importador_id) if c.estado in VISIBLES_AL_COMPRADOR]
+    db.query(Orden).filter(
+        Orden.importador_id == importador_id, Orden.estado.notin_(ESTADOS_FINALES),
+        or_(Orden.cuenta_id.is_(None), Orden.cuenta_id.notin_(visibles)),
+    ).update({Orden.cuenta_id: cuenta.id}, synchronize_session=False)
 
 
 def _hacer_principal(db: Session, cuenta: CuentaRegistrada) -> None:
@@ -346,6 +356,7 @@ def usar_como_principal(db: Session, importador_id: str, cuenta_id: str, usuario
     if cuenta.principal:
         return cuenta
     anterior = principal(db, importador_id)
+    _fijar_operaciones(db, importador_id, anterior or cuenta)
     _hacer_principal(db, cuenta)
     historial_cuentas.anotar(db, "principal", importador_id=str(importador_id), cuenta_id=cuenta.id,
                              usuario_id=str(usuario.id), quien=historial_cuentas.nombre_de(usuario),

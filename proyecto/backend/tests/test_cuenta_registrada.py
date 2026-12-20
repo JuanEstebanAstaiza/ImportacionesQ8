@@ -173,6 +173,19 @@ def test_la_nueva_no_se_ve_hasta_aprobarla_y_la_operacion_conserva_la_suya(clien
     assert "****8901" in aviso.mensaje and "no pagues" in aviso.mensaje
 
 
+def test_una_operacion_atada_a_una_cuenta_sin_aprobar_no_cambia_a_mitad_de_camino(client, db_session, empresa, admin):
+    """Veía la principal porque la suya nunca se aprobó: con cada cambio posterior debe seguir viendo esa misma."""
+    importador, dueño = empresa
+    comprador, h_comprador = crear_usuario_con_token(db_session)
+    _aprobar(client, inscribir_cuenta(client, db_session, dueño), admin)
+    pendiente = inscribir_cuenta(client, db_session, dueño, numero="55554444", banco="Davivienda")
+    orden = _orden(db_session, importador, comprador, cuenta_id=pendiente["id"])
+    ve = lambda: client.get(f"/ordenes/{orden.id}/pagos", headers=h_comprador).json()["cuenta_registrada"]["ultimos_digitos"]  # noqa: E731
+    assert ve() == "8901"
+    _aprobar(client, pendiente, admin)
+    assert ve() == "8901"
+
+
 def test_varias_cuentas_y_la_operacion_nueva_usa_la_elegida(client, db_session, empresa, admin):
     from services import cuenta_registrada
 

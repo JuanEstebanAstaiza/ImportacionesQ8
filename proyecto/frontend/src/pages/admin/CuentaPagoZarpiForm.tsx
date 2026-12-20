@@ -100,7 +100,7 @@ export function CuentaPagoZarpiForm() {
         )}
         {panel?.pendiente && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
-            <span>{corta(panel.pendiente)} empieza a regir el {fechaHora(panel.pendiente.activa_desde)}.</span>
+            <span>{corta(panel.pendiente)} empieza a regir el {fechaHora(panel.pendiente.activa_desde)}</span>
             <Button variant="secondary" size="sm" disabled={ocupado} onClick={() => void cancelar()}>Cancelar el cambio</Button>
           </div>
         )}

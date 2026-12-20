@@ -18,6 +18,8 @@ Punto 2 del Bloque 1 (17 dic 2026). Ninguna cuenta adonde llega plata cambia con
 Estados: `por_verificar`, `verificada`, `rechazada`, `reemplazada`, `detenida`. Puede haber varias verificadas; una es la
 principal. Al crear la operación se elige cuál usar (si hay más de una) y la operación la conserva hasta el final en
 `ordenes.cuenta_id`. El comprador solo ve cuentas verificadas: sin una, no puede subir comprobantes.
+Si una operación en curso no tiene cuenta, o la suya no se aprobó, al cambiar la principal queda fija la que el comprador
+ya estaba viendo (`_fijar_operaciones`).
 
 | Ruta | Quién |
 |---|---|
