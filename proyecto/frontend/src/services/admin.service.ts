@@ -31,6 +31,16 @@ export interface AdminUser {
   puntos_cotizacion?: number;
   /** Registro público apagado: la cuenta espera la apertura para publicar. */
   en_lista_espera?: boolean;
+  /** De prueba por su marca o por la de su empresa: no la ven las reales ni suma en las cifras. */
+  cuenta_prueba?: boolean;
+}
+
+/** Cuánto deja de contar al marcar una cuenta como prueba. */
+export interface AlcancePrueba {
+  solicitudes: number;
+  propuestas: number;
+  operaciones: number;
+  lotes: number;
 }
 
 export interface AdminCotizante {
@@ -428,6 +438,7 @@ export interface AsignacionResumen {
 
 export interface SolicitudAbiertaAdmin {
   id: string;
+  es_prueba?: boolean;
   nombre_producto: string;
   linea_producto: string;
   pais_importacion: string;
@@ -581,7 +592,7 @@ export const adminService = {
     return apiRequest<UsuarioEncontrado[]>(`/admin/usuarios/buscar?${query.toString()}`, { method: "GET" });
   },
 
-  listUsers(filters?: { rol?: string; activo?: boolean; en_lista_espera?: boolean }): Promise<AdminUser[]> {
+  listUsers(filters?: { rol?: string; activo?: boolean; en_lista_espera?: boolean; prueba?: boolean }): Promise<AdminUser[]> {
     const query = new URLSearchParams();
     if (filters?.rol) {
       query.set("rol", filters.rol);
@@ -591,6 +602,9 @@ export const adminService = {
     }
     if (typeof filters?.en_lista_espera === "boolean") {
       query.set("en_lista_espera", String(filters.en_lista_espera));
+    }
+    if (typeof filters?.prueba === "boolean") {
+      query.set("prueba", String(filters.prueba));
     }
     const suffix = query.toString();
     return apiRequest<AdminUser[]>(`/admin/usuarios${suffix ? `?${suffix}` : ""}`, {
@@ -622,6 +636,15 @@ export const adminService = {
       method: "PUT",
       body: { activo },
     });
+  },
+
+  /** `tipo`: la marca va en la persona o en la empresa entera. */
+  alcancePrueba(tipo: "usuarios" | "importadores", id: string): Promise<AlcancePrueba> {
+    return apiRequest<AlcancePrueba>(`/admin/${tipo}/${id}/prueba`, { method: "GET" });
+  },
+
+  marcarPrueba(tipo: "usuarios" | "importadores", id: string, esPrueba: boolean): Promise<unknown> {
+    return apiRequest(`/admin/${tipo}/${id}/prueba`, { method: "PUT", body: { es_prueba: esPrueba } });
   },
 
   listCotizantes(search?: string): Promise<AdminCotizante[]> {

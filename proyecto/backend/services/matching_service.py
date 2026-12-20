@@ -75,12 +75,14 @@ def listar_cotizaciones_matching_importador(importador_id: str) -> set:
         return set()
 
 
-def _candidatos_por_criterio(db: Session, pais_importacion: str, linea_producto: str) -> list:
-    """Empresas activas del circuito abierto que trabajan ese país y esa línea."""
+def _candidatos_por_criterio(db: Session, pais_importacion: str, linea_producto: str, *, prueba: bool = False) -> list:
+    """Empresas activas del circuito abierto que trabajan ese país y esa línea. Una solicitud
+    de prueba solo llega a importadoras de prueba, y una real solo a las reales."""
     candidatos = db.query(Importador).filter(
         Importador.estado == "activo",
         filtro_verificacion_vigente(),
         Importador.solo_cotizaciones_directas == False,  # noqa: E712
+        Importador.es_prueba.is_(prueba),
     ).all()
     return [
         importador for importador in candidatos
@@ -125,7 +127,12 @@ def matching_cotizacion_abierta(cotizacion_id: str, pais_importacion: str, linea
         _avisar_admins_solicitud_por_asignar(db, cotizacion_id, confirmar=confirmar)
         return []
 
-    importadores = _candidatos_por_criterio(db, pais_importacion, linea_producto)
+    from services.cuentas_prueba import id_es_prueba
+
+    cotizacion = db.query(Cotizacion).filter(Cotizacion.id == str(cotizacion_id)).first()
+    importadores = _candidatos_por_criterio(
+        db, pais_importacion, linea_producto,
+        prueba=cotizacion is not None and id_es_prueba(db, cotizacion.solicitante_id))
     from services.suspension_rotacion import suspendida_hasta
 
     ids_candidatos = sorted(str(imp.id) for imp in importadores)
@@ -145,7 +152,6 @@ def matching_cotizacion_abierta(cotizacion_id: str, pais_importacion: str, linea
 
     # Cada solicitud llega como mucho a `cupo_por_solicitud` empresas: las de
     # mejor encaje (ver services/asignacion.py).
-    cotizacion = db.query(Cotizacion).filter(Cotizacion.id == str(cotizacion_id)).first()
     if cotizacion is not None:
         importadores = elegir_automaticamente(db, cotizacion, importadores)
 
@@ -340,6 +346,7 @@ def reconstruir_matching_abiertas(db: Session, ahora: Optional[datetime] = None)
     client = _get_redis_client()
     ahora = ahora or datetime.utcnow()
     ventana = timedelta(seconds=COTIZACION_ABIERTA_TTL)
+    from services.cuentas_prueba import id_es_prueba
 
     for patron in ("cotizacion_abierta:*", indice_importador_abiertas("*")):
         for clave in list(client.scan_iter(match=patron, count=500)):
@@ -366,7 +373,9 @@ def reconstruir_matching_abiertas(db: Session, ahora: Optional[datetime] = None)
         ]
         if not destinatarios:
             destinatarios = [
-                str(imp.id) for imp in _candidatos_por_criterio(db, cotizacion.pais_importacion, cotizacion.linea_producto)
+                str(imp.id) for imp in _candidatos_por_criterio(
+                    db, cotizacion.pais_importacion, cotizacion.linea_producto,
+                    prueba=id_es_prueba(db, cotizacion.solicitante_id))
             ]
         if not destinatarios:
             continue

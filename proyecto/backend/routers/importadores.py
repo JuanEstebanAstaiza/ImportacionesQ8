@@ -58,6 +58,8 @@ from utils.query_safety import clamp_str
 
 logger = logging.getLogger("importacionesq8")
 
+from services.cuentas_prueba import empresas_visibles
+
 router = APIRouter(prefix="/importadores", tags=["Importadores"])
 
 def json_contains_column(column, value):
@@ -101,7 +103,8 @@ async def listar_importadores(
     - **orden**: 'reciente' (más nuevos primero); en otro caso, nombre de empresa
     - **certificado**: `true` para solo empresas verificadas, `false` para no verificadas
     """
-    query = db.query(Importador).filter(Importador.estado == "activo", filtro_verificacion_vigente())
+    query = db.query(Importador).filter(Importador.estado == "activo", filtro_verificacion_vigente(),
+                empresas_visibles(current_user))
     
     especialidad = clamp_str(especialidad, 80)
     pais = clamp_str(pais, 80)
@@ -829,7 +832,8 @@ async def listar_importadores_destacados(
     """
     filas = (
         db.query(Importador)
-        .filter(Importador.estado == "activo", filtro_verificacion_vigente())
+        .filter(Importador.estado == "activo", filtro_verificacion_vigente(),
+                empresas_visibles(current_user))
         .order_by(func.lower(Importador.nombre_empresa), Importador.id)
         .limit(limite)
         .all()
@@ -850,7 +854,8 @@ async def listar_importadores_por_categoria(
     """
     importadores = (
         db.query(Importador)
-        .filter(Importador.estado == "activo", filtro_verificacion_vigente())
+        .filter(Importador.estado == "activo", filtro_verificacion_vigente(),
+                empresas_visibles(current_user))
         .order_by(func.lower(Importador.nombre_empresa), Importador.id)
         .all()
     )
@@ -884,6 +889,7 @@ async def listar_importadores_certificados(
         .filter(
             Importador.estado == "activo",
             filtro_verificacion_vigente(),
+            empresas_visibles(current_user),
             Importador.verificado == True,  # noqa: E712 - comparación explícita requerida por SQLAlchemy
         )
         .order_by(func.lower(Importador.nombre_empresa), Importador.id)
@@ -1008,6 +1014,7 @@ async def obtener_importador(
         Importador.id == str(uuid_obj),  # Convertir a string para SQLite
         Importador.estado == "activo",
         filtro_verificacion_vigente(),
+        empresas_visibles(current_user),
     ).first()
     
     if not importador:

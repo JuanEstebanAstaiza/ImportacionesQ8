@@ -34,6 +34,7 @@ from liquidaciones import archivos, avisos, parametros
 from liquidaciones import chat as chat_reserva
 from liquidaciones.db import BUCKET_DOCUMENTOS, BUCKET_MEDIOS
 from liquidaciones.identidad import ROLES_CLIENTE, cuenta_de, es_empresa, es_equipo
+from services import cuentas_prueba
 
 ESTADOS_LOTE = ("en_revision", "publicado", "rechazado", "reservado", "vendido", "cerrado_sin_venta")
 ESTADOS_EN_CATALOGO = ("publicado", "reservado")
@@ -577,7 +578,8 @@ def catalogo(
     entrega: Optional[str] = None,
 ) -> Dict:
     vencer_pendientes(db, sql)
-    filtro: Dict[str, Any] = {"estado": {"$in": list(ESTADOS_EN_CATALOGO)}}
+    visible = cuentas_prueba.filtro_cuentas(sql, usuario, "cuenta_vendedor")
+    filtro: Dict[str, Any] = {"estado": {"$in": list(ESTADOS_EN_CATALOGO)}, **visible}
     if categoria:
         filtro["categoria"] = categoria
     if ciudad:
@@ -599,16 +601,18 @@ def catalogo(
     return {
         "destacados": destacados,
         "lotes": resto,
-        "disponibles": db.lotes.count_documents({"estado": "publicado"}),
-        "publicados": db.lotes.count_documents({"estado": {"$in": list(ESTADOS_EN_CATALOGO)}}),
-        "ciudades": sorted(c for c in db.lotes.distinct("ciudad", {"estado": {"$in": list(ESTADOS_EN_CATALOGO)}}) if c),
+        "disponibles": db.lotes.count_documents({"estado": "publicado", **visible}),
+        "publicados": db.lotes.count_documents({"estado": {"$in": list(ESTADOS_EN_CATALOGO)}, **visible}),
+        "ciudades": sorted(c for c in db.lotes.distinct(
+            "ciudad", {"estado": {"$in": list(ESTADOS_EN_CATALOGO)}, **visible}) if c),
         "categorias": parametros.leer(db)["categorias"],
     }
 
 
 def vista_publica(db: Database, sql: Optional[Session], limite: int) -> List[Dict]:
     vencer_pendientes(db, sql)
-    lotes = db.lotes.find({"estado": "publicado"}).sort([("destacado", -1), ("cierra_en", 1)]).limit(limite)
+    visible = cuentas_prueba.filtro_cuentas(sql, None, "cuenta_vendedor")
+    lotes = db.lotes.find({"estado": "publicado", **visible}).sort([("destacado", -1), ("cierra_en", 1)]).limit(limite)
     return [a_lote(l) for l in lotes]
 
 
@@ -619,6 +623,10 @@ def detalle_lote(db: Database, sql: Optional[Session], usuario: Optional[dict], 
         raise _error(status.HTTP_404_NOT_FOUND, "Liquidación no encontrada")
     propio = bool(usuario and lote.get("cuenta_vendedor") == cuenta_de(usuario))
     if lote["estado"] not in archivos.ESTADOS_LOTE_PUBLICOS and not propio and not (usuario and es_equipo(usuario)):
+        raise _error(status.HTTP_404_NOT_FOUND, "Liquidación no encontrada")
+    if not propio and not cuentas_prueba.cuenta_visible(sql, usuario, lote.get("cuenta_vendedor")) and not (
+        usuario and db.operaciones.find_one({"lote_id": lote_id, "cuenta_comprador": cuenta_de(usuario)}, {"_id": 1})
+    ):
         raise _error(status.HTTP_404_NOT_FOUND, "Liquidación no encontrada")
     salida = a_lote(lote, usuario)
     salida["vendedor"]["logo_url"] = _logo_empresa(sql, lote.get("cuenta_vendedor"))
@@ -719,7 +727,9 @@ def lotes_admin(db: Database, sql: Session, usuario: dict, *, estado: Optional[s
         filtro.update(texto)
     total = db.lotes.count_documents(filtro)
     lotes = db.lotes.find(filtro).sort("actualizado_en", -1).skip(desde).limit(limite)
-    return {"total": total, "lotes": [a_lote(l, usuario) for l in lotes]}
+    prueba = set(cuentas_prueba.cuentas_modulo(sql))
+    return {"total": total, "lotes": [{**a_lote(l, usuario), "es_prueba": l.get("cuenta_vendedor") in prueba}
+                                      for l in lotes]}
 
 
 # ==================== Operaciones ====================
@@ -732,7 +742,10 @@ def reservar(db: Database, sql: Session, usuario: dict, lote_id: str,
     vencer_pendientes(db, sql)
     cuenta = cuenta_de(usuario)
     ahora = _ahora()
-    actual = db.lotes.find_one({"_id": lote_id}, {"entrega": 1, "estado": 1})
+    actual = db.lotes.find_one({"_id": lote_id}, {"entrega": 1, "estado": 1, "cuenta_vendedor": 1})
+    if actual and actual.get("cuenta_vendedor") != cuenta and not cuentas_prueba.cuenta_visible(
+            sql, usuario, actual.get("cuenta_vendedor")):
+        raise _error(status.HTTP_404_NOT_FOUND, "Liquidación no encontrada")
     if actual and actual.get("estado") == "publicado":
         entrega_publicada = actual.get("entrega")
         if entrega_publicada == "ambas" and metodo_entrega is None:
@@ -1340,7 +1353,10 @@ def operaciones_admin(db: Database, sql: Session, *, q: Optional[str], estado: O
                          {"comprador.razon_social": patron}, {"vendedor.nit": patron}, {"comprador.nit": patron}]
     total = db.operaciones.count_documents(filtro)
     filas = db.operaciones.find(filtro).sort("ultimo_mensaje_en", -1).skip(desde).limit(limite)
-    return {"total": total, "operaciones": [a_operacion_resumen(op) for op in filas]}
+    prueba = set(cuentas_prueba.cuentas_modulo(sql))
+    return {"total": total, "operaciones": [
+        {**a_operacion_resumen(op), "es_prueba": bool({op.get("cuenta_vendedor"), op.get("cuenta_comprador")} & prueba)}
+        for op in filas]}
 
 
 def intervenir(db: Database, sql: Session, usuario: dict, operacion_id: str, contenido: str) -> Dict:
@@ -1400,28 +1416,32 @@ def metricas(db: Database, sql: Optional[Session]) -> Dict:
     vencer_pendientes(db, sql)
     ahora = _ahora()
     desde = ahora - timedelta(days=30)
-    vendidas = list(db.operaciones.find({"estado": {"$in": list(ESTADOS_VENTA)}, "cerrada_en": {"$gte": desde}},
+    # Lo de las cuentas de prueba no suma en ninguna cifra.
+    fuera = {"$nin": cuentas_prueba.cuentas_modulo(sql)}
+    de_lotes = {"cuenta_vendedor": fuera}
+    de_ops = {"cuenta_vendedor": fuera, "cuenta_comprador": fuera}
+    vendidas = list(db.operaciones.find({"estado": {"$in": list(ESTADOS_VENTA)}, "cerrada_en": {"$gte": desde}, **de_ops},
                                         {"lote.precio_cop": 1}))
-    vencidas = db.operaciones.count_documents({"estado": "vencida", "cerrada_en": {"$gte": desde}})
-    canceladas = db.operaciones.count_documents({"estado": "cancelada", "cerrada_en": {"$gte": desde}})
+    vencidas = db.operaciones.count_documents({"estado": "vencida", "cerrada_en": {"$gte": desde}, **de_ops})
+    canceladas = db.operaciones.count_documents({"estado": "cancelada", "cerrada_en": {"$gte": desde}, **de_ops})
     cerradas = len(vendidas) + vencidas + canceladas
 
-    revisados = db.lotes.find({"revisado_en": {"$gte": desde}, "enviado_en": {"$ne": None}},
+    revisados = db.lotes.find({"revisado_en": {"$gte": desde}, "enviado_en": {"$ne": None}, **de_lotes},
                               {"revisado_en": 1, "enviado_en": 1}).limit(2000)
     horas = [(l["revisado_en"] - l["enviado_en"]).total_seconds() / 3600 for l in revisados
              if l.get("revisado_en") and l.get("enviado_en") and l["revisado_en"] >= l["enviado_en"]]
     return {
-        "publicados": db.lotes.count_documents({"estado": "publicado"}),
-        "en_revision": db.lotes.count_documents({"estado": "en_revision"}),
-        "reservas_activas": db.operaciones.count_documents({"estado": "activa"}),
+        "publicados": db.lotes.count_documents({"estado": "publicado", **de_lotes}),
+        "en_revision": db.lotes.count_documents({"estado": "en_revision", **de_lotes}),
+        "reservas_activas": db.operaciones.count_documents({"estado": "activa", **de_ops}),
         "vendidos_30d": len(vendidas),
         "valor_vendido_30d_cop": sum(int((v.get("lote") or {}).get("precio_cop") or 0) for v in vendidas),
         "vencidas_30d": vencidas,
         "canceladas_30d": canceladas,
         "cerrados_sin_venta_30d": db.lotes.count_documents({"estado": "cerrado_sin_venta",
-                                                             "actualizado_en": {"$gte": desde}}),
+                                                             "actualizado_en": {"$gte": desde}, **de_lotes}),
         "tasa_venta_30d": round(len(vendidas) / cerradas, 3) if cerradas else None,
         "horas_promedio_revision": round(sum(horas) / len(horas), 3) if horas else None,
-        "cuentas_activadas": db.activaciones.count_documents({}),
-        "cuentas_suspendidas": db.activaciones.count_documents({"suspendida": True}),
+        "cuentas_activadas": db.activaciones.count_documents({"_id": fuera}),
+        "cuentas_suspendidas": db.activaciones.count_documents({"suspendida": True, "_id": fuera}),
     }

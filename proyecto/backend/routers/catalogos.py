@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from models.catalogo import AccesoCatalogo, CatalogoEmpresa, CriterioCatalogo, ProductoCatalogo
 from models.importador import Importador
 from services.altas_importadores import filtro_verificacion_vigente
+from services.cuentas_prueba import empresas_visibles
 from models.usuario import ORDEN_TIERS_COTIZANTE, Usuario
 from services import catalogos as svc
 from utils.dependencies import get_current_user, get_db
@@ -139,6 +140,7 @@ def disponibles(db: Session = Depends(get_db), usuario: Usuario = Depends(usuari
             Importador.id.in_({c.importador_id for c in catalogos}),
             Importador.estado == "activo",
             filtro_verificacion_vigente(),
+            empresas_visibles(usuario),
         ).all()
     } if catalogos else {}
     return [

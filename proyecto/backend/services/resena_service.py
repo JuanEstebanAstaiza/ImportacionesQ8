@@ -9,11 +9,19 @@ from __future__ import annotations
 
 from typing import Optional
 
-from sqlalchemy import func
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from models.importador import Importador
 from models.resena import ResenaImportador
+
+
+def reales():
+    """Una reseña escrita desde una cuenta de prueba solo cuenta en una empresa de prueba."""
+    from services.cuentas_prueba import autores_reales
+
+    empresas_prueba = select(Importador.id).where(Importador.es_prueba.is_(True))
+    return or_(autores_reales(ResenaImportador.autor_usuario_id), ResenaImportador.importador_id.in_(empresas_prueba))
 
 
 def recalcular_calificacion(db: Session, importador_id: str) -> float:
@@ -27,6 +35,7 @@ def recalcular_calificacion(db: Session, importador_id: str) -> float:
         .filter(
             ResenaImportador.importador_id == importador_id,
             ResenaImportador.visible.is_(True),
+            reales(),
         )
         .scalar()
     )
@@ -47,6 +56,7 @@ def resumen_de(db: Session, importador_id: str) -> dict:
         .filter(
             ResenaImportador.importador_id == importador_id,
             ResenaImportador.visible.is_(True),
+            reales(),
         )
         .group_by(ResenaImportador.calificacion)
         .all()
@@ -82,6 +92,7 @@ def promedios_por_importador(db: Session, importador_ids: list) -> dict:
         .filter(
             ResenaImportador.importador_id.in_(importador_ids),
             ResenaImportador.visible.is_(True),
+            reales(),
         )
         .group_by(ResenaImportador.importador_id)
         .all()
@@ -100,6 +111,7 @@ def promedio_de_campo(db: Session, importador_id: str, campo) -> Optional[float]
         .filter(
             ResenaImportador.importador_id == importador_id,
             ResenaImportador.visible.is_(True),
+            reales(),
             campo.isnot(None),
         )
         .scalar()

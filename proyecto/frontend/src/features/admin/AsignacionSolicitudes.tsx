@@ -1,3 +1,4 @@
+import { EtiquetaPrueba } from "@/features/admin/CuentaPrueba";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -530,6 +531,7 @@ export function AsignacionSolicitudes() {
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
                       {s.nombre_producto}
+                      {s.es_prueba ? <EtiquetaPrueba /> : null}
                       <span className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-medium dark:!bg-accent/10 ${tiempo.clase}`}><Clock className="h-3 w-3" />{tiempo.texto}</span>
                       {!vigente ? <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{s.estado}</span> : null}
                     </p>

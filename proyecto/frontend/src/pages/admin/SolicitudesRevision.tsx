@@ -1,3 +1,4 @@
+import { EtiquetaPrueba } from "@/features/admin/CuentaPrueba";
 import { useCallback, useEffect, useState } from "react";
 import { businessService, type BackendCotizacion, type ContextoRevision, type PendienteVencimiento } from "@/services/business.service";
 import type { SidebarCtrl } from "@/types/portal";
@@ -117,7 +118,7 @@ export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
             {cargando ? <p>Cargando solicitudes...</p> : solicitudes.length === 0 ? <p>No hay solicitudes pendientes.</p> :
               <ul className="space-y-2">{solicitudes.map((s) => <li key={s.id}>
                 <button type="button" className="w-full text-left rounded border border-border p-3 hover:bg-muted" onClick={() => { setSeleccion(s.id); setCategoria(s.linea_producto); setMensaje(""); setProveedorRevisado(false); setError(""); }}>
-                  <strong>{s.nombre_producto}</strong><br />
+                  <strong>{s.nombre_producto}</strong> {s.es_prueba ? <EtiquetaPrueba /> : null}<br />
                   <span className="text-sm text-muted-foreground">{s.solicitante_nombre || "Comprador"} · {s.modalidad === "abierta" ? "Abierta" : `Dirigida a ${s.importador_destino_nombre || "una importadora"}`} · {haceCuanto(s.fecha_creacion)}</span>
                 </button>
               </li>)}</ul>}

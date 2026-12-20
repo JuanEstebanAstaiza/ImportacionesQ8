@@ -121,6 +121,8 @@ export interface CurrentUserResponse {
 	fecha_creacion: string;
 	tier?: string;
 	puntos_cotizacion?: number;
+	/** Cuenta de prueba: franja fija que lo recuerda. */
+	cuenta_prueba?: boolean;
 	/** Equipo de una importadora: qué puede hacer (shared/permisos). */
 	roles_equipo?: string[];
 	permisos?: string[];

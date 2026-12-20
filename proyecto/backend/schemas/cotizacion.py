@@ -305,6 +305,8 @@ class CotizacionResponse(BaseModel):
         return v
 
     id: str
+    # Solo se llena en las vistas del admin (services/cuentas_prueba.py).
+    es_prueba: bool = False
     solicitante_id: Optional[str]
     importador_id: Optional[str]
     modalidad: str

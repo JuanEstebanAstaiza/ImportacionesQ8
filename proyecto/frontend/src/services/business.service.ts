@@ -37,6 +37,8 @@ export interface BackendImporter {
   solo_cotizaciones_directas?: boolean;
   estado?: string;
   verificado: boolean;
+  /** Empresa de prueba: solo la ven otras cuentas de prueba y el equipo de Zarpi. */
+  es_prueba?: boolean;
   /** Prefijo de la empresa en el shipping mark (ej. "ctl"). */
   shipping_mark_prefijo?: string | null;
   fecha_registro: string;
@@ -63,6 +65,8 @@ export interface BackendCupoDiario {
 }
 
 export interface BackendCotizacion {
+  /** Solo en las vistas del admin: la pidió (o la recibe) una cuenta de prueba. */
+  es_prueba?: boolean;
   id: string;
   /** Si la empresa a la que iba dirigida la rechazó: su motivo. */
   motivo_rechazo?: string | null;

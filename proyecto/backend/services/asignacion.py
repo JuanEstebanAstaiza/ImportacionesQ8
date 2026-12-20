@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.importador import Importador
 from services.altas_importadores import filtro_verificacion_vigente
+from services.cuentas_prueba import id_es_prueba
 from models.orden import Orden
 from models.propuesta import EstadoPropuesta, Propuesta
 from models.recepcion_cotizacion import RecepcionCotizacion
@@ -172,6 +173,7 @@ def evaluar_candidatos(db: Session, cotizacion: Cotizacion, *, solo_que_encajan:
         Importador.estado == "activo",
         filtro_verificacion_vigente(),
         Importador.solo_cotizaciones_directas == False,  # noqa: E712
+        Importador.es_prueba.is_(id_es_prueba(db, cotizacion.solicitante_id)),
     ).all()
     ids = [str(e.id) for e in empresas]
     desempeno = _desempeno(db, ids)
@@ -305,10 +307,15 @@ def asignar(db: Session, cotizacion: Cotizacion, importador_ids: List[str], *, a
         Importador.id.in_(nuevas)
     ).order_by(Importador.id).with_for_update().all()}
     hoy = recibidas_hoy(db, nuevas)
+    prueba = id_es_prueba(db, cotizacion.solicitante_id)
     for importador_id in nuevas:
         empresa = empresas.get(importador_id)
         if empresa is None or empresa.estado != "activo":
             raise ErrorAsignacion("Empresa no encontrada o inactiva", 404)
+        if bool(empresa.es_prueba) != prueba:
+            raise ErrorAsignacion(
+                "Una solicitud de prueba solo se asigna a importadoras de prueba" if prueba
+                else f"{empresa.nombre_empresa} es una cuenta de prueba: no recibe solicitudes reales", 409)
         if empresa.solo_cotizaciones_directas:
             raise ErrorAsignacion(f"{empresa.nombre_empresa} solo recibe cotizaciones dirigidas")
         if suspendida_hasta(db, importador_id, datetime.utcnow()):

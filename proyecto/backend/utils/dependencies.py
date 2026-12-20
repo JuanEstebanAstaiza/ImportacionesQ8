@@ -122,6 +122,7 @@ async def get_current_user(
         "rol": usuario.rol,
         "importador_id": usuario.importador_id,
         "roles_empresa": permisos_empresa.sesion_de(usuario)["roles_empresa"],
+        "es_prueba": usuario.cuenta_prueba,
         "jti": jti,
         "exp": payload.get("exp"),
         "auth_time": auth_time,

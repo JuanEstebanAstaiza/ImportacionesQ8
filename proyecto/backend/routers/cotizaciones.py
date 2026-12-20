@@ -29,6 +29,7 @@ from utils.dependencies import get_db, get_current_user, require_rol, require_ro
 from utils.categorias import categoria_en
 from services.formulario_propuesta import incoterm_para, proyectar_condiciones_adicionales
 from services.altas_importadores import filtro_verificacion_vigente
+from services.cuentas_prueba import empresas_visibles, marcas as marcas_de_prueba
 from services import permisos_empresa
 
 logger = logging.getLogger("importacionesq8")
@@ -524,11 +525,13 @@ def solicitudes_por_revisar(db: Session = Depends(get_db), current_user: dict = 
     destinos = {
         i.id: i.nombre_empresa for i in db.query(Importador).filter(Importador.id.in_(destinos_ids)).all()
     } if destinos_ids else {}
+    de_prueba = marcas_de_prueba(db, solicitudes)
     vistas = []
     for cotizacion in solicitudes:
         vista = CotizacionResponse.model_validate(cotizacion)
         vista.solicitante_nombre = nombres.get(cotizacion.solicitante_id)
         vista.importador_destino_nombre = destinos.get(cotizacion.importador_id)
+        vista.es_prueba = str(cotizacion.id) in de_prueba
         vistas.append(vista)
     return vistas
 
@@ -996,6 +999,7 @@ async def crear_cotizacion(
             Importador.id == importador_id_str,  # Usar string para SQLite
             Importador.estado == "activo",
             filtro_verificacion_vigente(),
+            empresas_visibles(solicitante),
         ).first()
         
         if not importador:
@@ -1112,7 +1116,7 @@ async def crear_cotizacion(
 
     from services.origen_cotizacion import contar_solicitud
 
-    contar_solicitud(db, campos_origen)
+    contar_solicitud(db, campos_origen, solicitante)
 
     if config.COBRO_A_SOLICITANTES and wallet is not None and costo_creditos > 0:
         from services.credito_wallet import debitar_atomico

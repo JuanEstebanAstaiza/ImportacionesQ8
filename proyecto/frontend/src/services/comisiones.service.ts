@@ -120,6 +120,8 @@ export interface ComisionOrden {
   }>;
   importador?: { id: string; nombre: string };
   estado_orden?: string;
+  /** Solo en el panel admin: una de las partes es una cuenta de prueba. */
+  es_prueba?: boolean;
 }
 
 export const comisionesService = {

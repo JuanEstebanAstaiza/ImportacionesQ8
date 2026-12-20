@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
 import type { BackendImporter } from "@/services/business.service";
+import { CeldaPrueba, SelectorPrueba, pasaFiltroPrueba, type FiltroPrueba } from "@/features/admin/CuentaPrueba";
 
 type CompanyUiDetails = { nit: string; telefono: string; direccion: string; email_contacto: string };
 
@@ -21,16 +22,21 @@ export interface AdminEmpresasTabProps {
   isLoading: boolean;
   onToggleCompanyStatus: (company: BackendImporter) => void;
   onOpenVerificationFile: (companyId: string) => void;
+  filtroPrueba: FiltroPrueba;
+  onFiltroPruebaChange: (filtro: FiltroPrueba) => void;
+  onCambiarPrueba: (company: BackendImporter) => void;
 }
 
-export function AdminEmpresasTab({ sectionRef, companies, ownerEmailByCompanyId, companyUiDetails, isLoading, onToggleCompanyStatus, onOpenVerificationFile }: AdminEmpresasTabProps) {
+export function AdminEmpresasTab({ sectionRef, companies, ownerEmailByCompanyId, companyUiDetails, isLoading, onToggleCompanyStatus, onOpenVerificationFile, filtroPrueba, onFiltroPruebaChange, onCambiarPrueba }: AdminEmpresasTabProps) {
+  const visibles = companies.filter((c) => pasaFiltroPrueba(filtroPrueba, c.es_prueba));
   return (
     <section ref={sectionRef} className="space-y-4 scroll-mt-6">
-      <div className="flex items-center justify-between rounded-xl border border-border bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-white p-4 shadow-sm">
         <div>
           <p className="text-base font-semibold">Empresas / Importadores</p>
           <p className="text-sm text-muted-foreground">Crea empresas importadoras y revisa su información administrativa principal.</p>
         </div>
+        <SelectorPrueba valor={filtroPrueba} onChange={onFiltroPruebaChange} />
         {/*
         <button
           type="button"
@@ -49,16 +55,17 @@ export function AdminEmpresasTab({ sectionRef, companies, ownerEmailByCompanyId,
               <th className="px-4 py-3">Empresa</th>
               <th className="px-4 py-3">NIT / RUT</th>
               <th className="px-4 py-3">Email</th>
-              <th className="px-4 py-3">Telefono</th>
-              <th className="px-4 py-3">Direccion</th>
-              <th className="px-4 py-3">Pais principal</th>
+              <th className="px-4 py-3">Teléfono</th>
+              <th className="px-4 py-3">Dirección</th>
+              <th className="px-4 py-3">País principal</th>
               <th className="px-4 py-3">Estado</th>
               <th className="px-4 py-3">Verificada</th>
+              <th className="px-4 py-3">Prueba</th>
               <th className="px-4 py-3 text-right">Acciones</th>
             </tr>
           </thead>
           <tbody>
-            {companies.map((company) => (
+            {visibles.map((company) => (
               
             <tr key={company.id} className="border-t border-border hover:!bg-primary/8 dark:hover:!bg-accent/8">
               <td className="px-4 py-3">
@@ -117,6 +124,10 @@ export function AdminEmpresasTab({ sectionRef, companies, ownerEmailByCompanyId,
               </td>
 
               <td className="px-4 py-3">
+                <CeldaPrueba esPrueba={company.es_prueba} nombre={company.nombre_empresa} onCambiar={() => onCambiarPrueba(company)} />
+              </td>
+
+              <td className="px-4 py-3">
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
@@ -148,9 +159,9 @@ export function AdminEmpresasTab({ sectionRef, companies, ownerEmailByCompanyId,
             </tr>
 
             ))}
-            {!companies.length && !isLoading ? (
+            {!visibles.length && !isLoading ? (
               <tr>
-                <td colSpan={9} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                <td colSpan={10} className="px-4 py-8 text-center text-sm text-muted-foreground">
                   No hay empresas para mostrar.
                 </td>
               </tr>

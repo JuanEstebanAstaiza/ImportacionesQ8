@@ -68,6 +68,7 @@ class ImportadorResponse(BaseModel):
     estado: str  # "activo" o "inactivo"
     solo_cotizaciones_directas: bool = False
     verificado: bool = False
+    es_prueba: bool = False
     # Prefijo de la empresa en el shipping mark (ej. "ctl"). Es público a
     # propósito: el solicitante lo ve al elegir empresa y así entiende cómo
     # quedará rotulada su carga antes de pedir la cotización.

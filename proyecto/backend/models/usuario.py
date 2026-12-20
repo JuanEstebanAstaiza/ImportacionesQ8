@@ -129,6 +129,10 @@ class Usuario(Base):
     # por un admin a cualquier cuenta) sin borrar su historial. Una cuenta inactiva
     # no puede iniciar sesión.
     activo = Column(Boolean, default=True, nullable=False)
+    # Cuenta de prueba (services/cuentas_prueba.py): sigue activa, pero nadie más la ve ni suma en cifras.
+    es_prueba = Column(Boolean, default=False, server_default="0", nullable=False)
+    prueba_marcada_por = Column(String(36), nullable=True)
+    prueba_marcada_en = Column(DateTime, nullable=True)
     desactivado_en = Column(DateTime, nullable=True)
     desactivado_por = Column(String(36), nullable=True)
     # Roles dentro de la importadora de quien no es administrador («cotizador,operaciones»).
@@ -149,6 +153,16 @@ class Usuario(Base):
         from services.permisos_empresa import roles_de
 
         return roles_de(self)
+
+    @property
+    def cuenta_prueba(self) -> bool:
+        """De prueba por su propia marca o por la de su importadora."""
+        from sqlalchemy.orm import object_session
+
+        from services.cuentas_prueba import usuario_es_prueba
+
+        sesion = object_session(self)
+        return usuario_es_prueba(sesion, self) if sesion is not None else bool(self.es_prueba)
 
     @property
     def permisos(self) -> list:

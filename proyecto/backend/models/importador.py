@@ -57,6 +57,10 @@ class Importador(Base):
     pedido_minimo = Column(Float, nullable=True)
     pedido_minimo_unidad = Column(String(10), nullable=True)
     fecha_registro = Column(DateTime, default=datetime.utcnow)
+    # Empresa de prueba: la marca cubre a todo su equipo y a lo que crearon (services/cuentas_prueba.py).
+    es_prueba = Column(Boolean, default=False, server_default="0", nullable=False)
+    prueba_marcada_por = Column(String(36), nullable=True)
+    prueba_marcada_en = Column(DateTime, nullable=True)
 
     def __repr__(self):
         return f"<Importador(id={self.id}, nombre_empresa={self.nombre_empresa}, estado={self.estado})>"

@@ -824,6 +824,9 @@ def listar_comisiones(
         importador.id: importador
         for importador in db.query(Importador).filter(Importador.id.in_(importador_ids)).all()
     } if admin else {}
+    from services.cuentas_prueba import marcas
+
+    ordenes_prueba = marcas(db, ordenes.values()) if admin else set()
     fracciones = db.query(FraccionComision).filter(
         FraccionComision.comision_id.in_(comision_ids),
     ).order_by(FraccionComision.fecha_creacion).all()
@@ -933,6 +936,7 @@ def listar_comisiones(
         }
         if admin:
             empresa = importadores.get(comision.importador_id)
+            item["es_prueba"] = str(comision.orden_id) in ordenes_prueba
             item["importador"] = {
                 "id": comision.importador_id,
                 "nombre": empresa.nombre_empresa if empresa else "Importadora",

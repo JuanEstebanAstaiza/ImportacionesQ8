@@ -9,6 +9,7 @@ import {
   type ObjecionComision,
 } from "@/services/comisiones.service";
 import { useConfirmacion } from "@shared/ui/ConfirmDialog";
+import { EtiquetaPrueba, SelectorPrueba, pasaFiltroPrueba, type FiltroPrueba } from "@/features/admin/CuentaPrueba";
 import { abrirArchivoEnPestana } from "@/utils/abrir-archivo";
 
 import { ConfiguracionComision } from "./ConfiguracionComision";
@@ -32,6 +33,7 @@ function estadoFraccion(fraccion: FraccionComision): { texto: string; clase: str
 
 export function ComisionesAdminTab() {
   const [comisiones, setComisiones] = useState<ComisionOrden[]>([]);
+  const [filtroPrueba, setFiltroPrueba] = useState<FiltroPrueba>("reales");
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [referencias, setReferencias] = useState<Record<string, string>>({});
@@ -91,6 +93,8 @@ export function ComisionesAdminTab() {
     }
   };
 
+  const visibles = comisiones.filter((c) => pasaFiltroPrueba(filtroPrueba, c.es_prueba));
+
   return (
     <div className="space-y-4">
       {ventana}
@@ -112,15 +116,16 @@ export function ComisionesAdminTab() {
 
       {error ? <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div> : null}
       {cargando ? <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">Cargando...</p> : null}
-      {!cargando && comisiones.length === 0 ? (
+      {comisiones.some((c) => c.es_prueba) ? <SelectorPrueba valor={filtroPrueba} onChange={setFiltroPrueba} /> : null}
+      {!cargando && visibles.length === 0 ? (
         <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">Todavía no hay comisiones registradas.</p>
       ) : null}
 
-      {comisiones.map((comision) => (
+      {visibles.map((comision) => (
         <article key={comision.id} className="space-y-4 rounded-xl border border-border bg-card p-5">
           <header className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="font-semibold">{comision.importador?.nombre ?? "Importadora"} · Operación {comision.orden_id.slice(0, 8).toUpperCase()}</h3>
+              <h3 className="font-semibold">{comision.importador?.nombre ?? "Importadora"} · Operación {comision.orden_id.slice(0, 8).toUpperCase()} {comision.es_prueba ? <EtiquetaPrueba /> : null}</h3>
               <p className="text-xs text-muted-foreground">
                 Causada el {fechaCorta(comision.fecha_causacion)}{comision.estado_orden ? ` · Orden: ${comision.estado_orden}` : ""}
               </p>

@@ -27,7 +27,7 @@ from schemas.asignacion import (
     EstadoTrm,
     SolicitudAbiertaAdmin,
 )
-from services import asignacion, configuracion, trm
+from services import asignacion, configuracion, cuentas_prueba, trm
 from utils.dependencies import get_current_user, get_db, require_rol
 
 router = APIRouter(prefix="/admin", tags=["Administración"])
@@ -120,6 +120,7 @@ def _resumen_solicitud(db: Session, cotizacion: Cotizacion, cupo: int, ahora: da
     }
     return {
         "id": str(cotizacion.id),
+        "es_prueba": cuentas_prueba.id_es_prueba(db, cotizacion.solicitante_id),
         "nombre_producto": cotizacion.nombre_producto,
         "linea_producto": cotizacion.linea_producto,
         "pais_importacion": cotizacion.pais_importacion,

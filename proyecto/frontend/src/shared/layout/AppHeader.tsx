@@ -103,6 +103,7 @@ export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { us
   }, []);
 
   return (
+    <>
     <header className="h-[57px] flex items-center justify-between gap-2 px-3 sm:px-5 bg-white border-b border-border flex-shrink-0 relative">
       {/* LADO IZQUIERDO: BADGE Y POPOVER DE CRÉDITOS */}
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -208,6 +209,12 @@ export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { us
         </div>
       </div>
     </header>
+    {(authUser as { cuenta_prueba?: boolean } | null)?.cuenta_prueba && (
+      <p role="note" className="flex-shrink-0 border-b border-amber-300 bg-amber-100 px-3 py-1.5 text-center text-xs font-medium text-amber-900 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-100">
+        Cuenta de prueba: solo ves y cotizas con otras cuentas de prueba.
+      </p>
+    )}
+    </>
   );
 }
 

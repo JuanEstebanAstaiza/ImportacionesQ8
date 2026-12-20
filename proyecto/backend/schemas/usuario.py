@@ -33,6 +33,8 @@ class UsuarioMeResponse(BaseModel):
     solicitudes_plan_vigentes: int = 0
     # Registro público apagado: la cuenta entra pero no publica hasta la apertura.
     en_lista_espera: bool = False
+    # Cuenta de prueba: la app lo recuerda con una franja fija.
+    cuenta_prueba: bool = False
     # Equipo de una importadora: sus roles y lo que puede hacer (services/permisos_empresa.py).
     roles_equipo: List[str] = []
     permisos: List[str] = []

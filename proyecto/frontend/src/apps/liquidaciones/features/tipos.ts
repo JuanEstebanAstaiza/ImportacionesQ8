@@ -43,6 +43,8 @@ export interface ArchivoSubido {
 
 export interface Lote {
   id: string;
+  /** Solo en el panel admin. */
+  es_prueba?: boolean;
   nombre: string;
   descripcion: string;
   categoria: string;
@@ -119,6 +121,8 @@ export interface Contacto {
 
 export interface OperacionResumen {
   id: string;
+  /** Solo en el panel admin. */
+  es_prueba?: boolean;
   lote_id: string;
   lote: {
     nombre: string;

@@ -56,9 +56,9 @@ def validar_origen(db: Session, solicitante: Usuario, datos) -> dict:
     return vacio
 
 
-def contar_solicitud(db: Session, campos_origen: dict) -> None:
-    """Suma la solicitud al contador de la ficha (UPDATE atómico)."""
+def contar_solicitud(db: Session, campos_origen: dict, solicitante=None) -> None:
+    """Suma la solicitud al contador de la ficha (UPDATE atómico). Las de prueba no cuentan."""
     item_id = campos_origen.get("tendencia_item_id")
-    if item_id:
+    if item_id and not (solicitante is not None and solicitante.cuenta_prueba):
         db.query(TendenciaItem).filter(TendenciaItem.id == item_id).update(
             {TendenciaItem.cotizaciones_count: TendenciaItem.cotizaciones_count + 1}, synchronize_session=False)
