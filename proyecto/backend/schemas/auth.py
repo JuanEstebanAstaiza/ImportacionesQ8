@@ -90,6 +90,8 @@ class RegistroImportadorRequest(ConsentimientosRegistro):
     nombre_empresa: str = Field(..., min_length=2, max_length=255)
     nit: str = Field(..., min_length=5, max_length=50)
     nombre_representante: str = Field(..., min_length=2, max_length=255)
+    # Se registra desde Liquidaciones para publicar lotes.
+    vende_lotes: bool = False
     indicativo_pais_telefono: str = Field(..., pattern=r"^\+\d{1,4}$")
     telefono: str = Field(..., min_length=7, max_length=30)
 
@@ -225,3 +227,5 @@ class LoginResponse(BaseModel):
     user_id: Optional[str] = None
     rol: Optional[str] = None
     perfil_completo: Optional[bool] = None
+    # Su correo tiene dos perfiles y no ha dicho con cuál entrar siempre (`POST /auth/perfil`).
+    elegir_perfil: bool = False

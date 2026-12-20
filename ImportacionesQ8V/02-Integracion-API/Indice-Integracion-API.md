@@ -49,6 +49,7 @@ Documentación **orientada al desarrollador frontend/fullstack** para conectar e
 | [[33-Parametros-de-Importacion]] | Plazos, cupos y reglas de rotación de Importación editables desde el admin, con bitácora; opciones de «¿Dónde lo recibes?» |
 | [[34-Cuentas-de-Prueba]] | Marca de prueba por persona o empresa: qué deja de verse y de contar |
 | [[35-Seguridad-de-Cuentas-Bancarias]] | Código, revisión, historial y espera al cambiar la cuenta de una importadora o la de Zarpi |
+| [[36-Entrar-sin-Elegir-Rol]] | Una sola entrada con el correo, código, Google, dos perfiles y datos del negocio |
 | [[29-Planes]] | Planes de acceso con pago manual: sección Planes del inicio, inscripción pública con comprobante, cupos y lista de espera, activación en Admin › Planes, saldo del plan y devolución a las 72 horas sin propuestas |
 | [[28-Pagos-Manuales-y-Modulos]] | Comprobantes de pago (tokens, suscripción, reto), 1 token por cotización, módulos (académico, registro, cobro) y carpetas por módulo |
 | `Zarpi.postman_collection.json` | Importar en Postman o Insomnia |

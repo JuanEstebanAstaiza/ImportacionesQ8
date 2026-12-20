@@ -13,6 +13,7 @@ from slowapi.errors import RateLimitExceeded
 
 from config import CORS_ORIGINS, APP_ENV
 from routers.auth import router as auth_router
+from routers.entrada import router as entrada_router
 from routers.importadores import router as importadores_router
 from routers.cotizaciones import router as cotizaciones_router, propuestas_router
 from routers.ordenes import router as ordenes_router
@@ -340,6 +341,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 # Incluir routers
 app.include_router(auth_router)
+app.include_router(entrada_router)
 app.include_router(importadores_router)
 app.include_router(cotizaciones_router)
 app.include_router(propuestas_router)
@@ -411,6 +413,8 @@ def configuracion_publica(db=Depends(get_db)):
         "modulo_educativo_habilitado": modulo_educativo,
         # Registro público abierto; si no, las cuentas las crea el equipo.
         "registro_abierto": registro_abierto,
+        # «Continuar con Google»; vacío, el botón no aparece.
+        "google_client_id": app_config.GOOGLE_CLIENT_ID,
         "cobro_cotizaciones": cobro_cotizaciones,
         "cotizaciones_gratis_lanzamiento": gratis_lanzamiento,
         "cursos_gratis": modulos.activo(db, "gratuidad_cursos"),

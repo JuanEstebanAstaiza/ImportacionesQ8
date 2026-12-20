@@ -32,6 +32,8 @@ import { cantidadConUnidad } from "@/utils/formatos";
 import { diasHabiles, PARAMETROS_IMPORTACION_DEFECTO, type ParametrosImportacionPublicos } from "@/hooks/usePlatformConfig";
 import { sellosTierVisibles } from "@apps/importaciones/features/cotizante/TierBadge";
 import { CATEGORIAS_PRODUCTO } from "@/utils/categorias";
+import { useAuth } from "@/hooks/useAuth";
+import { DatosNegocioModal } from "@shared/auth/DatosNegocioModal";
 
 const STEPS = ["Modalidad", "Información del producto", "Confirmación"];
 // Países de origen: se importa desde fuera, así que Colombia no está (el backend también lo rechaza).
@@ -996,6 +998,9 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
   const stepErrorRef=useRef<HTMLDivElement|null>(null);
   useEffect(()=>{if(stepError)stepErrorRef.current?.scrollIntoView({behavior:"smooth",block:"nearest"});},[stepError]);
   const [desbloquearPorCredito,setDesbloquearPorCredito]=useState(false);
+  // Persona o empresa, NIT y ciudad: se piden al enviar la primera solicitud, no en el registro.
+  const {user:cuenta,refreshUser}=useAuth();
+  const [pidiendoDatos,setPidiendoDatos]=useState(false);
   const [submitted,setSubmitted]=useState(false);const[publicadaAlEnviar,setPublicadaAlEnviar]=useState(false);const[submitting,setSubmitting]=useState(false);
   const [visible,setVisible]=useState(true);const[pendingStep,setPendingStep]=useState<number|null>(null);const[direction,setDirection]=useState<"fwd"|"back">("fwd");
   const si=importers.find(i=>i.id===selectedId)??null;
@@ -1044,7 +1049,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
     setStepError("");
     navigate(step+1,"fwd");
   }
-  async function handleSubmit(forceUnlock = desbloquearPorCredito){
+  async function handleSubmit(forceUnlock = desbloquearPorCredito, datosListos = false){
     if(enListaEspera){setStepError(MENSAJE_LISTA_ESPERA);return;}
     if(sinPlan){setStepError(`${LISTA_CERRADA.titulo} Por ahora solo publican solicitudes quienes tienen un plan activo.`);return;}
     if(modalidad==="dirigida"&&!confirmed){setStepError("Debes confirmar la información.");return;}
@@ -1074,6 +1079,8 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
     if(!form.tieneProveedor || (form.tieneProveedor==="si"&&!form.proveedorArchivoId)){setStepError("Indica si tienes proveedor y adjunta su cotización si corresponde.");setStep(2);return;}
     const parsedMinQuantity=Number(form.minQuantity.replace(",","."));
     if(!Number.isFinite(parsedMinQuantity)||parsedMinQuantity<=0||(form.unit==="unidades"&&!Number.isInteger(parsedMinQuantity))){setStepError("Indica una cantidad mayor a cero; las unidades deben ser enteras.");setStep(2);return;}
+
+    if(cuenta?.faltan_datos_negocio&&!datosListos){setPidiendoDatos(true);return;}
 
     const quality=String(form.quality||"").toLowerCase();
     // Sin preferencia de calidad (es opcional) cuenta como estándar.
@@ -1143,6 +1150,8 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
   const slideStyle:React.CSSProperties={opacity:visible?1:0,transform:visible?"translateX(0)":direction==="fwd"?"translateX(12px)":"translateX(-12px)",transition:"opacity 180ms ease,transform 180ms ease"};
   return (
     <div className="flex h-screen bg-background overflow-hidden">
+      {pidiendoDatos&&<DatosNegocioModal ciudadInicial={form.deliveryCity} onCerrar={()=>setPidiendoDatos(false)}
+        onGuardado={async()=>{await refreshUser();setPidiendoDatos(false);await handleSubmit(undefined,true);}}/>}
       <Sidebar {...sb} active="quotes"/>
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
         <AppHeader user={USER} sb={sb}/>

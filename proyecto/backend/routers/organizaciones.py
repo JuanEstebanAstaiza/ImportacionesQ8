@@ -10,6 +10,7 @@ from schemas.features import (
     OrganizacionResponse, MiembroResponse, InvitarMiembroRequest, ActualizarMiembroRequest,
 )
 from utils.dependencies import get_db, require_rol
+from services import perfiles
 from utils.security import hash_password
 
 router = APIRouter(prefix="/organizaciones", tags=["Organizaciones solicitantes"])
@@ -80,7 +81,7 @@ async def invitar_miembro(
     admin = _require_admin_org(db, current_user["user_id"])
     org = db.query(OrganizacionSolicitante).filter(OrganizacionSolicitante.id == admin.organizacion_id).first()
 
-    existente = db.query(Usuario).filter(Usuario.email == datos.email).first()
+    existente = perfiles.cuenta(db, datos.email, perfiles.COMPRADOR)
     if existente:
         if existente.rol != "solicitante":
             raise HTTPException(status_code=400, detail="Solo se pueden invitar cuentas de comprador")

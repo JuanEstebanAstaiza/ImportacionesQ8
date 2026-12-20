@@ -20,7 +20,7 @@ from models.pago import EstadoPago, Pago
 from models.tendencias import AccesoTendencias, CambioTendencias, OrigenAcceso, SuscripcionAvisoTendencias
 from models.usuario import Usuario
 from schemas import tendencias as sch
-from services import configuracion, tendencias as svc
+from services import configuracion, perfiles, tendencias as svc
 from services.tendencias_calculo import bogota_a_utc
 from utils.dependencies import get_current_user, get_db, require_rol
 
@@ -218,7 +218,7 @@ def listar_accesos(solo_vigentes: bool = True, db: Session = Depends(get_db),
 def otorgar_cortesia(datos: sch.OtorgarAcceso, db: Session = Depends(get_db),
                      current_user: dict = Depends(require_rol("admin"))):
     """Regala acceso por `dias` a un usuario existente, sin pago."""
-    usuario = db.query(Usuario).filter(func.lower(Usuario.email) == datos.email.lower()).first()
+    usuario = perfiles.cuenta(db, datos.email, perfiles.COMPRADOR)
     if usuario is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No hay ninguna cuenta con ese correo")
     acceso = svc.otorgar_acceso(
@@ -285,7 +285,7 @@ def listar_curadores(db: Session = Depends(get_db), current_user: dict = Depends
 @router.put("/admin/curadores")
 def asignar_curador(email: str, datos: sch.Curador, db: Session = Depends(get_db),
                     current_user: dict = Depends(require_rol("admin"))):
-    usuario = db.query(Usuario).filter(func.lower(Usuario.email) == email.strip().lower()).first()
+    usuario = perfiles.cuenta(db, email, perfiles.COMPRADOR)
     if usuario is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No hay ninguna cuenta con ese correo")
     usuario.es_curador = datos.es_curador

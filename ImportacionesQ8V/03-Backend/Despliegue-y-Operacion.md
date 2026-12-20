@@ -96,6 +96,7 @@ Para actualizar recreando los volúmenes (`down -v`), sigue el procedimiento de 
 | `DOMINIO`, `CORS_ORIGINS`, `FRONTEND_URL` | Dominio del sitio, orígenes permitidos y base de los enlaces en los correos |
 | `COMPOSE_FILE`, `COMPOSE_PATH_SEPARATOR` | Activan la configuración de producción |
 | `SECRET_KEY`, `ACCESS_TOKEN_EXPIRE_MINUTES=1440` | JWT. El frontend no renueva el token, por eso dura 24 h |
+| `GOOGLE_CLIENT_ID` | Id OAuth web para «Continuar con Google». Vacío, el botón no aparece |
 | `CLAVE_CIFRADO_DATOS` | Cifra el número de la Cuenta Registrada (`utils/cifrado.py`). Clave Fernet; la genera `scripts/generar_env_produccion.sh`. Si falta o no es válida, se usa una derivada de `SECRET_KEY` y queda un aviso en el registro: rotar `SECRET_KEY` sin esta variable deja ilegibles las cuentas guardadas. Al definirla después, las ya guardadas se siguen leyendo |
 | `SMTP_*` (Resend), `CONTACT_EMAIL` | Correo transaccional y formulario de contacto |
 | `PAGOS_EMAIL`, `MAX_ADJUNTO_CORREO_BYTES` | Buzón que recibe copia de cada comprobante de pago, con el comprobante y el concepto adjuntos (por defecto `pagos@zarpi.co`), y el tamaño máximo de un adjunto (10 MB). |

@@ -35,9 +35,10 @@ interface AuthContextValue {
   appRole: AppUserRole | null;
   signIn: (payload: LoginRequest) => Promise<LoginResponse>;
   verifyLoginOtp: (payload: LoginOtpRequest, email: string) => Promise<LoginResponse>;
+  /** Abre la sesión con una respuesta que ya trae el acceso (cuenta activada, Google, otro perfil). */
+  iniciarSesionCon: (sesion: LoginResponse, email: string) => Promise<void>;
   signOut: () => Promise<void>;
   signOutEverywhere: () => Promise<void>;
-  requestPasswordReset: (email: string) => Promise<void>;
   /** Vuelve a pedir `/usuarios/me`: saldo de puntos y tier cambian en el servidor. */
   refreshUser: () => Promise<void>;
 }
@@ -180,10 +181,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [clearSession]);
 
-  const requestPasswordReset = useCallback(async (email: string) => {
-    await authService.forgotPassword({ email });
-  }, []);
-
   const refreshUser = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
   }, [queryClient]);
@@ -206,12 +203,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       appRole,
       signIn,
       verifyLoginOtp,
+      iniciarSesionCon: completeAuthenticatedSession,
       signOut,
       signOutEverywhere,
-      requestPasswordReset,
       refreshUser,
     }),
-    [token, user, appRole, signIn, verifyLoginOtp, signOut, signOutEverywhere, requestPasswordReset, refreshUser, meQuery.isLoading],
+    [token, user, appRole, signIn, verifyLoginOtp, completeAuthenticatedSession, signOut, signOutEverywhere, refreshUser, meQuery.isLoading],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

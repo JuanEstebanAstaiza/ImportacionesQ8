@@ -9,7 +9,6 @@ import type {
   ResendOtpResponse,
   ResetPasswordRequest,
   RegisterImporterRequest,
-  RegisterRequest,
   RegisterResponse,
   AcceptInvitationRequest,
   VerifyEmailRequest,
@@ -27,13 +26,6 @@ export interface InvitacionEquipo {
 }
 
 export const authService = {
-  register(payload: RegisterRequest): Promise<RegisterResponse> {
-    return apiRequest<RegisterResponse>("/auth/register", {
-      method: "POST",
-      body: payload,
-    });
-  },
-
   registerImporter(payload: RegisterImporterRequest): Promise<RegisterResponse> {
     return apiRequest<RegisterResponse>("/auth/register-importador", {
       method: "POST",

@@ -1,4 +1,5 @@
-from sqlalchemy import Column, String, Boolean, DateTime, Float, ForeignKey, Integer
+from sqlalchemy import Column, String, Boolean, DateTime, Float, ForeignKey, Index, Integer
+from sqlalchemy.orm import validates
 from uuid import uuid4
 from datetime import datetime
 import enum
@@ -38,6 +39,9 @@ ROLES_EQUIPO = ROLES_PLATAFORMA + ("designer",)
 NIVEL_SOPORTE_MINIMO = 1
 NIVEL_SOPORTE_MAXIMO = 3
 
+# Un correo entra con uno o dos perfiles (services/perfiles.py): comprador y empresa, cada uno en su fila.
+PERFIL_POR_ROL = {"solicitante": "comprador", "importador": "empresa", "asesor": "empresa", "maquiladora": "maquila"}
+
 TIPOS_PERSONA_VALIDOS = ("natural", "juridica")
 
 
@@ -57,10 +61,19 @@ ORDEN_TIERS_COTIZANTE = {
 
 class Usuario(Base):
     __tablename__ = "usuarios"
+    __table_args__ = (Index("uq_usuarios_email_perfil", "email", "perfil", unique=True),)
 
     # Usar String(36) para UUID portable entre MySQL y SQLite
     id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
-    email = Column(String(255), unique=True, nullable=False, index=True)
+    email = Column(String(255), nullable=False, index=True)
+    # Sale del rol; no se escribe a mano.
+    perfil = Column(String(15), default="comprador", server_default="comprador", nullable=False)
+    # Con dos perfiles: entra directo a este, sin preguntar.
+    recordar_perfil = Column(Boolean, default=False, server_default="0", nullable=False)
+    # Identificador de la cuenta de Google con la que entra.
+    google_sub = Column(String(64), nullable=True, index=True)
+    # Se registró para publicar lotes: su inicio es «Mis lotes».
+    vende_lotes = Column(Boolean, default=False, server_default="0", nullable=False)
     password_hash = Column(String(255), nullable=False)
     rol = Column(String(20), nullable=False)  # "solicitante", "importador", "asesor" o "admin"
     # Vincula la cuenta a una empresa importadora (dueño o asesor). NULL para
@@ -147,6 +160,25 @@ class Usuario(Base):
     ultimo_login_at = Column(DateTime, nullable=True)
     perfil_completo = Column(Boolean, default=False)
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
+
+    @validates("rol")
+    def _perfil_del_rol(self, _clave, rol):
+        self.perfil = PERFIL_POR_ROL.get(rol, "equipo")
+        return rol
+
+    @property
+    def perfiles(self) -> list:
+        from sqlalchemy.orm import object_session
+
+        from services.perfiles import resumen
+
+        sesion = object_session(self)
+        return resumen(sesion, self) if sesion is not None else []
+
+    @property
+    def faltan_datos_negocio(self) -> bool:
+        """Persona natural o empresa: se pide con la primera solicitud, no al registrarse."""
+        return self.rol == "solicitante" and not self.tipo_persona
 
     @property
     def roles_equipo(self) -> list:

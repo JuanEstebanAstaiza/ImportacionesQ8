@@ -8,7 +8,6 @@ import type { ChatConv, ChatMsg } from "@/types/chat";
 import type { StoredRole, UserRole } from "@/types/roles";
 import type { CompanyAdvisor, SidebarCtrl } from "../types/portal";
 import { ProtectedRoute } from "@/components/guards/ProtectedRoute";
-import { LoginScreen } from "@shared/auth/LoginScreen";
 
 import { CoursesPortalScreen } from "@/features/courses/CoursesPortalScreen";
 import { ChatsScreen } from "@shared/chat/ChatsScreen";
@@ -71,7 +70,11 @@ import { PaginaNoEncontrada } from "@/pages/public/PaginaNoEncontrada";
 import { fijarSellosTierVisibles } from "@apps/importaciones/features/cotizante/TierBadge";
 import { ImporterProfileScreen } from "@apps/importaciones/features/importador/components/ImporterProfileScreen";
 import { NotificationsScreen } from "@shared/notifications/components/NotificationsScreen";
-import { RegisterScreen } from "@shared/auth/components/RegisterScreen";
+import { PuertaEntrada } from "@shared/auth/PuertaEntrada";
+import { PuertaEmpresas } from "@shared/auth/PuertaEmpresas";
+import { RegistroEmpresa } from "@shared/auth/RegistroEmpresa";
+import { abrirPerfil, ElegirPerfil } from "@shared/auth/ElegirPerfil";
+import type { LoginResponse } from "@/types/auth";
 import { AcceptInvitationScreen } from "@shared/auth/components/AcceptInvitationScreen";
 import { RegistroCerrado } from "@shared/auth/components/RegistroCerrado";
 import { CreateResponseScreen } from "@apps/importaciones/features/propuestas/components/CreateResponseScreen";
@@ -99,7 +102,7 @@ import type {
 import { AVISO_SESION_KEY, getStoredRole, getStoredToken, resolveApiUrl, toApiPath } from "@/services/api-client";
 import { safeHttpUrl } from "@/utils/safe-url";
 import { TarjetaReferidos } from "@shared/referidos/TarjetaReferidos";
-import { destinoDe, esPantalla, rutaDe, type ParamRuta, type Screen } from "@/app/rutas";
+import { destinoDe, esPantalla, rutaDe, type DestinoRuta, type ParamRuta, type Screen } from "@/app/rutas";
 import type { UrgenciaSoporte } from "@/services/business.service";
 import { CLAVE_PREFILL_PENDIENTE, RESET_PASSWORD_PATH } from "@/utils/paths";
 import { normalizeFolderName } from "@/utils/folders";
@@ -226,6 +229,18 @@ function getHomeScreenForRole(role: UserRole | "admin"): Screen {
 }
 
 
+/** Pantallas que se ven sin sesión. */
+const PANTALLAS_PUBLICAS: Screen[] = ["landing", "login", "entrar-codigo", "crear-cuenta", "puerta-empresas", "register", "register-lotes", "accept-invitation", "reset-password", "detener-cuenta", "policy-data", "policy-terms", "policy-payments", "policy-cookies", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
+/** Las de entrada: con sesión no se quedan ahí, van al inicio de la cuenta (o a `volver`). */
+const PANTALLAS_ENTRADA: Screen[] = ["landing", "login", "entrar-codigo", "crear-cuenta", "puerta-empresas", "register", "register-lotes", "reset-password"];
+
+/** `?volver=`: a dónde ir después de entrar. Solo direcciones de la propia app que no sean de entrada. */
+function leerVolver(): string {
+  const ruta = new URLSearchParams(window.location.search).get("volver") ?? "";
+  const destino = ruta.startsWith("/") && !ruta.startsWith("//") ? destinoDe(ruta) : null;
+  return destino && !PANTALLAS_ENTRADA.includes(destino.screen) ? ruta : "";
+}
+
 /** Lee una clave de `perfil_publico` sin asumir su forma (es JSON libre). */
 
 
@@ -341,7 +356,7 @@ export default function App() {
   const storedRole = normalizeStoredRole(getStoredRole() as StoredRole | null);
   const hasStoredSession = Boolean(getStoredToken() && storedRole);
 
-  const { isAuthenticated, isInitializing, appRole, signOut, signOutEverywhere, token, refreshUser, user: authUser } = useAuth();
+  const { isAuthenticated, isInitializing, appRole, signOut, signOutEverywhere, iniciarSesionCon, token, refreshUser, user: authUser } = useAuth();
 
   // La dirección manda al entrar: es lo que hace que un enlace a una cotización
   // abra esa cotización, y que recargar no devuelva al inicio. Solo la raíz se
@@ -356,8 +371,10 @@ export default function App() {
     if (destinoInicial && destinoInicial.screen !== "landing") {
       return destinoInicial.screen;
     }
-    return hasStoredSession ? getHomeScreenForRole(storedRole!) : "landing";
+    // Con sesión, el inicio lo decide la cuenta en cuanto carga (ver PANTALLAS_ENTRADA).
+    return "landing";
   });
+  const [volver,setVolver]=useState(leerVolver);
   // Identificador que llevan en la URL las pantallas de los módulos de la suite
   // (lote, operación...). Uno solo para todos: cada módulo lo interpreta en su router.
   const [idModulo,setIdModulo]=useState<string>(() =>
@@ -373,13 +390,8 @@ export default function App() {
   useEffect(() => {
     document.title = moduloDe(productoActivo).tituloPestana ?? tituloBase.current;
   }, [productoActivo]);
-  // Quien inicia sesión (o se registra) desde la landing de Liquidaciones vuelve a Liquidaciones.
-  const volverALiquidaciones = useRef(false);
-  // «Quiero publicar lotes»: el registro es el de empresas y, al entrar, se abre «Publicar liquidación».
-  const [publicarLotes, setPublicarLotes] = useState(false);
-  useEffect(() => { if (screen === "landing") { volverALiquidaciones.current = false; setPublicarLotes(false); } }, [screen]);
+  useEffect(() => { if (screen === "landing") setVolver(""); }, [screen]);
   const [loginPrefillEmail,setLoginPrefillEmail]=useState("");
-  const [loginPrefillRol,setLoginPrefillRol]=useState<"solicitante"|"maquiladora"|"importadora"|undefined>(undefined);
   const [resetToken,setResetToken]=useState<string>(() =>
     new URLSearchParams(window.location.search).get("token") ?? "",
   );
@@ -501,26 +513,41 @@ export default function App() {
 
     // El token de restablecimiento y el código de referido viajan en la query;
     // se conservan mientras se esté en las pantallas que los usan.
-    const conservaQuery = screen === "reset-password" || screen === "landing" || screen === "register";
+    const deEntrada = PANTALLAS_ENTRADA.includes(screen);
+    const entrada = new URLSearchParams(window.location.search);
+    if (volver && screen !== "landing") entrada.set("volver", volver); else entrada.delete("volver");
     const query =
       screen === "planes-inscripcion"
         ? planElegido
           ? `?plan=${encodeURIComponent(planElegido)}`
           : ""
-        : conservaQuery
-        ? window.location.search
+        : deEntrada && entrada.size > 0
+        ? `?${entrada}`
         : "";
     const url = `${rutaActual}${query}`;
 
     // Moverse dentro de la misma pantalla (abrir otra conversación del chat) no
     // merece una entrada de historial propia: se reemplaza.
-    if (ultimaPantallaEscritaRef.current === screen) {
+    // La primera escritura corrige la dirección con la que se llegó (/login → /entrar).
+    if (ultimaPantallaEscritaRef.current === screen || (ultimaPantallaEscritaRef.current === null && deEntrada)) {
       window.history.replaceState({}, "", url);
     } else {
       window.history.pushState({}, "", url);
     }
     ultimaPantallaEscritaRef.current = screen;
-  }, [rutaActual, screen]);
+  }, [rutaActual, screen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function abrirDestino(destino: DestinoRuta) {
+    setScreen(destino.screen);
+    const id = destino.id ?? "";
+    if (destino.param === "quote") setSelectedQuoteId(id);
+    if (destino.param === "response") setSelectedResponseId(id);
+    if (destino.param === "order") { setSelectedOrderDetail(null); setSelectedOrderId(id); }
+    if (destino.param === "importer") setSelectedImporterId(id);
+    if (destino.param === "tendencia") setSelectedTendenciaId(id);
+    if (destino.param === "conversation") setInitialChatConvId(id || undefined);
+    if (esPantallaDeModulo(destino.screen)) setIdModulo(id);
+  }
 
   useEffect(() => {
     function alNavegarAtrasOAdelante() {
@@ -531,16 +558,7 @@ export default function App() {
       // Se marca antes de tocar el estado para que el efecto de arriba no
       // vuelva a apilar la entrada que el navegador acaba de consumir.
       ultimaPantallaEscritaRef.current = destino.screen;
-      setScreen(destino.screen);
-
-      const id = destino.id ?? "";
-      if (destino.param === "quote") setSelectedQuoteId(id);
-      if (destino.param === "response") setSelectedResponseId(id);
-      if (destino.param === "order") { setSelectedOrderDetail(null); setSelectedOrderId(id); }
-      if (destino.param === "importer") setSelectedImporterId(id);
-      if (destino.param === "tendencia") setSelectedTendenciaId(id);
-      if (destino.param === "conversation") setInitialChatConvId(id || undefined);
-      if (esPantallaDeModulo(destino.screen)) setIdModulo(id);
+      abrirDestino(destino);
     }
 
     window.addEventListener("popstate", alNavegarAtrasOAdelante);
@@ -899,31 +917,28 @@ export default function App() {
     if (isInitializing || isAuthenticated) {
       return;
     }
-    const publicScreens: Screen[] = ["landing", "login", "register", "accept-invitation", "reset-password", "detener-cuenta", "policy-data", "policy-terms", "policy-payments", "policy-cookies", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
-    if (!publicScreens.includes(screen)) {
-      // Un enlace de un módulo sin sesión lleva a la landing de ese módulo; si la
-      // sesión acaba de vencer, al login, que explica por qué.
+    if (!PANTALLAS_PUBLICAS.includes(screen)) {
+      // El enlace a algo concreto (una operación, un lote) o la sesión recién vencida
+      // pasan por la entrada y vuelven ahí. Un enlace general de un módulo, a su landing.
       const sesionVencida = Boolean(sessionStorage.getItem(AVISO_SESION_KEY));
-      setScreen(screen.startsWith("liq-") ? "liq-landing" : screen.startsWith("maq-") ? "maq-landing" : sesionVencida ? "login" : "landing");
+      if (sesionVencida || idEnLaRuta) {
+        setVolver(rutaActual);
+        setScreen("login");
+        return;
+      }
+      setScreen(screen.startsWith("liq-") ? "liq-landing" : screen.startsWith("maq-") ? "maq-landing" : "landing");
     }
-  }, [isAuthenticated, isInitializing, screen]);
+  }, [isAuthenticated, isInitializing, screen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (isInitializing || !isAuthenticated || !appRole) {
       return;
     }
 
-    const publicOrEntryScreens: Screen[] = [
-      "landing",
-      "login",
-      "register",
-      "reset-password",
-    ];
-
-    if (publicOrEntryScreens.includes(screen)) {
-      setScreen(getHomeScreenForRole(appRole));
+    if (PANTALLAS_ENTRADA.includes(screen) || (screen === "elegir-perfil" && !dosPerfiles)) {
+      irTrasEntrar(appRole, authUser?.vende_lotes);
     }
-  }, [isInitializing, isAuthenticated, appRole, screen]);
+  }, [isInitializing, isAuthenticated, appRole, screen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!isAuthenticated || !token || isInitializing) {
@@ -1124,10 +1139,18 @@ export default function App() {
   const headerSubtitle = resolveHeaderSubtitle({
     role: userRole,
     importerCompanyName: companyProfile?.nombre_empresa,
-    importerFallbackCompany: importerHeaderUser.company,
     rolesEquipo: currentUserProfile?.roles_equipo?.map(nombreRol).join(", "),
   });
 
+  const dosPerfiles=(authUser?.perfiles?.length??0)>1;
+  /** Abre la puerta de entrada; al terminar se vuelve a `ruta`. */
+  function entrarPara(ruta:string){setVolver(ruta);goTo("login");}
+  function irTrasEntrar(rol:UserRole|"admin",vendeLotes?:boolean){
+    // Sin pasar por `popstate`: React lo pintaría antes de enterarse de que ya hay sesión.
+    const destino=volver?destinoDe(volver):null;
+    if(destino){setVolver("");abrirDestino(destino);return;}
+    goTo(rol==="importadora"&&vendeLotes&&platformConfig.modulo_liquidaciones_habilitado?"liq-mis-lotes":getHomeScreenForRole(rol));
+  }
   function goTo(s:Screen){setPrevScreen(screen);setScreen(s);setRutaDesconocida(false);if(s!=="lista-espera")setProductoListaEspera(undefined);}
   /** Admin › Módulos › «Maquilas visible al público» apagado: en gris para el público; las maquiladoras y el equipo siguen entrando. */
   function moduloSinVistaPublica(clave:string):boolean{
@@ -1337,7 +1360,7 @@ export default function App() {
       // Se guarda el producto y se retoma al iniciar sesión (efecto de abajo).
       try { sessionStorage.setItem(CLAVE_PREFILL_PENDIENTE, JSON.stringify(p)); } catch { /* sin almacenamiento: se pide de nuevo */ }
       toast.info("Crea tu cuenta gratis para pedir propuestas. Al terminar seguimos con este producto.");
-      goTo("register");
+      goTo("login");
       return;
     }
     if(userRole!=="solicitante"){
@@ -1436,14 +1459,9 @@ export default function App() {
     }
     goTo("chats");
   }
-  function handleLogin(role:UserRole|"admin"){
+  function handleLogin(role:UserRole|"admin",sesion:LoginResponse){
     setUserRole(role);
-    if(volverALiquidaciones.current&&platformConfig.modulo_liquidaciones_habilitado){
-      volverALiquidaciones.current=false;
-      setPublicarLotes(false);
-      navegarModulo(publicarLotes&&role==="importadora"?"liq-publicar":inicioLiquidaciones(role));
-      return;
-    }
+    if(sesion.elegir_perfil){goTo("elegir-perfil");return;}
     // Si hay un producto de Tendencias por retomar, el efecto de arriba lleva al
     // formulario: no se pisa esa navegación con la pantalla de inicio. Según el
     // orden de los renders, el efecto corre antes (marca prefillRetomado hace un
@@ -1453,7 +1471,7 @@ export default function App() {
       try { pendiente=sessionStorage.getItem(CLAVE_PREFILL_PENDIENTE); } catch { pendiente=null; }
       if(pendiente||Date.now()-prefillRetomado.current<3000){ prefillRetomado.current=0; return; }
     }
-    goTo(getHomeScreenForRole(role));
+    irTrasEntrar(role,sesion.vende_lotes);
   }
 
   async function handleLogout(){
@@ -1493,7 +1511,7 @@ export default function App() {
     ]);
   }
 
-  const publicScreens: Screen[] = ["landing", "login", "register", "accept-invitation", "reset-password", "detener-cuenta", "policy-data", "policy-terms", "policy-payments", "policy-cookies", "policy-planes", "planes-inscripcion", "lista-espera", "tendencias", "tendencia-detalle", "reto", "liq-landing", "mkt-landing", "maq-landing", "maq-registro"];
+  const publicScreens = PANTALLAS_PUBLICAS;
   const screenAllowedByRole: Partial<Record<Screen, UserRole[]>> = {
     "courses": ["solicitante", "importadora"],
     "imp-dashboard": ["importadora"],
@@ -1651,15 +1669,8 @@ export default function App() {
     </div>
   );
 
-  const unauthenticatedFallback = (
-    <LoginScreen
-      onLogin={handleLogin}
-      onRegister={()=>goTo("register")}
-      onLanding={()=>goTo("landing")}
-      onPolicy={page=>goTo(PANTALLA_LEGAL[page])}
-      initialEmail={loginPrefillEmail}
-    />
-  );
+  // Sin sesión, el efecto de arriba lleva enseguida a la entrada o a la landing.
+  const unauthenticatedFallback = <div className="min-h-screen bg-background"/>;
 
   const unauthorizedFallback = (
     <div className="min-h-screen bg-background flex items-center justify-center px-4">
@@ -1698,13 +1709,15 @@ export default function App() {
   // Mientras llega la configuración, Maquilas y Marketplace esperan: si su vista
   // pública está apagada no deben asomarse.
   if((screen==="mkt-landing"||screen.startsWith("maq-"))&&platformConfigLoading)return <div className="min-h-screen bg-background"/>;
+  if(isInitializing&&(PANTALLAS_ENTRADA.includes(screen)||screen==="elegir-perfil"))return loadingFallback;
+  if(isAuthenticated&&appRole&&PANTALLAS_ENTRADA.includes(screen))return loadingFallback;
   if(rutaDesconocida)return <PaginaNoEncontrada autenticado={isAuthenticated} onInicio={()=>goTo(isAuthenticated?getHomeScreenForRole(userRole):"landing")}/>;
   const propsLandingSuite={
     autenticado:isAuthenticated,
     destinos:destinosSuite,
     notificationCounts:suiteNotificationCounts,
     onIniciarSesion:()=>goTo("login"),
-    onCrearCuenta:()=>goTo("register"),
+    onCrearCuenta:()=>goTo("login"),
     onEntrar:()=>goTo(getHomeScreenForRole(userRole)),
     onPolicy:(page:LegalPage)=>goTo(PANTALLA_LEGAL[page]),
   };
@@ -1714,13 +1727,13 @@ export default function App() {
     onEntrar={()=>navegarModulo(userRole==="admin"||userRole==="soporte"?"maq-admin-verificacion":MAQUILAS.inicio(userRole as UserRole))}/>;
   // Registro propio de las maquiladoras (las empresas importadoras las sigue creando el equipo).
   if(screen==="maq-registro"&&!registroAbierto())return <RegistroCerrado producto="maquilas" correoContacto={platformConfig.correo_contacto} onLogin={()=>goTo("login")} onLanding={()=>goTo("maq-landing")} onListaEspera={()=>goTo("lista-espera")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}/>;
-  if(screen==="maq-registro")return <RegistroMaquila onVolver={()=>goTo("maq-landing")} onLogin={()=>goTo("login")} onRegistrada={(email)=>{setLoginPrefillEmail(email);setLoginPrefillRol("maquiladora");goTo("login");}} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}/>;
+  if(screen==="maq-registro")return <RegistroMaquila onVolver={()=>goTo("maq-landing")} onLogin={()=>goTo("login")} onRegistrada={(email)=>{setLoginPrefillEmail(email);goTo("login");}} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}/>;
   if(screen==="liq-landing")return <LandingLiquidaciones
     destinosSuite={destinosSuite}
     notificationCounts={suiteNotificationCounts}
     autenticado={isAuthenticated}
-    onIniciarSesion={()=>{volverALiquidaciones.current=true;setPublicarLotes(false);goTo("login");}}
-    onCrearCuenta={(intencion)=>{volverALiquidaciones.current=true;setPublicarLotes(intencion==="publicar");goTo("register");}}
+    onIniciarSesion={()=>entrarPara(rutaDe("liq-catalogo"))}
+    onCrearCuenta={(intencion)=>intencion==="publicar"?goTo("register-lotes"):entrarPara(rutaDe("liq-catalogo"))}
     onEntrar={(intencion)=>{
       if(intencion==="publicar"&&userRole==="importadora"){navegarModulo("liq-publicar");return;}
       if(intencion==="publicar"&&userRole==="solicitante")toast.info("Publicar lotes es para cuentas de empresa. Aquí puedes comprarlos.");
@@ -1731,7 +1744,7 @@ export default function App() {
   />;
   // Las landings públicas enlazan las plataformas de la suite que estén encendidas.
   const irALiquidaciones=platformConfig.modulo_liquidaciones_habilitado?()=>goTo("liq-landing"):undefined;
-  if(screen==="landing" || (screen==="planes-inscripcion" && platformConfigLoading))return <LandingScreen ventaPlanes={platformConfig.venta_planes} destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} cotizacionesGratisLanzamiento={platformConfig.cotizaciones_gratis_lanzamiento} onLiquidaciones={irALiquidaciones} onLogin={()=>goTo("login")} onRegister={()=>goTo("register")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onInscribirse={clave=>{setPlanElegido(clave);goTo("planes-inscripcion");}} onListaEspera={()=>goTo("lista-espera")}/>;
+  if(screen==="landing" || (screen==="planes-inscripcion" && platformConfigLoading))return <LandingScreen ventaPlanes={platformConfig.venta_planes} destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} cotizacionesGratisLanzamiento={platformConfig.cotizaciones_gratis_lanzamiento} onLiquidaciones={irALiquidaciones} onLogin={()=>goTo("login")} onRegister={()=>goTo("login")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onInscribirse={clave=>{setPlanElegido(clave);goTo("planes-inscripcion");}} onListaEspera={()=>goTo("lista-espera")}/>;
   // «Avísame cuando abra» (sección Planes): lista de espera de la apertura al público.
   if(screen==="lista-espera")return <ListaEsperaApertura
     producto={productoListaEspera}
@@ -1749,15 +1762,31 @@ export default function App() {
     onPoliticaDatos={()=>goTo("policy-data")}
     prefill={isAuthenticated&&currentUserProfile?{email:currentUserProfile.email,nombre:currentUserProfile.nombre??undefined,telefono:currentUserProfile.telefono??undefined}:undefined}
   />;
-  if(screen==="register")return <RegisterScreen publicarLotes={publicarLotes} onBack={()=>goTo("login")} onSuccess={(email,role)=>{setLoginPrefillEmail(email);setLoginPrefillRol(role);goTo("login");}} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}/>;
-  if(screen==="accept-invitation")return <AcceptInvitationScreen token={new URLSearchParams(window.location.search).get("token")??""} onBack={()=>goTo("login")} onAccepted={(email)=>{setLoginPrefillEmail(email);setLoginPrefillRol("importadora");goTo("login");}}/>;
+  const propsEntrada={onInicio:()=>goTo("landing"),onPolicy:(page:LegalPage)=>goTo(PANTALLA_LEGAL[page])};
+  if(screen==="puerta-empresas")return <PuertaEmpresas {...propsEntrada}
+    onImportadora={()=>goTo("register")}
+    onLotes={platformConfig.modulo_liquidaciones_habilitado?()=>goTo("register-lotes"):undefined}
+    onMaquila={platformConfig.modulo_maquilas_habilitado&&!moduloSinVistaPublica("maquilas")?()=>goTo("maq-registro"):undefined}
+    onEntrar={()=>goTo("login")}/>;
+  if(screen==="register"||screen==="register-lotes"){
+    const vendeLotes=screen==="register-lotes";
+    const alEntrar=vendeLotes?"liq-publicar":"imp-expediente";
+    return <RegistroEmpresa key={screen} {...propsEntrada} vendeLotes={vendeLotes}
+      onEntrar={()=>{setUserRole("importadora");setVolver("");goTo(alEntrar);}}
+      onYaTengoCuenta={correo=>{if(correo)setLoginPrefillEmail(correo);entrarPara(vendeLotes?rutaDe(alEntrar):"");}}/>;
+  }
+  if(screen==="accept-invitation")return <AcceptInvitationScreen token={new URLSearchParams(window.location.search).get("token")??""} onBack={()=>goTo("login")} onAccepted={(email)=>{setLoginPrefillEmail(email);goTo("login");}}/>;
   if(screen==="detener-cuenta")return <DetenerCambioCuenta token={new URLSearchParams(window.location.search).get("token")??""} onInicio={()=>goTo("login")}/>;
   if(screen==="reset-password")return <ResetPasswordScreen token={resetToken} onBackToLogin={()=>goTo("login")}/>;
   // Pasar de un documento legal a otro no toca `prevScreen`, para que «Volver»
   // regrese a donde estaba el usuario antes de abrir el primero.
   const legalPage=(Object.keys(PANTALLA_LEGAL) as LegalPage[]).find(page=>PANTALLA_LEGAL[page]===screen);
   if(legalPage)return <Suspense fallback={null}><LegalPolicyScreen page={legalPage} onBack={()=>goTo(prevScreen)} onOpen={page=>setScreen(PANTALLA_LEGAL[page])}/></Suspense>;
-  if(screen==="login")return <LoginScreen onLogin={handleLogin} onRegister={()=>goTo("register")} onLanding={()=>goTo(volverALiquidaciones.current?"liq-landing":"landing")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])} initialEmail={loginPrefillEmail} initialRole={loginPrefillRol}/>;
+  if(screen==="login"||screen==="entrar-codigo"||screen==="crear-cuenta")return <PuertaEntrada {...propsEntrada} paso={screen} onPaso={goTo}
+    onEntrar={handleLogin} onEmpresa={()=>goTo("register")} onLotes={platformConfig.modulo_liquidaciones_habilitado?()=>goTo("register-lotes"):undefined}
+    googleClientId={platformConfig.google_client_id} correoInicial={loginPrefillEmail}/>;
+  if(screen==="elegir-perfil"&&isAuthenticated&&dosPerfiles)return <ElegirPerfil {...propsEntrada} perfiles={authUser?.perfiles??[]}
+    onElegido={sesion=>abrirPerfil(iniciarSesionCon,sesion,volver)}/>;
 
   const renderPrivateScreen = () => {
     if (permisosEmpresa && !pantallaPermitida(screen, permisosEmpresa)) {
@@ -1787,7 +1816,7 @@ export default function App() {
           sb={sb}
           role={userRole}
           headerUser={headerUser}
-          companyName={userRole === "importadora" ? (companyProfile?.nombre_empresa || USER_IMPORTADORA.company) : USER.company}
+          companyName={userRole === "importadora" ? (companyProfile?.nombre_empresa || "") : USER.company}
           onGoDashboard={() => goTo(getHomeScreenForRole(userRole))}
           onComprarAcceso={(courseId) => {
             setCursoAPagar(courseId);
@@ -1801,7 +1830,7 @@ export default function App() {
     if (BUYER_ROUTES.includes(screen)) return <BuyerPortalProvider value={{ importers: marketplaceImporters, quotes: requesterQuotes, responses: requesterResponses, orders: userRole === "importadora" ? importerOrders : requesterOrders, chats: chatConversations, selectedImporterId, selectedQuoteId, selectedResponseId, selectedOrder: selectedOrderDetail, isOrderDetailLoading, responseFrom, responseFromQuoteId, currentUserProfile, platformConfig, preselectedImporterId, quotePrefill, origenSolicitud, userRole, onGo: goTo, onViewProfile: id => { setSelectedImporterId(id); goTo("importer-profile"); }, onCreateQuote: openNewQuote, openNewQuote, onSubmitQuote: handleCreateQuote, openChat, refreshQuoteLists, refrescarSaldoYTier, duplicateQuote, openResponse, onSelectQuote: id => setSelectedQuoteId(id), onSelectOrder: id => { setSelectedOrderDetail(null); setSelectedOrderId(id); }, onRefreshOrder: async () => { if (selectedOrderId) await Promise.all([loadOrderDetail(selectedOrderId), userRole === "solicitante" ? reloadRequesterOrders() : reloadImporterOrders()]); }, advisorName: selectedOrderDetail ? chatConversations.find(conversation => conversation.refId === selectedOrderDetail.id)?.counterpartName : undefined, onUpdateOrderStatus: handleUpdateOrderStatus, pedirPropuestasDesde, abrirTendencia, irAPagos: () => goTo("pagos"), irAPlanesDelInicio }}><BuyerRouter screen={screen} sb={sb} /></BuyerPortalProvider>;    if(screen==="tendencias")return <PantallaPortal sb={sb} active="tendencias" titulo="Tendencias"><TendenciasConDemanda rol={rolPortal}><TendenciasFeed rol={rolPortal} onAbrir={abrirTendencia} onPedirPropuestas={pedirPropuestasDesde} onEnviarEnlace={()=>goTo("tendencias-enviar")} onIrAPagos={pagarSuscripcionTendencias}/></TendenciasConDemanda></PantallaPortal>;
     if(screen==="tendencia-detalle")return <PantallaPortal sb={sb} active="tendencias" titulo="Tendencias"><TendenciaFicha id={selectedTendenciaId} rol={rolPortal} onVolver={()=>goTo("tendencias")} onPedirPropuestas={pedirPropuestasDesde} onIrAPagos={pagarSuscripcionTendencias}/></PantallaPortal>;
     if(screen==="tendencias-enviar")return <PantallaPortal sb={sb} active="tendencias" titulo="Subir un producto viral"><EnviarEnlace rol={rolPortal ?? "solicitante"}/></PantallaPortal>;
-    if(screen==="reto")return <PantallaPortal sb={sb} active="reto" titulo="Reto"><RetoPagina autenticado onIrARegistro={()=>goTo("register")} onEnviarEnlace={()=>goTo("tendencias-enviar")}/></PantallaPortal>;
+    if(screen==="reto")return <PantallaPortal sb={sb} active="reto" titulo="Reto"><RetoPagina autenticado onIrARegistro={()=>goTo("login")} onEnviarEnlace={()=>goTo("tendencias-enviar")}/></PantallaPortal>;
     if(screen==="admin-reto")return <PantallaPortal sb={sb} active="admin-reto" titulo="Reto · Rondas y pagos"><RetoAdmin/></PantallaPortal>;
     if(screen==="admin-tipografia")return <PantallaPortal sb={sb} active="admin-tipografia" titulo="Tipografía"><TipografiaPlataforma/></PantallaPortal>;
     if(screen==="admin-pagos")return <PantallaPortal sb={sb} active="admin-pagos" titulo="Pagos"><RevisionPagos/></PantallaPortal>;
@@ -1837,10 +1866,10 @@ export default function App() {
 
   if(!isAuthenticated&&!isInitializing&&(screen==="tendencias"||screen==="tendencia-detalle"||screen==="reto")){
     return (
-      <PantallaPublica activa={screen==="reto"?"reto":"tendencias"} ventaPlanes={platformConfig.venta_planes} destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} onLiquidaciones={irALiquidaciones} onLanding={()=>goTo("landing")} onPlanes={irAPlanesDelInicio} onLogin={()=>goTo("login")} onRegister={()=>goTo("register")} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}>
-        {screen==="tendencias"&&<TendenciasFeed rol={null} onAbrir={abrirTendencia} onPedirPropuestas={pedirPropuestasDesde} onEnviarEnlace={()=>goTo("register")} onRegistrarse={()=>goTo("register")} onIniciarSesion={()=>goTo("login")}/>}
-        {screen==="tendencia-detalle"&&<TendenciaFicha id={selectedTendenciaId} rol={null} onVolver={()=>goTo("tendencias")} onPedirPropuestas={pedirPropuestasDesde} onRegistrarse={()=>goTo("register")} onIniciarSesion={()=>goTo("login")}/>}
-        {screen==="reto"&&<RetoPagina autenticado={false} onIrARegistro={()=>goTo("register")} onEnviarEnlace={()=>goTo("register")}/>}
+      <PantallaPublica activa={screen==="reto"?"reto":"tendencias"} ventaPlanes={platformConfig.venta_planes} destinosSuite={destinosSuite} notificationCounts={suiteNotificationCounts} onLiquidaciones={irALiquidaciones} onLanding={()=>goTo("landing")} onPlanes={irAPlanesDelInicio} onLogin={()=>entrarPara(rutaActual)} onRegister={()=>entrarPara(rutaActual)} onTendencias={()=>goTo("tendencias")} onReto={()=>goTo("reto")} onPolicy={page=>goTo(PANTALLA_LEGAL[page])}>
+        {screen==="tendencias"&&<TendenciasFeed rol={null} onAbrir={abrirTendencia} onPedirPropuestas={pedirPropuestasDesde} onEnviarEnlace={()=>entrarPara(rutaDe("tendencias-enviar"))} onRegistrarse={()=>entrarPara(rutaActual)} onIniciarSesion={()=>entrarPara(rutaActual)}/>}
+        {screen==="tendencia-detalle"&&<TendenciaFicha id={selectedTendenciaId} rol={null} onVolver={()=>goTo("tendencias")} onPedirPropuestas={pedirPropuestasDesde} onRegistrarse={()=>entrarPara(rutaActual)} onIniciarSesion={()=>entrarPara(rutaActual)}/>}
+        {screen==="reto"&&<RetoPagina autenticado={false} onIrARegistro={()=>entrarPara(rutaActual)} onEnviarEnlace={()=>entrarPara(rutaDe("tendencias-enviar"))}/>}
       </PantallaPublica>
     );
   }

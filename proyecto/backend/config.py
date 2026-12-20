@@ -112,6 +112,8 @@ LOGIN_TARDIO_HORAS = int(os.getenv("LOGIN_TARDIO_HORAS", "72"))
 RATE_LIMIT_OTP = os.getenv("RATE_LIMIT_OTP", "10/minute")
 OTP_MAX_INTENTOS = int(os.getenv("OTP_MAX_INTENTOS", "5"))
 OTP_REENVIO_ESPERA_SEGUNDOS = int(os.getenv("OTP_REENVIO_ESPERA_SEGUNDOS", "60"))
+# Para entrar o verificar el correo se puede pedir otro antes que para cambiar una cuenta bancaria.
+OTP_ENTRADA_ESPERA_SEGUNDOS = int(os.getenv("OTP_ENTRADA_ESPERA_SEGUNDOS", "30"))
 OTP_REENVIO_MAXIMO_POR_HORA = int(os.getenv("OTP_REENVIO_MAXIMO_POR_HORA", "5"))
 SESION_EQUIPO_MAX_HORAS = 12
 
@@ -189,20 +191,19 @@ NOTIFICACIONES_EMAIL = os.getenv("NOTIFICACIONES_EMAIL", "true").lower() == "tru
 # Módulo educativo (cursos/LMS). Apagarlo deja la API de cursos en 404 y el
 # frontend oculta la sección; no borra ningún dato.
 MODULO_EDUCATIVO_HABILITADO = os.getenv("MODULO_EDUCATIVO_HABILITADO", "true").lower() == "true"
-# Registro público de cotizantes (el admin lo abre o cierra en Módulos). Cerrado
-# por defecto mientras el acceso es por lista cerrada: la cuenta se crea al
-# activar la inscripción a un plan. Abierto en tests: los de registro lo usan.
-REGISTRO_PUBLICO_HABILITADO = os.getenv(
-    "REGISTRO_PUBLICO_HABILITADO", "true" if APP_ENV == "test" else "false").lower() == "true"
+# Registro público de compradores (el admin lo abre o cierra en Módulos). Abierto: entran y
+# cotizan de una vez. Cerrado: la cuenta se crea, pero espera la apertura para publicar.
+REGISTRO_PUBLICO_HABILITADO = os.getenv("REGISTRO_PUBLICO_HABILITADO", "true").lower() == "true"
+# «Continuar con Google»: id de cliente OAuth web (termina en .apps.googleusercontent.com).
+# No es secreto. Vacío, el botón no aparece.
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
 # Cotizaciones abiertas (repartidas entre importadoras compatibles). El admin las
 # puede apagar en Módulos: entonces solo se crean cotizaciones dirigidas.
 COTIZACIONES_ABIERTAS = os.getenv("COTIZACIONES_ABIERTAS", "true").lower() == "true"
 # Publicar la solicitud al enviarla, sin la revisión del equipo (Admin › Módulos manda sobre esto).
 PUBLICAR_SIN_REVISION = os.getenv("PUBLICAR_SIN_REVISION", "false").lower() == "true"
-# Solo publican solicitudes los cotizantes con un plan vigente (Módulos). Apagado
-# en tests: casi todas crean cotizaciones sin plan.
-PUBLICAR_SOLO_CON_PLAN = os.getenv(
-    "PUBLICAR_SOLO_CON_PLAN", "false" if APP_ENV == "test" else "true").lower() == "true"
+# Solo publican solicitudes los compradores con un plan vigente (Módulos).
+PUBLICAR_SOLO_CON_PLAN = os.getenv("PUBLICAR_SOLO_CON_PLAN", "false").lower() == "true"
 # Mientras no hay pasarela, cada curso con precio se desbloquea cuando el equipo
 # aprueba el comprobante de pago (o da el acceso a mano). Apagado en tests: los
 # de cursos se inscriben directo.

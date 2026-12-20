@@ -17,7 +17,7 @@ import config
 from models.importador import Importador
 from models.registro import InvitacionEquipoImportador, RevisionAltaImportador
 from models.usuario import Usuario
-from services import equipo_importadora, permisos_empresa as permisos
+from services import equipo_importadora, perfiles, permisos_empresa as permisos
 from utils.security import generar_token_seguro, hash_password, hash_token, password_cumple_politica
 
 logger = logging.getLogger("importacionesq8")
@@ -88,7 +88,7 @@ def listar(db: Session, importador_id: str) -> list[dict]:
 
 def _validar_correo(db: Session, importador_id: str, email: str) -> None:
     """Un correo, una cuenta. Solo vuelve por invitación quien ya fue de este mismo equipo."""
-    usuario = db.query(Usuario).filter(Usuario.email == email).first()
+    usuario = perfiles.cuenta(db, email, perfiles.EMPRESA)
     if usuario is None:
         return
     if usuario.rol not in permisos.ROLES_USUARIO_EMPRESA:
@@ -262,7 +262,7 @@ def aceptar_invitacion(
     _validar_correo(db, invitacion.importador_id, invitacion.email)
 
     ahora = _ahora_utc()
-    usuario = db.query(Usuario).filter(Usuario.email == invitacion.email).first()
+    usuario = perfiles.cuenta(db, invitacion.email, perfiles.EMPRESA)
     if usuario is None:
         usuario = Usuario(
             id=str(uuid4()),
@@ -271,16 +271,19 @@ def aceptar_invitacion(
             email_verificado=True,
             perfil_completo=True,
         )
-        db.add(usuario)
     else:
         # Vuelve al equipo: conserva su historial y ninguna sesión de antes sirve.
         invalidar_sesiones_usuario(db, usuario)
         usuario.desactivado_en = None
         usuario.desactivado_por = None
     usuario.nombre = (nombre or "").strip() or invitacion.nombre
-    usuario.password_hash = hash_password(password)
+    if usuario.password_hash:
+        perfiles.fijar_contrasena(db, usuario, hash_password(password))
+    else:
+        usuario.password_hash = hash_password(password)
     usuario.activo = True
     equipo_importadora.aplicar_roles(usuario, _roles(invitacion.roles))
+    db.add(usuario)
     db.flush()
 
     invitacion.estado = "aceptada"

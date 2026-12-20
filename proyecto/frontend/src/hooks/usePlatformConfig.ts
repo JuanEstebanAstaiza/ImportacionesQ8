@@ -13,6 +13,8 @@ export interface PlatformConfig {
   modulo_educativo_habilitado: boolean;
   /** Registro público abierto; cerrado, las cuentas las crea el equipo. */
   registro_abierto: boolean;
+  /** Id de cliente de «Continuar con Google»; vacío, el botón no aparece. */
+  google_client_id: string;
   /** Cobro por cotización según el control de gratuidad del administrador. */
   cobro_cotizaciones: boolean;
   cotizaciones_gratis_lanzamiento: boolean;
@@ -74,6 +76,7 @@ const DEFAULT_CONFIG: PlatformConfig = {
   // "Cursos" durante el primer render y volviéndolo a mostrar al responder.
   modulo_educativo_habilitado: true,
   registro_abierto: true,
+  google_client_id: "",
   cobro_cotizaciones: false,
   cotizaciones_gratis_lanzamiento: true,
   cursos_gratis: false,

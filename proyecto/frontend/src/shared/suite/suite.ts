@@ -207,7 +207,7 @@ export function modulosActivos(config: PlatformConfig): ModuloSuite[] {
  * Pantallas de la cuenta, no de un producto: abrirlas no cambia el producto en
  * uso (el menú sigue siendo el de Liquidaciones si se venía de ahí).
  */
-export const PANTALLAS_COMUNES: Screen[] = ["user-profile", "notifications", "help-support", "team-channel", "login", "register", "landing", "mkt-landing"];
+export const PANTALLAS_COMUNES: Screen[] = ["user-profile", "notifications", "help-support", "team-channel", "login", "entrar-codigo", "crear-cuenta", "elegir-perfil", "puerta-empresas", "register", "register-lotes", "landing", "mkt-landing"];
 
 /** Producto al que pertenece una pantalla. */
 export function productoDe(screen: Screen): Producto {

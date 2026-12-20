@@ -30,7 +30,7 @@ MODULOS = {
     "registro": (
         "modulos.registro",
         "Registro público",
-        "Que los cotizantes se creen la cuenta y publiquen solos. Apagado, quien se registra entra pero queda "
+        "Los compradores nuevos entran y cotizan de una vez. Apagado, quien se registra entra pero queda "
         "en la lista de espera: no publica solicitudes hasta que lo enciendas (se habilitan todas) o el "
         "equipo lo deje entrar desde Usuarios.",
     ),

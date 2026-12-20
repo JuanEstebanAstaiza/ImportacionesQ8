@@ -18,7 +18,12 @@ import { RUTAS_MAQUILAS, type ScreenMaquilas } from "@apps/maquilas/rutas";
 export type Screen =
   | "landing"
   | "login"
+  | "entrar-codigo"
+  | "crear-cuenta"
+  | "elegir-perfil"
+  | "puerta-empresas"
   | "register"
+  | "register-lotes"
   | "accept-invitation"
   | "reset-password"
   | "policy-data"
@@ -146,8 +151,18 @@ export interface Ruta {
  */
 export const RUTAS: Ruta[] = [
   { screen: "landing", path: "/" },
+  // Una sola puerta: el correo decide si se entra o se crea la cuenta. `?volver=` es a dónde va después.
+  { screen: "login", path: "/entrar" },
+  { screen: "entrar-codigo", path: "/entrar/codigo" },
+  { screen: "crear-cuenta", path: "/crear-cuenta" },
+  // Enlaces viejos: abren la misma puerta y la dirección pasa a /entrar.
   { screen: "login", path: "/login" },
-  { screen: "register", path: "/registro" },
+  { screen: "login", path: "/registro" },
+  { screen: "elegir-perfil", path: "/elegir-perfil" },
+  // La puerta de empresas. `/empresas/<id>` es el perfil de una importadora.
+  { screen: "puerta-empresas", path: "/empresas" },
+  { screen: "register", path: "/empresas/registro" },
+  { screen: "register-lotes", path: "/empresas/vender-lotes" },
   { screen: "accept-invitation", path: "/aceptar-invitacion" },
   { screen: "reset-password", path: "/restablecer-password" },
   // «No fui yo» del aviso de cambio de cuenta: /cuenta/detener?token=… (pública)
@@ -267,6 +282,9 @@ export function irARuta(pathname: string): void {
   window.history.pushState({}, "", pathname);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
+
+/** La puerta de entrada, para volver después a donde se está. */
+export const rutaEntrar = (): string => `/entrar?volver=${encodeURIComponent(window.location.pathname)}`;
 
 const PANTALLAS = new Set<string>(RUTAS.map((r) => r.screen));
 

@@ -102,7 +102,7 @@ def consumir_otp(
     from fastapi import HTTPException, status
 
     if not registro or registro.expira_en < datetime.utcnow() or registro.usado:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OTP inválido o expirado")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El código venció. Pide uno nuevo.")
 
     user = db.query(Usuario).filter(Usuario.id == registro.usuario_id).first()
     if not user or not user.activo:
@@ -113,7 +113,11 @@ def consumir_otp(
         if registro.intentos >= config.OTP_MAX_INTENTOS:
             registro.usado = True
         db.commit()
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OTP inválido o expirado")
+        quedan = config.OTP_MAX_INTENTOS - registro.intentos
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(f"Código incorrecto. Te queda{'n' if quedan != 1 else ''} {quedan} intento{'s' if quedan != 1 else ''}."
+                    if quedan > 0 else "Código incorrecto. Ya no te quedan intentos: pide uno nuevo."))
 
     device_hash = registro.device_hash
     registro.usado = True
@@ -131,7 +135,8 @@ def validar_limite_reenvio(db: Session, usuario_id: str, proposito: str) -> None
         CodigoOtp.fecha_creacion >= desde_hora,
     ).order_by(CodigoOtp.fecha_creacion.desc()).all()
 
-    cooldown = timedelta(seconds=config.OTP_REENVIO_ESPERA_SEGUNDOS)
+    entrada = proposito in (PropositoOtp.verificacion_email.value, PropositoOtp.login_tardio.value)
+    cooldown = timedelta(seconds=config.OTP_ENTRADA_ESPERA_SEGUNDOS if entrada else config.OTP_REENVIO_ESPERA_SEGUNDOS)
     maximo_envios = config.OTP_REENVIO_MAXIMO_POR_HORA + 1
     if (
         recientes

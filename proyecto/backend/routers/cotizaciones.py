@@ -897,8 +897,9 @@ async def crear_cotizacion(
     gratuidad_cotizaciones = modulos_svc.activo(db, "gratuidad_cotizaciones")
 
     # Registro público apagado: la cuenta entra pero espera la apertura para publicar.
-    from services import lista_espera
+    from services import datos_negocio, lista_espera
     lista_espera.exigir_fuera_de_espera(solicitante)
+    datos_negocio.exigir(solicitante)
 
     # Acceso por lista cerrada: sin un plan vigente no se publica (Módulos › Solo publican con plan).
     if (solicitante.rol == "solicitante" and modulos_svc.activo(db, "solo_con_plan")

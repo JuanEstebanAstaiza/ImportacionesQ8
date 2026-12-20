@@ -1078,12 +1078,11 @@ async def obtener_importador(
             detail="ID de importador inválido"
         )
     
-    importador = db.query(Importador).filter(
-        Importador.id == str(uuid_obj),  # Convertir a string para SQLite
-        Importador.estado == "activo",
-        filtro_verificacion_vigente(),
-        empresas_visibles(current_user),
-    ).first()
+    # Su propia empresa la ve siempre, también mientras está en revisión.
+    es_suya = bool(current_user) and current_user.get("importador_id") == str(uuid_obj)
+    visibilidad = [] if es_suya else [
+        Importador.estado == "activo", filtro_verificacion_vigente(), empresas_visibles(current_user)]
+    importador = db.query(Importador).filter(Importador.id == str(uuid_obj), *visibilidad).first()
     
     if not importador:
         raise HTTPException(

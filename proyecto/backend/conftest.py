@@ -617,6 +617,8 @@ def crear_usuario_con_token(db_session, *, rol="solicitante", email=None, **kwar
         rol=rol,
         importador_id=kwargs.get("importador_id"),
         organizacion_id=kwargs.get("organizacion_id"),
+        # Sin esto, la primera solicitud pide antes los datos del negocio (tests/test_entrada.py).
+        tipo_persona=kwargs.get("tipo_persona", "natural" if rol == "solicitante" else None),
         nombre=kwargs.get("nombre", "Test"),
         activo=True,
         email_verificado=True,
