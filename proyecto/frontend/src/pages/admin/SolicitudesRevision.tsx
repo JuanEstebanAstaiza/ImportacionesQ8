@@ -9,6 +9,7 @@ import { EnlaceReferencia } from "@apps/importaciones/features/propuestas/Produc
 import { ImagenArchivo } from "@shared/ui/files/ImagenArchivo";
 import { formatFechaColombia } from "@/utils/format";
 import { abrirArchivoEnPestana } from "@/utils/abrir-archivo";
+import { textoCantidadPedida } from "@/utils/formatos";
 
 /** «hace 3 h», «hace 2 días»: cuánto lleva esperando la solicitud. */
 function haceCuanto(iso: string | null | undefined): string {
@@ -134,7 +135,7 @@ export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
               <p className="font-medium">Datos de contacto detectados: se ocultan al publicar</p>
               <ul className="mt-1 list-disc pl-5">{contexto.contactos_detectados.map((c, i) => <li key={i}>{c.campo}: {c.valor}</li>)}</ul>
             </div>}
-            <p className="text-sm">{actual.cantidad_minima} {actual.unidad_cantidad || "unidades"} · {actual.pais_importacion} · {actual.ciudad_entrega || "Ciudad no indicada"}</p>
+            <p className="text-sm">{textoCantidadPedida({ minQuantity: actual.cantidad_minima, unit: actual.unidad_cantidad, modoCantidad: actual.modo_cantidad, presupuestoMin: actual.presupuesto_min_cop, presupuestoMax: actual.presupuesto_max_cop }, true)} · {actual.pais_importacion} · {actual.ciudad_entrega || "Ciudad no indicada"}</p>
             <p className="text-sm">Dónde lo recibe: {actual.lugar_recepcion || <span className="text-destructive">sin indicar (no se puede publicar)</span>}</p>
             {(actual.medidas || actual.color || actual.fecha_requerida) && <p className="text-sm text-muted-foreground">
               {[actual.medidas && `Medidas: ${actual.medidas}`, actual.color && `Color: ${actual.color}`,

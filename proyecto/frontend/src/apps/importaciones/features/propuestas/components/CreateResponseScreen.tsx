@@ -11,7 +11,7 @@ import { businessService, type BackendPropuesta, type CreatePropuestaPayload } f
 import { FormularioPropuesta } from "@apps/importaciones/features/propuestas/FormularioPropuesta";
 import { leerPropuesta, type FormularioPropuesta as FormularioPropuestaDatos } from "@apps/importaciones/features/propuestas/calculo";
 import { referenciaDe } from "@apps/importaciones/features/quotes/referencia";
-import { cantidadConUnidad } from "@/utils/formatos";
+import { textoCantidadPedida } from "@/utils/formatos";
 import { usePuede } from "@shared/permisos/permisos";
 import { VersionesPropuesta } from "@apps/importaciones/features/propuestas/VersionesPropuesta";
 import { DetallePropuesta, TotalesPropuesta } from "@apps/importaciones/features/propuestas/DetallePropuesta";
@@ -127,7 +127,7 @@ export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,exist
     return <PropuestaEnviada
       propuesta={existingProposal} quote={quote} empresa={companyName} sb={sb} headerUser={headerUser} onBack={onBack}
       aviso={submitted?submittedTitle:""}
-      onEditar={puede("propuestas")&&existingProposal.estado==="pendiente"&&!existingProposal.preaceptada_por_solicitante
+      onEditar={puede("propuestas")&&existingProposal.estado==="pendiente"&&!existingProposal.preaceptada_por_empresa
         ?()=>{setSubmitted(false);setError("");setEditando(true);}:undefined}/>;
   }
   if(!quote||!puede("propuestas")){
@@ -183,7 +183,7 @@ export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,exist
           <Breadcrumb items={[{label:"Solicitudes",onClick:onBack},{label:tituloPantalla}]}/>
           <h1 className="text-xl font-semibold mt-3">{tituloPantalla} · {quote.product}</h1>
           <p className="mb-4 mt-0.5 text-sm text-muted-foreground">
-            {[clientName || (quote.deliveryCity ? `Comprador en ${quote.deliveryCity}` : "Comprador"), cantidadConUnidad(quote.minQuantity, quote.unit), quote.code, "formato único de Zarpi"].join(" · ")}
+            {[clientName || (quote.deliveryCity ? `Comprador en ${quote.deliveryCity}` : "Comprador"), textoCantidadPedida(quote), quote.code, "formato único de Zarpi"].join(" · ")}
           </p>
           {existingProposal?.actualizacion_pedida_en&&(
             <div className="mb-4 p-3 rounded-lg border border-amber-200 bg-amber-50 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200 flex items-start gap-2">
@@ -223,7 +223,10 @@ export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,exist
               codigo: quote.code,
               producto: quote.product,
               cantidad,
-              cantidadTexto: cantidadConUnidad(quote.minQuantity, quote.unit),
+              cantidadTexto: textoCantidadPedida(quote),
+              presupuesto: quote.modoCantidad === "presupuesto" && quote.presupuestoMin && quote.presupuestoMax
+                ? { desde: quote.presupuestoMin, hasta: quote.presupuestoMax } : null,
+              cantidadPedida: existingProposal?.cantidad_pedida ?? null,
               cliente: clientName,
               ciudad: quote.deliveryCity,
               referencia: referenciaDe(quote),
@@ -274,14 +277,18 @@ function PropuestaEnviada({propuesta,quote,empresa,sb,headerUser,onBack,aviso,on
               {onEditar&&(
                 <div className="flex flex-col items-start gap-1 sm:items-end">
                   <Button variant="secondary" size="sm" icon={<Pencil className="w-3.5 h-3.5"/>} onClick={onEditar}>Editar</Button>
-                  <p className="text-xs text-muted-foreground">Se puede editar hasta que la elijan.</p>
+                  <p className="text-xs text-muted-foreground">{propuesta.preaceptada_por_solicitante
+                    ? "Si cambias el precio, la elección se retira y el comprador vuelve a elegir."
+                    : "Se puede editar hasta que confirmes la elección."}</p>
                 </div>
               )}
             </div>
             {propuesta.actualizacion_pedida_en&&propuesta.estado==="pendiente"&&(
               <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                 <FileText className="mt-0.5 h-4 w-4 flex-shrink-0"/>
-                <span><strong>El comprador pidió un precio actualizado.</strong> Tu propuesta venció y así no la puede elegir. Pulsa «Editar», revisa las líneas y envíala de nuevo.</span>
+                {propuesta.cantidad_pedida
+                  ? <span><strong>El comprador pidió precio para {propuesta.cantidad_pedida.toLocaleString("es-CO")} unidades.</strong> Está fuera de tus escalones. Pulsa «Editar», cotiza esa cantidad y envíala: se actualiza esta misma propuesta.</span>
+                  : <span><strong>El comprador pidió un precio actualizado.</strong> Tu propuesta venció y así no la puede elegir. Pulsa «Editar», revisa las líneas y envíala de nuevo.</span>}
               </div>
             )}
             {aviso&&(

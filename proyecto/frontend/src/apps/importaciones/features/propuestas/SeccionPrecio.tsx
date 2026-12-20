@@ -31,6 +31,8 @@ export function leerLineas(escritas: LineasEscritas, incluye: ConceptoIncluido[]
 type Props = {
   cantidad: string;
   onCantidad: (v: string) => void;
+  /** Con escalones, la cantidad de arriba es la del primero. */
+  etiquetaCantidad?: string;
   lineas: LineasEscritas;
   onLinea: (linea: LineaPrecio, valor: string) => void;
   incluye: ConceptoIncluido[];
@@ -48,7 +50,7 @@ type Props = {
 const seleccionar = (e: FocusEvent<HTMLInputElement>) => e.currentTarget.select();
 
 export function SeccionPrecio({
-  cantidad, onCantidad, lineas, onLinea, incluye, onIncluye, iva, onIva, totales, ciudadDestino, bodega, onBodega, revisar,
+  cantidad, onCantidad, etiquetaCantidad, lineas, onLinea, incluye, onIncluye, iva, onIva, totales, ciudadDestino, bodega, onBodega, revisar,
 }: Props) {
   const leidas = leerLineas(lineas, incluye);
   const faltaLinea = LINEAS_PRECIO.some(({ clave }) => leidas[clave] === null) || !leidas.producto;
@@ -58,7 +60,7 @@ export function SeccionPrecio({
   return (
     <Seccion numero={2} titulo="Precio por unidad, de China a la bodega del comprador">
       <div className="sm:w-48">
-        <Etiqueta texto="Cantidad (unidades)">
+        <Etiqueta texto={etiquetaCantidad ?? "Cantidad (unidades)"}>
           <input className={CLASE_INPUT} inputMode="numeric" value={cantidad} onFocus={seleccionar} onChange={(e) => onCantidad(e.target.value)} />
         </Etiqueta>
         {revisar && !(leerNumero(cantidad) > 0) && <Aviso>Indica la cantidad.</Aviso>}

@@ -63,7 +63,8 @@ function unidad(u: string | null | undefined): string {
   return u === "m3" ? "m³" : "unidades";
 }
 
-function cantidad(valor: number, u: string | null | undefined): string {
+function cantidad(valor: number | null, u: string | null | undefined): string {
+  if (valor == null) return "cotiza por presupuesto";
   return `${valor.toLocaleString("es-CO", { maximumFractionDigits: 2 })} ${unidad(u)}`;
 }
 

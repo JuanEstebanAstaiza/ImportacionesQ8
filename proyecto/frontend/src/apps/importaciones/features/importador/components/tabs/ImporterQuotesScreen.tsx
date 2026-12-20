@@ -139,6 +139,9 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
                     <div key={q.id} className="flex items-center gap-3 px-5 py-3 flex-wrap">
                       <div className="flex-1 min-w-0">
                         <p className="font-medium truncate">{q.product}</p>
+                        {leerPropuesta(propuesta.condiciones_adicionales)?.cantidad_del_comprador&&(
+                          <p className="text-xs font-medium">Pidió {leerPropuesta(propuesta.condiciones_adicionales)!.cantidad_del_comprador!.toLocaleString("es-CO")} unidades: confirma la cantidad.</p>
+                        )}
                         <p className="text-xs text-muted-foreground">
                           {q.code} · {leerPropuesta(propuesta.condiciones_adicionales) ? `${pesosCop(leerPropuesta(propuesta.condiciones_adicionales)!.totales.unitario_cop)} c/u · total ${pesosCop(leerPropuesta(propuesta.condiciones_adicionales)!.totales.total_cop)}` : `US$${propuesta.precio_ofrecido_usd}`} · {propuesta.tiempo_estimado_entrega}
                         </p>
@@ -233,6 +236,7 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
         proposal={detalle ? proposalsByQuoteId[detalle.id] : undefined}
         onConfirmProposal={onConfirmProposal}
         onProposalDeclined={onRechazada}
+        onActualizarPrecio={detalle ? ()=>{const id=detalle.id;setDetalle(null);onRespond(id);} : undefined}
       />
       <Modal open={Boolean(asignando)} onClose={()=>setAsignando(null)} title="Asignar a alguien del equipo">
         <p className="text-sm text-muted-foreground mb-4">

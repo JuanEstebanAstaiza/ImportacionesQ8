@@ -32,6 +32,8 @@ class Propuesta(Base):
     fecha_modificacion = Column(DateTime, nullable=True)
     # El comprador pidió un precio nuevo de una propuesta vencida. Se limpia al editarla.
     actualizacion_pedida_en = Column(DateTime, nullable=True)
+    # Y, si fue para otra cantidad (fuera de los escalones), cuál.
+    cantidad_pedida = Column(Float, nullable=True)
     # Cantidad que cubre el precio (en la unidad de la cotización). NULL = la
     # cantidad pedida por el cliente.
     cantidad = Column(Float, nullable=True)

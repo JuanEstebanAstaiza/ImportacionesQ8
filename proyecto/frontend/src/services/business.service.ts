@@ -89,8 +89,11 @@ export interface BackendCotizacion {
   linea_producto: string;
   tipo_calidad: string;
   modalidad_importacion?: string | null;
-  cantidad_minima: number;
+  cantidad_minima: number | null;
   unidad_cantidad?: UnidadCantidad;
+  modo_cantidad?: "exacta" | "aprox" | "presupuesto";
+  presupuesto_min_cop?: number | null;
+  presupuesto_max_cop?: number | null;
   precio_objetivo_usd: number | null;
   precio_objetivo_moneda?: string | null;
   moneda_precio_objetivo?: string | null;
@@ -215,8 +218,11 @@ export interface CreateCotizacionPayload {
   tipo_calidad: "economica" | "estandar" | "premium";
   nivel_personalizacion?: string;
   modalidad_importacion?: string;
-  cantidad_minima: number;
+  cantidad_minima?: number | null;
   unidad_cantidad?: UnidadCantidad;
+  modo_cantidad?: "exacta" | "aprox" | "presupuesto";
+  presupuesto_min_cop?: number | null;
+  presupuesto_max_cop?: number | null;
   precio_objetivo_usd?: number;
   precio_objetivo_moneda?: string;
   moneda_precio_objetivo?: string;
@@ -347,6 +353,8 @@ export interface BackendPropuesta {
   fecha_modificacion?: string | null;
   /** Venció y el comprador pidió el precio nuevo; se borra al enviar otra versión. */
   actualizacion_pedida_en?: string | null;
+  /** El comprador pidió precio para esta cantidad, fuera de los escalones. */
+  cantidad_pedida?: number | null;
   /** Si el cliente eligió otra propuesta: por qué (precio, tiempo, condiciones, otro). */
   motivo_descarte?: string | null;
   motivo_descarte_detalle?: string | null;
@@ -477,6 +485,8 @@ export interface PreAceptarPropuestaPayload {
   motivo_eleccion?: MotivoEleccion;
   motivo_detalle?: string;
   cuenta_id?: string;
+  /** Solo el comprador: cuántas unidades quiere. */
+  cantidad?: number;
 }
 
 export interface StartNegotiationPayload {
@@ -1024,7 +1034,7 @@ export const businessService = {
     return apiRequest<BackendCotizacion>(`/cotizaciones/${id}/cerrar-sin-elegir`, { method: "POST", body: { motivo, detalle: detalle || null } });
   },
 
-  resubmitQuote(id: string, payload: { nombre_producto: string; descripcion_cliente: string; cantidad_minima: number; ciudad_entrega: string; fotos_producto: string[]; link_referencia?: string; no_puede_cambiar?: string; tiene_proveedor: boolean; cotizacion_proveedor_archivo_id?: string; lugar_recepcion: string; medidas?: string; color?: string; fecha_requerida?: string | null }): Promise<BackendCotizacion> {
+  resubmitQuote(id: string, payload: { nombre_producto: string; descripcion_cliente: string; cantidad_minima: number | null; modo_cantidad?: "exacta" | "aprox" | "presupuesto"; presupuesto_min_cop?: number | null; presupuesto_max_cop?: number | null; ciudad_entrega: string; fotos_producto: string[]; link_referencia?: string; no_puede_cambiar?: string; tiene_proveedor: boolean; cotizacion_proveedor_archivo_id?: string; lugar_recepcion: string; medidas?: string; color?: string; fecha_requerida?: string | null }): Promise<BackendCotizacion> {
     return apiRequest<BackendCotizacion>(`/cotizaciones/${id}/reenviar`, { method: "PUT", body: payload });
   },
 
@@ -1451,15 +1461,20 @@ export const businessService = {
     });
   },
 
-  /** Venció: el comprador pide el precio nuevo. Repetirlo no avisa dos veces. */
-  requestProposalUpdate(propuestaId: string): Promise<{ success: boolean; actualizacion_pedida_en: string }> {
-    return apiRequest(`/propuestas/${propuestaId}/pedir-actualizacion`, { method: "POST" });
+  /** Venció, o quiere una cantidad fuera de los escalones: el comprador pide el
+   *  precio nuevo. Repetirlo no avisa dos veces. */
+  requestProposalUpdate(propuestaId: string, cantidad?: number): Promise<{
+    success: boolean; actualizacion_pedida_en: string; cantidad_pedida?: number | null;
+  }> {
+    return apiRequest(`/propuestas/${propuestaId}/pedir-actualizacion`, {
+      method: "POST", ...(cantidad ? { body: { cantidad } } : {}),
+    });
   },
 
   preAcceptProposal(
     propuestaId: string,
     aceptar: boolean,
-    extra?: { motivo_eleccion?: MotivoEleccion; motivo_detalle?: string; cuenta_id?: string },
+    extra?: { motivo_eleccion?: MotivoEleccion; motivo_detalle?: string; cuenta_id?: string; cantidad?: number },
   ): Promise<BackendPropuesta> {
     return apiRequest<BackendPropuesta>(`/propuestas/${propuestaId}/pre-aceptar`, {
       method: "POST",
@@ -1467,10 +1482,11 @@ export const businessService = {
     });
   },
 
-  declineSelectedProposal(propuestaId: string, motivo: string): Promise<BackendPropuesta> {
+  /** `soloCantidad`: «No puedo con esa cantidad»; la propuesta sigue en pie. */
+  declineSelectedProposal(propuestaId: string, motivo: string, soloCantidad = false): Promise<BackendPropuesta> {
     return apiRequest<BackendPropuesta>(`/propuestas/${propuestaId}/no-confirmar`, {
       method: "POST",
-      body: { motivo },
+      body: { motivo, solo_cantidad: soloCantidad },
     });
   },
 

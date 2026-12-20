@@ -34,6 +34,28 @@ def _enlace(v: Optional[str]) -> Optional[str]:
 
 
 MENSAJE_SIN_REFERENCIA = "Muéstranos el producto: agrega una foto, una captura o un enlace."
+MENSAJE_CANTIDAD = "Indica una cantidad mayor a cero; las unidades deben ser enteras."
+MENSAJE_PRESUPUESTO = "Escribe cuánto quieres invertir: desde y hasta."
+MENSAJE_RANGO = "El valor «hasta» debe ser mayor que «desde»."
+PRESUPUESTO_MAXIMO_COP = 100_000_000_000
+ModoCantidad = Literal["exacta", "aprox", "presupuesto"]
+
+
+def validar_cantidad(modo: str, cantidad: Optional[float], unidad: str,
+                     desde: Optional[int], hasta: Optional[int]) -> tuple:
+    """(cantidad, desde, hasta) ya limpios para el modo. Con presupuesto la cantidad
+    es una idea («No sé» la deja vacía); sin presupuesto, el rango no se guarda."""
+    if cantidad is not None and (cantidad <= 0 or (unidad == "unidades" and float(cantidad) != int(cantidad))):
+        raise ValueError(MENSAJE_CANTIDAD)
+    if modo != "presupuesto":
+        if cantidad is None:
+            raise ValueError(MENSAJE_CANTIDAD)
+        return cantidad, None, None
+    if not desde or not hasta:
+        raise ValueError(MENSAJE_PRESUPUESTO)
+    if hasta <= desde:
+        raise ValueError(MENSAJE_RANGO)
+    return cantidad, desde, hasta
 
 from services.formulario_propuesta import FormularioPropuesta
 from utils.shipping_mark import LONGITUD_MAX_SUFIJO, normalizar_segmento
@@ -177,7 +199,10 @@ class CotizacionCreate(BaseModel):
     linea_producto: str = Field(..., min_length=1, max_length=100, description="Categoría/línea del producto")
     tipo_calidad: str = Field(..., description="Tipo de calidad: 'economica', 'estandar' o 'premium'")
     modalidad_importacion: Optional[str] = None
-    cantidad_minima: float = Field(..., gt=0, description="Cantidad mínima a importar, en `unidad_cantidad`")
+    cantidad_minima: Optional[float] = Field(None, description="Cantidad a importar, en `unidad_cantidad`. Vacía solo con presupuesto.")
+    modo_cantidad: ModoCantidad = "exacta"
+    presupuesto_min_cop: Optional[int] = Field(None, gt=0, le=PRESUPUESTO_MAXIMO_COP)
+    presupuesto_max_cop: Optional[int] = Field(None, gt=0, le=PRESUPUESTO_MAXIMO_COP)
     unidad_cantidad: Literal["unidades", "m3"] = Field(
         default="unidades", description="Unidad de la cantidad: 'unidades' o 'm3' (metros cúbicos)"
     )
@@ -275,8 +300,9 @@ class CotizacionCreate(BaseModel):
     @model_validator(mode="after")
     def cantidad_entera_en_unidades(self):
         # Fracciones solo en m³: "2,5 unidades" no se puede despachar.
-        if self.unidad_cantidad == "unidades" and float(self.cantidad_minima) != int(self.cantidad_minima):
-            raise ValueError("La cantidad en unidades debe ser un número entero")
+        self.cantidad_minima, self.presupuesto_min_cop, self.presupuesto_max_cop = validar_cantidad(
+            self.modo_cantidad, self.cantidad_minima, self.unidad_cantidad,
+            self.presupuesto_min_cop, self.presupuesto_max_cop)
         return self
 
     @model_validator(mode="after")
@@ -357,8 +383,11 @@ class CotizacionResponse(BaseModel):
     linea_producto: str
     tipo_calidad: str
     modalidad_importacion: Optional[str]
-    cantidad_minima: float
+    cantidad_minima: Optional[float] = None
     unidad_cantidad: str = "unidades"
+    modo_cantidad: str = "exacta"
+    presupuesto_min_cop: Optional[int] = None
+    presupuesto_max_cop: Optional[int] = None
     precio_objetivo_usd: Optional[float] = Field(default=None, ge=0)
     precio_objetivo_moneda: str = "USD"
     moneda_precio_objetivo: Optional[str] = None
@@ -454,7 +483,10 @@ class PendienteVencimientoResponse(BaseModel):
 class ReenvioCotizacionRequest(BaseModel):
     nombre_producto: str = Field(min_length=1, max_length=255)
     descripcion_cliente: str = Field(min_length=10)
-    cantidad_minima: float = Field(gt=0)
+    cantidad_minima: Optional[float] = None
+    modo_cantidad: ModoCantidad = "exacta"
+    presupuesto_min_cop: Optional[int] = Field(None, gt=0, le=PRESUPUESTO_MAXIMO_COP)
+    presupuesto_max_cop: Optional[int] = Field(None, gt=0, le=PRESUPUESTO_MAXIMO_COP)
     ciudad_entrega: str = Field(min_length=2, max_length=100)
     lugar_recepcion: Optional[str] = Field(None, max_length=80)
     medidas: Optional[str] = Field(None, max_length=300)
@@ -562,6 +594,8 @@ class PropuestaResponse(BaseModel):
     revisiones: int = 0
     fecha_modificacion: Optional[datetime] = None
     actualizacion_pedida_en: Optional[datetime] = None
+    # Si el comprador pidió precio para otra cantidad, cuál.
+    cantidad_pedida: Optional[float] = None
     motivo_descarte: Optional[str] = None
     motivo_descarte_detalle: Optional[str] = None
     # Solo para el comprador: la empresa que la envió y su cumplimiento.
@@ -596,6 +630,9 @@ class RechazoCotizacionRequest(BaseModel):
 
 class NoConfirmarPropuestaRequest(BaseModel):
     motivo: str = Field(..., min_length=1, max_length=1000)
+    # «No puedo con esa cantidad»: la propuesta sigue en pie y el comprador elige
+    # otra cantidad u otra propuesta.
+    solo_cantidad: bool = False
 
     @field_validator("motivo")
     @classmethod
@@ -620,6 +657,15 @@ class PreaceptarPropuestaRequest(BaseModel):
     motivo_detalle: Optional[str] = Field(None, max_length=500)
     # Solo la empresa, al crear la operación: a cuál de sus cuentas verificadas se paga.
     cuenta_id: Optional[str] = Field(None, max_length=36)
+    # Solo el comprador: cuántas unidades quiere (la propuesta se recalcula con el
+    # escalón que le toca y la importadora confirma).
+    cantidad: Optional[float] = Field(None, gt=0, le=100_000_000)
+
+
+class PedirActualizacionRequest(BaseModel):
+    """Sin cantidad: renovar una propuesta vencida. Con cantidad: el precio para
+    una cantidad fuera de los escalones."""
+    cantidad: Optional[float] = Field(None, gt=0, le=100_000_000)
 
 # ==================== Estado de matching de cotizaciones abiertas ====================
 

@@ -18,9 +18,15 @@ export interface Quote {
   country: string;
   productLine: string;
   quality: string;
+  /** Vacía si cotiza por presupuesto sin saber la cantidad. */
   minQuantity: string;
   /** Unidad de la cantidad: "unidades" o "m3". */
   unit?: "unidades" | "m3";
+  /** Cantidad exacta, aproximada (la final se elige en la propuesta) o presupuesto. */
+  modoCantidad?: "exacta" | "aprox" | "presupuesto";
+  /** Presupuesto en pesos, puesto en su bodega con IVA. */
+  presupuestoMin?: number | null;
+  presupuestoMax?: number | null;
   targetPrice: string;
   targetPriceCurrency?: string;
   incoterm: string;

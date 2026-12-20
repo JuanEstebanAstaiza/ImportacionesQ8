@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, Float, Date, DateTime, Text, JSON, ForeignKey, Boolean
+from sqlalchemy import BigInteger, Column, String, Integer, Float, Date, DateTime, Text, JSON, ForeignKey, Boolean
 from sqlalchemy.orm import relationship, object_session
 from uuid import uuid4
 from datetime import datetime
@@ -72,7 +72,13 @@ class Cotizacion(Base):
     modalidad_importacion = Column(String(20), nullable=True)
     # Float: en metros cúbicos se piden fracciones (2,5 m³). En unidades el
     # esquema de entrada exige un entero.
-    cantidad_minima = Column(Float, nullable=False)
+    # Vacía solo si el comprador cotiza por presupuesto y no sabe la cantidad.
+    cantidad_minima = Column(Float, nullable=True)
+    # Cómo pide la cantidad: «exacta», «aprox» (orientativa: la final se elige en la
+    # propuesta) o «presupuesto» (rango en pesos, puesto en su bodega con IVA).
+    modo_cantidad = Column(String(12), nullable=False, default="exacta", server_default="exacta")
+    presupuesto_min_cop = Column(BigInteger, nullable=True)
+    presupuesto_max_cop = Column(BigInteger, nullable=True)
     unidad_cantidad = Column(String(10), nullable=False, default="unidades", server_default="unidades")  # "unidades" o "m3"
     precio_objetivo_usd = Column(Float, nullable=True)
     moneda_precio_objetivo = Column(String(10), nullable=False, default="USD", server_default="USD")

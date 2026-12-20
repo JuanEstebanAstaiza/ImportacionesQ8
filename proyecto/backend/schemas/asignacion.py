@@ -53,7 +53,7 @@ class SolicitudAbiertaAdmin(BaseModel):
     nombre_producto: str
     linea_producto: str
     pais_importacion: str
-    cantidad_minima: float
+    cantidad_minima: Optional[float] = None
     unidad_cantidad: str
     precio_objetivo_usd: Optional[float] = None
     moneda_precio_objetivo: str

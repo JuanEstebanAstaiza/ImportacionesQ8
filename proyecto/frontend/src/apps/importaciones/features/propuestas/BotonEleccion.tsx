@@ -1,8 +1,8 @@
-import { CheckCircle2, RefreshCw } from "lucide-react";
+import { CheckCircle2, MessageSquareQuote, RefreshCw } from "lucide-react";
 
 import type { BackendPropuesta } from "@/services/business.service";
 import { Button } from "@shared/ui/design-system";
-import { estaVencida, leerPropuesta } from "./calculo";
+import { estaVencida, leerPropuesta, rangoDeCantidad } from "./calculo";
 import type { useEleccionPropuesta } from "./useEleccionPropuesta";
 
 /**
@@ -10,13 +10,15 @@ import type { useEleccionPropuesta } from "./useEleccionPropuesta";
  * elección o, si venció, pedir que la actualicen. El mismo en la lista, el
  * detalle y el comparador.
  */
-export function BotonEleccion({ propuesta: p, empresa, hermanas, eleccion, texto = "Elegir esta propuesta", size, className }: {
+export function BotonEleccion({ propuesta: p, empresa, hermanas, eleccion, texto, cantidad, size, className }: {
   propuesta: BackendPropuesta;
   empresa: string;
   /** Todas las propuestas de la solicitud. */
   hermanas: BackendPropuesta[];
   eleccion: ReturnType<typeof useEleccionPropuesta>;
   texto?: string;
+  /** La cantidad que eligió el comprador en el detalle, si la cambió. */
+  cantidad?: number | null;
   size?: "sm";
   className?: string;
 }) {
@@ -36,10 +38,20 @@ export function BotonEleccion({ propuesta: p, empresa, hermanas, eleccion, texto
       ? <Button variant="secondary" {...comun} disabled>Actualización pedida</Button>
       : <Button variant="primary" {...comun} loading={eleccion.guardando} icon={<RefreshCw className="h-4 w-4" />} onClick={() => { void eleccion.pedirActualizacion(p, empresa); }}>Pedir que la actualice</Button>;
   }
+  const otra = cantidad != null && cantidad > 0 && cantidad !== p.cantidad ? cantidad : null;
+  const rango = otra && datos ? rangoDeCantidad(datos.formulario) : null;
+  if (otra && rango && (otra < rango.desde || otra > rango.hasta)) {
+    return p.cantidad_pedida === otra
+      ? <Button variant="secondary" {...comun} disabled>Precio pedido</Button>
+      : <Button variant="primary" {...comun} loading={eleccion.guardando} icon={size ? undefined : <MessageSquareQuote className="h-4 w-4" />}
+          onClick={() => { void eleccion.pedirActualizacion(p, empresa, otra); }}>
+          Pedir precio para {otra.toLocaleString("es-CO")} u
+        </Button>;
+  }
   return (
     <Button variant="primary" {...comun} loading={eleccion.guardando} icon={size ? undefined : <CheckCircle2 className="h-4 w-4" />}
-      onClick={() => { void eleccion.elegir(p, empresa, otras.some((x) => x.estado === "pendiente")); }}>
-      {texto}
+      onClick={() => { void eleccion.elegir(p, empresa, otras.some((x) => x.estado === "pendiente"), otra ?? undefined); }}>
+      {texto ?? (otra ? `Elegir ${otra.toLocaleString("es-CO")} unidades` : "Elegir esta propuesta")}
     </Button>
   );
 }

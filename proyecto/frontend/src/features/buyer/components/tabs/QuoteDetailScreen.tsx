@@ -16,7 +16,7 @@ import { abrirArchivoEnPestana, descargarArchivo } from "@/utils/abrir-archivo";
 import { RUTA_RESTABLECER } from "@/app/rutas";
 import type { Quote } from "@/types/quote";
 import type { SidebarCtrl } from "@/types/portal";
-import { cantidadConUnidad } from "@/utils/formatos";
+import { textoCantidadPedida } from "@/utils/formatos";
 
 const RESET_PASSWORD_PATH = RUTA_RESTABLECER;
 /** Producto de Tendencias que un visitante quiso cotizar antes de registrarse. */
@@ -257,7 +257,7 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
                 {(quote.productPhotoUrls??[]).length>0&&<div className="mt-4 pt-4 border-t border-border"><GaleriaFotosProducto fotos={quote.productPhotoUrls??[]}/></div>}
               </Card>
               <Card padding="md"><h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><Receipt className="w-4 h-4 text-primary dark:text-accent"/>Información comercial</h3>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-3">{[["Cantidad",cantidadConUnidad(quote.minQuantity,quote.unit)],["Precio objetivo",quote.targetPrice],["Dónde lo recibes",quote.receivePlace||"—"],["Notas",quote.notes||"—"]].map(([k,v])=><div key={k}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-medium mt-0.5">{v}</p></div>)}</div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-3">{[["Cantidad",textoCantidadPedida(quote)],["Precio objetivo",quote.targetPrice],["Dónde lo recibes",quote.receivePlace||"—"],["Notas",quote.notes||"—"]].map(([k,v])=><div key={k}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-medium mt-0.5">{v}</p></div>)}</div>
               </Card>
               <Card padding="md">
                 <div className="flex flex-col gap-2 mb-3 sm:flex-row sm:items-center sm:justify-between">

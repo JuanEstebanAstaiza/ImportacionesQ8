@@ -442,7 +442,8 @@ export interface SolicitudAbiertaAdmin {
   nombre_producto: string;
   linea_producto: string;
   pais_importacion: string;
-  cantidad_minima: number;
+  /** Vacía si el comprador cotiza por presupuesto sin saber la cantidad. */
+  cantidad_minima: number | null;
   unidad_cantidad: string;
   precio_objetivo_usd: number | null;
   moneda_precio_objetivo: string;

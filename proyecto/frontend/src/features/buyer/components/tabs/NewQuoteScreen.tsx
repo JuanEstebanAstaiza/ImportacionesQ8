@@ -29,7 +29,8 @@ import type { BackendArchivoItem, CreateCotizacionPayload } from "@/services/bus
 
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
-import { cantidadConUnidad } from "@/utils/formatos";
+import { textoCantidadPedida, type ModoCantidad } from "@/utils/formatos";
+import { CampoCantidad, cantidadParaEnviar, errorCantidad } from "./CampoCantidad";
 import { diasHabiles, PARAMETROS_IMPORTACION_DEFECTO, type ParametrosImportacionPublicos } from "@/hooks/usePlatformConfig";
 import { sellosTierVisibles } from "@apps/importaciones/features/cotizante/TierBadge";
 import { CATEGORIAS_PRODUCTO } from "@/utils/categorias";
@@ -83,10 +84,19 @@ export function Stepper({current}:{current:number}) {
   );
 }
 
-export interface QuoteFormState {productName:string;description:string;referenceLink:string;noPuedeCambiar:string;productPhotoUrls:string[];country:string;productLine:string;quality:string;customization:string;purpose:"ecommerce"|"corporativo";minQuantity:string;unit:"unidades"|"m3";targetPrice:string;targetPriceCurrency:string;incoterm:string;notes:string;shippingMarkSufijo:string;deliveryCity:string;tieneProveedor:""|"si"|"no";proveedorArchivoId:string;receivePlace:string;dimensions:string;color:string;neededBy:string;}
+/** «500 u», «Aprox. 600 u» o «Presupuesto $8 a $10 millones»; vacío si no hay nada. */
+function cantidadDelFormulario(form: QuoteFormState): string {
+  const texto = textoCantidadPedida({
+    minQuantity: form.minQuantity, unit: form.unit, modoCantidad: form.modoCantidad,
+    presupuestoMin: Number(form.presupuestoDesde) || null, presupuestoMax: Number(form.presupuestoHasta) || null,
+  });
+  return texto === "—" ? "" : texto;
+}
+
+export interface QuoteFormState {productName:string;description:string;referenceLink:string;noPuedeCambiar:string;productPhotoUrls:string[];country:string;productLine:string;quality:string;customization:string;purpose:"ecommerce"|"corporativo";minQuantity:string;unit:"unidades"|"m3";modoCantidad:ModoCantidad;presupuestoDesde:string;presupuestoHasta:string;targetPrice:string;targetPriceCurrency:string;incoterm:string;notes:string;shippingMarkSufijo:string;deliveryCity:string;tieneProveedor:""|"si"|"no";proveedorArchivoId:string;receivePlace:string;dimensions:string;color:string;neededBy:string;}
 /** Igual que `MAX_FOTOS_PRODUCTO` en backend/schemas/cotizacion.py. */
 const MAX_FOTOS_PRODUCTO=10;
-const EMPTY_FORM:QuoteFormState={productName:"",description:"",referenceLink:"",noPuedeCambiar:"",productPhotoUrls:[],country:"",productLine:"",quality:"",customization:"",purpose:"ecommerce",minQuantity:"",unit:"unidades",targetPrice:"",targetPriceCurrency:"COP",incoterm:"DDP",notes:"",shippingMarkSufijo:"",deliveryCity:"",tieneProveedor:"",proveedorArchivoId:"",receivePlace:"",dimensions:"",color:"",neededBy:""};
+const EMPTY_FORM:QuoteFormState={productName:"",description:"",referenceLink:"",noPuedeCambiar:"",productPhotoUrls:[],country:"",productLine:"",quality:"",customization:"",purpose:"ecommerce",minQuantity:"",unit:"unidades",modoCantidad:"exacta",presupuestoDesde:"",presupuestoHasta:"",targetPrice:"",targetPriceCurrency:"COP",incoterm:"DDP",notes:"",shippingMarkSufijo:"",deliveryCity:"",tieneProveedor:"",proveedorArchivoId:"",receivePlace:"",dimensions:"",color:"",neededBy:""};
 const PRICE_CURRENCIES=["USD","EUR","COP","MXN","CLP","PEN","GBP"];
 const TIER_ORDER:Record<string,number>={Bronze:0,Silver:1,Gold:2,"Élite":3};
 const POSITIVE_DECIMAL_INPUT = /^\d*\.?\d*$/;
@@ -364,12 +374,7 @@ function RightPanel({
           ["Producto", form.productName],
           ["País de origen", form.country],
           ["Línea", form.productLine],
-          [
-            "Cantidad",
-            form.minQuantity
-              ? cantidadConUnidad(form.minQuantity, form.unit)
-              : "",
-          ],
+          ["Cantidad", cantidadDelFormulario(form)],
           ["Ciudad de recepción", form.deliveryCity],
           ["Dónde lo recibes", form.receivePlace],
         ].map(([k, v]) => (
@@ -682,65 +687,7 @@ function Step2({
             onChange={(e) => upd("description", e.target.value)}
             className="focus-within:border-primary focus-within:ring-primary/20 dark:focus-within:!border-accent dark:focus-within:!ring-accent/20"
           />
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="cantidad-minima" className="text-sm font-medium text-foreground">
-              Cantidad <span className="text-xs text-muted-foreground font-normal">(obligatorio)</span>
-            </label>
-            <div className="relative flex items-center">
-              <input
-                id="cantidad-minima"
-                type="number"
-                min={form.unit === "m3" ? 0.1 : 1}
-                step={form.unit === "m3" ? 0.1 : 1}
-                inputMode={form.unit === "m3" ? "decimal" : "numeric"}
-                placeholder={form.unit === "m3" ? "Ej. 2.5" : "Ej. 500"}
-                value={form.minQuantity}
-                onChange={(e) => {
-                  const valor = e.target.value;
-                  upd(
-                    "minQuantity",
-                    form.unit === "m3"
-                      ? valor
-                      : valor === ""
-                      ? ""
-                      : String(Math.max(1, Math.round(Number(valor))))
-                  );
-                }}
-                className="w-full h-10 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/20 dark:focus:ring-accent/20 focus:border-primary dark:focus:border-accent pl-3 pr-28 transition-colors"
-              />
-              <div className="absolute right-1 flex rounded-md border border-border bg-muted/40 p-0.5" role="radiogroup" aria-label="Unidad de la cantidad">
-                {(["unidades", "m3"] as const).map((u) => (
-                  <button
-                    key={u}
-                    type="button"
-                    role="radio"
-                    aria-checked={form.unit === u}
-                    onClick={() =>
-                      setForm((p) => ({
-                        ...p,
-                        unit: u,
-                        minQuantity:
-                          u === "unidades" && p.minQuantity
-                            ? String(Math.max(1, Math.round(Number(p.minQuantity))))
-                            : p.minQuantity,
-                      }))
-                    }
-                    className={clsx(
-                      "h-7 rounded px-2 text-xs font-medium transition-colors",
-                      form.unit === u
-                        ? "bg-primary text-primary-foreground dark:bg-accent dark:text-accent-foreground"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {u === "m3" ? "m³" : "Unidades"}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {form.unit === "m3" ? "Volumen en metros cúbicos; admite decimales" : "Cuántas unidades necesitas"}
-            </p>
-          </div>
+          <CampoCantidad valores={form} onCambio={(cambio) => setForm((prev) => ({ ...prev, ...cambio }))} />
         </div>
       </Card>
 
@@ -954,7 +901,7 @@ function Step3Dirigida({form,importer,confirmed,setConfirmed}:{form:QuoteFormSta
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 mb-2"><CheckCircle2 className="w-5 h-5 text-primary"/><h2 className="text-base font-semibold">Revisa tu solicitud</h2></div>
-      {[{title:"Empresa",icon:Building2,rows:[["Importadora",importer.name],["Especialidad",importer.specialty]]},{title:"Producto",icon:Tag,rows:[["Nombre",form.productName||"—"],["País de origen",form.country||"—"],["Línea",form.productLine||"—"]]},{title:"Entrega",icon:MapPin,rows:[["Cantidad",form.minQuantity?cantidadConUnidad(form.minQuantity,form.unit):"—"],["Ciudad de recepción",form.deliveryCity||"—"],["Dónde lo recibes",form.receivePlace||"—"],["Fecha en que lo necesitas",form.neededBy||"—"],["Precio objetivo",form.targetPrice ? `${form.targetPrice} ${form.targetPriceCurrency || "COP"}` : "—"],["Medidas y color",[form.dimensions,form.color].filter(Boolean).join(" · ")||"—"]]}].map(({title,icon:Icon,rows})=>(
+      {[{title:"Empresa",icon:Building2,rows:[["Importadora",importer.name],["Especialidad",importer.specialty]]},{title:"Producto",icon:Tag,rows:[["Nombre",form.productName||"—"],["País de origen",form.country||"—"],["Línea",form.productLine||"—"]]},{title:"Entrega",icon:MapPin,rows:[["Cantidad",cantidadDelFormulario(form)],["Ciudad de recepción",form.deliveryCity||"—"],["Dónde lo recibes",form.receivePlace||"—"],["Fecha en que lo necesitas",form.neededBy||"—"],["Precio objetivo",form.targetPrice ? `${form.targetPrice} ${form.targetPriceCurrency || "COP"}` : "—"],["Medidas y color",[form.dimensions,form.color].filter(Boolean).join(" · ")||"—"]]}].map(({title,icon:Icon,rows})=>(
         <Card key={title} padding="md"><h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3 flex items-center gap-1.5"><Icon className="w-3.5 h-3.5"/>{title}</h3><div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">{rows.map(([k,v])=><div key={k}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-medium mt-0.5">{v}</p></div>)}</div></Card>
       ))}
       <label className="flex items-start gap-3 cursor-pointer"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} className="mt-0.5 w-4 h-4 rounded border-border text-primary focus:ring-primary/40 cursor-pointer"/><span className="text-sm leading-relaxed">Confirmo que la información es correcta y autorizo el envío de esta solicitud.</span></label>
@@ -1053,8 +1000,8 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
       if(!form.productLine){setStepError("Selecciona la línea de producto.");return;}
       if(form.deliveryCity.trim().length<2){setStepError("Escribe la ciudad de recepción.");return;}
       if(!form.receivePlace){setStepError("Elige dónde lo recibes.");return;}
-      const cantidad=Number(form.minQuantity.replace(",","."));
-      if(!Number.isFinite(cantidad)||cantidad<=0||(form.unit==="unidades"&&!Number.isInteger(cantidad))){setStepError("Indica una cantidad mayor a cero; las unidades deben ser enteras.");return;}
+      const faltaCantidad=errorCantidad(form);
+      if(faltaCantidad){setStepError(faltaCantidad);return;}
     }
     setStepError("");
     navigate(step+1,"fwd");
@@ -1088,8 +1035,8 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
     const faltaReferencia=errorReferencia(form.productPhotoUrls,form.referenceLink,origen!=null);
     if(faltaReferencia){setStepError(faltaReferencia);setStep(2);return;}
     if(!form.tieneProveedor || (form.tieneProveedor==="si"&&!form.proveedorArchivoId)){setStepError("Indica si tienes proveedor y adjunta su cotización si corresponde.");setStep(2);return;}
-    const parsedMinQuantity=Number(form.minQuantity.replace(",","."));
-    if(!Number.isFinite(parsedMinQuantity)||parsedMinQuantity<=0||(form.unit==="unidades"&&!Number.isInteger(parsedMinQuantity))){setStepError("Indica una cantidad mayor a cero; las unidades deben ser enteras.");setStep(2);return;}
+    const faltaCantidad=errorCantidad(form);
+    if(faltaCantidad){setStepError(faltaCantidad);setStep(2);return;}
 
     if(cuenta?.faltan_datos_negocio&&!datosListos){setPidiendoDatos(true);return;}
 
@@ -1118,7 +1065,7 @@ export function NewQuoteScreen({onBack,sb,preselectedImporterId,importers,onSubm
       tipo_calidad:tipoCalidad,
       nivel_personalizacion:form.customization||undefined,
       modalidad_importacion:form.purpose,
-      cantidad_minima:parsedMinQuantity,
+      ...cantidadParaEnviar(form),
       unidad_cantidad:form.unit,
       precio_objetivo_usd:Number.isFinite(parsedTarget as number)?parsedTarget:undefined,
       precio_objetivo_moneda:form.targetPriceCurrency || "USD",

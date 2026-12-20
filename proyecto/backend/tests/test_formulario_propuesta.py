@@ -383,7 +383,10 @@ def test_editar_conserva_versiones_en_bitacora_sin_chat(client, db_session, esce
 
 
 @pytest.mark.parametrize("solo_tras_conexion", [True, False])
-def test_la_version_elegida_no_se_puede_editar(client, escenario, monkeypatch, solo_tras_conexion):
+def test_editar_la_elegida_retira_la_eleccion(client, escenario, monkeypatch, solo_tras_conexion):
+    """Desde el 20 dic 2026 la empresa puede actualizar el precio de una propuesta
+    elegida (por ejemplo, para la cantidad que pidió el comprador): la elección se
+    retira y el comprador vuelve a elegir la versión nueva."""
     import config
 
     monkeypatch.setattr(config, "CHAT_SOLO_TRAS_CONEXION", solo_tras_conexion)
@@ -406,7 +409,9 @@ def test_la_version_elegida_no_se_puede_editar(client, escenario, monkeypatch, s
         json={"cotizacion_id": cotizacion.id,
               "formulario": {**FORMULARIO, "precio_unitario_usd": 4.5}},
     )
-    assert edicion.status_code == 409
+    assert edicion.status_code == 200, edicion.text
+    assert edicion.json()["preaceptada_por_solicitante"] is False
+    assert edicion.json()["version_elegida"] is None and edicion.json()["revisiones"] == 1
 
 
 def test_al_cerrar_la_orden_se_cobra_en_pesos(client, db_session, escenario):

@@ -14,19 +14,20 @@ import { Modal } from "@shared/ui/kit/Modal";
  */
 export function useEleccionPropuesta(onCambio: () => Promise<void>) {
   const [ventanaConfirmacion, pedirConfirmacion] = useConfirmacion();
-  const [eligiendo, setEligiendo] = useState<{ id: string; empresa: string } | null>(null);
+  const [eligiendo, setEligiendo] = useState<{ id: string; empresa: string; cantidad?: number } | null>(null);
   const [motivo, setMotivo] = useState<MotivoEleccion | null>(null);
   const [detalle, setDetalle] = useState("");
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [guardando, setGuardando] = useState(false);
 
-  async function decidir(id: string, aceptar: boolean, conMotivo?: { motivo_eleccion: MotivoEleccion; motivo_detalle?: string }) {
+  async function decidir(id: string, aceptar: boolean,
+    extra?: { motivo_eleccion?: MotivoEleccion; motivo_detalle?: string; cantidad?: number }) {
     setError("");
     setMensaje("");
     setGuardando(true);
     try {
-      await businessService.preAcceptProposal(id, aceptar, conMotivo);
+      await businessService.preAcceptProposal(id, aceptar, extra);
       setEligiendo(null);
       setMensaje(aceptar
         ? "Propuesta elegida. Espera la confirmación de la empresa para abrir el chat."
@@ -39,21 +40,27 @@ export function useEleccionPropuesta(onCambio: () => Promise<void>) {
     }
   }
 
-  async function elegir(propuesta: BackendPropuesta, empresa: string, hayOtras: boolean) {
+  /** `cantidad`: la que eligió el comprador, si no es la de la propuesta. */
+  async function elegir(propuesta: BackendPropuesta, empresa: string, hayOtras: boolean, cantidad?: number) {
     setError("");
+    const otraCantidad = cantidad != null && cantidad !== propuesta.cantidad ? cantidad : undefined;
     if (hayOtras) {
       setMotivo(null);
       setDetalle("");
-      setEligiendo({ id: propuesta.id, empresa });
+      setEligiendo({ id: propuesta.id, empresa, cantidad: otraCantidad });
       return;
     }
     const ok = await pedirConfirmacion({
-      titulo: `¿Eliges la propuesta de ${empresa}?`,
-      descripcion: "La importadora tiene un plazo para confirmarla y crear la operación. Mientras tanto puedes retirar tu elección.",
+      titulo: otraCantidad
+        ? `¿Pides ${otraCantidad.toLocaleString("es-CO")} unidades a ${empresa}?`
+        : `¿Eliges la propuesta de ${empresa}?`,
+      descripcion: otraCantidad
+        ? "La importadora confirma la cantidad dentro de su plazo y ahí se crea la operación. Mientras tanto puedes retirar tu elección."
+        : "La importadora tiene un plazo para confirmarla y crear la operación. Mientras tanto puedes retirar tu elección.",
       confirmar: "Sí, elegir",
       irreversible: false,
     });
-    if (ok) await decidir(propuesta.id, true);
+    if (ok) await decidir(propuesta.id, true, otraCantidad ? { cantidad: otraCantidad } : undefined);
   }
 
   async function retirar(propuesta: BackendPropuesta) {
@@ -66,13 +73,16 @@ export function useEleccionPropuesta(onCambio: () => Promise<void>) {
     if (ok) await decidir(propuesta.id, false);
   }
 
-  async function pedirActualizacion(propuesta: BackendPropuesta, empresa: string) {
+  /** Sin cantidad: renovar una vencida. Con cantidad: el precio fuera de los escalones. */
+  async function pedirActualizacion(propuesta: BackendPropuesta, empresa: string, cantidad?: number) {
     setError("");
     setMensaje("");
     setGuardando(true);
     try {
-      await businessService.requestProposalUpdate(propuesta.id);
-      setMensaje(`Le pedimos a ${empresa} el precio actualizado. Te avisamos cuando lo envíe.`);
+      await businessService.requestProposalUpdate(propuesta.id, cantidad);
+      setMensaje(cantidad
+        ? `Le pedimos a ${empresa} el precio para ${cantidad.toLocaleString("es-CO")} unidades. Te avisamos cuando actualice la propuesta.`
+        : `Le pedimos a ${empresa} el precio actualizado. Te avisamos cuando lo envíe.`);
       await onCambio();
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo pedir la actualización.");
@@ -110,7 +120,7 @@ export function useEleccionPropuesta(onCambio: () => Promise<void>) {
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setEligiendo(null)}>Cancelar</Button>
             <Button variant="primary" disabled={!motivo} loading={guardando}
-              onClick={() => { if (eligiendo && motivo) void decidir(eligiendo.id, true, { motivo_eleccion: motivo, motivo_detalle: detalle.trim() || undefined }); }}>
+              onClick={() => { if (eligiendo && motivo) void decidir(eligiendo.id, true, { motivo_eleccion: motivo, motivo_detalle: detalle.trim() || undefined, cantidad: eligiendo.cantidad }); }}>
               Elegir esta propuesta
             </Button>
           </div>

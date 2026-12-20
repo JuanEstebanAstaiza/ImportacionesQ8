@@ -73,6 +73,16 @@ MENSAJE_ANTICIPO = f"El anticipo va de 0 a {ANTICIPO_MAXIMO_PCT} %."
 MENSAJE_CONTACTO = (
     "Quita los datos de contacto o enlaces de la propuesta. Se comparten cuando el comprador te elige y confirmas."
 )
+# Escalones de cantidad (cotizar por presupuesto, 20 dic 2026): hasta tres
+# cantidades con su precio por unidad. El primero lleva las cinco líneas; los
+# demás, solo el precio, y sus líneas se reparten en la misma proporción.
+ESCALONES_MAXIMOS = 3
+# Más del doble del último escalón ya no sale de la tabla: se pide el precio.
+FACTOR_ULTIMO_ESCALON = 2
+MENSAJE_ESCALONES = f"Puedes ofrecer hasta {ESCALONES_MAXIMOS} escalones."
+MENSAJE_ESCALON_REPETIDO = "Cada escalón debe tener una cantidad distinta."
+MENSAJE_ESCALON_PRECIO = "Escribe el precio por unidad de cada escalón."
+MENSAJE_BAJO_PRIMER_ESCALON = "La cantidad no puede ser menor que la del primer escalón."
 
 # Las cinco líneas del precio, en el orden en que se leen. El texto que ve la
 # gente está en `LINEAS_PRECIO` de `calculo.ts`.
@@ -228,8 +238,27 @@ class Especificacion(BaseModel):
     valor: str = Field(..., max_length=120)
 
 
-class FormularioPropuesta(BaseModel):
+class Escalon(BaseModel):
+    """Una cantidad y su precio por unidad sin IVA. El servidor llena las líneas."""
     cantidad: float = Field(..., gt=0, le=100_000_000)
+    precio_unidad: Optional[int] = Field(None, ge=0, le=1_000_000_000)
+    lineas: Optional[LineasPrecio] = None
+
+
+def _escalar(base: LineasPrecio, precio: int) -> LineasPrecio:
+    """Las líneas del primer escalón llevadas a otro precio, en la misma proporción.
+    Se redondea hacia abajo y el resto va al producto, para que sumen exacto.
+    Igual que `escalarLineas` en `calculo.ts`."""
+    total = sum(getattr(base, x) for x in LINEAS)
+    otras = {x: getattr(base, x) * precio // total for x in LINEAS if x != "producto"}
+    return LineasPrecio(producto=precio - sum(otras.values()), **otras)
+
+
+class FormularioPropuesta(BaseModel):
+    # La cantidad que se cotiza. Con escalones es la del escalón que se muestra
+    # (o la que eligió el comprador) y `lineas` son las de ese escalón.
+    cantidad: float = Field(..., gt=0, le=100_000_000)
+    escalones: List[Escalon] = Field(default_factory=list)
     iva_pct: Literal[0, 5, 19] = 19
     # Formato único (ver el encabezado). Sin `lineas`, la propuesta es de las anteriores.
     lineas: Optional[LineasPrecio] = None
@@ -280,6 +309,13 @@ class FormularioPropuesta(BaseModel):
     compartir_desglose_zarpi: bool = False
     hitos_pago: List[HitoPagoPropuesta] = Field(default_factory=list, max_length=10)
 
+    @field_validator("escalones")
+    @classmethod
+    def hasta_tres_escalones(cls, valor: List[Escalon]) -> List[Escalon]:
+        if len(valor) > ESCALONES_MAXIMOS:
+            raise ValueError(MENSAJE_ESCALONES)
+        return valor
+
     @field_validator("caja_largo_cm", "caja_ancho_cm", "caja_alto_cm")
     @classmethod
     def medida_de_la_caja(cls, valor: Optional[float]) -> Optional[float]:
@@ -319,6 +355,8 @@ class FormularioPropuesta(BaseModel):
         for concepto, linea in LINEA_DE_INCLUYE.items():
             if concepto not in self.incluye:
                 setattr(self.lineas, linea, 0)
+        if self.escalones:
+            self._escalones()
         self.entrega_modo = "incluida" if "entrega" in self.incluye else "cliente"
         self.dias_min = self.dias_max = self.dias_max or self.dias_min
         self.precio_unitario_usd = self.logistica_valor = None
@@ -336,6 +374,28 @@ class FormularioPropuesta(BaseModel):
                           if h.estado_condicion == ESTADOS_HITO_PAGO[0]), Decimal("0"))
         if al_aceptar != Decimal(self.anticipo_pct):
             raise ValueError("Las etapas de pago tienen que empezar con el anticipo que indicaste.")
+
+    def _escalones(self) -> None:
+        """Ordena los escalones, reparte las líneas y deja en `lineas` las del
+        escalón que le toca a `cantidad` (el más alto que alcanza)."""
+        escalones = sorted(self.escalones, key=lambda e: e.cantidad)
+        if len({e.cantidad for e in escalones}) != len(escalones):
+            raise ValueError(MENSAJE_ESCALON_REPETIDO)
+        if self.cantidad < escalones[0].cantidad:
+            raise ValueError(MENSAJE_BAJO_PRIMER_ESCALON)
+        base = (escalones[0].lineas or self.lineas).model_copy()
+        for concepto, linea in LINEA_DE_INCLUYE.items():
+            if concepto not in self.incluye:
+                setattr(base, linea, 0)
+        completa = all(getattr(base, x) is not None for x in LINEAS) and bool(base.producto)
+        escalones[0].lineas = base
+        escalones[0].precio_unidad = sum(getattr(base, x) for x in LINEAS) if completa else None
+        for e in escalones[1:]:
+            e.lineas = _escalar(base, e.precio_unidad) if completa and e.precio_unidad else None
+        self.escalones = escalones
+        aplica = [e for e in escalones if e.cantidad <= self.cantidad][-1]
+        if aplica.lineas is not None:
+            self.lineas = aplica.lineas.model_copy()
 
     @model_validator(mode="after")
     def coherente(self):
@@ -427,6 +487,8 @@ def falta_para_enviar(f: FormularioPropuesta | dict) -> Optional[str]:
         return falta_de_empaque(d)
     if any(lineas.get(x) is None for x in LINEAS) or not lineas.get("producto"):
         return MENSAJE_LINEAS
+    if any(not e.get("precio_unidad") for e in (d.get("escalones") or [])[1:]):
+        return MENSAJE_ESCALON_PRECIO
     fotos = d.get("fotos") or []
     if len(fotos) < FOTOS_MINIMAS:
         return MENSAJE_FOTOS_MINIMAS if fotos else MENSAJE_FOTO
@@ -650,9 +712,7 @@ def armar(db: Session, f: FormularioPropuesta, importador_id: str) -> dict:
             "Indica la forma de pago en las condiciones de tu empresa antes de enviar la propuesta."
         )
     totales = calcular(f)
-    formulario = f.model_dump(mode="json")
-    for hito in formulario.get("hitos_pago", []):
-        hito["porcentaje"] = float(hito["porcentaje"])
+    formulario = _guardable(f)
     datos = {
         "schema": ESQUEMA,
         "formulario": formulario,
@@ -671,6 +731,46 @@ def armar(db: Session, f: FormularioPropuesta, importador_id: str) -> dict:
         "cantidad": f.cantidad,
         "moq_unit": "unidades",
     }
+
+
+def _guardable(f: FormularioPropuesta) -> dict:
+    formulario = f.model_dump(mode="json")
+    for hito in formulario.get("hitos_pago", []):
+        hito["porcentaje"] = float(hito["porcentaje"])
+    return formulario
+
+
+# ── Escalones y cantidad elegida por el comprador ────────────────────────────
+
+def escalones_de(formulario: dict) -> List[dict]:
+    """Los escalones de una propuesta del formato único; sin escalones, uno solo:
+    la cantidad y las líneas con que se envió."""
+    if formulario.get("escalones"):
+        return [dict(e) for e in formulario["escalones"]]
+    lineas = formulario.get("lineas") or {}
+    return [{"cantidad": formulario.get("cantidad"), "lineas": lineas,
+             "precio_unidad": sum(lineas.get(x) or 0 for x in LINEAS)}]
+
+
+def rango_de_cantidad(formulario: dict) -> tuple[float, float]:
+    """Lo que el comprador puede pedir sin preguntarle a la importadora: desde el
+    primer escalón (o el mínimo del proveedor, si es mayor) hasta el doble del último."""
+    escalones = escalones_de(formulario)
+    desde = escalones[0]["cantidad"]
+    if formulario.get("pide_minimo") and formulario.get("cantidad_minima"):
+        desde = max(desde, formulario["cantidad_minima"])
+    return desde, escalones[-1]["cantidad"] * FACTOR_ULTIMO_ESCALON
+
+
+def con_cantidad(datos: dict, cantidad: float) -> dict:
+    """La propuesta con otra cantidad: precio del escalón que le toca, totales y
+    empaque de nuevo. Conserva las condiciones, la vigencia y la TRM con que se
+    envió: cambiar la cantidad no es una propuesta nueva."""
+    formulario = dict(datos["formulario"])
+    formulario["escalones"] = escalones_de(formulario)
+    formulario["cantidad"] = cantidad
+    f = FormularioPropuesta(**formulario)
+    return {**datos, "formulario": _guardable(f), "totales": calcular(f), "empaque": calcular_empaque(f)}
 
 
 def leer(texto: Optional[str]) -> Optional[dict]:

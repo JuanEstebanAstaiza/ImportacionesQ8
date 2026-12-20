@@ -1,6 +1,6 @@
 import type { BackendOrder } from "@/services/business.service";
 import type { Quote } from "@/types/quote";
-import { cantidadConUnidad } from "@/utils/formatos";
+import { textoCantidadPedida } from "@/utils/formatos";
 import { orderStateLabel } from "@apps/importaciones/features/ordenes/constants";
 import { leerPropuesta, pesos, resumenEmpaque } from "@apps/importaciones/features/propuestas/calculo";
 import type { Order } from "@apps/importaciones/features/ordenes/types";
@@ -46,7 +46,7 @@ export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Or
     advisorName: order.asesor_nombre || undefined,
     created: history[0]?.fecha ? formatShortDate(history[0].fecha) : "Sin fecha registrada",
     estimated: order.tiempo_estimado_entrega || "N/D",
-    quantity: quote?.minQuantity ? cantidadConUnidad(quote.minQuantity, quote.unit, true) : "N/D",
+    quantity: quote ? textoCantidadPedida(quote, true) : "N/D",
     // Las operaciones anteriores al desglose no traen el precio sin IVA: no se pinta «— COP sin IVA».
     unitPrice: propuesta
       ? (propuesta.totales.unitario_sin_iva_cop == null

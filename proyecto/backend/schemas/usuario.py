@@ -135,7 +135,7 @@ class CotizacionPoolItem(BaseModel):
     modalidad: str
     nombre_producto: str
     descripcion_cliente: str
-    cantidad_minima: float
+    cantidad_minima: Optional[float] = None
     precio_objetivo_usd: Optional[float] = None
     incoterm: str
     estado: str

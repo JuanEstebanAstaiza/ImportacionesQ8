@@ -133,6 +133,8 @@ def _criterio_pedido_minimo(empresa: Importador, cotizacion: Cotizacion) -> dict
     unidad_cot = getattr(cotizacion, "unidad_cantidad", None) or "unidades"
     if not minimo:
         return {"cumple": True, "detalle": "Sin pedido mínimo"}
+    if cotizacion.cantidad_minima is None:
+        return {"cumple": None, "detalle": f"Mínimo {minimo:g} {unidad}; la solicitud es por presupuesto"}
     if unidad != unidad_cot:
         return {"cumple": None, "detalle": f"Mínimo {minimo:g} {unidad}; la solicitud está en {unidad_cot}"}
     cumple = float(cotizacion.cantidad_minima) >= float(minimo)
@@ -143,6 +145,8 @@ def _criterio_capacidad(empresa: Importador, cotizacion: Cotizacion) -> dict:
     capacidad = empresa.capacidad_volumen
     if not capacidad:
         return {"cumple": None, "detalle": "Capacidad no declarada"}
+    if cotizacion.cantidad_minima is None:
+        return {"cumple": None, "detalle": "La solicitud es por presupuesto"}
     cumple = float(cotizacion.cantidad_minima) <= float(capacidad)
     return {"cumple": cumple, "detalle": f"Capacidad {capacidad:,}".replace(",", ".")}
 

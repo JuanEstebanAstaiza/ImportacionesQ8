@@ -19,6 +19,8 @@ import { ComparadorPropuestas } from "@apps/importaciones/features/propuestas/Co
 import { DetallePropuesta, TotalesPropuesta } from "@apps/importaciones/features/propuestas/DetallePropuesta";
 import { PreguntasPropuesta } from "@apps/importaciones/features/propuestas/PreguntasPropuesta";
 import { BotonEleccion } from "@apps/importaciones/features/propuestas/BotonEleccion";
+import { ElegirCantidad } from "@apps/importaciones/features/propuestas/ElegirCantidad";
+import { conCantidad, leerPropuesta, rangoDeCantidad } from "@apps/importaciones/features/propuestas/calculo";
 import { referenciaDe } from "@apps/importaciones/features/quotes/referencia";
 import { VersionesPropuesta } from "@apps/importaciones/features/propuestas/VersionesPropuesta";
 import { useEleccionPropuesta } from "@apps/importaciones/features/propuestas/useEleccionPropuesta";
@@ -35,6 +37,8 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
   responses: QuoteResponse[]; quotes: Quote[]; chats: ChatConv[]; importers: Importer[]; orders: Order[]; onRefreshData?: () => Promise<void>;
 }) {
   const [comparando, setComparando] = useState(false);
+  // La cantidad que el comprador está mirando; null = la de la propuesta.
+  const [cantidadElegida, setCantidadElegida] = useState<number | null>(null);
   const preguntasRef = useRef<HTMLDivElement | null>(null);
   const eleccion = useEleccionPropuesta(async () => { await onRefreshData?.(); });
 
@@ -56,7 +60,17 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
     );
   }
 
-  const p = resp.propuesta;
+  const enviada = resp.propuesta;
+  const datos = leerPropuesta(enviada.condiciones_adicionales);
+  const cantidadActual = enviada.cantidad ?? datos?.formulario.cantidad ?? 0;
+  const puedeCambiarCantidad = Boolean(datos?.formulario.lineas) && enviada.estado === "pendiente"
+    && !enviada.preaceptada_por_solicitante && !resp.vencida;
+  const cantidad = puedeCambiarCantidad ? cantidadElegida ?? cantidadActual : cantidadActual;
+  const rango = datos ? rangoDeCantidad(datos.formulario) : null;
+  // Lo que se ve (precio, total, anticipo, empaque) va con la cantidad elegida.
+  const p = datos && rango && cantidad !== cantidadActual && cantidad >= rango.desde && cantidad <= rango.hasta
+    ? { ...enviada, cantidad, condiciones_adicionales: JSON.stringify(conCantidad(datos, cantidad)) }
+    : enviada;
   const importadora = importers.find((i) => i.id === resp.importerId) ?? null;
   const empresa = p.empresa?.nombre_empresa || importadora?.name || "Empresa importadora";
   const verificada = p.empresa?.verificado ?? importadora?.verified ?? false;
@@ -90,14 +104,15 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
     if (p.estado === "aceptada") {
       return <Button variant="primary" className={clase} icon={<ShoppingCart className="h-4 w-4" />} onClick={() => sb.onNav("orders")}>Ir a la operación</Button>;
     }
-    return <BotonEleccion propuesta={p} empresa={empresa} hermanas={hermanas} eleccion={eleccion} className={clase} />;
+    return <BotonEleccion propuesta={enviada} empresa={empresa} hermanas={hermanas} eleccion={eleccion} className={clase}
+      cantidad={puedeCambiarCantidad ? cantidad : null} />;
   })();
 
   const apagada = p.estado === "pendiente" && resp.vencida && !p.preaceptada_por_solicitante;
   const estado = p.estado === "aceptada"
     ? { tono: "verde", texto: orden ? `La importadora confirmó y se creó la operación ${orden.code}.` : "La importadora confirmó tu elección." }
     : p.preaceptada_por_solicitante
-      ? { tono: "verde", texto: `Elegiste esta propuesta. Falta que la importadora la confirme${p.confirmar_hasta ? `, hasta el ${formatFechaColombia(p.confirmar_hasta)}` : ""}.` }
+      ? { tono: "verde", texto: `${datos?.cantidad_del_comprador ? `Pediste ${cantidadConUnidad(String(datos.cantidad_del_comprador), quote.unit, true)}. Falta que la importadora confirme la cantidad` : "Elegiste esta propuesta. Falta que la importadora la confirme"}${p.confirmar_hasta ? `, hasta el ${formatFechaColombia(p.confirmar_hasta)}` : ""}.` }
       : p.estado === "pendiente" && resp.vencida
         ? { tono: "ambar", texto: `Esta propuesta venció el ${resp.validaHasta}. El precio puede haber cambiado.${p.actualizacion_pedida_en ? " Ya pediste que la actualicen: te avisamos cuando llegue la versión nueva." : ""}` }
         : null;
@@ -141,6 +156,13 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
                     : "rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"}>
                     {estado.texto}
                   </p>
+                )}
+
+                {puedeCambiarCantidad && datos && (
+                  <ElegirCantidad datos={datos} cantidad={cantidad} onCantidad={setCantidadElegida}
+                    cantidadPedida={enviada.cantidad_pedida ?? null}
+                    presupuesto={quote.modoCantidad === "presupuesto" && quote.presupuestoMin && quote.presupuestoMax
+                      ? { desde: quote.presupuestoMin, hasta: quote.presupuestoMax } : null} />
                 )}
 
                 <DetallePropuesta propuesta={p} empresa={empresa} referencia={referenciaDe(quote)}

@@ -7,11 +7,16 @@ import { usePlatformConfig } from "@/hooks/usePlatformConfig";
 import { DocumentUploadButton } from "@shared/ui/files/DocumentUploadButton";
 import { errorReferencia } from "@apps/importaciones/features/quotes/referencia";
 import { ImagenArchivo } from "@shared/ui/files/ImagenArchivo";
+import { CampoCantidad, cantidadParaEnviar, errorCantidad, type ValoresCantidad } from "./CampoCantidad";
 
 export function ReenviarSolicitud({ quote, onRefresh }: { quote: Quote; onRefresh?: () => Promise<void> }) {
   const [nombre, setNombre] = useState(quote.product);
   const [descripcion, setDescripcion] = useState(quote.description || "");
-  const [cantidad, setCantidad] = useState(quote.minQuantity);
+  const [cantidad, setCantidad] = useState<ValoresCantidad>({
+    modoCantidad: quote.modoCantidad ?? "exacta", minQuantity: quote.minQuantity, unit: quote.unit === "m3" ? "m3" : "unidades",
+    presupuestoDesde: quote.presupuestoMin ? String(quote.presupuestoMin) : "",
+    presupuestoHasta: quote.presupuestoMax ? String(quote.presupuestoMax) : "",
+  });
   const [ciudad, setCiudad] = useState(quote.deliveryCity || "");
   const { config } = usePlatformConfig();
   const opcionesLugar = config.parametros_importacion.lugares_recepcion;
@@ -28,13 +33,10 @@ export function ReenviarSolicitud({ quote, onRefresh }: { quote: Quote; onRefres
   const [guardando, setGuardando] = useState(false);
 
   async function reenviar() {
-    const numero = Number(cantidad.replace(",", "."));
     if (!nombre.trim()) { setError("Escribe el nombre del producto."); return; }
     if (descripcion.trim().length < 10) { setError("Describe el producto con al menos 10 caracteres."); return; }
-    if (!Number.isFinite(numero) || numero <= 0 || (quote.unit !== "m3" && !Number.isInteger(numero))) {
-      setError("Indica una cantidad mayor a cero; las unidades deben ser enteras.");
-      return;
-    }
+    const faltaCantidad = errorCantidad(cantidad);
+    if (faltaCantidad) { setError(faltaCantidad); return; }
     if (ciudad.trim().length < 2) { setError("Escribe la ciudad de recepción."); return; }
     if (!lugar) { setError("Elige dónde lo recibes."); return; }
     const faltaReferencia = errorReferencia(fotos, enlace);
@@ -46,7 +48,7 @@ export function ReenviarSolicitud({ quote, onRefresh }: { quote: Quote; onRefres
     try {
       await businessService.resubmitQuote(quote.id, {
         nombre_producto: nombre.trim(), descripcion_cliente: descripcion.trim(),
-        cantidad_minima: numero, ciudad_entrega: ciudad.trim(), fotos_producto: fotos,
+        ...cantidadParaEnviar(cantidad), ciudad_entrega: ciudad.trim(), fotos_producto: fotos,
         link_referencia: enlace.trim(), no_puede_cambiar: noPuedeCambiar.trim(),
         tiene_proveedor: proveedor === "si", cotizacion_proveedor_archivo_id: proveedor === "si" ? archivoProveedor : undefined,
         lugar_recepcion: lugar, medidas: medidas.trim(), color: color.trim(), fecha_requerida: fecha || null,
@@ -64,7 +66,8 @@ export function ReenviarSolicitud({ quote, onRefresh }: { quote: Quote; onRefres
     <p className="text-sm whitespace-pre-wrap">{quote.motivoRechazo}</p>
     <Input label="Producto" value={nombre} onChange={(e) => setNombre(e.target.value)} />
     <Textarea label="Descripción" value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={3} />
-    <Input label={`Cantidad (${quote.unit || "unidades"})`} value={cantidad} onChange={(e) => setCantidad(e.target.value)} />
+    {/* La unidad no cambia al reenviar: es la de la solicitud. */}
+    <CampoCantidad valores={cantidad} onCambio={(c) => setCantidad((v) => ({ ...v, ...c, unit: v.unit }))} />
     <Input label="Ciudad de recepción" value={ciudad} onChange={(e) => setCiudad(e.target.value)} />
     <Select label="¿Dónde lo recibes?" value={lugar} onChange={(e) => setLugar(e.target.value)}>
       <option value="">Seleccionar</option>

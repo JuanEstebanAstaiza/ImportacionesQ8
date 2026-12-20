@@ -12,7 +12,7 @@ import { Button, Card } from "@shared/ui/design-system";
 import { businessService, type BackendPropuesta } from "@/services/business.service";
 
 import { safeHttpUrl } from "@/utils/safe-url";
-import { cantidadConUnidad } from "@/utils/formatos";
+import { textoCantidadPedida } from "@/utils/formatos";
 import { formatFechaColombia } from "@/utils/format";
 import { abrirArchivoEnPestana } from "@/utils/abrir-archivo";
 
@@ -34,18 +34,31 @@ import { textoResumenComprador } from "@apps/importaciones/features/importador/r
 import { AclaracionesSolicitud } from "@apps/importaciones/features/propuestas/AclaracionesSolicitud";
 import { usePuede } from "@shared/permisos/permisos";
 import { useConfirmarPropuesta } from "@apps/importaciones/features/propuestas/useConfirmarPropuesta";
+import { escalonPara, escalonesDe, leerPropuesta, pesos, textoEmpaque } from "@apps/importaciones/features/propuestas/calculo";
 
-export function AdvisorQuoteDetailModal({quote,open,onClose,proposal,onConfirmProposal,onProposalDeclined}:{quote:Quote|null;open:boolean;onClose:()=>void;proposal?:BackendPropuesta;onConfirmProposal?:(propuestaId:string,cuentaId?:string)=>Promise<void>;onProposalDeclined?:()=>Promise<void>}) {
+export function AdvisorQuoteDetailModal({quote,open,onClose,proposal,onConfirmProposal,onProposalDeclined,onActualizarPrecio}:{quote:Quote|null;open:boolean;onClose:()=>void;proposal?:BackendPropuesta;onConfirmProposal?:(propuestaId:string,cuentaId?:string)=>Promise<void>;onProposalDeclined?:()=>Promise<void>;
+  /** Abre la propuesta para cambiar el precio (la elección se retira y el comprador vuelve a elegir). */
+  onActualizarPrecio?:()=>void}) {
   const puede = usePuede();
   const { ventana: ventanaConfirmacion, confirmando, confirmar } = useConfirmarPropuesta(onConfirmProposal);
   const [confirmationError, setConfirmationError] = useState("");
   const [decliningProposal, setDecliningProposal] = useState(false);
-  const [showDecline, setShowDecline] = useState(false);
+  const [showDecline, setShowDecline] = useState<false | "propuesta" | "cantidad">(false);
   const [declineReason, setDeclineReason] = useState("");
   useEffect(() => { setShowDecline(false); setDeclineReason(""); setConfirmationError(""); }, [open, quote?.id]);
   if (!quote) {
     return null;
   }
+  // El comprador eligió otra cantidad: se confirma esa, con el precio del escalón que le toca.
+  const datosPropuesta = leerPropuesta(proposal?.condiciones_adicionales);
+  const pedida = datosPropuesta?.cantidad_del_comprador ? (() => {
+    const f = datosPropuesta.formulario;
+    const escalon = escalonPara(escalonesDe(f), datosPropuesta.cantidad_del_comprador!);
+    return {
+      cantidad: datosPropuesta.cantidad_del_comprador!, escalon: escalon?.cantidad ?? f.cantidad,
+      unitario: datosPropuesta.totales.unitario_cop, total: datosPropuesta.totales.total_cop, empaque: datosPropuesta.empaque ?? null,
+    };
+  })() : null;
 
   // Mismos campos, en el mismo orden, que el formulario que llena el
   // comprador (y que su propio detalle). Antes este modal mostraba una «ficha
@@ -123,7 +136,7 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,proposal,onConfirmPr
           <h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><Receipt className="w-4 h-4 text-primary dark:text-accent"/>Información comercial</h3>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3">
             {dato("Propósito", proposito)}
-            {dato("Cantidad", cantidadConUnidad(quote.minQuantity, quote.unit))}
+            {dato("Cantidad", textoCantidadPedida(quote))}
             {dato("Ciudad de recepción", quote.deliveryCity)}
             {dato("Dónde lo recibe", quote.receivePlace)}
             {quote.neededBy && dato("Lo necesita para", quote.neededBy)}
@@ -167,7 +180,19 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,proposal,onConfirmPr
             <div className="flex items-start gap-3">
               <CheckCircle2 className="w-5 h-5 text-amber-700 dark:text-accent flex-shrink-0 mt-0.5" />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-amber-900 dark:!text-accent">El comprador eligió tu propuesta</p>
+                <p className="text-sm font-semibold text-amber-900 dark:!text-accent">
+                  {pedida ? `El comprador pidió ${pedida.cantidad.toLocaleString("es-CO")} unidades` : "El comprador eligió tu propuesta"}
+                </p>
+                {pedida && (
+                  <div className="mt-2 rounded-lg border border-amber-200 bg-white/70 p-2.5 text-sm text-foreground dark:border-accent/30 dark:bg-transparent">
+                    <p className="text-xs text-muted-foreground">Precio del escalón de {pedida.escalon.toLocaleString("es-CO")} u</p>
+                    <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                      <span>{pesos(pedida.unitario)} c/u</span>
+                      {pedida.empaque && <span>{textoEmpaque(pedida.empaque)}</span>}
+                      <span className="font-semibold">Total {pesos(pedida.total)}</span>
+                    </p>
+                  </div>
+                )}
                 <p className="text-xs text-amber-800 dark:!text-accent mt-0.5">Al confirmar se crea la operación y se abre la Conexión con el comprador.</p>
                 {proposal.confirmar_hasta && <p className="text-xs text-amber-800 dark:!text-accent mt-0.5">Confirma hasta el {formatFechaColombia(proposal.confirmar_hasta)} (hora de Colombia).</p>}
                 <p className="text-xs text-amber-800 dark:!text-accent mt-0.5">Tres elecciones sin confirmar en 12 meses suspenden tu participación en la rotación por 30 días.</p>
@@ -181,19 +206,22 @@ export function AdvisorQuoteDetailModal({quote,open,onClose,proposal,onConfirmPr
                     onClick={() => { setConfirmationError(""); void confirmar(proposal.id); }}
                     className="dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/90"
                   >
-                    Confirmar y crear operación
+                    {pedida ? `Confirmar ${pedida.cantidad.toLocaleString("es-CO")} u` : "Confirmar y crear operación"}
                   </Button>
-                  {onProposalDeclined && <Button variant="secondary" size="sm" onClick={()=>setShowDecline(true)}>No puedo cumplirla</Button>}
+                  {pedida && onActualizarPrecio && puede("propuestas") && <Button variant="secondary" size="sm" onClick={onActualizarPrecio}>Actualizar precio</Button>}
+                  {pedida && onProposalDeclined && <Button variant="secondary" size="sm" onClick={()=>setShowDecline("cantidad")}>No puedo con esa cantidad</Button>}
+                  {onProposalDeclined && <Button variant="secondary" size="sm" onClick={()=>setShowDecline("propuesta")}>No puedo cumplirla</Button>}
                 </div>}
+                {pedida && <p className="text-xs text-amber-800 dark:!text-accent mt-2">Si cambias el precio, el comprador lo ve marcado y vuelve a aceptar. «No puedo con esa cantidad» le deja elegir otra.</p>}
                 {showDecline && onProposalDeclined && (
                   <div className="mt-3 space-y-2">
-                    <label className="block text-xs font-medium" htmlFor="motivo-no-confirmar">¿Por qué no puedes cumplirla?</label>
+                    <label className="block text-xs font-medium" htmlFor="motivo-no-confirmar">{showDecline === "cantidad" ? "¿Por qué no puedes con esa cantidad?" : "¿Por qué no puedes cumplirla?"}</label>
                     <textarea id="motivo-no-confirmar" value={declineReason} onChange={e=>setDeclineReason(e.target.value)} maxLength={1000} className="w-full rounded border border-border bg-background p-2 text-sm" />
                     <p className="text-xs text-muted-foreground">No incluyas teléfonos, correos, enlaces ni redes sociales.</p>
                     <Button variant="secondary" size="sm" loading={decliningProposal} disabled={!declineReason.trim()} onClick={()=>{
                       setConfirmationError("");
                       setDecliningProposal(true);
-                      void businessService.declineSelectedProposal(proposal.id, declineReason.trim())
+                      void businessService.declineSelectedProposal(proposal.id, declineReason.trim(), showDecline === "cantidad")
                         .then(onProposalDeclined)
                         .then(onClose)
                         .catch(error=>setConfirmationError(error instanceof Error ? error.message : "No se pudo registrar el motivo."))

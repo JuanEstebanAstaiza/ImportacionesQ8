@@ -102,9 +102,27 @@ export const ANTICIPO_MAXIMO_PCT = 50;
 
 export interface EspecificacionProducto { nombre: string; valor: string; }
 
+/**
+ * Un escalón de cantidad (cotizar por presupuesto): la cantidad y su precio por
+ * unidad sin IVA. El primero lleva las cinco líneas; las de los demás las reparte
+ * el servidor en la misma proporción.
+ */
+export interface EscalonPropuesta {
+  cantidad: number;
+  precio_unidad?: number | null;
+  lineas?: LineasPrecio | null;
+}
+
+export const ESCALONES_MAXIMOS = 3;
+/** Más del doble del último escalón ya no sale de la tabla: se pide el precio. */
+export const FACTOR_ULTIMO_ESCALON = 2;
+
 /** Lo que manda el formulario. Los totales, la TRM y las fechas los pone el servidor. */
 export interface FormularioPropuesta extends CamposEmpaque {
+  /** La cantidad que se muestra; con escalones, la de uno de ellos (o la que eligió el comprador). */
   cantidad: number;
+  /** Vacío: un solo precio. Con escalones, el primero es el de `lineas`. */
+  escalones?: EscalonPropuesta[];
   iva_pct: IvaPct;
   lineas: LineasPrecio;
   incluye: ConceptoIncluido[];
@@ -167,6 +185,8 @@ export interface DatosPropuesta {
   condiciones: CondicionesPropuesta;
   vigencia_hasta: string;
   variacion_maxima_pct: number;
+  /** La cantidad que eligió el comprador, si la cambió (la importadora la confirma). */
+  cantidad_del_comprador?: number | null;
 }
 
 export const FORMAS_PAGO: Record<string, string> = {
@@ -316,6 +336,66 @@ export function calcular(f: Pick<FormularioPropuesta, "lineas" | "incluye" | "iv
     iva_unitario_cop: ivaUnidad,
     unitario_cop: base + ivaUnidad,
   };
+}
+
+// ── Escalones de cantidad ─────────────────────────────────────────────────────
+
+const sumaLineas = (l: LineasPrecio) => LINEAS_PRECIO.reduce((s, { clave }) => s + (l[clave] ?? 0), 0);
+
+/** Las líneas del primer escalón llevadas a otro precio. Igual que `_escalar` del backend. */
+export function escalarLineas(base: LineasPrecio, precio: number): LineasPrecio {
+  const total = sumaLineas(base);
+  const otras = Object.fromEntries(LINEAS_PRECIO.filter(({ clave }) => clave !== "producto")
+    .map(({ clave }) => [clave, total ? Math.floor(((base[clave] ?? 0) * precio) / total) : 0])) as Record<LineaPrecio, number>;
+  const resto = Object.values(otras).reduce((s, v) => s + v, 0);
+  return { ...otras, producto: precio - resto } as LineasPrecio;
+}
+
+export interface EscalonLeido { cantidad: number; precio_unidad: number; lineas: LineasPrecio }
+
+/** Los escalones de una propuesta; sin escalones, uno solo con la cantidad cotizada. */
+export function escalonesDe(f: Pick<FormularioPropuestaLeido, "cantidad" | "lineas" | "escalones">): EscalonLeido[] {
+  const base = f.escalones?.[0]?.lineas ?? f.lineas;
+  if (!base) return [];
+  if (!f.escalones?.length) return [{ cantidad: f.cantidad, precio_unidad: sumaLineas(base), lineas: base }];
+  return [...f.escalones].sort((a, b) => a.cantidad - b.cantidad).map((e, i) => {
+    const precio = i === 0 ? sumaLineas(base) : e.precio_unidad ?? 0;
+    return { cantidad: e.cantidad, precio_unidad: precio, lineas: i === 0 ? base : e.lineas ?? escalarLineas(base, precio) };
+  });
+}
+
+/** El escalón que le toca a una cantidad: el más alto que alcanza. */
+export function escalonPara<T extends { cantidad: number }>(escalones: T[], cantidad: number): T | null {
+  return [...escalones].reverse().find((e) => e.cantidad <= cantidad) ?? null;
+}
+
+/** De cuánto a cuánto puede pedir el comprador sin preguntar. Igual que `rango_de_cantidad`. */
+export function rangoDeCantidad(f: FormularioPropuestaLeido): { desde: number; hasta: number } | null {
+  const escalones = escalonesDe(f);
+  if (!escalones.length) return null;
+  const minimo = f.pide_minimo && f.cantidad_minima ? f.cantidad_minima : 0;
+  return { desde: Math.max(escalones[0].cantidad, minimo), hasta: escalones[escalones.length - 1].cantidad * FACTOR_ULTIMO_ESCALON };
+}
+
+/** La propuesta con otra cantidad, como la recalcula el servidor (`con_cantidad`). */
+export function conCantidad(d: DatosPropuesta, cantidad: number): DatosPropuesta {
+  const f = d.formulario;
+  const escalon = escalonPara(escalonesDe(f), cantidad);
+  if (!escalon || !f.incluye) return d;
+  const formulario = { ...f, cantidad, lineas: escalon.lineas };
+  return {
+    ...d,
+    formulario,
+    totales: calcular({ lineas: escalon.lineas, incluye: f.incluye, iva_pct: f.iva_pct, cantidad }),
+    empaque: calcularEmpaque(formulario),
+  };
+}
+
+/** El escalón que se le muestra primero a quien cotiza por presupuesto: el más
+ *  grande que cabe en el tope; si ninguno cabe, el más pequeño. */
+export function escalonParaPresupuesto<T extends { total: number }>(escalones: T[], hasta: number): T | null {
+  const caben = escalones.filter((e) => e.total <= hasta);
+  return caben.length ? caben[caben.length - 1] : escalones[0] ?? null;
 }
 
 /** «45 días», o «40 a 50 días» en las propuestas anteriores. */

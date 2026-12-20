@@ -1,7 +1,8 @@
+import json
 import logging
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, object_session
 from sqlalchemy import func, or_, and_
 from sqlalchemy.exc import IntegrityError
@@ -10,13 +11,13 @@ from uuid import UUID
 
 import config
 from schemas.cotizacion import (
-    MENSAJE_SIN_REFERENCIA, CotizacionCreate, CotizacionResponse, PropuestaCreate, PropuestaResponse,
+    MENSAJE_SIN_REFERENCIA, validar_cantidad, CotizacionCreate, CotizacionResponse, PropuestaCreate, PropuestaResponse,
     PropuestaAceptadaRequest, PreaceptarPropuestaRequest, ImportadorPendienteResponse, MatchingStatusResponse,
     RechazoCotizacionRequest,
     NoConfirmarPropuestaRequest,
     TextoPreguntaPropuesta, PreguntaPropuestaResponse, TextoAclaracionCotizacion,
     AclaracionCotizacionResponse, RevisionCotizacionRequest, ReenvioCotizacionRequest,
-    PendienteVencimientoResponse, PropuestaVersionResponse, CierreSinEleccionRequest,
+    PendienteVencimientoResponse, PropuestaVersionResponse, CierreSinEleccionRequest, PedirActualizacionRequest,
 )
 from schemas.credito import SolicitarRecreacionRequest, SolicitudRecreacionResponse
 from models.cotizacion import Cotizacion, EstadoCotizacion
@@ -1097,6 +1098,9 @@ async def crear_cotizacion(
         modalidad_importacion=cotizacion_data.modalidad_importacion,
         cantidad_minima=cotizacion_data.cantidad_minima,
         unidad_cantidad=cotizacion_data.unidad_cantidad,
+        modo_cantidad=cotizacion_data.modo_cantidad,
+        presupuesto_min_cop=cotizacion_data.presupuesto_min_cop,
+        presupuesto_max_cop=cotizacion_data.presupuesto_max_cop,
         precio_objetivo_usd=cotizacion_data.precio_objetivo_usd,
         moneda_precio_objetivo=(cotizacion_data.precio_objetivo_moneda or "USD").upper(),
         incoterm=(cotizacion_data.incoterm or "DDP").upper(),
@@ -1359,8 +1363,12 @@ def reenviar_cotizacion(
         raise HTTPException(status_code=404, detail="Solicitud no encontrada")
     if cotizacion.estado != EstadoCotizacion.devuelta.value:
         raise HTTPException(status_code=409, detail="Solo puedes reenviar una solicitud devuelta.")
-    if cotizacion.unidad_cantidad == "unidades" and not datos.cantidad_minima.is_integer():
-        raise HTTPException(status_code=422, detail="La cantidad en unidades debe ser un número entero.")
+    try:
+        cantidad, desde, hasta = validar_cantidad(
+            datos.modo_cantidad, datos.cantidad_minima, cotizacion.unidad_cantidad,
+            datos.presupuesto_min_cop, datos.presupuesto_max_cop)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
     _validar_adjunto_proveedor(db, datos.cotizacion_proveedor_archivo_id, cotizacion.solicitante_id)
     lugar_recepcion = _validar_lugar_recepcion(db, datos.lugar_recepcion)
     if lugar_recepcion:
@@ -1375,7 +1383,9 @@ def reenviar_cotizacion(
         raise HTTPException(status_code=422, detail=MENSAJE_SIN_REFERENCIA)
     cotizacion.nombre_producto = datos.nombre_producto
     cotizacion.descripcion_cliente = datos.descripcion_cliente
-    cotizacion.cantidad_minima = datos.cantidad_minima
+    cotizacion.cantidad_minima = cantidad
+    cotizacion.modo_cantidad = datos.modo_cantidad
+    cotizacion.presupuesto_min_cop, cotizacion.presupuesto_max_cop = desde, hasta
     cotizacion.fotos_producto = datos.fotos_producto or None
     cotizacion.foto_producto = datos.fotos_producto[0] if datos.fotos_producto else None
     cotizacion.campos_personalizados_valores = _con_ciudad_entrega(cotizacion.campos_personalizados_valores, datos.ciudad_entrega)
@@ -1919,8 +1929,10 @@ async def editar_propuesta(
     if propuesta_db.estado not in (EstadoPropuesta.borrador.value, EstadoPropuesta.pendiente.value):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Solo se puede editar una propuesta en borrador o pendiente")
 
-    if propuesta_db.preaceptada_por_solicitante:
-        raise HTTPException(status_code=409, detail="No puedes editar una propuesta elegida mientras espera confirmación.")
+    # Elegida y esperando confirmación, la empresa puede actualizar el precio (por
+    # ejemplo, para la cantidad que pidió el comprador): la elección se retira y el
+    # comprador ve la versión nueva marcada y vuelve a elegirla.
+    era_elegida = bool(propuesta_db.preaceptada_por_solicitante)
 
     campos = _campos_propuesta(
         db, propuesta, propuesta_db.importador_id,
@@ -1928,18 +1940,7 @@ async def editar_propuesta(
     )
     version_anterior = None
     if propuesta_db.estado == EstadoPropuesta.pendiente.value:
-        version_anterior = {
-            "version": (propuesta_db.revisiones or 0) + 1,
-            "precio_ofrecido_usd": propuesta_db.precio_ofrecido_usd,
-            "tiempo_estimado_entrega": propuesta_db.tiempo_estimado_entrega,
-            "incoterm": propuesta_db.incoterm,
-            "condiciones_adicionales": propuesta_db.condiciones_adicionales,
-            "cantidad": propuesta_db.cantidad,
-            "moq_unit": propuesta_db.moq_unit,
-            "creado_por_usuario_id": propuesta_db.creado_por_usuario_id,
-            "fecha_envio": propuesta_db.fecha_envio.isoformat() if propuesta_db.fecha_envio else None,
-            "fecha_modificacion": propuesta_db.fecha_modificacion.isoformat() if propuesta_db.fecha_modificacion else None,
-        }
+        version_anterior = _version_anterior(propuesta_db)
     propuesta_db.precio_ofrecido_usd = campos["precio_ofrecido_usd"]
     propuesta_db.tiempo_estimado_entrega = campos["tiempo_estimado_entrega"]
     propuesta_db.incoterm = campos["incoterm"]
@@ -1974,8 +1975,16 @@ async def editar_propuesta(
             )
             if propuesta_db.actualizacion_pedida_en:
                 propuesta_db.actualizacion_pedida_en = None
+                propuesta_db.cantidad_pedida = None
                 _notificar_propuesta_enviada(
                     db, cotizacion=cotizacion, propuesta=propuesta_db, titulo="Actualizaron la propuesta que pediste",
+                )
+            elif era_elegida:
+                cotizacion.motivo_eleccion = None
+                cotizacion.motivo_eleccion_detalle = None
+                _notificar_propuesta_enviada(
+                    db, cotizacion=cotizacion, propuesta=propuesta_db,
+                    titulo="Actualizaron el precio de la propuesta que elegiste",
                 )
 
     db.commit()
@@ -1984,14 +1993,75 @@ async def editar_propuesta(
     return propuesta_db
 
 
+def _version_anterior(propuesta: Propuesta) -> dict:
+    """La versión que se reemplaza, como la guarda el evento `propuesta_editada`."""
+    return {
+        "version": (propuesta.revisiones or 0) + 1,
+        "precio_ofrecido_usd": propuesta.precio_ofrecido_usd,
+        "tiempo_estimado_entrega": propuesta.tiempo_estimado_entrega,
+        "incoterm": propuesta.incoterm,
+        "condiciones_adicionales": propuesta.condiciones_adicionales,
+        "cantidad": propuesta.cantidad,
+        "moq_unit": propuesta.moq_unit,
+        "creado_por_usuario_id": propuesta.creado_por_usuario_id,
+        "fecha_envio": propuesta.fecha_envio.isoformat() if propuesta.fecha_envio else None,
+        "fecha_modificacion": propuesta.fecha_modificacion.isoformat() if propuesta.fecha_modificacion else None,
+    }
+
+
+def _cantidades(cantidad: float) -> str:
+    return f"{cantidad:,.0f}".replace(",", ".") if float(cantidad).is_integer() else f"{cantidad:g}"
+
+
+def _cambiar_cantidad(db: Session, propuesta: Propuesta, cotizacion: Cotizacion, cantidad: float,
+                      usuario: dict) -> None:
+    """El comprador elige otra cantidad: la propuesta pasa a una versión nueva con el
+    precio del escalón que le toca. Lo de la operación (anticipo, comisión, etapas,
+    empaque) sale de esa versión."""
+    from services import formulario_propuesta as fp
+    from services.eventos import TiposEvento, evento_propuesta
+
+    datos = fp.leer(propuesta.condiciones_adicionales)
+    if not datos or not (datos.get("formulario") or {}).get("lineas"):
+        raise HTTPException(status_code=409, detail="Esta propuesta no permite cambiar la cantidad.")
+    if not float(cantidad).is_integer():
+        raise HTTPException(status_code=422, detail="La cantidad en unidades debe ser un número entero.")
+    if cantidad == datos["formulario"].get("cantidad"):
+        return
+    desde, hasta = fp.rango_de_cantidad(datos["formulario"])
+    if not desde <= cantidad <= hasta:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Esta propuesta va de {_cantidades(desde)} a {_cantidades(hasta)} unidades. Pide el precio para {_cantidades(cantidad)}.",
+        )
+    anterior = _version_anterior(propuesta)
+    nuevos = fp.con_cantidad(datos, cantidad)
+    nuevos["cantidad_del_comprador"] = cantidad
+    propuesta.condiciones_adicionales = json.dumps(nuevos, ensure_ascii=False)
+    propuesta.cantidad = cantidad
+    if nuevos["totales"].get("total_usd"):
+        propuesta.precio_ofrecido_usd = nuevos["totales"]["total_usd"]
+    propuesta.revisiones = (propuesta.revisiones or 0) + 1
+    propuesta.fecha_modificacion = datetime.utcnow()
+    propuesta.cantidad_pedida = None
+    evento_propuesta(
+        db, TiposEvento.PROPUESTA_EDITADA, propuesta, cotizacion, usuario=usuario,
+        estado_nuevo=EstadoPropuesta.pendiente.value,
+        datos={"version_anterior": anterior, "por": "comprador",
+               "cantidad": {"antes": anterior["cantidad"], "ahora": cantidad}},
+    )
+
+
 @propuestas_router.post("/{propuesta_id}/pedir-actualizacion", response_model=dict)
 def pedir_actualizacion_propuesta(
     propuesta_id: str,
+    datos: Optional[PedirActualizacionRequest] = Body(None),
     current_user: dict = Depends(require_rol("solicitante")),
     db: Session = Depends(get_db),
 ):
-    """El comprador pide un precio nuevo de una propuesta vencida. Repetirlo no avisa dos veces."""
-    from services.formulario_propuesta import vencio_el
+    """El comprador pide un precio nuevo de una propuesta vencida, o el precio para una
+    cantidad fuera de sus escalones. Repetirlo no avisa dos veces."""
+    from services.formulario_propuesta import leer, rango_de_cantidad, vencio_el
 
     propuesta = db.query(Propuesta).filter(Propuesta.id == propuesta_id).with_for_update().first()
     cotizacion = propuesta.cotizacion if propuesta else None
@@ -2001,6 +2071,30 @@ def pedir_actualizacion_propuesta(
     if (propuesta.estado != EstadoPropuesta.pendiente.value or propuesta.preaceptada_por_solicitante
             or cotizacion.estado != EstadoCotizacion.propuestas_recibidas.value):
         raise HTTPException(status_code=409, detail="Esta propuesta ya no se puede actualizar.")
+    cantidad = datos.cantidad if datos else None
+    if cantidad is not None:
+        formulario = (leer(propuesta.condiciones_adicionales) or {}).get("formulario") or {}
+        if not formulario.get("lineas"):
+            raise HTTPException(status_code=409, detail="Esta propuesta no permite cambiar la cantidad.")
+        if not float(cantidad).is_integer():
+            raise HTTPException(status_code=422, detail="La cantidad en unidades debe ser un número entero.")
+        desde, hasta = rango_de_cantidad(formulario)
+        if desde <= cantidad <= hasta and vencio_el(propuesta.condiciones_adicionales) is None:
+            raise HTTPException(status_code=409, detail="Esa cantidad ya tiene precio en la propuesta: puedes elegirla.")
+        if propuesta.cantidad_pedida != cantidad:
+            propuesta.cantidad_pedida = cantidad
+            propuesta.actualizacion_pedida_en = datetime.utcnow()
+            _notificar_empresa(
+                db, importador_id=propuesta.importador_id, tipo="propuesta",
+                titulo=f"Te piden precio para {_cantidades(cantidad)} unidades",
+                mensaje=(f"El comprador de {cotizacion.nombre_producto} quiere {_cantidades(cantidad)} unidades, "
+                         "fuera de los escalones de tu propuesta. Actualiza la misma propuesta con ese precio."),
+                data={"cotizacion_id": str(cotizacion.id), "propuesta_id": str(propuesta.id), "cantidad": cantidad},
+                enlace_relativo="/cotizaciones",
+            )
+        db.commit()
+        return {"success": True, "actualizacion_pedida_en": propuesta.actualizacion_pedida_en,
+                "cantidad_pedida": propuesta.cantidad_pedida}
     if vencio_el(propuesta.condiciones_adicionales) is None:
         raise HTTPException(status_code=409, detail="Esta propuesta sigue vigente: puedes elegirla.")
     if propuesta.actualizacion_pedida_en is None:
@@ -2014,7 +2108,8 @@ def pedir_actualizacion_propuesta(
             enlace_relativo="/cotizaciones",
         )
     db.commit()
-    return {"success": True, "actualizacion_pedida_en": propuesta.actualizacion_pedida_en}
+    return {"success": True, "actualizacion_pedida_en": propuesta.actualizacion_pedida_en,
+            "cantidad_pedida": propuesta.cantidad_pedida}
 
 
 @propuestas_router.get("/{propuesta_id}/versiones", response_model=List[PropuestaVersionResponse])
@@ -2460,6 +2555,9 @@ async def no_confirmar_propuesta(
         db.commit()
         raise HTTPException(status_code=409, detail="El plazo para confirmar esta elección venció.")
 
+    if solicitud.solo_cantidad:
+        return _no_puedo_con_la_cantidad(db, propuesta, cotizacion, solicitud.motivo, current_user)
+
     propuesta.preaceptada_por_solicitante = False
     propuesta.preaceptada_por_empresa = False
     propuesta.estado = EstadoPropuesta.rechazada.value
@@ -2492,6 +2590,43 @@ async def no_confirmar_propuesta(
     respuesta.condiciones_adicionales = proyectar_condiciones_adicionales(
         propuesta.condiciones_adicionales, current_user.get("rol")
     )
+    return respuesta
+
+
+def _no_puedo_con_la_cantidad(db: Session, propuesta: Propuesta, cotizacion: Cotizacion, motivo: str,
+                              usuario: dict) -> PropuestaResponse:
+    """La importadora no puede con la cantidad elegida: la elección se retira y la
+    propuesta sigue en pie para que el comprador elija otra cantidad. No cuenta
+    como incumplimiento."""
+    from services.eventos import registrar_evento
+    from services.notificacion_service import notificar
+
+    cantidad = propuesta.cantidad
+    propuesta.preaceptada_por_solicitante = False
+    propuesta.preaceptada_por_empresa = False
+    propuesta.elegida_en = None
+    propuesta.confirmar_hasta = None
+    propuesta.version_elegida = None
+    cotizacion.motivo_eleccion = None
+    cotizacion.motivo_eleccion_detalle = None
+    registrar_evento(
+        db, "cantidad_no_confirmada", cotizacion_id=cotizacion.id, propuesta_id=propuesta.id,
+        importador_id=propuesta.importador_id, usuario=usuario, motivo_detalle=motivo,
+        datos={"cantidad": cantidad}, fecha=datetime.utcnow(),
+    )
+    notificar(
+        db, usuario_id=cotizacion.solicitante_id, tipo="propuesta",
+        titulo=f"La importadora no puede con {_cantidades(cantidad or 0)} unidades",
+        mensaje=f"Motivo: {motivo}. Elige otra cantidad en la misma propuesta u otra propuesta.",
+        data={"cotizacion_id": str(cotizacion.id), "propuesta_id": str(propuesta.id)},
+        enlace_relativo="/cotizaciones",
+    )
+    db.commit()
+    db.refresh(propuesta)
+    respuesta = PropuestaResponse.model_validate(propuesta)
+    respuesta.incoterm = incoterm_para(propuesta, usuario.get("rol"))
+    respuesta.condiciones_adicionales = proyectar_condiciones_adicionales(
+        propuesta.condiciones_adicionales, usuario.get("rol"))
     return respuesta
 
 
@@ -2628,6 +2763,14 @@ async def pre_aceptar_propuesta(
         )
 
     from services.eventos import TiposEvento, evento_propuesta
+
+    if solicitud.cantidad is not None:
+        if lado != "solicitante" or not solicitud.aceptar:
+            raise HTTPException(status_code=400, detail="La cantidad solo la elige el comprador al elegir la propuesta.")
+        if propuesta.preaceptada_por_solicitante and solicitud.cantidad != propuesta.cantidad:
+            raise HTTPException(status_code=409, detail="Retira tu elección para cambiar la cantidad.")
+        if not propuesta.preaceptada_por_solicitante:
+            _cambiar_cantidad(db, propuesta, cotizacion, solicitud.cantidad, current_user)
 
     if lado == "solicitante":
         era_elegida = propuesta.preaceptada_por_solicitante

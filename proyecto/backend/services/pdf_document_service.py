@@ -161,7 +161,8 @@ def generate_order_documents(
         f"Cotizacion ID: {cotizacion.id}",
         f"Producto: {cotizacion.nombre_producto}",
         f"Pais importacion: {cotizacion.pais_importacion}",
-        f"Cantidad minima: {cotizacion.cantidad_minima:g} {getattr(cotizacion, 'unidad_cantidad', None) or 'unidades'}",
+        (f"Cantidad: {cotizacion.cantidad_minima:g} {getattr(cotizacion, 'unidad_cantidad', None) or 'unidades'}"
+         if cotizacion.cantidad_minima is not None else "Cantidad: por definir (cotiza por presupuesto)"),
         f"Precio objetivo USD: {cotizacion.precio_objetivo_usd}",
     ]
     prop_lines = [

@@ -8,6 +8,11 @@ import { CondicionesEmpresa } from "@apps/importaciones/features/propuestas/Cond
 import {
   ANTICIPO_MAXIMO_PCT,
   CONCEPTOS_INCLUIDOS,
+  ESCALONES_MAXIMOS,
+  FACTOR_ULTIMO_ESCALON,
+  calcular,
+  escalarLineas,
+  escalonParaPresupuesto,
   CONDICIONES_POR_DEFECTO,
   VARIACION_MAXIMA_PCT,
   fechaCorta,
@@ -35,6 +40,9 @@ import { GuiaPropuesta } from "./GuiaPropuesta";
 import { DesglosePrecio, PrecioEnBodega, QueIncluye } from "./PrecioBodega";
 import type { ReferenciaSolicitud } from "./ProductoOfrecido";
 import { SeccionEmpaque, empaqueInicial, leerEmpaque } from "./SeccionEmpaque";
+import {
+  SeccionEscalones, errorEscalones, escalonesIniciales, escalonesParaEnviar, filasDeEscalones, type Presupuesto,
+} from "./SeccionEscalones";
 import { SeccionPrecio, leerLineas, lineasIniciales } from "./SeccionPrecio";
 import { SeccionProducto, especificacionesLlenas, faltaDelProducto, productoInicial } from "./SeccionProducto";
 
@@ -55,6 +63,10 @@ export interface CotizacionDePropuesta {
   cliente?: string;
   ciudad?: string | null;
   referencia: ReferenciaSolicitud;
+  /** Si el comprador cotiza por presupuesto: el rango, en pesos con IVA. */
+  presupuesto?: Presupuesto | null;
+  /** Cantidad para la que el comprador pidió precio, fuera de los escalones. */
+  cantidadPedida?: number | null;
 }
 
 type Props = {
@@ -88,8 +100,11 @@ export function FormularioPropuesta({
 
   // Campos como texto: se escriben a la colombiana («7.200», «60,5»).
   const [producto, setProducto] = useState(() => productoInicial(previa));
-  const [cantidad, setCantidad] = useState(() => numeroEnCampo(previa?.cantidad ?? (cotizacion.cantidad > 0 ? cotizacion.cantidad : null)));
-  const [lineas, setLineas] = useState(() => lineasIniciales(previa?.lineas));
+  // Con escalones, la cantidad y las líneas de arriba son las del primero.
+  const primero = previa?.escalones?.length ? [...previa.escalones].sort((a, b) => a.cantidad - b.cantidad)[0] : null;
+  const [cantidad, setCantidad] = useState(() => numeroEnCampo(primero?.cantidad ?? previa?.cantidad ?? (cotizacion.cantidad > 0 ? cotizacion.cantidad : null)));
+  const [lineas, setLineas] = useState(() => lineasIniciales(primero?.lineas ?? previa?.lineas));
+  const [extras, setExtras] = useState(() => escalonesIniciales(previa));
   const [incluye, setIncluye] = useState<ConceptoIncluido[]>(previa?.incluye ?? TODO_INCLUIDO);
   const [iva, setIva] = useState<IvaPct>(previa?.iva_pct ?? 19);
   const [destino, setDestino] = useState(previa?.ciudad_destino ?? cotizacion.ciudad ?? "");
@@ -158,10 +173,39 @@ export function FormularioPropuesta({
   const { campos: camposEmpaque, falta: faltaEmpaque } = leerEmpaque(empaque);
   const malEtapas = etapas ? errorEtapas(etapas, nAnticipo) : null;
 
+  // Escalones: el primero es la cantidad y las líneas de arriba.
+  const base = { cantidad: nCantidad > 0 ? nCantidad : 0, lineas: leidas };
+  const malEscalones = extras.length ? errorEscalones(base.cantidad, extras) : null;
+  const filas = filasDeEscalones(base, extras, incluye, iva, camposEmpaque, cotizacion.presupuesto ?? null);
+  const pedida = cotizacion.cantidadPedida ?? null;
+  const ultima = Math.max(...filas.map((f) => f.cantidad));
+  // La que ve primero el comprador: la que pidió, la que cabe en su presupuesto o la primera.
+  const mostrada = malEscalones || !extras.length ? base.cantidad
+    : pedida && pedida >= base.cantidad && pedida <= ultima * FACTOR_ULTIMO_ESCALON ? pedida
+    : cotizacion.presupuesto ? escalonParaPresupuesto(filas.filter((f) => f.total > 0), cotizacion.presupuesto.hasta)?.cantidad ?? base.cantidad
+    : base.cantidad;
+  const filaMostrada = [...filas].reverse().find((f) => f.cantidad <= mostrada);
+  const lineasMostradas = filaMostrada && filaMostrada !== filas[0] && filaMostrada.precio > 0 ? escalarLineas(leidas, filaMostrada.precio) : leidas;
+
+  function cotizarLaPedida() {
+    if (!pedida) return;
+    if (pedida < base.cantidad) {
+      // Pasa a ser el primero; el que estaba sigue como escalón con su precio.
+      const anterior = { cantidad: numeroEnCampo(base.cantidad), precio: numeroEnCampo(filas[0].precio || null) };
+      setExtras([anterior, ...extras].slice(0, ESCALONES_MAXIMOS - 1));
+      setCantidad(numeroEnCampo(pedida));
+    } else if (filas.length < ESCALONES_MAXIMOS) {
+      setExtras([...extras, { cantidad: numeroEnCampo(pedida), precio: "" }]);
+    } else {
+      setExtras(extras.map((e, i) => (i === extras.length - 1 ? { cantidad: numeroEnCampo(pedida), precio: "" } : e)));
+    }
+  }
+
   const formulario: Formulario = {
-    cantidad: nCantidad > 0 ? nCantidad : 0,
+    cantidad: mostrada,
+    escalones: malEscalones ? [] : escalonesParaEnviar(base, extras),
     iva_pct: iva,
-    lineas: leidas,
+    lineas: lineasMostradas,
     incluye,
     anticipo_pct: nAnticipo,
     fotos: producto.fotos,
@@ -203,6 +247,7 @@ export function FormularioPropuesta({
     permisos === null && "Indica si el producto necesita registros o permisos.",
     permisos === "si" && permisoCual.trim().length < 2 && "Escribe cuál permiso necesita.",
     malEtapas,
+    malEscalones,
   ].filter((x): x is string => Boolean(x));
   const falta = [
     ...Object.values(faltaDelProducto(producto)),
@@ -292,11 +337,15 @@ export function FormularioPropuesta({
 
         <SeccionPrecio
           cantidad={cantidad} onCantidad={setCantidad}
+          etiquetaCantidad={extras.length ? "Cantidad del primer escalón" : undefined}
           lineas={lineas} onLinea={(linea, valor) => setLineas((l) => ({ ...l, [linea]: valor }))}
           incluye={incluye} onIncluye={setIncluye} iva={iva} onIva={setIva}
-          totales={datos.totales} ciudadDestino={ciudadDestino}
+          totales={calcular({ lineas: leidas, incluye, iva_pct: iva, cantidad: base.cantidad || 1 })} ciudadDestino={ciudadDestino}
           bodega={bodega} onBodega={(cambio) => setBodega((b) => ({ ...b, ...cambio }))} revisar={revisar}
         />
+
+        <SeccionEscalones filas={filas} extras={extras} onExtras={setExtras} presupuesto={cotizacion.presupuesto ?? null}
+          cantidadPedida={pedida} onCantidadPedida={cotizarLaPedida} error={malEscalones} revisar={revisar} />
 
         <SeccionEmpaque
           valor={empaque}
