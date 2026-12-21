@@ -1,3 +1,4 @@
+import { EtiquetaPrueba } from "@/features/admin/CuentaPrueba";
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Loader2, MessagesSquare, Search } from "lucide-react";
@@ -131,7 +132,7 @@ export function OperacionesAdmin({ operacionId, onAbrir }: { operacionId?: strin
               <tbody>
                 {operaciones.map((op) => (
                   <tr key={op.id} className="border-b border-border/60 align-top hover:!bg-muted dark:hover:!bg-muted">
-                    <td className="py-3 pr-3"><p className="max-w-[220px] truncate font-medium text-foreground">{op.lote.nombre}</p></td>
+                    <td className="py-3 pr-3"><p className="max-w-[220px] truncate font-medium text-foreground">{op.lote.nombre}</p>{op.es_prueba ? <EtiquetaPrueba /> : null}</td>
                     <td className="py-3 pr-3"><Parte datos={op.vendedor} /></td>
                     <td className="py-3 pr-3"><Parte datos={op.comprador} /></td>
                     <td className="py-3 pr-3"><InsigniaEstadoOperacion estado={op.estado} /></td>

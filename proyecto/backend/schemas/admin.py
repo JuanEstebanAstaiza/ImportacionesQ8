@@ -15,8 +15,23 @@ class UsuarioAdminResponse(BaseModel):
     perfil_completo: bool
     fecha_creacion: datetime
     en_lista_espera: bool = False
+    # Por su propia marca o por la de su empresa.
+    cuenta_prueba: bool = False
 
     model_config = {"from_attributes": True}
+
+
+class CuentaPruebaUpdate(BaseModel):
+    es_prueba: bool
+
+
+class AlcanceCuentaPrueba(BaseModel):
+    """Cuánto deja de contar al marcar la cuenta (o vuelve a contar al quitarla)."""
+    solicitudes: int
+    propuestas: int
+    operaciones: int
+    lotes: int
+
 
 class UsuarioListaEsperaUpdate(BaseModel):
     """Solo se usa para dejar entrar a una cuenta antes de abrir el registro."""

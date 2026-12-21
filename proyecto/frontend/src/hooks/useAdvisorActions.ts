@@ -25,8 +25,8 @@ export function useAdvisorActions(options: AdvisorOptions) {
     await businessService.assignAdvisorToQuote(quoteId, advisorId);
     await Promise.all([reloadImporterQuotes(currentUserProfile?.importador_id ?? undefined), reloadChatData()]);
   }, [currentUserProfile, reloadChatData, reloadImporterQuotes]);
-  const handleConfirmProposalAsCompany = useCallback(async (proposalId: string) => {
-    await businessService.preAcceptProposal(proposalId, true);
+  const handleConfirmProposalAsCompany = useCallback(async (proposalId: string, cuentaId?: string) => {
+    await businessService.preAcceptProposal(proposalId, true, cuentaId ? { cuenta_id: cuentaId } : undefined);
     await Promise.all([reloadImporterQuotes(currentUserProfile?.importador_id ?? undefined), reloadImporterOrders(), reloadChatData()]);
   }, [currentUserProfile, reloadChatData, reloadImporterOrders, reloadImporterQuotes]);
   return { handleSaveCompanyProfile, handleTransferConversation, handleAssignAdvisorToQuote, handleConfirmProposalAsCompany };

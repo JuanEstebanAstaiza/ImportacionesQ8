@@ -1,8 +1,8 @@
 import {
   Award, BookOpen, Building2, ClipboardList, CreditCard, DatabaseBackup, Film,
-  FileText, FolderOpen, Flame, GitCompare, GraduationCap, Layers, LayoutGrid,
+  FileText, FolderOpen, Flame, GitCompare, GraduationCap, Landmark, Layers, LayoutGrid,
   LibraryBig, LifeBuoy, Mail, MessageSquare, Palette, ShoppingCart, Sparkles,
-  PenTool, SlidersHorizontal, ToggleRight, Trophy, Type, Users, WalletCards,
+  PenTool, SlidersHorizontal, ToggleRight, Trophy, Type, Users, Video, WalletCards,
 } from "lucide-react";
 import type { Screen } from "@/app/rutas";
 import type { NavItem } from "@/types/navigation";
@@ -26,13 +26,14 @@ export const NAV_IMPORTADORA: NavItem[] = [
 ];
 export const NAV_ADMIN: NavItem[] = [
   { icon: LayoutGrid, label: "Resumen", key: "admin-dashboard" }, { icon: Building2, label: "Empresas", key: "admin-empresas" },
+  { icon: Landmark, label: "Cuentas por verificar", key: "admin-cuentas-empresas" },
   { icon: WalletCards, label: "Comisiones", key: "admin-comisiones" },
   { icon: Film, label: "Presentaciones", key: "admin-presentaciones" }, { icon: GitCompare, label: "Asignación", key: "admin-asignacion" },
   { icon: ClipboardList, label: "Solicitudes por revisar", key: "admin-solicitudes" },
   { icon: Users, label: "Usuarios", key: "admin-usuarios" }, { icon: WalletCards, label: "Cotizantes", key: "admin-cotizantes" },
   { icon: Mail, label: "Correos", key: "admin-correos" }, { icon: LifeBuoy, label: "Soporte", key: "admin-soporte" },
   { icon: Award, label: "Certificaciones", key: "admin-certificaciones" }, { icon: DatabaseBackup, label: "Respaldos", key: "admin-respaldos" },
-  { icon: Layers, label: "Landing", key: "admin-landing" }, { icon: Flame, label: "Tendencias", key: "admin-tendencias" },
+  { icon: Layers, label: "Landing", key: "admin-landing" }, { icon: Video, label: "Videos", key: "admin-videos" }, { icon: Flame, label: "Tendencias", key: "admin-tendencias" },
   { icon: Sparkles, label: "Aprobación", key: "admin-tendencias-aprobacion" }, { icon: Palette, label: "Diseño", key: "diseno" },
   { icon: Trophy, label: "Reto", key: "admin-reto" }, { icon: CreditCard, label: "Pagos", key: "admin-pagos" },
   { icon: WalletCards, label: "Planes", key: "admin-planes" }, { icon: BookOpen, label: "Cursos de Zarpi", key: "admin-cursos" },

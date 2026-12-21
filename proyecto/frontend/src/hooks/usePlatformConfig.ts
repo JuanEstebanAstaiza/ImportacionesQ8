@@ -13,6 +13,8 @@ export interface PlatformConfig {
   modulo_educativo_habilitado: boolean;
   /** Registro público abierto; cerrado, las cuentas las crea el equipo. */
   registro_abierto: boolean;
+  /** Id de cliente de «Continuar con Google»; vacío, el botón no aparece. */
+  google_client_id: string;
   /** Cobro por cotización según el control de gratuidad del administrador. */
   cobro_cotizaciones: boolean;
   cotizaciones_gratis_lanzamiento: boolean;
@@ -38,6 +40,8 @@ export interface PlatformConfig {
   sellos_tier: boolean;
   /** Plazos y cupos editables en Admin › Parámetros de Importación. */
   parametros_importacion: ParametrosImportacionPublicos;
+  /** Hay proveedor de WhatsApp: solo entonces se promete avisar por ahí. */
+  avisos_whatsapp: boolean;
   correo_contacto: string;
   notificaciones_email: boolean;
   /** Tamaño máximo por archivo subido, en bytes. Ver `lib/limite-subida.ts`. */
@@ -74,6 +78,7 @@ const DEFAULT_CONFIG: PlatformConfig = {
   // "Cursos" durante el primer render y volviéndolo a mostrar al responder.
   modulo_educativo_habilitado: true,
   registro_abierto: true,
+  google_client_id: "",
   cobro_cotizaciones: false,
   cotizaciones_gratis_lanzamiento: true,
   cursos_gratis: false,
@@ -90,6 +95,7 @@ const DEFAULT_CONFIG: PlatformConfig = {
   venta_planes: false,
   sellos_tier: true,
   parametros_importacion: PARAMETROS_IMPORTACION_DEFECTO,
+  avisos_whatsapp: false,
   correo_contacto: "contacto@zarpi.co",
   notificaciones_email: false,
   max_subida_bytes: 300 * 1024 * 1024,

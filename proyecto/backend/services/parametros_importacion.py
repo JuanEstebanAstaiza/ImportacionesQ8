@@ -57,6 +57,9 @@ NUMEROS: Dict[str, Numero] = {
     "dias_confirmar_recibido": Numero(
         5, 1, 15, "Confirmar el recibido", "Desde «Entregado»: el comprador confirma que lo recibió completo o reporta una novedad; sin respuesta se confirma solo.",
         "Plazos"),
+    "dias_objetar_fotos": Numero(
+        2, 1, 10, "Revisar las fotos del lote", "Desde que la importadora las sube antes del despacho: el comprador dice si algo no se ve como la propuesta. No tiene que aprobarlas.",
+        "Plazos", "días calendario"),
     "abiertas_por_comprador": Numero(
         2, 1, 10, "Solicitudes abiertas en curso por comprador", "Cuántas solicitudes abiertas puede tener a la vez un comprador.",
         "Cupos", "solicitudes"),

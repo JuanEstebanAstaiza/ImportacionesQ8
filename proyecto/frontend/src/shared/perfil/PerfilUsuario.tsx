@@ -8,6 +8,7 @@ import {
   EyeOff,
   KeyRound,
   Loader2,
+  ShoppingBag,
   Ticket,
   Trash2,
   UserRound,
@@ -15,6 +16,8 @@ import {
 
 import { DocumentUploadButton } from "@shared/ui/files/DocumentUploadButton";
 import { resolveApiUrl } from "@/services/api-client";
+import { entradaService } from "@/services/entrada.service";
+import { useCambiarPerfil } from "@shared/auth/useCambiarPerfil";
 import { perfilService, type CambiosPerfil, type MiPerfil } from "@/services/perfil.service";
 import { CLASE_BOTON_PRIMARIO, CLASE_BOTON_SECUNDARIO, CLASE_INPUT, CLASE_TARJETA, fechaBogota, mensajeError } from "@apps/importaciones/features/reto/comun";
 
@@ -87,6 +90,42 @@ function Seccion({ icono: Icono, titulo, descripcion, children, accion }: {
       </div>
       {children}
     </section>
+  );
+}
+
+/** Un correo puede comprar y tener empresa: aquí se cambia de uno a otro, o se abre el de comprador. */
+function Perfiles() {
+  const { user } = useAuth();
+  const { cambiar, ocupado } = useCambiarPerfil();
+  const [creando, setCreando] = useState(false);
+  const otro = user?.perfiles?.find((p) => !p.actual);
+  const esEmpresa = user?.rol === "importador" || user?.rol === "asesor";
+  if (!otro && !esEmpresa) return null;
+
+  async function abrirComprador() {
+    setCreando(true);
+    try {
+      await entradaService.agregarComprador();
+      await cambiar("comprador");
+    } catch (err) {
+      toast.error(mensajeError(err, "No pudimos abrir el perfil de comprador."));
+    } finally {
+      setCreando(false);
+    }
+  }
+
+  return (
+    <Seccion icono={ShoppingBag} titulo={otro ? "Tu otro perfil" : "¿También compras?"}
+      descripcion={otro
+        ? (otro.perfil === "comprador" ? "Con este mismo correo también compras en Zarpi." : `Con este mismo correo administras ${otro.empresa || "tu empresa"}.`)
+        : "Abre un perfil de comprador con este mismo correo. Al hacerlo aceptas los Términos como comprador."}
+      accion={
+        <button type="button" disabled={ocupado || creando} onClick={() => void (otro ? cambiar(otro.perfil) : abrirComprador())} className={CLASE_BOTON_SECUNDARIO}>
+          {otro ? "Cambiar a ese perfil" : "Abrir perfil de comprador"}
+        </button>
+      }>
+      {null}
+    </Seccion>
   );
 }
 
@@ -368,6 +407,8 @@ export function PerfilUsuario({
       <Seccion icono={UserRound} titulo="Tus datos" descripcion="Así te ven las empresas y el equipo de Zarpi.">
         <DatosPersonales perfil={perfil} onGuardar={guardar} />
       </Seccion>
+
+      <Perfiles />
 
       {esCotizante ? (
         <Seccion

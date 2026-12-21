@@ -8,6 +8,7 @@ from typing import List, Optional, Union
 from uuid import UUID
 import json
 
+from config import RATE_LIMIT_OTP
 from schemas.importador import TIERS_EMPRESA, CupoDiarioResponse, ImportadorCatalogoPublico, ImportadorResponse, ImportadorUpdate
 from schemas.usuario import (
     AsesorResponse,
@@ -28,7 +29,7 @@ from schemas.features import (
 )
 from schemas.metricas_empresa import MetricasImportadorResponse, PanelEmpresaResponse
 from schemas.altas import (
-    CuentaRegistradaRequest, CuentaRegistradaResponse,
+    CuentaConfirmar, CuentaInscribir, CuentaRegistradaResponse, DetenerCambioCuenta,
     EquipoResponse,
     ExpedienteDocumentoCreate,
     ExpedienteImportadorResponse,
@@ -57,6 +58,8 @@ from utils.limiter import limiter, RATE_LIMIT_PUBLIC_READ
 from utils.query_safety import clamp_str
 
 logger = logging.getLogger("importacionesq8")
+
+from services.cuentas_prueba import empresas_visibles
 
 router = APIRouter(prefix="/importadores", tags=["Importadores"])
 
@@ -101,7 +104,8 @@ async def listar_importadores(
     - **orden**: 'reciente' (más nuevos primero); en otro caso, nombre de empresa
     - **certificado**: `true` para solo empresas verificadas, `false` para no verificadas
     """
-    query = db.query(Importador).filter(Importador.estado == "activo", filtro_verificacion_vigente())
+    query = db.query(Importador).filter(Importador.estado == "activo", filtro_verificacion_vigente(),
+                empresas_visibles(current_user))
     
     especialidad = clamp_str(especialidad, 80)
     pais = clamp_str(pais, 80)
@@ -165,6 +169,10 @@ def _una_con_certificaciones(db: Session, importador: Importador) -> ImportadorR
 # deben registrarse ANTES de "/{importador_id}" para que FastAPI no las capture como
 # si "asesores"/"campos-personalizados" fueran un importador_id.
 
+def _usuario_actual(db: Session, current_user: dict) -> Usuario:
+    return db.query(Usuario).filter(Usuario.id == str(current_user["user_id"])).first()
+
+
 def _importador_actual(db: Session, current_user: dict) -> Importador:
     importador_id = current_user.get("importador_id")
     if not importador_id:
@@ -221,28 +229,91 @@ async def obtener_cuenta_registrada(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_rol("importador")),
 ):
-    """La cuenta a la que los compradores le pagan a la empresa (solo la cuenta dueña)."""
+    """La cuenta que hoy ven los compradores o, si no hay, la que está por verificar."""
     from services import cuenta_registrada
 
     importador = _importador_actual(db, current_user)
-    return cuenta_registrada.a_dict(cuenta_registrada.de_empresa(db, importador.id), completa=True)
+    return cuenta_registrada.a_dict(cuenta_registrada.de_empresa(db, importador.id), completa=False)
 
 
-@router.put("/cuenta-registrada", response_model=CuentaRegistradaResponse)
-async def guardar_cuenta_registrada(
-    datos: CuentaRegistradaRequest,
+@router.get("/cuentas")
+async def cuentas_inscritas(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_rol("importador")),
 ):
-    """Registra o cambia la cuenta. Un cambio la deja por verificar hasta que
-    Zarpi la compare con la certificación bancaria del expediente."""
+    """Cuentas inscritas de la empresa, con su historial (solo administradores)."""
     from services import cuenta_registrada
 
-    importador = _importador_actual(db, current_user)
-    cuenta = cuenta_registrada.guardar(db, importador.id, datos.model_dump(), current_user)
+    return cuenta_registrada.panel_empresa(db, _importador_actual(db, current_user))
+
+
+@router.post("/cuentas/codigo")
+@limiter.limit(RATE_LIMIT_OTP)
+async def pedir_codigo_cuenta(
+    request: Request,
+    datos: CuentaInscribir,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("importador")),
+):
+    """Valida los datos y envía el código. Todavía no guarda nada."""
+    from services import cuenta_registrada
+
+    return cuenta_registrada.pedir_codigo(
+        db, _importador_actual(db, current_user), datos.model_dump(), _usuario_actual(db, current_user))
+
+
+@router.post("/cuentas", status_code=status.HTTP_201_CREATED)
+@limiter.limit(RATE_LIMIT_OTP)
+async def inscribir_cuenta(
+    request: Request,
+    datos: CuentaConfirmar,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("importador")),
+):
+    """Con el código, la cuenta queda por verificar; la anterior sigue activa."""
+    from services import cuenta_registrada, historial_cuentas
+
+    cuenta = cuenta_registrada.inscribir(
+        db, _importador_actual(db, current_user), datos.model_dump(exclude={"codigo"}), datos.codigo,
+        _usuario_actual(db, current_user), historial_cuentas.origen(request))
     db.commit()
-    db.refresh(cuenta)
-    return cuenta_registrada.a_dict(cuenta, completa=True)
+    return cuenta_registrada.a_dict(cuenta, completa=False)
+
+
+@router.put("/cuentas/{cuenta_id}/principal")
+async def usar_cuenta_principal(
+    cuenta_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("importador")),
+):
+    from services import cuenta_registrada, historial_cuentas
+
+    importador = _importador_actual(db, current_user)
+    cuenta_registrada.usar_como_principal(
+        db, importador.id, cuenta_id, _usuario_actual(db, current_user), historial_cuentas.origen(request))
+    db.commit()
+    return cuenta_registrada.panel_empresa(db, importador)
+
+
+@router.post("/cuentas/detener/consultar")
+@limiter.limit(RATE_LIMIT_OTP)
+async def consultar_cambio_de_cuenta(request: Request, datos: DetenerCambioCuenta, db: Session = Depends(get_db)):
+    """Lo que muestra el enlace «No fui yo» del aviso. No cambia nada: los correos abren los enlaces solos."""
+    from services import cuenta_registrada
+
+    return cuenta_registrada.resumen_para_detener(db, datos.token)
+
+
+@router.post("/cuentas/detener")
+@limiter.limit(RATE_LIMIT_OTP)
+async def detener_cambio_de_cuenta(request: Request, datos: DetenerCambioCuenta, db: Session = Depends(get_db)):
+    """Sin sesión: quien recibe el aviso puede frenar el cambio aunque no pueda entrar."""
+    from services import cuenta_registrada, historial_cuentas
+
+    resultado = cuenta_registrada.detener(db, datos.token, historial_cuentas.origen(request))
+    db.commit()
+    return resultado
 
 
 @router.get("/invitaciones", response_model=list[InvitacionEquipoResponse])
@@ -829,7 +900,8 @@ async def listar_importadores_destacados(
     """
     filas = (
         db.query(Importador)
-        .filter(Importador.estado == "activo", filtro_verificacion_vigente())
+        .filter(Importador.estado == "activo", filtro_verificacion_vigente(),
+                empresas_visibles(current_user))
         .order_by(func.lower(Importador.nombre_empresa), Importador.id)
         .limit(limite)
         .all()
@@ -850,7 +922,8 @@ async def listar_importadores_por_categoria(
     """
     importadores = (
         db.query(Importador)
-        .filter(Importador.estado == "activo", filtro_verificacion_vigente())
+        .filter(Importador.estado == "activo", filtro_verificacion_vigente(),
+                empresas_visibles(current_user))
         .order_by(func.lower(Importador.nombre_empresa), Importador.id)
         .all()
     )
@@ -884,6 +957,7 @@ async def listar_importadores_certificados(
         .filter(
             Importador.estado == "activo",
             filtro_verificacion_vigente(),
+            empresas_visibles(current_user),
             Importador.verificado == True,  # noqa: E712 - comparación explícita requerida por SQLAlchemy
         )
         .order_by(func.lower(Importador.nombre_empresa), Importador.id)
@@ -1004,11 +1078,11 @@ async def obtener_importador(
             detail="ID de importador inválido"
         )
     
-    importador = db.query(Importador).filter(
-        Importador.id == str(uuid_obj),  # Convertir a string para SQLite
-        Importador.estado == "activo",
-        filtro_verificacion_vigente(),
-    ).first()
+    # Su propia empresa la ve siempre, también mientras está en revisión.
+    es_suya = bool(current_user) and current_user.get("importador_id") == str(uuid_obj)
+    visibilidad = [] if es_suya else [
+        Importador.estado == "activo", filtro_verificacion_vigente(), empresas_visibles(current_user)]
+    importador = db.query(Importador).filter(Importador.id == str(uuid_obj), *visibilidad).first()
     
     if not importador:
         raise HTTPException(

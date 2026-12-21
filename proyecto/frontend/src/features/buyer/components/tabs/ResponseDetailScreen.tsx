@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { BadgeCheck, CheckCircle2, GitCompare, MessageSquare, ShoppingCart } from "lucide-react";
+import { useRef, useState } from "react";
+import { BadgeCheck, GitCompare, MessageSquare, ShoppingCart } from "lucide-react";
 
 import type { Quote, ResponseFrom } from "@/types/quote";
 import type { Importer } from "@/types/importer";
@@ -18,6 +18,8 @@ import { AppHeader, USER } from "@shared/layout/AppHeader";
 import { ComparadorPropuestas } from "@apps/importaciones/features/propuestas/ComparadorPropuestas";
 import { DetallePropuesta, TotalesPropuesta } from "@apps/importaciones/features/propuestas/DetallePropuesta";
 import { PreguntasPropuesta } from "@apps/importaciones/features/propuestas/PreguntasPropuesta";
+import { BotonEleccion } from "@apps/importaciones/features/propuestas/BotonEleccion";
+import { referenciaDe } from "@apps/importaciones/features/quotes/referencia";
 import { VersionesPropuesta } from "@apps/importaciones/features/propuestas/VersionesPropuesta";
 import { useEleccionPropuesta } from "@apps/importaciones/features/propuestas/useEleccionPropuesta";
 
@@ -33,6 +35,7 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
   responses: QuoteResponse[]; quotes: Quote[]; chats: ChatConv[]; importers: Importer[]; orders: Order[]; onRefreshData?: () => Promise<void>;
 }) {
   const [comparando, setComparando] = useState(false);
+  const preguntasRef = useRef<HTMLDivElement | null>(null);
   const eleccion = useEleccionPropuesta(async () => { await onRefreshData?.(); });
 
   const resp = responses.find((r) => r.id === responseId);
@@ -63,7 +66,6 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
 
   const hermanas = responses.filter((r) => r.quoteId === resp.quoteId).map((r) => r.propuesta);
   const otras = hermanas.filter((x) => x.id !== p.id);
-  const otraElegida = otras.some((x) => x.estado === "aceptada" || x.preaceptada_por_solicitante);
   const orden = p.estado === "aceptada" ? orders.find((o) => o.quoteCode === quote.code) ?? null : null;
   const chat = p.estado === "aceptada"
     ? chats.find((c) => (c.type === "cotizacion" || c.type === "orden") && (c.quoteId === quote.id || c.refId === quote.id))
@@ -88,26 +90,16 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
     if (p.estado === "aceptada") {
       return <Button variant="primary" className={clase} icon={<ShoppingCart className="h-4 w-4" />} onClick={() => sb.onNav("orders")}>Ir a la operación</Button>;
     }
-    if (p.estado === "rechazada") return <Button variant="primary" className={clase} disabled>No elegida</Button>;
-    if (p.preaceptada_por_solicitante) {
-      return <Button variant="secondary" className={clase} loading={eleccion.guardando} onClick={() => { void eleccion.retirar(p); }}>Retirar elección</Button>;
-    }
-    if (otraElegida) return <Button variant="primary" className={clase} disabled>Ya elegiste otra</Button>;
-    if (resp.vencida) return <Button variant="primary" className={clase} disabled>Propuesta vencida</Button>;
-    return (
-      <Button variant="primary" className={clase} loading={eleccion.guardando} icon={<CheckCircle2 className="h-4 w-4" />}
-        onClick={() => { void eleccion.elegir(p, empresa, otras.some((x) => x.estado === "pendiente")); }}>
-        Elegir esta propuesta
-      </Button>
-    );
+    return <BotonEleccion propuesta={p} empresa={empresa} hermanas={hermanas} eleccion={eleccion} className={clase} />;
   })();
 
+  const apagada = p.estado === "pendiente" && resp.vencida && !p.preaceptada_por_solicitante;
   const estado = p.estado === "aceptada"
     ? { tono: "verde", texto: orden ? `La importadora confirmó y se creó la operación ${orden.code}.` : "La importadora confirmó tu elección." }
     : p.preaceptada_por_solicitante
       ? { tono: "verde", texto: `Elegiste esta propuesta. Falta que la importadora la confirme${p.confirmar_hasta ? `, hasta el ${formatFechaColombia(p.confirmar_hasta)}` : ""}.` }
       : p.estado === "pendiente" && resp.vencida
-        ? { tono: "ambar", texto: `Esta propuesta venció el ${resp.validaHasta}. Pregúntale abajo a la importadora si puede enviarte una versión nueva.` }
+        ? { tono: "ambar", texto: `Esta propuesta venció el ${resp.validaHasta}. El precio puede haber cambiado.${p.actualizacion_pedida_en ? " Ya pediste que la actualicen: te avisamos cuando llegue la versión nueva." : ""}` }
         : null;
 
   return (
@@ -140,7 +132,7 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
                       <VersionesPropuesta propuestaId={p.id} version={(p.revisiones ?? 0) + 1} className="-ml-2 mt-1" />
                     </div>
                   </div>
-                  <div className="mt-4 border-t border-border pt-4 lg:hidden"><TotalesPropuesta propuesta={p} /></div>
+                  <div className="mt-4 border-t border-border pt-4 lg:hidden"><div className={apagada ? "opacity-50" : undefined}><TotalesPropuesta propuesta={p} /></div></div>
                 </Card>
 
                 {estado && (
@@ -151,20 +143,25 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
                   </p>
                 )}
 
-                <DetallePropuesta propuesta={p} empresa={empresa} />
+                <DetallePropuesta propuesta={p} empresa={empresa} referencia={referenciaDe(quote)}
+                  onPreguntar={p.estado === "pendiente" ? () => {
+                    preguntasRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    preguntasRef.current?.querySelector("textarea")?.focus({ preventScroll: true });
+                  } : undefined} />
 
-                <Card padding="md" className="[&>section]:mt-0 [&>section]:border-0 [&>section]:pt-0"><PreguntasPropuesta propuestaId={p.id} lado="comprador" editable={p.estado === "pendiente"} /></Card>
+                <div ref={preguntasRef}><Card padding="md" className="[&>section]:mt-0 [&>section]:border-0 [&>section]:pt-0"><PreguntasPropuesta propuestaId={p.id} lado="comprador" editable={p.estado === "pendiente"} /></Card></div>
               </div>
 
               <aside className="hidden lg:sticky lg:top-0 lg:block">
                 <Card padding="md">
-                  <TotalesPropuesta propuesta={p} />
+                  <div className={apagada ? "opacity-50" : undefined}><TotalesPropuesta propuesta={p} /></div>
                   <div className="mt-4 flex flex-col gap-2">
                     {principal}
                     {comparar}
                     {chat && <Button variant="ghost" className="w-full" icon={<MessageSquare className="h-4 w-4" />} onClick={() => onOpenChat(chat.id)}>Ir al chat</Button>}
                   </div>
                   {eleccion.error && <p role="alert" className="mt-3 text-sm text-destructive">{eleccion.error}</p>}
+                  {eleccion.mensaje && <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-300">{eleccion.mensaje}</p>}
                   {p.estado === "pendiente" && <p className="mt-3 text-xs text-muted-foreground">Elegir no significa pagar. El chat se abre cuando la importadora confirma.</p>}
                 </Card>
               </aside>
@@ -177,10 +174,14 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
           <div className="flex gap-2">{comparar}{principal}</div>
         </div>
       </div>
-      {eleccion.ventanas}
-      <Modal open={comparando} onClose={() => setComparando(false)} title="Comparar propuestas" width="max-w-5xl">
-        <ComparadorPropuestas propuestas={hermanas} />
+      {/* Antes de las ventanas de elegir, para que queden encima. */}
+      <Modal open={comparando} onClose={() => setComparando(false)} title={`Compara las ${hermanas.length} propuestas`} width="max-w-5xl">
+        {eleccion.error && <p role="alert" className="mb-3 text-sm text-destructive">{eleccion.error}</p>}
+        <ComparadorPropuestas propuestas={hermanas} accion={(x) => (
+          <BotonEleccion propuesta={x} empresa={x.empresa?.nombre_empresa || "la importadora"} hermanas={hermanas} eleccion={eleccion} texto="Elegir" size="sm" />
+        )} />
       </Modal>
+      {eleccion.ventanas}
     </div>
   );
 }

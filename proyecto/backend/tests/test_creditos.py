@@ -23,6 +23,7 @@ def solicitante_con_creditos(db_session):
         email="solicitante_creditos@example.com",
         password_hash=hash_password("123456789"),
         rol="solicitante",
+        tipo_persona="natural",
         creditos_balance=12.0,
         perfil_completo=True,
         fecha_creacion=datetime.utcnow()
@@ -40,6 +41,7 @@ def solicitante_sin_creditos(db_session):
         email="solicitante_sin_creditos@example.com",
         password_hash=hash_password("123456789"),
         rol="solicitante",
+        tipo_persona="natural",
         creditos_balance=0.0,
         perfil_completo=True,
         fecha_creacion=datetime.utcnow()

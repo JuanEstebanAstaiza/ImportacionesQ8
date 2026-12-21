@@ -104,6 +104,7 @@ def _despachar_canales_externos(
     email: bool = True,
     buzon: Optional[str] = None,
     data: Optional[Dict[str, Any]] = None,
+    boton: Optional[str] = None,
 ) -> None:
     """Réplica la notificación por WhatsApp y correo. Nunca lanza.
 
@@ -145,7 +146,7 @@ def _despachar_canales_externos(
 
                 texto = f"*{titulo}*\n{mensaje}" if mensaje else titulo
                 if enlace_relativo:
-                    texto = f"{texto}\n{config.FRONTEND_URL}{enlace_relativo}"
+                    texto = f"{texto}\n{f'{boton}: ' if boton else ''}{config.FRONTEND_URL}{enlace_relativo}"
                 enviar_whatsapp(destino_whatsapp, texto, indicativo=indicativo)
             except Exception:
                 logger.warning("Fallo enviando WhatsApp de notificación a %s", usuario_id, exc_info=True)
@@ -154,8 +155,9 @@ def _despachar_canales_externos(
             try:
                 from utils.email import enviar_correo_notificacion
 
+                extra = {"boton": boton} if boton else {}
                 enviar_correo_notificacion(destino_email, titulo, mensaje, enlace_relativo, buzon=buzon,
-                                           nombre=nombre)
+                                           nombre=nombre, **extra)
             except Exception:
                 logger.warning("Fallo enviando correo de notificación a %s", usuario_id, exc_info=True)
 
@@ -180,9 +182,11 @@ def notificar(
     whatsapp: bool = True,
     email: bool = True,
     buzon: Optional[str] = None,
+    boton: Optional[str] = None,
 ) -> Optional[Notificacion]:
     """Notificación in-app + WhatsApp + correo, todo best-effort. `buzon` es el
-    remitente del correo (utils/email.BUZONES); sin él, notificaciones@.
+    remitente del correo (utils/email.BUZONES); sin él, notificaciones@. `boton`:
+    texto del botón cuando no es «Abrir en Zarpi».
 
     Punto único de entrada para los eventos de negocio: la fila in-app se crea
     dentro de la transacción del caller (que debe hacer commit), y los canales
@@ -210,6 +214,7 @@ def notificar(
         email=email,
         buzon=buzon,
         data=data,
+        boton=boton,
     )
 
     return notificacion

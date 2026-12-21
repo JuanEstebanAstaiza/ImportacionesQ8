@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from config import RATE_LIMIT_REGISTER
 from maquilas import (
-    admin, archivos, chat, directorio, encargos, equipo, marca, marca_blanca, parametros, pedidos, resenas, servicio, solicitudes, vitrina,
+    admin, archivos, chat, directorio, encargos, equipo, marca, marca_blanca, parametros, pedidos, prueba, resenas, servicio, solicitudes, vitrina,
 )
 from maquilas import ficha as fichas
 from maquilas.db import BUCKETS, get_mongo
@@ -71,9 +71,9 @@ def ver_parametros(request: Request, mongo: Database = Depends(get_mongo)):
 
 @router.get("/vitrina")
 @limiter.limit(RATE_LIMIT_PUBLIC_READ)
-def ver_vitrina(request: Request, mongo: Database = Depends(get_mongo)):
+def ver_vitrina(request: Request, mongo: Database = Depends(get_mongo), db: Session = Depends(get_db)):
     """Cifras reales, categorías y lo más destacado para la landing (sin sesión)."""
-    return vitrina.publica(mongo)
+    return vitrina.publica(mongo, db)
 
 
 @router.post("/registro", response_model=RegistroPendienteResponse, status_code=status.HTTP_201_CREATED)
@@ -235,14 +235,17 @@ def ver_directorio(
     q: Optional[str] = Query(None, max_length=80),
     cantidad: Optional[int] = Query(None, ge=1, le=10_000_000),
     mongo: Database = Depends(get_mongo),
+    db: Session = Depends(get_db),
     usuario: dict = Depends(require_modulo),
 ):
-    return directorio.listar(mongo, categoria=categoria, proceso=proceso, ciudad=ciudad, q=q, cantidad=cantidad)
+    return directorio.listar(mongo, categoria=categoria, proceso=proceso, ciudad=ciudad, q=q, cantidad=cantidad,
+                             lado=prueba.filtro(mongo, db, usuario))
 
 
 @router.get("/directorio/{maquiladora_id}")
-def ver_maquiladora_publica(maquiladora_id: str, mongo: Database = Depends(get_mongo), usuario: dict = Depends(require_modulo)):
-    return directorio.perfil(mongo, maquiladora_id)
+def ver_maquiladora_publica(maquiladora_id: str, mongo: Database = Depends(get_mongo), db: Session = Depends(get_db),
+                            usuario: dict = Depends(require_modulo)):
+    return directorio.perfil(mongo, maquiladora_id, prueba.filtro(mongo, db, usuario))
 
 
 @router.get("/directorio/{maquiladora_id}/resenas")
@@ -336,14 +339,17 @@ def ver_catalogo(
     cantidad: Optional[int] = Query(None, ge=1, le=10_000_000),
     maquiladora: Optional[str] = Query(None, max_length=40),
     mongo: Database = Depends(get_mongo),
+    db: Session = Depends(get_db),
     usuario: dict = Depends(require_modulo),
 ):
-    return marca_blanca.catalogo(mongo, categoria=categoria, q=q, cantidad=cantidad, maquiladora_id=maquiladora)
+    return marca_blanca.catalogo(mongo, categoria=categoria, q=q, cantidad=cantidad, maquiladora_id=maquiladora,
+                                 lado=prueba.filtro(mongo, db, usuario))
 
 
 @router.get("/catalogo/{producto_id}")
-def ver_producto(producto_id: str, mongo: Database = Depends(get_mongo), usuario: dict = Depends(require_modulo)):
-    return marca_blanca.detalle(mongo, producto_id)
+def ver_producto(producto_id: str, mongo: Database = Depends(get_mongo), db: Session = Depends(get_db),
+                 usuario: dict = Depends(require_modulo)):
+    return marca_blanca.detalle(mongo, producto_id, prueba.filtro(mongo, db, usuario))
 
 
 @router.post("/fichas/vista-previa")

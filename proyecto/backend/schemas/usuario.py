@@ -1,5 +1,5 @@
-from pydantic import BaseModel, EmailStr, Field, field_validator
-from typing import List, Optional
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
+from typing import List, Literal, Optional
 from datetime import datetime
 
 class UsuarioMeResponse(BaseModel):
@@ -33,11 +33,36 @@ class UsuarioMeResponse(BaseModel):
     solicitudes_plan_vigentes: int = 0
     # Registro público apagado: la cuenta entra pero no publica hasta la apertura.
     en_lista_espera: bool = False
+    # Cuenta de prueba: la app lo recuerda con una franja fija.
+    cuenta_prueba: bool = False
     # Equipo de una importadora: sus roles y lo que puede hacer (services/permisos_empresa.py).
     roles_equipo: List[str] = []
     permisos: List[str] = []
+    # Perfiles con los que entra este correo: [{perfil, empresa, actual}].
+    perfiles: List[dict] = []
+    vende_lotes: bool = False
+    # Persona natural o empresa, NIT y ciudad: se piden con la primera solicitud.
+    faltan_datos_negocio: bool = False
 
     model_config = {"from_attributes": True}
+
+class DatosNegocio(BaseModel):
+    tipo_persona: Literal["natural", "juridica"]
+    nit: Optional[str] = Field(None, max_length=50)
+    numero_documento: Optional[str] = Field(None, max_length=50)
+    nombre_negocio: Optional[str] = Field(None, max_length=255)
+    ciudad: str = Field(..., min_length=2, max_length=120)
+
+    @model_validator(mode="after")
+    def _completos(self):
+        for campo in ("nit", "numero_documento", "nombre_negocio", "ciudad"):
+            setattr(self, campo, (getattr(self, campo) or "").strip() or None)
+        if not self.ciudad:
+            raise ValueError("Escribe la ciudad")
+        if self.tipo_persona == "juridica" and not (self.nit and self.nombre_negocio):
+            raise ValueError("Escribe el NIT y el nombre de la empresa")
+        return self
+
 
 class UsuarioMeUpdate(BaseModel):
     """Perfil personal de cualquier cuenta (cliente, dueño o asesor de empresa,

@@ -13,6 +13,7 @@ from schemas.orden import (
     OrdenResponse, EstadoOrdenUpdate, DocumentoOrdenItem, DocumentoOrdenCreate,
     ReportarProblemaRequest, ResolverDisputaRequest, NovedadRecepcionRequest, ComprobantePagoOrdenCreate, RechazoComprobanteOrden,
     SoporteEtapaOrdenCreate, AdjuntarFacturaRequest, CerrarOperacionRequest,
+    FotosLoteRequest, RecibidoRequest, TextoFotosRequest,
 )
 from models.orden import (
     Orden, DocumentoOrden, EstadoOrden, TipoDocumentoOrden,
@@ -22,7 +23,7 @@ from models.usuario import Usuario
 from models.usuario import ROLES_PLATAFORMA
 from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in, requiere
 from services.formulario_propuesta import proyectar_condiciones_adicionales
-from services import factura_orden, operacion_estado, permisos_empresa, recepcion_operacion
+from services import factura_orden, fotos_operacion, operacion_estado, permisos_empresa, recepcion_operacion
 from services.operacion_estado import ETIQUETAS_ESTADO  # noqa: F401 (las pruebas las leen de aquí)
 
 logger = logging.getLogger("importacionesq8")
@@ -75,6 +76,7 @@ def _a_respuesta(db: Session, orden: Orden, current_user: dict, *, detalle: bool
         motivo_disputa=orden.motivo_disputa,
         conversacion_id=orden.conversacion_id,
         recepcion=recepcion_operacion.a_dict(db, orden, rol, current_user.get("user_id")) if detalle else None,
+        fotos=fotos_operacion.a_dict(db, orden, current_user) if detalle else None,
         cliente=_cliente(db, orden, rol) if detalle else None,
         factura=factura_orden.a_dict(db, orden, current_user) if detalle else None,
         cerrada_en=orden.cerrada_en,
@@ -321,6 +323,10 @@ async def actualizar_estado_orden(
         and not pagos_orden.pago_confirmado(db, orden_id_str)
     ):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=pagos_orden.MENSAJE_FALTA_PAGO)
+
+    falta_fotos = fotos_operacion.bloqueo(orden)
+    if falta_fotos:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=falta_fotos)
 
     operacion_estado.aplicar_cambio(db, orden, nuevo_estado_valor, current_user)
     db.commit()
@@ -602,11 +608,75 @@ async def obtener_orden_por_cotizacion(
     
     return _a_respuesta(db, orden, current_user, detalle=True)
 
+# ==================== Fotos del lote antes del despacho ====================
+
+def _orden_bloqueada(db: Session, orden_id: str, current_user: dict) -> Orden:
+    """La operación, si es de quien pide, con la fila bloqueada hasta el commit."""
+    orden = pagos_orden.orden_visible(db, _id_orden(orden_id), current_user)
+    return db.query(Orden).filter(Orden.id == orden.id).with_for_update().populate_existing().one()
+
+
+@router.post("/{orden_id}/fotos-lote", response_model=OrdenResponse, status_code=status.HTTP_201_CREATED)
+def subir_fotos_lote(
+    orden_id: str,
+    datos: FotosLoteRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(requiere("operar")),
+):
+    """La importadora sube fotos del lote real; el comprador las revisa antes de que salga."""
+    orden = _orden_bloqueada(db, orden_id, current_user)
+    usuario = db.query(Usuario).filter(Usuario.id == str(current_user["user_id"])).one()
+    fotos_operacion.subir(db, orden, usuario, datos.fotos, datos.tomada_el)
+    db.commit()
+    return _a_respuesta(db, orden, current_user, detalle=True)
+
+
+@router.post("/{orden_id}/fotos-lote/duda", response_model=OrdenResponse)
+def objetar_fotos_lote(
+    orden_id: str,
+    datos: TextoFotosRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("solicitante")),
+):
+    """«Tengo una duda»: frena el despacho hasta que la importadora responda."""
+    orden = _orden_bloqueada(db, orden_id, current_user)
+    fotos_operacion.objetar(db, orden, datos.texto)
+    db.commit()
+    return _a_respuesta(db, orden, current_user, detalle=True)
+
+
+@router.post("/{orden_id}/fotos-lote/respuesta", response_model=OrdenResponse)
+def responder_duda_fotos(
+    orden_id: str,
+    datos: TextoFotosRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(requiere("operar")),
+):
+    orden = _orden_bloqueada(db, orden_id, current_user)
+    fotos_operacion.responder(db, orden, str(current_user["user_id"]), datos.texto)
+    db.commit()
+    return _a_respuesta(db, orden, current_user, detalle=True)
+
+
+@router.post("/{orden_id}/fotos-lote/aceptar", response_model=OrdenResponse)
+def aceptar_fotos_lote(
+    orden_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("solicitante")),
+):
+    """«Se ve como la propuesta»: no es obligatorio, pero libera el despacho antes."""
+    orden = _orden_bloqueada(db, orden_id, current_user)
+    fotos_operacion.aceptar(db, orden)
+    db.commit()
+    return _a_respuesta(db, orden, current_user, detalle=True)
+
+
 # ==================== Recepción: «¿lo recibiste bien?» ====================
 
 @router.post("/{orden_id}/recibido", response_model=dict)
 def confirmar_recibido_orden(
     orden_id: str,
+    datos: Optional[RecibidoRequest] = None,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_rol("solicitante")),
 ):
@@ -614,7 +684,7 @@ def confirmar_recibido_orden(
     orden = db.query(Orden).filter(Orden.id == _id_orden(orden_id)).with_for_update().first()
     if orden is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Operación no encontrada")
-    recepcion_operacion.confirmar(db, orden, current_user)
+    recepcion_operacion.confirmar(db, orden, current_user, fotos=datos.fotos if datos else None)
     db.commit()
     return {"success": True}
 
@@ -630,7 +700,9 @@ def reportar_novedad_recepcion(
     orden = db.query(Orden).filter(Orden.id == _id_orden(orden_id)).with_for_update().first()
     if orden is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Operación no encontrada")
-    disputa_id = recepcion_operacion.reportar_novedad(db, orden, current_user, datos.motivo.strip())
+    disputa_id = recepcion_operacion.reportar_novedad(
+        db, orden, current_user, datos.motivo.strip(), fotos=datos.fotos, no_coincide=datos.no_coincide,
+    )
     db.commit()
     return {"success": True, "disputa_id": disputa_id}
 

@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, type AnimationEvent } from "react";
 import { flushSync } from "react-dom";
-import { Bell, HelpCircle, Info, MessageCircle, Moon, Sun, WalletCards } from "lucide-react";
+import { Bell, Building2, Check, HelpCircle, Info, MessageCircle, Moon, ShoppingBag, Sun, UserRound, WalletCards } from "lucide-react";
 
 import { Avatar, NotifIcon } from "@shared/ui/design-system";
 import { SuiteWheelSwitcher } from "@shared/suite/SuiteWheelSwitcher";
 import { useAuth } from "@/hooks/useAuth";
 import type { SidebarCtrl } from "@/types/portal";
+import { textoPerfil } from "@shared/auth/ElegirPerfil";
+import { useCambiarPerfil } from "@shared/auth/useCambiarPerfil";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@shared/ui/kit/dropdown-menu";
 import { resolveApiUrl } from "@/services/api-client";
 import { reproducirTransicionCircular, useBrandTheme, type TransitionOrigin } from "@/hooks/useBrandTheme";
 
@@ -23,6 +26,8 @@ function initialsFromName(name: string): string {
 export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { user: { name: string; company: string; initials: string; photoUrl?: string }; notifCount?: number; onNotif?: () => void; onProfile?: () => void; sb?: SidebarCtrl }) {
   const { dark, toggleTheme } = useBrandTheme();
   const { user: authUser } = useAuth();
+  const { cambiar, ocupado: cambiandoPerfil } = useCambiarPerfil();
+  const perfiles = authUser?.perfiles ?? [];
   
   // Estado para el popover de créditos
   const [showCreditosModal, setShowCreditosModal] = useState(false);
@@ -91,6 +96,8 @@ export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { us
     if (event.animationName === "zarpi-bell-ring") finalizarSacudida();
   }
 
+  const foto = <Avatar initials={displayInitials} size="md" src={displayPhotoUrl ? resolveApiUrl(displayPhotoUrl) : undefined}/>;
+
   // Cierre automático al hacer clic fuera del badge/popover
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -103,6 +110,7 @@ export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { us
   }, []);
 
   return (
+    <>
     <header className="h-[57px] flex items-center justify-between gap-2 px-3 sm:px-5 bg-white border-b border-border flex-shrink-0 relative">
       {/* LADO IZQUIERDO: BADGE Y POPOVER DE CRÉDITOS */}
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -202,12 +210,34 @@ export function AppHeader({ user, notifCount = 0, onNotif, onProfile, sb }: { us
             <p className="text-sm font-medium text-foreground leading-tight">{displayName}</p>
             <p className="text-xs text-muted-foreground leading-tight">{displayCompany}</p>
           </div>
-          <button onClick={profileHandler} title="Editar perfil" className="flex-shrink-0">
-            <Avatar initials={displayInitials} size="md" src={displayPhotoUrl ? resolveApiUrl(displayPhotoUrl) : undefined}/>
-          </button>
+          {perfiles.length > 1 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger title="Perfil" aria-label="Perfil y cambio de cuenta" className="flex-shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">{foto}</DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuItem onSelect={profileHandler}><UserRound className="h-4 w-4"/> Mi perfil</DropdownMenuItem>
+                <DropdownMenuSeparator/>
+                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Usar Zarpi como</DropdownMenuLabel>
+                {perfiles.map(p=>(
+                  <DropdownMenuItem key={p.perfil} disabled={p.actual||cambiandoPerfil} onSelect={()=>void cambiar(p.perfil)} className={p.actual?"data-[disabled]:opacity-100":undefined}>
+                    {p.perfil==="comprador"?<ShoppingBag className="h-4 w-4"/>:<Building2 className="h-4 w-4"/>}
+                    <span className="min-w-0 flex-1 truncate">{textoPerfil(p).titulo}</span>
+                    {p.actual&&<Check className="h-4 w-4" aria-label="Perfil actual"/>}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <button onClick={profileHandler} title="Editar perfil" className="flex-shrink-0">{foto}</button>
+          )}
         </div>
       </div>
     </header>
+    {(authUser as { cuenta_prueba?: boolean } | null)?.cuenta_prueba && (
+      <p role="note" className="flex-shrink-0 border-b border-amber-300 bg-amber-100 px-3 py-1.5 text-center text-xs font-medium text-amber-900 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-100">
+        Cuenta de prueba: solo ves y cotizas con otras cuentas de prueba.
+      </p>
+    )}
+    </>
   );
 }
 

@@ -1,4 +1,4 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 from uuid import uuid4
 from datetime import datetime, timedelta
 from typing import Optional
@@ -9,7 +9,6 @@ import logging
 import config
 from models.usuario import ROLES_EQUIPO, Usuario
 from models.password_reset import PasswordResetToken
-from models.organizacion import OrganizacionSolicitante, MiembroOrganizacion, RolOrganizacion
 from models.referido import CodigoReferido, ReferidoUso
 from models.credito import MovimientoCredito, TipoMovimientoCredito
 from schemas.auth import (
@@ -23,6 +22,7 @@ from utils.security import (
     generar_token_seguro, hash_token, password_cumple_politica,
 )
 from utils.email import enviar_correo_recuperacion_password
+from services import datos_negocio, perfiles
 from services.credito_wallet import obtener_wallet, acreditar
 from services.otp_service import (
     emitir_otp, consumir_otp, requiere_login_tardio, marcar_login_exitoso,
@@ -32,7 +32,6 @@ from services.dispositivo_service import (
     dispositivo_activo, hash_dispositivo, registrar_dispositivo,
 )
 from services.documentos_legales import registrar_consentimientos
-from services.session_service import invalidar_sesiones_usuario
 from models.otp import CodigoOtp, PropositoOtp
 from utils.email import enviar_correo_acceso_nuevo
 from fastapi import HTTPException, status
@@ -40,12 +39,13 @@ from fastapi import HTTPException, status
 logger = logging.getLogger("importacionesq8")
 
 
-def _respuesta_login(usuario: Usuario) -> LoginResponse:
+def _respuesta_login(usuario: Usuario, *, sesion_desde=None) -> LoginResponse:
     access_token = create_access_token_for_session(
         str(usuario.id),
         usuario.rol,
         importador_id=usuario.importador_id,
         session_version=usuario.session_version,
+        session_started_at=sesion_desde,
     )
     return LoginResponse(
         access_token=access_token,
@@ -53,6 +53,7 @@ def _respuesta_login(usuario: Usuario) -> LoginResponse:
         rol=usuario.rol,
         perfil_completo=usuario.perfil_completo,
         requiere_otp=False,
+        elegir_perfil=sesion_desde is None and perfiles.debe_elegir(object_session(usuario), usuario),
     )
 
 
@@ -140,7 +141,7 @@ def crear_cuenta_solicitante(
     wallet. La usan el registro público (sin verificar: falta el OTP) y el admin
     (verificada: la crea el equipo). `datos` trae los campos de `RegistroRequest`."""
     password_hash = hash_password(datos.password)
-    nombre_registro = datos.nombre if datos.tipo_persona == "natural" else datos.razon_social
+    nombre_registro = datos.razon_social if datos.tipo_persona == "juridica" else datos.nombre
     # Sin cobro a solicitantes no hay bono de créditos de bienvenida.
     bono = float(config.CREDITO_BONO_REGISTRO) if config.COBRO_A_SOLICITANTES else 0.0
 
@@ -184,24 +185,7 @@ def crear_cuenta_solicitante(
         )
 
     if datos.tipo_persona == "juridica":
-        org = OrganizacionSolicitante(
-            id=str(uuid4()),
-            razon_social=datos.razon_social,
-            nit=datos.nit,
-            creditos_balance=bono,
-            owner_usuario_id=nuevo_usuario.id,
-            activo=True,
-        )
-        db.add(org)
-        db.flush()
-        nuevo_usuario.organizacion_id = org.id
-        db.add(MiembroOrganizacion(
-            id=str(uuid4()),
-            organizacion_id=org.id,
-            usuario_id=nuevo_usuario.id,
-            rol_org=RolOrganizacion.owner.value,
-            activo=True,
-        ))
+        org = datos_negocio.crear_organizacion(db, nuevo_usuario, creditos=bono)
         if bono > 0:
             db.add(MovimientoCredito(
                 id=str(uuid4()),
@@ -318,11 +302,21 @@ def register_importador(
 ) -> RegistroPendienteResponse:
     from models.importador import Importador
 
-    if db.query(Usuario).filter(Usuario.email == registro.email).first():
+    existentes = perfiles.cuentas(db, registro.email)
+    comprador = existentes[0] if len(existentes) == 1 and existentes[0].perfil == perfiles.COMPRADOR else None
+    if existentes and comprador is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No se pudo completar el registro con los datos proporcionados",
+            detail="Ya hay una cuenta de empresa con ese correo. Entra con ella o usa otro correo.",
         )
+    if comprador is not None and comprador.email_verificado and not (
+            comprador.activo and verify_password(registro.password, comprador.password_hash)):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ese correo ya tiene cuenta de comprador. Para agregarle tu empresa escribe la contraseña de esa cuenta.",
+        )
+    # Con la contraseña de una cuenta ya verificada no hace falta otro código.
+    verificado = comprador is not None and comprador.email_verificado
     if db.query(Importador.id).filter(Importador.nit == registro.nit).first():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -359,8 +353,11 @@ def register_importador(
         acepto_politica_datos=True,
         fecha_aceptacion_politica=ahora,
         activo=True,
-        email_verificado=False,
+        email_verificado=verificado,
         perfil_completo=False,
+        vende_lotes=registro.vende_lotes,
+        google_sub=comprador.google_sub if verificado else None,
+        es_prueba=comprador.es_prueba if verificado else False,
     )
     db.add(usuario)
     db.flush()
@@ -371,9 +368,17 @@ def register_importador(
         ip_address=ip_address,
         user_agent=user_agent,
     )
+    if comprador is not None and not verificado:
+        # Nunca confirmó ese correo: la contraseña que vale es la de ahora.
+        comprador.password_hash = usuario.password_hash
     db.commit()
     db.refresh(usuario)
 
+    if verificado:
+        return RegistroPendienteResponse(
+            user_id=str(usuario.id), email=usuario.email, requiere_verificacion=False,
+            mensaje="Agregamos tu empresa a tu correo. Entra para completar el expediente.",
+        )
     correo_enviado = emitir_otp(db, usuario, PropositoOtp.verificacion_email.value).enviado
     return RegistroPendienteResponse(
         user_id=str(usuario.id),
@@ -387,17 +392,23 @@ def register_importador(
     )
 
 
-def verificar_email(solicitud: VerificarEmailRequest, db: Session) -> LoginResponse:
-    usuario = db.query(Usuario).filter(Usuario.email == solicitud.email).first()
-    if not usuario or not usuario.activo:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OTP inválido o expirado")
+def confiar_dispositivo(db: Session, usuario: Usuario, device_hash: Optional[str]) -> None:
+    """El equipo queda conocido para todos los perfiles del correo: no se pide otro código al cambiar."""
+    for cuenta in perfiles.hermanas(db, usuario):
+        registrar_dispositivo(db, cuenta.id, device_hash)
 
+
+def _por_verificar(db: Session, email: str) -> Optional[Usuario]:
+    """La cuenta de ese correo que espera el código. Con dos a medias, la que se creó de última."""
+    pendientes = [u for u in perfiles.cuentas(db, email) if u.activo and not u.email_verificado]
+    return max(pendientes, key=lambda u: u.fecha_creacion or datetime.min) if pendientes else None
+
+
+def verificar_email(solicitud: VerificarEmailRequest, db: Session) -> LoginResponse:
     # Si ya está verificado, NO emitir JWT (evita account takeover sin password).
-    if usuario.email_verificado:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="OTP inválido o expirado",
-        )
+    usuario = _por_verificar(db, solicitud.email)
+    if usuario is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El código venció. Pide uno nuevo.")
 
     consumido = consumir_otp(
         db,
@@ -407,9 +418,17 @@ def verificar_email(solicitud: VerificarEmailRequest, db: Session) -> LoginRespo
     )
     usuario = consumido.usuario
     usuario.email_verificado = True
-    registrar_dispositivo(db, usuario.id, hash_dispositivo(solicitud.device_token))
+    confiar_dispositivo(db, usuario, hash_dispositivo(solicitud.device_token))
     marcar_login_exitoso(db, usuario)
     return _respuesta_login(usuario)
+
+
+def _del_reto(db: Session, challenge_token: Optional[str]) -> Optional[Usuario]:
+    """La cuenta para la que se pidió ese código."""
+    if not challenge_token:
+        return None
+    return db.query(Usuario).join(CodigoOtp, CodigoOtp.usuario_id == Usuario.id).filter(
+        CodigoOtp.challenge_token_hash == hash_token(challenge_token)).first()
 
 
 def reenviar_otp(solicitud: ReenviarOtpRequest, db: Session) -> ReenviarOtpResponse:
@@ -420,7 +439,12 @@ def reenviar_otp(solicitud: ReenviarOtpRequest, db: Session) -> ReenviarOtpRespo
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Propósito OTP inválido")
 
     challenge = None
-    usuario = db.query(Usuario).filter(Usuario.email == solicitud.email).first()
+    if solicitud.proposito == PropositoOtp.verificacion_email.value:
+        usuario = _por_verificar(db, solicitud.email)
+    else:
+        usuario = _del_reto(db, solicitud.challenge_token) or perfiles.preferida(perfiles.cuentas(db, solicitud.email))
+        if usuario and usuario.email.lower() != solicitud.email.strip().lower():
+            usuario = None
     if usuario and usuario.activo:
         if solicitud.proposito == PropositoOtp.verificacion_email.value and not usuario.email_verificado:
             validar_limite_reenvio(
@@ -465,10 +489,23 @@ def _normalizar_rol_login(valor: str) -> str:
     return normalizado
 
 
-def login_user(login: LoginRequest, db: Session) -> LoginResponse:
-    usuario = db.query(Usuario).filter(Usuario.email == login.email).first()
+def _reemitir_verificacion(db: Session, usuario: Usuario) -> None:
+    """Otro código de activación, salvo que se acabe de mandar uno: ese sigue sirviendo."""
+    try:
+        validar_limite_reenvio(db, usuario.id, PropositoOtp.verificacion_email.value)
+    except HTTPException:
+        return
+    emitir_otp(db, usuario, PropositoOtp.verificacion_email.value)
 
-    if not usuario or not verify_password(login.password, usuario.password_hash):
+
+def login_user(login: LoginRequest, db: Session) -> LoginResponse:
+    cuentas = perfiles.cuentas(db, login.email)
+    if login.rol and len(cuentas) > 1:
+        # Un cliente que todavía manda el rol elige así el perfil.
+        cuentas = [u for u in cuentas if _normalizar_rol_login(u.rol) == _normalizar_rol_login(login.rol)] or cuentas
+    usuario = perfiles.preferida([u for u in cuentas if verify_password(login.password, u.password_hash)])
+
+    if not usuario:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Credenciales inválidas",
@@ -506,7 +543,7 @@ def login_user(login: LoginRequest, db: Session) -> LoginResponse:
         )
 
     if not usuario.email_verificado:
-        emitir_otp(db, usuario, PropositoOtp.verificacion_email.value)
+        _reemitir_verificacion(db, usuario)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Debes verificar tu correo con el código OTP enviado antes de iniciar sesión",
@@ -541,7 +578,7 @@ def login_user(login: LoginRequest, db: Session) -> LoginResponse:
             mensaje=f"{motivo}. Ingresa el código de 6 dígitos enviado a tu correo.",
         )
 
-    registrar_dispositivo(db, usuario.id, device_hash)
+    confiar_dispositivo(db, usuario, device_hash)
     marcar_login_exitoso(db, usuario)
     return _respuesta_login(usuario)
 
@@ -560,7 +597,7 @@ def verificar_login_otp(solicitud: LoginOtpRequest, db: Session) -> LoginRespons
         consumido.device_hash is not None
         and not dispositivo_activo(db, usuario.id, consumido.device_hash)
     )
-    registrar_dispositivo(db, usuario.id, consumido.device_hash)
+    confiar_dispositivo(db, usuario, consumido.device_hash)
     marcar_login_exitoso(db, usuario)
     if es_dispositivo_nuevo and not enviar_correo_acceso_nuevo(usuario.email):
         logger.warning("No se pudo enviar aviso de nuevo acceso usuario_id=%s", usuario.id)
@@ -628,7 +665,7 @@ def forgot_password(solicitud: ForgotPasswordRequest, db: Session) -> ForgotPass
     Siempre responde el mismo mensaje genérico exista o no el email, para no
     permitir enumeración de cuentas registradas.
     """
-    usuario = db.query(Usuario).filter(Usuario.email == solicitud.email).first()
+    usuario = perfiles.preferida(perfiles.cuentas(db, solicitud.email))
 
     if usuario and usuario.activo:
         otp = generar_otp()
@@ -681,7 +718,6 @@ def reset_password(solicitud: ResetPasswordRequest, db: Session) -> None:
     if not usuario:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Token u OTP inválido o expirado")
 
-    usuario.password_hash = hash_password(solicitud.nueva_password)
-    invalidar_sesiones_usuario(db, usuario)
+    perfiles.fijar_contrasena(db, usuario, hash_password(solicitud.nueva_password))
     registro_token.usado = True
     db.commit()

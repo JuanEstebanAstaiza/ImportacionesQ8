@@ -66,7 +66,7 @@ def e(db_session):
     db_session.add(d["chat"])
     db_session.add(CuentaRegistrada(
         importador_id=empresa.id, banco="Bancolombia", tipo_cuenta="ahorros", titular="Importadora Demo",
-        numero_cifrado=cifrar("12345678901"), ultimos_digitos="8901",
+        numero_cifrado=cifrar("12345678901"), ultimos_digitos="8901", estado="verificada",
     ))
     db_session.commit()
     return d

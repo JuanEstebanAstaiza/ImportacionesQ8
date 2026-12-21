@@ -44,7 +44,7 @@ from schemas.documental import (
     FavoritoToggle,
     ResourceTagAssign,
 )
-from services import acceso_chat, factura_orden
+from services import acceso_chat, factura_orden, videos_zarpi
 from services.altas_importadores import filtro_verificacion_vigente
 from services.documental_service import (
     MAX_FACTURA_BYTES,
@@ -54,6 +54,7 @@ from services.documental_service import (
     clonar_archivo_para_chat,
     create_document_file,
     ensure_file_not_linked_to_active_course,
+    exigir_borrable,
     infer_extension,
     soft_delete_file,
 )
@@ -357,6 +358,7 @@ async def eliminar_carpeta(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Carpeta no encontrada")
     _folder_owner_check(folder, user_id)
     factura_orden.exigir_borrable(db, carpeta_id=carpeta_id)
+    exigir_borrable(db, carpeta_id=carpeta_id)
 
     now = datetime.utcnow()
     folder.deleted_at = now
@@ -522,6 +524,10 @@ async def eliminar_archivo(
 
     ensure_file_not_linked_to_active_course(db, archivo_id)
     factura_orden.exigir_borrable(db, archivo_id=archivo_id)
+    from services import fotos_operacion
+
+    fotos_operacion.exigir_borrable(db, archivo_id)
+    exigir_borrable(db, archivo_id=archivo_id)
     soft_delete_file(file_row)
     db.commit()
     return {"success": True}
@@ -1053,6 +1059,7 @@ def _es_foto_de_producto_visible(db: Session, archivo_id: str, user_id: str) -> 
     ve la empresa que la cotiza), las portadas propuestas en Tendencias (el
     equipo aprobador) y las de un catálogo de empresa (sus clientes)."""
     from services.catalogos import es_foto_de_catalogo_visible, es_foto_de_cotizacion_visible
+    from services.formulario_propuesta import es_foto_de_propuesta_visible
     from services.tendencias_virales import es_portada_visible
 
     usuario = db.query(Usuario).filter(Usuario.id == user_id).first()
@@ -1062,6 +1069,7 @@ def _es_foto_de_producto_visible(db: Session, archivo_id: str, user_id: str) -> 
         es_foto_de_cotizacion_visible(db, archivo_id, usuario)
         or es_portada_visible(db, archivo_id, usuario)
         or es_foto_de_catalogo_visible(db, archivo_id, usuario)
+        or es_foto_de_propuesta_visible(db, archivo_id, usuario)
     )
 
 
@@ -1103,6 +1111,7 @@ async def descargar_archivo(
         or _es_imagen_publica_de_empresa(db, archivo_id)
         or _es_recurso_publico_de_landing(db, archivo_id)
         or _es_portada_publica_de_tendencia(db, archivo_id)
+        or videos_zarpi.es_portada(db, archivo_id)
         or (file_row.tipo_recurso == "imagen" and _es_foto_de_perfil(db, archivo_id))
     )
 
@@ -1114,9 +1123,10 @@ async def descargar_archivo(
 
     if not allowed and current_user is not None:
         # Comprobante del pago de una orden: el cliente, la empresa y el admin.
-        from services import pagos_orden
+        from services import fotos_operacion, pagos_orden
 
-        allowed = pagos_orden.puede_ver_archivo(db, archivo_id, current_user)
+        allowed = (pagos_orden.puede_ver_archivo(db, archivo_id, current_user)
+                   or fotos_operacion.acceso_al_archivo(db, archivo_id, current_user))
 
     if not allowed and current_user is not None:
         user_id = _current_user_id(current_user)

@@ -40,6 +40,14 @@ class CuentaPagoComision(BaseModel):
     tipo_cuenta: str = Field(pattern="^(ahorros|corriente)$")
     titular: str = Field(min_length=2, max_length=150)
     numero_cuenta: str = Field(min_length=6, max_length=30)
+    numero_cuenta_repetido: str = Field(min_length=6, max_length=30)
+    otro_banco: str | None = Field(default=None, max_length=80)
+    password: str = Field(min_length=1, max_length=200)
     nit: str | None = Field(default=None, max_length=30)
     instrucciones: str | None = Field(default=None, max_length=500)
     link_epayco: str | None = Field(default=None, max_length=500)
+
+
+class CuentaPagoConfirmar(CuentaPagoComision):
+    codigo: str = Field(pattern="^[0-9]{6}$")
+    nota: str = Field(min_length=5, max_length=500)

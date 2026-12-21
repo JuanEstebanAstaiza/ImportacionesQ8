@@ -1,11 +1,12 @@
 from .usuario import Usuario
 from .importador import CuentaRegistrada, Importador
+from .historial_cuenta import HistorialCuenta
 from .cotizacion import Cotizacion, EstadoCotizacion
 from .propuesta import Propuesta, EstadoPropuesta, PreguntaPropuesta
 from .aclaracion_cotizacion import AclaracionCotizacion
 from .orden import (
     Orden, HistorialEstadosOrden, DocumentoOrden, EstadoOrden, TipoDocumentoOrden,
-    ComprobantePagoOrden, HitoPagoOrden, SoporteEtapaOrden, FacturaOrden,
+    ComprobantePagoOrden, HitoPagoOrden, SoporteEtapaOrden, FacturaOrden, FotoOrden,
 )
 from .comision import CambioConfigComision, ComisionOrden, FraccionComision, ObjecionComision, EventoComision
 from .pago import Pago, EstadoPago
@@ -43,6 +44,7 @@ from .documental import (
     OrdenDocumento,
 )
 from .landing import LandingBlock, LandingAlly, LandingNews
+from .video_zarpi import VideoZarpi
 from .tier import UmbralTierCotizante, MovimientoPuntoCotizacion
 from .recepcion_cotizacion import RecepcionCotizacion
 from .evento import Evento
@@ -70,6 +72,7 @@ from .registro import (
 __all__ = [
     "Usuario",
     "CuentaRegistrada",
+    "HistorialCuenta",
     "ArticuloAyuda",
     "CategoriaCotizante",
     "Plan",
@@ -153,6 +156,7 @@ __all__ = [
     "MensajeAdjunto",
     "OrdenDocumento",
     "LandingBlock",
+    "VideoZarpi",
     "LandingAlly",
     "LandingNews",
     "ConsentimientoRegistro",

@@ -18,6 +18,7 @@ from services.invitaciones_importador import aceptar_invitacion, consultar
 from services.token_revocation import revocar_jti
 from utils.dependencies import get_db, get_current_user
 from utils.security import create_access_token_for_session
+from services import perfiles
 from services.session_service import invalidar_sesiones_usuario
 from utils.limiter import limiter
 from config import (
@@ -181,6 +182,7 @@ async def cerrar_todas_las_sesiones(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Cuenta desactivada o no encontrada",
         )
-    invalidar_sesiones_usuario(db, usuario)
+    for cuenta in perfiles.hermanas(db, usuario):
+        invalidar_sesiones_usuario(db, cuenta)
     db.commit()
     return None

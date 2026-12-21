@@ -15,13 +15,13 @@ from datetime import datetime
 from typing import Dict, List, Optional
 
 from fastapi import HTTPException, status
-from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from models.comprobante import ComprobantePago, EstadoComprobante, TipoComprobante
 from models.curso import CompraCurso, Curso, EstadoCurso, OrigenAccesoCurso
 from models.importador import Importador
+from services import perfiles
 from models.usuario import Usuario
 
 
@@ -105,7 +105,7 @@ def avisar_acceso(db: Session, usuario_id: str, curso: Curso, evento: str) -> No
 def dar_acceso_manual(db: Session, admin: Usuario, *, curso_id: str, email: str,
                       nota: Optional[str] = None) -> CompraCurso:
     curso = curso_pagable(db, curso_id)
-    usuario = db.query(Usuario).filter(func.lower(Usuario.email) == email.strip().lower()).first()
+    usuario = perfiles.cuenta(db, email, perfiles.COMPRADOR)
     if usuario is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail="No hay una cuenta con ese correo. Créala primero en Usuarios.")

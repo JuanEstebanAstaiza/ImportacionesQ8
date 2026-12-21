@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Star, Eye, CheckCircle2, Loader2, FolderOpen, Tag, GitCompare, ClipboardList, Copy, Receipt, Download, MessageSquare } from "lucide-react";
+import { Eye, CheckCircle2, Loader2, FolderOpen, Tag, GitCompare, ClipboardList, Copy, Receipt, Download, MessageSquare } from "lucide-react";
 import { clsx } from "clsx";
 
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
@@ -34,9 +34,12 @@ import { initialsFromName } from "@/utils/profile";
 import { GaleriaFotosProducto } from "@apps/importaciones/features/quotes/components/GaleriaFotosProducto";
 import { ComparadorPropuestas } from "@apps/importaciones/features/propuestas/ComparadorPropuestas";
 import { MOTIVOS_ELECCION } from "@/config/business";
-import { entregaDePropuesta, leerCondicionesPropuesta, PrecioPropuesta } from "@apps/importaciones/features/propuestas/presentacion";
-import { estaVencida, incluyeYNo, leerPropuesta } from "@apps/importaciones/features/propuestas/calculo";
-import { PreguntasPropuesta } from "@apps/importaciones/features/propuestas/PreguntasPropuesta";
+import { Modal } from "@shared/ui/kit/Modal";
+import { leerPropuesta, mejoresDe } from "@apps/importaciones/features/propuestas/calculo";
+import { BotonEleccion } from "@apps/importaciones/features/propuestas/BotonEleccion";
+import { TarjetaPropuesta } from "@apps/importaciones/features/propuestas/TarjetaPropuesta";
+import { EnlaceReferencia } from "@apps/importaciones/features/propuestas/ProductoOfrecido";
+import { SinPropuestas } from "@apps/importaciones/features/propuestas/SinPropuestas";
 import { VersionesPropuesta } from "@apps/importaciones/features/propuestas/VersionesPropuesta";
 import { useEleccionPropuesta } from "@apps/importaciones/features/propuestas/useEleccionPropuesta";
 import { cupoDe } from "@apps/importaciones/features/propuestas/cupo";
@@ -45,10 +48,11 @@ import { ReenviarSolicitud } from "./ReenviarSolicitud";
 import { EstadoSolicitud } from "@apps/importaciones/features/solicitudes/EstadoSolicitud";
 import { CerrarSinElegir } from "@apps/importaciones/features/solicitudes/CerrarSinElegir";
 
-export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefreshQuotes,chats,orders,onDuplicate,userRole,onConfirmProposal,onVerPropuesta}:{quoteId:string;quotes:Quote[];onBack:()=>void;onOpenChat:(id:string)=>void;sb:SidebarCtrl;onRefreshQuotes?:()=>Promise<void>;chats:ChatConv[];orders:Order[];onDuplicate:(quote:Quote)=>void;userRole:UserRole|"admin";onConfirmProposal?:(propuestaId:string)=>Promise<void>;onVerPropuesta?:(propuestaId:string)=>void}) {
+export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefreshQuotes,chats,orders,onDuplicate,userRole,onConfirmProposal,onVerPropuesta}:{quoteId:string;quotes:Quote[];onBack:()=>void;onOpenChat:(id:string)=>void;sb:SidebarCtrl;onRefreshQuotes?:()=>Promise<void>;chats:ChatConv[];orders:Order[];onDuplicate:(quote:Quote)=>void;userRole:UserRole|"admin";onConfirmProposal?:(propuestaId:string,cuentaId?:string)=>Promise<void>;onVerPropuesta?:(propuestaId:string)=>void}) {
   const quote=quotes.find(q=>q.id===quoteId)??null;
   const [proposals,setProposals]=useState<BackendPropuesta[]>([]);
   const [loadingProposals,setLoadingProposals]=useState(true);
+  const [comparando,setComparando]=useState(false);
   const {ventana:ventanaConfirmacion,confirmando,confirmar:confirmarComoEmpresa}=useConfirmarPropuesta(onConfirmProposal);
 
   const loadProposals=useCallback(async()=>{
@@ -95,7 +99,7 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
   const visibleProposals = quote.mode === "Dirigida"
     ? proposals.filter((proposal) => !quote.importadorId || proposal.importador_id === quote.importadorId)
     : proposals;
-  const otrasPendientes=(id:string)=>visibleProposals.filter(p=>p.id!==id&&p.estado==="pendiente").length;
+  const mejores=mejoresDe(visibleProposals.filter(p=>p.estado!=="rechazada").map(p=>({id:p.id,datos:leerPropuesta(p.condiciones_adicionales)})));
   const nombreEmpresa=(p:BackendPropuesta)=>p.empresa?.nombre_empresa||(quote.mode==="Dirigida"?quote.importer:"Empresa importadora");
   const activeProposal=visibleProposals[0]??null;
   const companyConfirmationProposal = visibleProposals.find((proposal) => (
@@ -220,9 +224,36 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
             </Card>
           )}
           <div className="flex flex-col gap-5 items-start lg:flex-row">
-            <div className="flex-1 min-w-0 space-y-5">
+            <div className="w-full flex-1 min-w-0 space-y-5">
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-3">
+                  <h3 className="text-sm font-semibold flex items-center gap-2"><ClipboardList className="w-4 h-4 text-primary dark:text-accent"/>Propuestas recibidas{visibleProposals.length>0&&<span className="w-5 h-5 rounded-full bg-primary dark:bg-accent text-white dark:text-black text-[10px] font-bold flex items-center justify-center">{visibleProposals.length}</span>}</h3>
+                  {eleccion.mensaje&&<span className="text-xs text-emerald-600 font-medium">{eleccion.mensaje}</span>}
+                  {!eleccion.mensaje&&cupoDe(quote)&&<span className="text-xs text-muted-foreground">{cupoDe(quote)!.enviadas} de {cupoDe(quote)!.tope} propuestas{cupoDe(quote)!.lleno?" · ya no recibe más":""}</span>}
+                </div>
+                {loadingProposals?<Card padding="md" className="border-dashed"><div className="py-6 text-center"><Loader2 className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2 animate-spin"/><p className="text-sm text-muted-foreground">Cargando propuestas...</p></div></Card>:visibleProposals.length===0?<SinPropuestas quote={quote}/>:(
+                  <>
+                    {eleccion.error&&!comparando&&<p role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{eleccion.error}</p>}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{visibleProposals.map(p=>(
+                      <TarjetaPropuesta key={p.id} propuesta={p} empresa={nombreEmpresa(p)} menorPrecio={mejores.precio.has(p.id)} llegaPrimero={mejores.dias.has(p.id)}
+                        acciones={<>
+                          <BotonEleccion propuesta={p} empresa={nombreEmpresa(p)} hermanas={visibleProposals} eleccion={eleccion} texto="Elegir" size="sm"/>
+                          {onVerPropuesta&&<Button variant="secondary" size="sm" onClick={()=>onVerPropuesta(p.id)}>Ver detalle</Button>}
+                        </>}>
+                        {p.preaceptada_por_solicitante&&p.estado==="pendiente"&&p.confirmar_hasta&&<p className="text-xs text-muted-foreground">La importadora confirma hasta el {formatFechaColombia(p.confirmar_hasta)} (hora de Colombia) · versión {p.version_elegida}</p>}
+                        {p.estado==="rechazada"&&p.motivo_descarte&&<p className="text-xs text-muted-foreground">Elegiste otra propuesta por: {MOTIVOS_ELECCION.find(m=>m.clave===p.motivo_descarte)?.etiqueta??p.motivo_descarte}</p>}
+                        {(p.revisiones??0)>0&&p.fecha_modificacion&&<p className="text-xs text-muted-foreground">La importadora la modificó el {new Date(p.fecha_modificacion).toLocaleString("es-CO",{dateStyle:"medium",timeStyle:"short"})}.</p>}
+                        <VersionesPropuesta propuestaId={p.id} version={(p.revisiones??0)+1} className="-ml-2 self-start"/>
+                      </TarjetaPropuesta>
+                    ))}</div>
+                    {visibleProposals.length>1&&<Button variant="secondary" fullWidth className="mt-3" icon={<GitCompare className="w-4 h-4"/>} onClick={()=>setComparando(true)}>Comparar lado a lado</Button>}
+                  </>
+                )}
+              </div>
               <Card padding="md"><h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><Tag className="w-4 h-4 text-primary dark:text-accent"/>Información del producto</h3>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3">{[["Nombre",quote.product],["Línea",quote.productLine],["País",quote.country],["Calidad",quote.quality],["Descripción",quote.description||"—"]].map(([k,v])=><div key={k} className={k==="Descripción"?"col-span-2 sm:col-span-3":""}><p className="text-xs text-muted-foreground">{k}</p><p className="text-sm font-medium mt-0.5 whitespace-pre-line">{v}</p></div>)}</div>
+                {quote.noPuedeCambiar&&<div className="mt-3"><p className="text-xs text-muted-foreground">Lo que no puede cambiar</p><p className="text-sm font-medium mt-0.5 whitespace-pre-line">{quote.noPuedeCambiar}</p></div>}
+                {quote.referenceLink&&<div className="mt-3"><EnlaceReferencia url={quote.referenceLink}/></div>}
                 {(quote.productPhotoUrls??[]).length>0&&<div className="mt-4 pt-4 border-t border-border"><GaleriaFotosProducto fotos={quote.productPhotoUrls??[]}/></div>}
               </Card>
               <Card padding="md"><h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><Receipt className="w-4 h-4 text-primary dark:text-accent"/>Información comercial</h3>
@@ -254,97 +285,6 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
                   ))}
                 </div>
               </Card>
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-semibold flex items-center gap-2"><ClipboardList className="w-4 h-4 text-primary dark:text-accent"/>Propuestas recibidas{visibleProposals.length>0&&<span className="w-5 h-5 rounded-full bg-primary dark:bg-accent text-white dark:text-black text-[10px] font-bold flex items-center justify-center">{visibleProposals.length}</span>}</h3>
-                  {eleccion.mensaje&&<span className="text-xs text-emerald-600 font-medium">{eleccion.mensaje}</span>}
-                  {!eleccion.mensaje&&cupoDe(quote)&&<span className="text-xs text-muted-foreground">{cupoDe(quote)!.enviadas} de {cupoDe(quote)!.tope} propuestas{cupoDe(quote)!.lleno?" · ya no recibe más":""}</span>}
-                </div>
-                {loadingProposals?<Card padding="md" className="border-dashed"><div className="py-6 text-center"><Loader2 className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2 animate-spin"/><p className="text-sm text-muted-foreground">Cargando propuestas...</p></div></Card>:visibleProposals.length===0?<Card padding="md" className="border-dashed"><div className="py-6 text-center"><ClipboardList className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2"/><p className="text-sm text-muted-foreground">Aún no hay propuestas para esta solicitud.</p></div></Card>:(
-                  <>
-                    {quote.mode === "Abierta" && visibleProposals.length > 1 && (
-                      <Card padding="md" className="mb-3">
-                        <h4 className="text-sm font-semibold flex items-center gap-2"><GitCompare className="w-4 h-4 text-primary dark:text-accent"/>Comparador de propuestas</h4>
-                        <p className="text-xs text-muted-foreground mt-0.5 mb-3">Compara las mismas condiciones para cada empresa. Las propuestas históricas conservan su moneda original cuando no hay datos para compararlas en COP.</p>
-                        <ComparadorPropuestas propuestas={visibleProposals} />
-                      </Card>
-                    )}
-                  {eleccion.error&&<p role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{eleccion.error}</p>}
-                  <div className="space-y-3">{visibleProposals.map(p=>{
-                    const contactName=p.contacto_asesor?.nombre||(hayConexion?"Contacto de la importadora":"Contacto disponible después de la Conexión");
-                    const companyName=nombreEmpresa(p);
-                    const condiciones=leerCondicionesPropuesta(p.condiciones_adicionales);
-                    const datos=leerPropuesta(p.condiciones_adicionales);
-                    const vencida=datos!==null&&estaVencida(datos);
-                    return(
-                      <Card key={p.id} padding="md" className="hover:shadow-md transition-shadow">
-                        <div className="flex flex-col gap-3">
-                          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <p className="font-semibold text-sm">{companyName}</p>
-                                <span className={clsx("px-2 py-0.5 rounded text-xs font-medium",p.estado==="aceptada"?"bg-emerald-50 text-emerald-700":p.estado==="rechazada"?"bg-rose-50 text-rose-700":"bg-amber-50 text-amber-700")}>{p.estado==="aceptada"?"Conectada":p.estado==="rechazada"?"Descartada":p.preaceptada_por_solicitante?"Elegida, por confirmar":"Recibida"}</span>
-                                {/* La empresa puede ajustar su propuesta tras enviarla. Se avisa
-                                    de forma visible para distinguir la versión que se compara. */}
-                                {(p.revisiones??0)>0&&(
-                                  <span
-                                    className="px-2 py-0.5 rounded text-xs font-medium bg-sky-50 text-sky-700"
-                                    title={p.fecha_modificacion?`Última modificación: ${new Date(p.fecha_modificacion).toLocaleString("es-CO")}`:undefined}
-                                  >
-                                    Versión {(p.revisiones??0)+1}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs text-muted-foreground mt-0.5">{contactName}</p>
-                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
-                                <div><p className="text-[10px] text-muted-foreground uppercase">Precio</p><PrecioPropuesta propuesta={p}/></div>
-                                <div><p className="text-[10px] text-muted-foreground uppercase">Entrega</p><p className="text-sm font-semibold">{entregaDePropuesta(p).corta}</p></div>
-                                <div><p className="text-[10px] text-muted-foreground uppercase">Tiempo</p><p className="text-sm font-semibold">{p.tiempo_estimado_entrega}</p></div>
-                                <div><p className="text-[10px] text-muted-foreground uppercase">Cumplimiento</p>{p.empresa&&(p.empresa.total_resenas>0||p.empresa.pedidos_entregados>0)?<><p className="text-sm font-semibold flex items-center gap-1"><Star className="w-3.5 h-3.5 text-amber-500"/>{p.empresa.calificacion_promedio.toFixed(1)}</p><p className="text-[11px] text-muted-foreground">{p.empresa.pedidos_entregados} entregados</p></>:<p className="text-sm font-semibold">{p.empresa?"Sin operaciones todavía":"—"}</p>}</div>
-                              </div>
-                              {(condiciones.descripcion||condiciones.ventajas||condiciones.detalles.length>0)?(
-                                <div className="text-xs text-muted-foreground mt-3 leading-relaxed space-y-1">
-                                  {condiciones.descripcion&&<p>{condiciones.descripcion}</p>}
-                                  {condiciones.ventajas&&<p><span className="font-medium text-foreground">Ventajas:</span> {condiciones.ventajas}</p>}
-                                  {condiciones.detalles.length>0&&<p>{condiciones.detalles.join(" ")}</p>}
-                                </div>
-                              ):<p className="text-xs text-muted-foreground mt-3">Sin observaciones adicionales.</p>}
-                              {datos&&(()=>{const {incluye,noIncluye}=incluyeYNo(datos);return <p className="text-xs text-muted-foreground mt-1 leading-relaxed"><span className="font-medium text-foreground">Incluye:</span> {incluye.join(", ")}.{noIncluye.length>0&&<> <span className="font-medium text-foreground">No incluye:</span> {noIncluye.join(", ")}.</>}</p>;})()}
-                              {(p.revisiones??0)>0&&p.fecha_modificacion&&(
-                                <p className="text-[11px] text-sky-700 mt-2">
-                                  La empresa modificó esta propuesta el {new Date(p.fecha_modificacion).toLocaleString("es-CO",{dateStyle:"medium",timeStyle:"short"})}
-                                  {(p.revisiones??0)>1?` (${p.revisiones} cambios desde que la envió)`:""}.
-                                </p>
-                              )}
-                              <VersionesPropuesta propuestaId={p.id} version={(p.revisiones??0)+1} className="mt-1 -ml-2"/>
-                              {p.estado==="rechazada"&&p.motivo_descarte&&<p className="text-[11px] text-muted-foreground mt-2">Elegiste otra propuesta por: {MOTIVOS_ELECCION.find(m=>m.clave===p.motivo_descarte)?.etiqueta??p.motivo_descarte}</p>}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2 sm:flex-shrink-0 sm:flex-col sm:items-end">
-                              {userRole==="solicitante" && p.estado==="pendiente" && p.preaceptada_por_solicitante ? (
-                                <>
-                                  <span className="text-xs text-muted-foreground">Elegida, por confirmar</span>
-                                  {p.confirmar_hasta && <span className="text-xs text-muted-foreground">Confirma hasta el {formatFechaColombia(p.confirmar_hasta)} (hora de Colombia) · versión {p.version_elegida}</span>}
-                                  <Button variant="secondary" size="sm" loading={eleccion.guardando} onClick={()=>{void eleccion.retirar(p);}}>Retirar elección</Button>
-                                </>
-                              ) : userRole==="solicitante" && p.estado==="pendiente"&&!hayPropuestaAceptada?(
-                                vencida
-                                  ?<Button variant="primary" size="sm" disabled>Propuesta vencida</Button>
-                                  :<Button variant="primary" size="sm" onClick={()=>{void eleccion.elegir(p,companyName,otrasPendientes(p.id)>0);}}>Elegir</Button>
-                              ):(
-                                <span className="text-xs text-muted-foreground">Acción registrada</span>
-                              )}
-                                {onVerPropuesta&&<Button variant="secondary" size="sm" onClick={()=>onVerPropuesta(p.id)}>Ver detalle</Button>}
-                                {relChat && <Button variant="ghost" size="sm" icon={<MessageSquare className="w-3.5 h-3.5"/>} onClick={()=>onOpenChat(relChat.id)}>Ir al chat</Button>}
-                            </div>
-                          </div>
-                          {userRole==="solicitante" && <PreguntasPropuesta propuestaId={p.id} lado="comprador" editable={p.estado==="pendiente"}/>}
-                        </div>
-                      </Card>
-                    );})}
-                  </div>
-                  </>
-                )}
-              </div>
             </div>
             <div className="w-60 xl:w-64 flex-shrink-0 hidden lg:block space-y-4">
               <Card padding="md"><h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-4">Línea de tiempo logística</h3><Timeline stages={quoteTimelineStages}/></Card>
@@ -363,6 +303,12 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
         </main>
       </div>
       {ventanaConfirmacion}
+      {/* Debajo de la ventana de confirmar la elección: se elige desde el comparador. */}
+      <Modal open={comparando} onClose={()=>setComparando(false)} title={`Compara las ${visibleProposals.length} propuestas`} width="max-w-5xl">
+        {eleccion.error&&<p role="alert" className="mb-3 text-sm text-destructive">{eleccion.error}</p>}
+        {eleccion.mensaje&&<p role="status" className="mb-3 text-sm text-emerald-700 dark:text-emerald-300">{eleccion.mensaje}</p>}
+        <ComparadorPropuestas propuestas={visibleProposals} accion={p=><BotonEleccion propuesta={p} empresa={nombreEmpresa(p)} hermanas={visibleProposals} eleccion={eleccion} texto="Elegir" size="sm"/>}/>
+      </Modal>
       {eleccion.ventanas}
     </div>
   );

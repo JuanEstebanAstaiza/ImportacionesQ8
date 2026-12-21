@@ -123,11 +123,20 @@ export const pagosOrdenService = {
   cerrar: (ordenId: string, datos: { numero: string; valor_cop: number; fecha_emision: string }) =>
     apiRequest<BackendOrder>(`/ordenes/${ordenId}/cerrar`, { method: "POST", body: datos }),
   /** El comprador confirma que recibió el pedido completo. */
-  confirmarRecibido: (ordenId: string) =>
-    apiRequest<{ success: boolean }>(`/ordenes/${ordenId}/recibido`, { method: "POST", body: {} }),
+  confirmarRecibido: (ordenId: string, fotos: string[] = []) =>
+    apiRequest<{ success: boolean }>(`/ordenes/${ordenId}/recibido`, { method: "POST", body: { fotos } }),
   /** El comprador reporta qué llegó distinto, incompleto o dañado. */
-  reportarNovedad: (ordenId: string, motivo: string) =>
-    apiRequest<{ success: boolean; disputa_id: string }>(`/ordenes/${ordenId}/novedad`, { method: "POST", body: { motivo } }),
+  reportarNovedad: (ordenId: string, datos: { motivo: string; fotos?: string[]; no_coincide?: boolean }) =>
+    apiRequest<{ success: boolean; disputa_id: string }>(`/ordenes/${ordenId}/novedad`, { method: "POST", body: datos }),
+  /** «Fotos antes del despacho»: ids de archivos ya subidos por quien las envía. */
+  subirFotosLote: (ordenId: string, datos: { fotos: string[]; tomada_el: string | null }) =>
+    apiRequest<BackendOrder>(`/ordenes/${ordenId}/fotos-lote`, { method: "POST", body: datos }),
+  objetarFotos: (ordenId: string, texto: string) =>
+    apiRequest<BackendOrder>(`/ordenes/${ordenId}/fotos-lote/duda`, { method: "POST", body: { texto } }),
+  responderFotos: (ordenId: string, texto: string) =>
+    apiRequest<BackendOrder>(`/ordenes/${ordenId}/fotos-lote/respuesta`, { method: "POST", body: { texto } }),
+  aceptarFotos: (ordenId: string) =>
+    apiRequest<BackendOrder>(`/ordenes/${ordenId}/fotos-lote/aceptar`, { method: "POST", body: {} }),
   confirmar: (ordenId: string, comprobanteId: string) =>
     apiRequest<ComprobanteOrden>(`/ordenes/${ordenId}/pagos/${comprobanteId}/confirmar`, { method: "POST", body: {} }),
   rechazar: (ordenId: string, comprobanteId: string, motivo: string) =>

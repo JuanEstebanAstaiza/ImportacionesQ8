@@ -49,6 +49,8 @@ class Orden(Base):
     cotizacion_id = Column(String(36), ForeignKey("cotizaciones.id"), nullable=False, unique=True)
     importador_id = Column(String(36), nullable=False)
     solicitante_id = Column(String(36), nullable=False)
+    # La cuenta con la que nació: se conserva aunque la importadora cambie la suya.
+    cuenta_id = Column(String(36), nullable=True)
     # Asesor de la empresa que reclamó la cotización de origen (heredado al
     # crear la orden). NULL si nadie la reclamó antes de aceptar la propuesta.
     asesor_asignado_id = Column(String(36), ForeignKey("usuarios.id"), nullable=True)
@@ -71,6 +73,17 @@ class Orden(Base):
     recibido_automatico = Column(Boolean, default=False, server_default=false(), nullable=False)
     novedad_recepcion = Column(Text, nullable=True)
     novedad_reportada_en = Column(DateTime, nullable=True)
+    # Fotos del lote antes del despacho (services/fotos_operacion.py): el comprador tiene
+    # hasta `objetar_hasta` para decir que algo no se ve como la propuesta.
+    fotos_enviadas_en = Column(DateTime, nullable=True)
+    objetar_hasta = Column(DateTime, nullable=True)
+    fotos_aceptadas_en = Column(DateTime, nullable=True)
+    objecion_texto = Column(Text, nullable=True)
+    objecion_en = Column(DateTime, nullable=True)
+    objecion_respuesta = Column(Text, nullable=True)
+    objecion_respondida_en = Column(DateTime, nullable=True)
+    # «¿Llegó lo de la foto?» → «No coincide». Cuenta en la valoración de la importadora.
+    producto_no_coincide = Column(Boolean, default=False, server_default=false(), nullable=False)
     cerrada_en = Column(DateTime, nullable=True)
     cerrada_por = Column(String(36), nullable=True)
     # Copia congelada de la marca de embarque en el momento de crear la orden
@@ -197,6 +210,21 @@ class SoporteEtapaOrden(Base):
     estado = Column(String(30), nullable=False)
     archivo_id = Column(String(36), ForeignKey("archivos.id"), nullable=False, index=True)
     subido_por = Column(String(36), ForeignKey("usuarios.id"), nullable=False)
+    fecha_creacion = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class FotoOrden(Base):
+    """Foto de la operación: del lote antes del despacho o de lo que recibió el comprador."""
+    __tablename__ = "fotos_orden"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    orden_id = Column(String(36), ForeignKey("ordenes.id"), nullable=False, index=True)
+    momento = Column(String(20), nullable=False)  # "predespacho" o "recibido"
+    # Las del lote se pueden volver a subir: vale la última ronda.
+    ronda = Column(Integer, nullable=False, default=1, server_default="1")
+    archivo_id = Column(String(36), ForeignKey("archivos.id"), nullable=False, index=True)
+    tomada_el = Column(Date, nullable=True)
+    subida_por = Column(String(36), ForeignKey("usuarios.id"), nullable=False)
     fecha_creacion = Column(DateTime, nullable=False, default=datetime.utcnow)
 
 

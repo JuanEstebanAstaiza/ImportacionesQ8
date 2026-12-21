@@ -129,6 +129,11 @@ export function ResenasImportador({
 
   return (
     <div className="space-y-5">
+      {(resumen?.no_coincidieron ?? 0) > 0 && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+          {resumen!.no_coincidieron === 1 ? "En 1 operación" : `En ${resumen!.no_coincidieron} operaciones`} el comprador reportó que lo recibido no coincidía con la foto de la propuesta.
+        </p>
+      )}
       {total === 0 ? (
         <div className="rounded-xl border border-dashed border-border py-10 text-center">
           <Star className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />

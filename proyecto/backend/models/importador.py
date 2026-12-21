@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, false
 from uuid import uuid4
 from datetime import datetime
 import enum
@@ -57,28 +57,56 @@ class Importador(Base):
     pedido_minimo = Column(Float, nullable=True)
     pedido_minimo_unidad = Column(String(10), nullable=True)
     fecha_registro = Column(DateTime, default=datetime.utcnow)
+    # Empresa de prueba: la marca cubre a todo su equipo y a lo que crearon (services/cuentas_prueba.py).
+    es_prueba = Column(Boolean, default=False, server_default="0", nullable=False)
+    prueba_marcada_por = Column(String(36), nullable=True)
+    prueba_marcada_en = Column(DateTime, nullable=True)
 
     def __repr__(self):
         return f"<Importador(id={self.id}, nombre_empresa={self.nombre_empresa}, estado={self.estado})>"
 
 
-class CuentaRegistrada(Base):
-    """La única cuenta a la que el comprador le paga a la importadora (Conexión, C6).
+class EstadoCuenta(str, enum.Enum):
+    por_verificar = "por_verificar"
+    verificada = "verificada"
+    rechazada = "rechazada"
+    # Otra verificada tomó su lugar; las operaciones que nacieron con ella la conservan.
+    reemplazada = "reemplazada"
+    # Un administrador marcó «No fui yo» en el aviso del cambio.
+    detenida = "detenida"
 
-    La registra la cuenta dueña de la empresa y Zarpi la verifica contra la
-    certificación bancaria del expediente. Cambiarla la deja otra vez «por
-    verificar». El número va cifrado (utils/cifrado.py): completo solo lo ven la
-    empresa, el admin y el comprador de una operación con Conexión.
+
+class CuentaRegistrada(Base):
+    """Una cuenta inscrita de la importadora, a la que el comprador le paga (Conexión, C6).
+
+    La inscribe un administrador de la empresa con un código y Zarpi la verifica
+    contra la certificación bancaria; hasta entonces ningún comprador la ve. El
+    número va cifrado (utils/cifrado.py). Reglas en `services/cuenta_registrada.py`.
     """
     __tablename__ = "cuentas_registradas"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
-    importador_id = Column(String(36), ForeignKey("importadores.id"), nullable=False, unique=True)
+    importador_id = Column(String(36), ForeignKey("importadores.id"), nullable=False, index=True)
     banco = Column(String(80), nullable=False)
     tipo_cuenta = Column(String(20), nullable=False)  # ahorros | corriente
     titular = Column(String(150), nullable=False)
     numero_cifrado = Column(Text, nullable=False)
     ultimos_digitos = Column(String(4), nullable=False)
+    nit_titular = Column(String(30), nullable=True)
+    certificacion_archivo_id = Column(String(36), nullable=True)
+    certificacion_fecha = Column(Date, nullable=True)
+    estado = Column(String(20), nullable=False, default=EstadoCuenta.por_verificar.value,
+                    server_default=EstadoCuenta.por_verificar.value)
+    # La que llevan las operaciones nuevas si la importadora no elige otra.
+    principal = Column(Boolean, nullable=False, default=False, server_default=false())
+    # La verificada que deja de usarse cuando esta se apruebe.
+    reemplaza_id = Column(String(36), nullable=True)
+    motivo_rechazo = Column(Text, nullable=True)
+    creada_por = Column(String(36), nullable=True)
     verificada_por = Column(String(36), nullable=True)
     verificada_en = Column(DateTime, nullable=True)
+    activa_desde = Column(DateTime, nullable=True)
+    # Enlace «No fui yo, detener el cambio» del aviso.
+    freno_token_hash = Column(String(64), nullable=True)
+    fecha_creacion = Column(DateTime, nullable=True, default=datetime.utcnow)
     fecha_actualizacion = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)

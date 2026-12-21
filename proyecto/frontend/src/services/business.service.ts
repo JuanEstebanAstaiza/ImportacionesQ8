@@ -37,6 +37,8 @@ export interface BackendImporter {
   solo_cotizaciones_directas?: boolean;
   estado?: string;
   verificado: boolean;
+  /** Empresa de prueba: solo la ven otras cuentas de prueba y el equipo de Zarpi. */
+  es_prueba?: boolean;
   /** Prefijo de la empresa en el shipping mark (ej. "ctl"). */
   shipping_mark_prefijo?: string | null;
   fecha_registro: string;
@@ -63,6 +65,8 @@ export interface BackendCupoDiario {
 }
 
 export interface BackendCotizacion {
+  /** Solo en las vistas del admin: la pidió (o la recibe) una cuenta de prueba. */
+  es_prueba?: boolean;
   id: string;
   /** Si la empresa a la que iba dirigida la rechazó: su motivo. */
   motivo_rechazo?: string | null;
@@ -81,6 +85,7 @@ export interface BackendCotizacion {
   nombre_producto: string;
   descripcion_cliente: string;
   link_referencia?: string | null;
+  no_puede_cambiar?: string | null;
   linea_producto: string;
   tipo_calidad: string;
   modalidad_importacion?: string | null;
@@ -116,6 +121,8 @@ export interface BackendCotizacion {
   /** Abiertas: propuestas ya enviadas y el tope (parámetro `propuestas_por_abierta`). */
   propuestas_enviadas?: number | null;
   cupo_propuestas?: number | null;
+  /** Para el comprador: cuántas la tienen y aún no responden. */
+  importadoras_cotizando?: number | null;
   /** Solo en la vista de una importadora: quién pide, sin decir quién es. */
   resumen_comprador?: ResumenComprador | null;
   /** Solo en la cola de revisión del equipo (Z1). */
@@ -203,6 +210,7 @@ export interface CreateCotizacionPayload {
   nombre_producto: string;
   descripcion_cliente: string;
   link_referencia?: string;
+  no_puede_cambiar?: string;
   linea_producto: string;
   tipo_calidad: "economica" | "estandar" | "premium";
   nivel_personalizacion?: string;
@@ -337,6 +345,8 @@ export interface BackendPropuesta {
    */
   revisiones?: number;
   fecha_modificacion?: string | null;
+  /** Venció y el comprador pidió el precio nuevo; se borra al enviar otra versión. */
+  actualizacion_pedida_en?: string | null;
   /** Si el cliente eligió otra propuesta: por qué (precio, tiempo, condiciones, otro). */
   motivo_descarte?: string | null;
   motivo_descarte_detalle?: string | null;
@@ -466,6 +476,7 @@ export interface PreAceptarPropuestaPayload {
   aceptar: boolean;
   motivo_eleccion?: MotivoEleccion;
   motivo_detalle?: string;
+  cuenta_id?: string;
 }
 
 export interface StartNegotiationPayload {
@@ -599,6 +610,8 @@ export interface BackendResumenResenas {
   puntualidad?: number | null;
   calidad_producto?: number | null;
   comunicacion?: number | null;
+  /** Operaciones en las que lo recibido no era lo de la foto de la propuesta. */
+  no_coincidieron?: number;
 }
 
 /** Orden ya entregada que todavia no tiene resena. */
@@ -693,6 +706,8 @@ export interface BackendOrder {
   cliente?: BackendClienteOrden | null;
   /** Solo en el detalle; el comprador la recibe con la operación cerrada. */
   factura?: BackendFacturaOperacion | null;
+  /** Solo en el detalle de las operaciones con el formato único de propuesta. */
+  fotos?: BackendFotosOperacion | null;
   cerrada_en?: string | null;
   /** Quién la cerró; solo del lado de la empresa. */
   cerrada_por?: string | null;
@@ -716,6 +731,34 @@ export interface BackendFacturaOperacion {
   /** La emisión va entre este día y hoy. */
   fecha_minima: string;
   puede_cerrar: boolean;
+}
+
+export interface BackendFotoOperacion {
+  id: string;
+  url: string;
+  /** AAAA-MM-DD. */
+  tomada_el: string | null;
+  fecha: string;
+}
+
+/** Propuesta, lote antes del despacho y lo recibido: ver backend/services/fotos_operacion.py. */
+export interface BackendFotosOperacion {
+  de_la_propuesta: string[];
+  del_lote: BackendFotoOperacion[];
+  recibidas: BackendFotoOperacion[];
+  enviadas_en: string | null;
+  objetar_hasta: string | null;
+  aceptadas_en: string | null;
+  duda: string | null;
+  duda_en: string | null;
+  respuesta: string | null;
+  respondida_en: string | null;
+  puede_subir: boolean;
+  puede_responder: boolean;
+  puede_objetar: boolean;
+  puede_aceptar: boolean;
+  /** Por qué todavía no se puede marcar el despacho. */
+  bloqueo: string | null;
 }
 
 export interface BackendRecepcionOrden {
@@ -981,7 +1024,7 @@ export const businessService = {
     return apiRequest<BackendCotizacion>(`/cotizaciones/${id}/cerrar-sin-elegir`, { method: "POST", body: { motivo, detalle: detalle || null } });
   },
 
-  resubmitQuote(id: string, payload: { nombre_producto: string; descripcion_cliente: string; cantidad_minima: number; ciudad_entrega: string; fotos_producto: string[]; tiene_proveedor: boolean; cotizacion_proveedor_archivo_id?: string; lugar_recepcion: string; medidas?: string; color?: string; fecha_requerida?: string | null }): Promise<BackendCotizacion> {
+  resubmitQuote(id: string, payload: { nombre_producto: string; descripcion_cliente: string; cantidad_minima: number; ciudad_entrega: string; fotos_producto: string[]; link_referencia?: string; no_puede_cambiar?: string; tiene_proveedor: boolean; cotizacion_proveedor_archivo_id?: string; lugar_recepcion: string; medidas?: string; color?: string; fecha_requerida?: string | null }): Promise<BackendCotizacion> {
     return apiRequest<BackendCotizacion>(`/cotizaciones/${id}/reenviar`, { method: "PUT", body: payload });
   },
 
@@ -1042,14 +1085,6 @@ export const businessService = {
       method: "POST",
       body: payload,
     });
-  },
-
-  getRegisteredAccount(): Promise<CuentaRegistrada | null> {
-    return apiRequest<CuentaRegistrada | null>("/importadores/cuenta-registrada", { method: "GET" });
-  },
-
-  saveRegisteredAccount(payload: { banco: string; tipo_cuenta: string; titular: string; numero_cuenta: string }): Promise<CuentaRegistrada> {
-    return apiRequest<CuentaRegistrada>("/importadores/cuenta-registrada", { method: "PUT", body: payload });
   },
 
   submitImporterExpediente(): Promise<BackendExpedienteImportador> {
@@ -1416,14 +1451,19 @@ export const businessService = {
     });
   },
 
+  /** Venció: el comprador pide el precio nuevo. Repetirlo no avisa dos veces. */
+  requestProposalUpdate(propuestaId: string): Promise<{ success: boolean; actualizacion_pedida_en: string }> {
+    return apiRequest(`/propuestas/${propuestaId}/pedir-actualizacion`, { method: "POST" });
+  },
+
   preAcceptProposal(
     propuestaId: string,
     aceptar: boolean,
-    motivo?: { motivo_eleccion: MotivoEleccion; motivo_detalle?: string },
+    extra?: { motivo_eleccion?: MotivoEleccion; motivo_detalle?: string; cuenta_id?: string },
   ): Promise<BackendPropuesta> {
     return apiRequest<BackendPropuesta>(`/propuestas/${propuestaId}/pre-aceptar`, {
       method: "POST",
-      body: { aceptar, ...(motivo ?? {}) } satisfies PreAceptarPropuestaPayload,
+      body: { aceptar, ...(extra ?? {}) } satisfies PreAceptarPropuestaPayload,
     });
   },
 

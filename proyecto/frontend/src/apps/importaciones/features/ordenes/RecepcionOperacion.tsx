@@ -12,7 +12,9 @@ import { formatFechaColombia } from "@/utils/format";
 
 /** La API manda las fechas en UTC sin zona: se leen como UTC y se muestran en hora de Colombia. */
 const fechaCorta = (iso: string | null | undefined): string => (iso ? formatFechaColombia(iso) : "—");
-import type { BackendRecepcionOrden } from "@/services/business.service";
+import type { BackendFotosOperacion, BackendRecepcionOrden } from "@/services/business.service";
+import { FotosDeArchivo } from "@apps/importaciones/features/propuestas/ProductoOfrecido";
+import { FotosLadoALado, SubirFotos, type FotoSubida } from "./FotosOperacion";
 import { pagosOrdenService } from "@/services/pagosOrden.service";
 
 /**
@@ -21,16 +23,22 @@ import { pagosOrdenService } from "@/services/pagosOrden.service";
  * del plazo que fija Admin › Parámetros; sin respuesta se da por recibido. Con el
  * recibido, la importadora sube la factura y cierra (FacturaOperacion.tsx).
  *
+ * Con el formato único de propuesta la pregunta es «¿Llegó lo de la foto?»: la foto
+ * de la propuesta al lado de la que toma el comprador. «No coincide» abre una novedad
+ * con sus fotos y cuenta en la calificación de la importadora.
+ *
  * La importadora ve en qué va: esperando al comprador, novedad abierta o recibido.
  */
-export function RecepcionOperacion({ ordenId, estado, recepcion, esCliente, onCambio }: {
+export function RecepcionOperacion({ ordenId, estado, recepcion, fotos, esCliente, onCambio }: {
   ordenId: string;
   estado: string;
   recepcion: BackendRecepcionOrden | null | undefined;
+  fotos?: BackendFotosOperacion | null;
   esCliente: boolean;
   onCambio: () => Promise<void> | void;
 }) {
-  const [modo, setModo] = useState<"nada" | "confirmar" | "novedad">("nada");
+  const [modo, setModo] = useState<"nada" | "confirmar" | "novedad" | "no-coincide">("nada");
+  const [mias, setMias] = useState<FotoSubida[]>([]);
   const [motivo, setMotivo] = useState("");
   const [trabajando, setTrabajando] = useState(false);
 
@@ -40,7 +48,7 @@ export function RecepcionOperacion({ ordenId, estado, recepcion, esCliente, onCa
   const confirmar = async () => {
     setTrabajando(true);
     try {
-      await pagosOrdenService.confirmarRecibido(ordenId);
+      await pagosOrdenService.confirmarRecibido(ordenId, mias.map((f) => f.id));
       toast.success("Gracias por confirmar. La importadora te enviará la factura al cerrar la operación.");
       setModo("nada");
       await onCambio();
@@ -51,17 +59,23 @@ export function RecepcionOperacion({ ordenId, estado, recepcion, esCliente, onCa
     }
   };
 
+  const noCoincide = modo === "no-coincide";
   const reportar = async () => {
+    if (noCoincide && !mias.length) {
+      toast.error("Sube al menos una foto de lo que te llegó.");
+      return;
+    }
     if (motivo.trim().length < 10) {
       toast.error("Cuéntanos qué llegó distinto, incompleto o dañado (mínimo 10 caracteres).");
       return;
     }
     setTrabajando(true);
     try {
-      await pagosOrdenService.reportarNovedad(ordenId, motivo.trim());
+      await pagosOrdenService.reportarNovedad(ordenId, { motivo: motivo.trim(), fotos: mias.map((f) => f.id), no_coincide: noCoincide });
       toast.success("Reportamos la novedad. El equipo de Zarpi la revisa con la importadora.");
       setModo("nada");
       setMotivo("");
+      setMias([]);
       await onCambio();
     } catch (err) {
       toast.error(mensajeError(err, "No se pudo reportar la novedad."));
@@ -71,6 +85,8 @@ export function RecepcionOperacion({ ordenId, estado, recepcion, esCliente, onCa
   };
 
   const confirmado = recepcion.recibido_confirmado_en;
+  const recibidas = fotos?.recibidas.map((f) => f.url) ?? [];
+  const compara = Boolean(fotos && recepcion.puede_confirmar && esCliente && !recepcion.novedad_abierta);
   let titulo: string;
   let texto: string;
   if (confirmado) {
@@ -85,7 +101,7 @@ export function RecepcionOperacion({ ordenId, estado, recepcion, esCliente, onCa
       ? "Reportaste una novedad en la entrega. El equipo de Zarpi la revisa con la importadora; cuando quede resuelta podrás confirmar el recibido."
       : "El comprador reportó una novedad en la entrega. El equipo de Zarpi la revisa con ustedes.";
   } else if (esCliente) {
-    titulo = "Entregado · ¿lo recibiste bien?";
+    titulo = compara ? "¿Llegó lo de la foto?" : "Entregado · ¿lo recibiste bien?";
     texto = limite
       ? `Tienes hasta el ${limite} para confirmar o reportar una novedad. Si no respondes, se da por recibido.`
       : "Confirma que lo recibiste completo o reporta una novedad.";
@@ -111,14 +127,34 @@ export function RecepcionOperacion({ ordenId, estado, recepcion, esCliente, onCa
         </p>
       )}
 
+      {fotos && (compara || recibidas.length > 0) && (
+        <div className="mt-3">
+          <FotosLadoALado
+            izquierda={{ titulo: "Propuesta", contenido: <FotosDeArchivo fotos={fotos.de_la_propuesta} alt="Foto de la propuesta" /> }}
+            derecha={{
+              titulo: "Lo que llegó",
+              contenido: <>
+                {recibidas.length > 0 && <FotosDeArchivo fotos={recibidas} alt="Foto de lo recibido" />}
+                {compara && <SubirFotos fotos={mias} onCambio={setMias} texto="Subir tus fotos" />}
+              </>,
+            }}
+          />
+        </div>
+      )}
+
       {recepcion.puede_confirmar && modo === "nada" && (
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" className={CLASE_BOTON_PRIMARIO} onClick={() => setModo("confirmar")}>
-            <CheckCircle2 className="h-3.5 w-3.5" /> Sí, lo recibí completo
+            <CheckCircle2 className="h-3.5 w-3.5" /> {compara ? "Sí, es lo mismo" : "Sí, lo recibí completo"}
           </button>
+          {recepcion.puede_reportar && compara && (
+            <button type="button" className={CLASE_BOTON_SECUNDARIO} onClick={() => setModo("no-coincide")}>
+              <AlertTriangle className="h-3.5 w-3.5" /> No coincide
+            </button>
+          )}
           {recepcion.puede_reportar && (
             <button type="button" className={CLASE_BOTON_SECUNDARIO} onClick={() => setModo("novedad")}>
-              <AlertTriangle className="h-3.5 w-3.5" /> Reportar una novedad
+              <AlertTriangle className="h-3.5 w-3.5" /> {compara ? "Llegó incompleto o dañado" : "Reportar una novedad"}
             </button>
           )}
         </div>
@@ -140,16 +176,18 @@ export function RecepcionOperacion({ ordenId, estado, recepcion, esCliente, onCa
         </div>
       )}
 
-      {modo === "novedad" && (
+      {(modo === "novedad" || noCoincide) && (
         <div className="mt-3 space-y-2 rounded-lg border border-border p-3">
+          {noCoincide && <p className="text-sm">Abre una novedad con tus fotos. Zarpi la revisa con la importadora y cuenta en su calificación.</p>}
+          {noCoincide && !mias.length && <p className="text-xs text-destructive">Sube arriba al menos una foto de lo que te llegó.</p>}
           <label className="block">
-            <span className="mb-1 block text-xs font-medium text-muted-foreground">¿Qué llegó distinto, incompleto o dañado?</span>
+            <span className="mb-1 block text-xs font-medium text-muted-foreground">{noCoincide ? "¿En qué es distinto a la foto de la propuesta?" : "¿Qué llegó distinto, incompleto o dañado?"}</span>
             <textarea
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}
               maxLength={1000}
               rows={3}
-              placeholder="Ej.: llegaron 480 de 500 unidades y 20 cajas estaban mojadas."
+              placeholder={noCoincide ? "Ej.: la tapa es de plástico y en la propuesta era de bambú." : "Ej.: llegaron 480 de 500 unidades y 20 cajas estaban mojadas."}
               className={CLASE_INPUT}
             />
           </label>

@@ -6,8 +6,8 @@ from uuid import UUID as PyUUID, uuid4
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel
-from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import func, or_
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile, status
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session, aliased
 
 from database import Base
@@ -22,8 +22,11 @@ from models.certificacion import Certificacion, CertificacionImportador
 from models.solicitud_recreacion import SolicitudRecreacion, EstadoSolicitudRecreacion
 from models.credito import MovimientoCredito, TipoMovimientoCredito
 from schemas.importador import AdminCrearImportadorRequest, AdminCrearImportadorResponse, ImportadorResponse
-from schemas.altas import AceptarAltaImportadorRequest, AltaImportadorAdminItem
+from schemas.altas import AceptarAltaImportadorRequest, AltaImportadorAdminItem, RechazoCuenta
+from services import cuentas_prueba
 from schemas.admin import (
+    AlcanceCuentaPrueba,
+    CuentaPruebaUpdate,
     UsuarioAdminResponse,
     UsuarioEstadoUpdate,
     UsuarioListaEsperaUpdate,
@@ -133,12 +136,62 @@ async def verificar_cuenta_registrada(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_rol("admin")),
 ):
-    """El equipo comparó la Cuenta Registrada con la certificación bancaria."""
+    """El equipo comparó la cuenta por verificar de la empresa con su certificación bancaria."""
     from services import cuenta_registrada
 
-    cuenta = cuenta_registrada.verificar(db, importador_id, current_user)
+    cuenta = cuenta_registrada.por_verificar(db, importador_id)
+    if cuenta is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="La empresa no tiene cuentas por verificar.")
+    cuenta_registrada.aprobar(db, cuenta.id, current_user["user_id"])
     db.commit()
     return cuenta_registrada.a_dict(cuenta, completa=True)
+
+
+@router.get("/cuentas-bancarias", dependencies=[Depends(require_rol("admin"))])
+async def listar_cuentas_bancarias(
+    estado: str = Query("por_verificar", pattern="^(por_verificar|verificada|rechazada|reemplazada|detenida)$"),
+    db: Session = Depends(get_db),
+):
+    from services import cuenta_registrada
+
+    return cuenta_registrada.para_revisar(db, estado)
+
+
+@router.get("/importadores/{importador_id}/historial-cuentas", dependencies=[Depends(require_rol("admin"))])
+async def historial_cuentas_importador(importador_id: str, db: Session = Depends(get_db)):
+    from services import historial_cuentas
+
+    return historial_cuentas.listar(db, importador_id)
+
+
+@router.post("/cuentas-bancarias/{cuenta_id}/aprobar")
+async def aprobar_cuenta_bancaria(
+    cuenta_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin")),
+):
+    from services import cuenta_registrada, historial_cuentas
+
+    cuenta = cuenta_registrada.aprobar(db, cuenta_id, current_user["user_id"], historial_cuentas.origen(request))
+    db.commit()
+    return cuenta_registrada.a_dict(cuenta, completa=False)
+
+
+@router.post("/cuentas-bancarias/{cuenta_id}/rechazar")
+async def rechazar_cuenta_bancaria(
+    cuenta_id: str,
+    datos: RechazoCuenta,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol("admin")),
+):
+    from services import cuenta_registrada, historial_cuentas
+
+    cuenta = cuenta_registrada.rechazar(
+        db, cuenta_id, current_user["user_id"], datos.motivo, historial_cuentas.origen(request))
+    db.commit()
+    return cuenta_registrada.a_dict(cuenta, completa=False)
 
 
 @router.put("/altas/{importador_id}", response_model=dict)
@@ -979,6 +1032,7 @@ async def listar_usuarios(
     rol: Optional[str] = Query(None, description="Filtrar por rol"),
     activo: Optional[bool] = Query(None, description="Filtrar por estado activo/inactivo"),
     en_lista_espera: Optional[bool] = Query(None, description="Cuentas en la lista de espera de apertura"),
+    prueba: Optional[bool] = Query(None, description="Solo cuentas de prueba (true) o solo reales (false)"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_rol("admin"))
 ):
@@ -990,8 +1044,72 @@ async def listar_usuarios(
         query = query.filter(Usuario.activo == activo)
     if en_lista_espera is not None:
         query = query.filter(Usuario.en_lista_espera.is_(en_lista_espera))
+    if prueba is not None:
+        reales = cuentas_prueba.usuarios_reales()
+        query = query.filter(~reales if prueba else reales)
 
     return query.order_by(Usuario.fecha_creacion.desc()).limit(200).all()
+
+
+def _usuario_o_404(db: Session, usuario_id: str) -> Usuario:
+    usuario = db.query(Usuario).filter(Usuario.id == usuario_id).first()
+    if usuario is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
+    return usuario
+
+
+def _empresa_o_404(db: Session, importador_id: str) -> Importador:
+    empresa = db.query(Importador).filter(Importador.id == importador_id).first()
+    if empresa is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa no encontrada")
+    return empresa
+
+
+def _mongo_o_nada():
+    """La base de Liquidaciones, si responde. El aviso de la marca funciona igual sin ella."""
+    from liquidaciones.db import get_mongo
+
+    try:
+        return get_mongo()
+    except Exception:
+        return None
+
+
+@router.get("/usuarios/{usuario_id}/prueba", response_model=AlcanceCuentaPrueba)
+def alcance_prueba_usuario(usuario_id: str, db: Session = Depends(get_db),
+                           current_user: dict = Depends(require_rol("admin"))):
+    """Cuánto deja de contar si se marca la cuenta: lo dice la ventana de confirmación."""
+    return cuentas_prueba.alcance(db, usuario=_usuario_o_404(db, usuario_id), mongo=_mongo_o_nada())
+
+
+@router.put("/usuarios/{usuario_id}/prueba", response_model=UsuarioAdminResponse)
+def marcar_prueba_usuario(usuario_id: str, datos: CuentaPruebaUpdate, db: Session = Depends(get_db),
+                          current_user: dict = Depends(require_rol("admin"))):
+    """Marca o quita «Cuenta de prueba». No borra ni desactiva nada."""
+    usuario = _usuario_o_404(db, usuario_id)
+    try:
+        cuentas_prueba.marcar_usuario(db, usuario, datos.es_prueba, current_user)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    db.commit()
+    db.refresh(usuario)
+    return usuario
+
+
+@router.get("/importadores/{importador_id}/prueba", response_model=AlcanceCuentaPrueba)
+def alcance_prueba_empresa(importador_id: str, db: Session = Depends(get_db),
+                           current_user: dict = Depends(require_rol("admin"))):
+    return cuentas_prueba.alcance(db, empresa=_empresa_o_404(db, importador_id), mongo=_mongo_o_nada())
+
+
+@router.put("/importadores/{importador_id}/prueba", response_model=ImportadorResponse)
+def marcar_prueba_empresa(importador_id: str, datos: CuentaPruebaUpdate, db: Session = Depends(get_db),
+                          current_user: dict = Depends(require_rol("admin"))):
+    empresa = _empresa_o_404(db, importador_id)
+    cuentas_prueba.marcar_empresa(db, empresa, datos.es_prueba, current_user)
+    db.commit()
+    db.refresh(empresa)
+    return adjuntar_certificaciones(db, [empresa])[0]
 
 
 @router.put("/usuarios/{usuario_id}/lista-espera", response_model=UsuarioAdminResponse)
@@ -1096,7 +1214,8 @@ async def enviar_correo_masivo_admin(
         query = db.query(Usuario.email).filter(Usuario.activo.is_(True))
         filtros = []
         if roles:
-            filtros.append(Usuario.rol.in_(roles))
+            # Las cuentas de prueba no reciben campañas por segmento; elegidas a mano, sí.
+            filtros.append(and_(Usuario.rol.in_(roles), cuentas_prueba.usuarios_reales()))
         if usuarios_ids:
             filtros.append(Usuario.id.in_(usuarios_ids))
         query = query.filter(or_(*filtros))
@@ -1156,6 +1275,7 @@ async def listar_cotizaciones_abiertas(
     cotizaciones = db.query(Cotizacion).filter(
         Cotizacion.modalidad == "abierta"
     ).order_by(Cotizacion.fecha_creacion.desc()).limit(200).all()
+    de_prueba = cuentas_prueba.marcas(db, cotizaciones)
 
     return [
         {
@@ -1165,7 +1285,8 @@ async def listar_cotizaciones_abiertas(
             "pais_importacion": c.pais_importacion,
             "linea_producto": c.linea_producto,
             "estado": c.estado.value if isinstance(c.estado, EstadoCotizacion) else c.estado,
-            "fecha_creacion": c.fecha_creacion.isoformat() if hasattr(c.fecha_creacion, "isoformat") else str(c.fecha_creacion)
+            "fecha_creacion": c.fecha_creacion.isoformat() if hasattr(c.fecha_creacion, "isoformat") else str(c.fecha_creacion),
+            "es_prueba": str(c.id) in de_prueba,
         }
         for c in cotizaciones
     ]
@@ -2299,11 +2420,15 @@ async def obtener_metricas(
     tiempo a primera propuesta, tasa de conversión a orden pagada, y salud de la red
     de importadores.
     """
-    total_cotizaciones = db.query(Cotizacion).count()
-    dirigidas = db.query(Cotizacion).filter(Cotizacion.modalidad == "dirigida").count()
-    abiertas = db.query(Cotizacion).filter(Cotizacion.modalidad == "abierta").count()
+    # Nada de las cuentas de prueba suma aquí (services/cuentas_prueba.py).
+    cotizaciones = db.query(Cotizacion).filter(cuentas_prueba.cotizaciones_de(False))
+    ordenes = db.query(Orden).filter(cuentas_prueba.ordenes_reales())
+    importadores = db.query(Importador).filter(Importador.es_prueba.is_(False))
+    total_cotizaciones = cotizaciones.count()
+    dirigidas = cotizaciones.filter(Cotizacion.modalidad == "dirigida").count()
+    abiertas = cotizaciones.filter(Cotizacion.modalidad == "abierta").count()
 
-    abiertas_con_propuesta = db.query(Cotizacion).filter(
+    abiertas_con_propuesta = cotizaciones.filter(
         Cotizacion.modalidad == "abierta",
         Cotizacion.estado.in_([EstadoCotizacion.propuestas_recibidas.value, EstadoCotizacion.cotizacion_aceptada.value, EstadoCotizacion.orden_activa.value])
     ).count()
@@ -2311,7 +2436,7 @@ async def obtener_metricas(
 
     # Tiempo promedio hasta la primera propuesta (en horas), calculado en Python
     # sobre un muestreo razonable, para mantener el query portable entre SQLite/MySQL.
-    cotizaciones_con_propuestas = db.query(Cotizacion).join(Propuesta).limit(500).all()
+    cotizaciones_con_propuestas = cotizaciones.join(Propuesta).limit(500).all()
     tiempos_horas = []
     for c in cotizaciones_con_propuestas:
         primera_propuesta = min(c.propuestas, key=lambda p: p.fecha_envio) if c.propuestas else None
@@ -2320,13 +2445,14 @@ async def obtener_metricas(
             tiempos_horas.append(delta.total_seconds() / 3600)
     tiempo_promedio = (sum(tiempos_horas) / len(tiempos_horas)) if tiempos_horas else None
 
-    propuestas_aceptadas = db.query(Propuesta).filter(Propuesta.estado == EstadoPropuesta.aceptada.value).count()
-    ordenes_creadas = db.query(Orden).count()
+    propuestas_aceptadas = db.query(Propuesta).join(Cotizacion, Cotizacion.id == Propuesta.cotizacion_id).filter(
+        Propuesta.estado == EstadoPropuesta.aceptada.value, cuentas_prueba.cotizaciones_de(False)).count()
+    ordenes_creadas = ordenes.count()
     tasa_conversion = (ordenes_creadas / propuestas_aceptadas * 100) if propuestas_aceptadas > 0 else 0.0
 
-    importadores_activos = db.query(Importador).filter(Importador.estado == "activo").count()
-    importadores_verificados = db.query(Importador).filter(Importador.verificado == True).count()
-    ordenes_en_disputa = db.query(Orden).filter(Orden.en_disputa == True).count()
+    importadores_activos = importadores.filter(Importador.estado == "activo").count()
+    importadores_verificados = importadores.filter(Importador.verificado == True).count()
+    ordenes_en_disputa = ordenes.filter(Orden.en_disputa == True).count()
 
     return MetricasResponse(
         total_cotizaciones=total_cotizaciones,

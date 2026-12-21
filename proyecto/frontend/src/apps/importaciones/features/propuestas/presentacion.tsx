@@ -2,7 +2,7 @@ import { clsx } from "clsx";
 import type { BackendPropuesta } from "@/services/business.service";
 import { INCOTERM_INCLUYE } from "@/config/business";
 import {
-  entregaCorta, estaVencida, fechaCorta, leerPropuesta, pesos as pesosCop, resumenEmpaque, resumenEntrega, textoLibre, textoRegistros,
+  conIva, entregaCorta, estaVencida, fechaCorta, leerPropuesta, pesos as pesosCop, resumenEmpaque, resumenEntrega, textoLibre, textoRegistros,
 } from "@apps/importaciones/features/propuestas/calculo";
 import type { MotivoEleccion } from "@/services/business.service";
 
@@ -50,7 +50,7 @@ export function entregaDePropuesta(p: Pick<BackendPropuesta, "condiciones_adicio
 export function PrecioPropuesta({ propuesta, tamano = "sm" }: { propuesta: BackendPropuesta; tamano?: "sm" | "base" }) {
   const nueva = leerPropuesta(propuesta.condiciones_adicionales);
   const clase = clsx("font-semibold", tamano === "base" ? "text-base" : "text-sm");
-  if (nueva) return <><p className={clase}>{pesosCop(nueva.totales.total_cop)}</p><p className="text-[11px] text-muted-foreground">con IVA · {pesosCop(nueva.totales.unitario_cop)} por unidad</p></>;
+  if (nueva) return <><p className={clase}>{pesosCop(nueva.totales.unitario_cop)} c/u</p><p className="text-[11px] text-muted-foreground">{conIva(nueva) ? "con IVA" : "sin IVA"} · total {pesosCop(nueva.totales.total_cop)}</p></>;
   return (
     <>
       <p className={clase}>USD {propuesta.precio_ofrecido_usd.toLocaleString("es-CO")}</p>

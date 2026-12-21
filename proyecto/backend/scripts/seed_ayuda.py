@@ -113,6 +113,22 @@ ARTICULOS_POR_CATEGORIA = {
     ],
     "Propuestas y negociación": [
     (
+        "Cómo hacer una propuesta que gana",
+        "Las cinco líneas del precio, fotos reales y decir la verdad si el producto no es idéntico.",
+        "El comprador compara las propuestas lado a lado por el **precio puesto en su bodega**, los días y las fotos. Todas las importadoras llenan lo mismo.\n\n"
+        "**El precio, en cinco líneas por unidad y en pesos**\n\n"
+        "1. Producto en China.\n2. Flete internacional.\n3. Aranceles y nacionalización.\n4. Transporte a la bodega del comprador.\n5. Servicio de la importadora.\n\n"
+        "El IVA y el total se calculan solos, y el comprador ve cómo se arma el precio. Si no entregas en su bodega, desmarca esa casilla: el precio sale como «puesto en» tu ciudad.\n\n"
+        "**Las fotos**\n\n"
+        "• Mínimo 3, del proveedor o de una muestra. No uses imágenes de internet.\n• Buena luz y fondo limpio.\n• Una foto que muestre el tamaño.\n• El video es opcional, pero ayuda.\n\n"
+        "**Si no es idéntico, dilo**\n\n"
+        "Mira la referencia del comprador y lo que no puede cambiar. Si lo tuyo es parecido, elige «Alternativa similar» y explica qué cambia y por qué.\n\n"
+        "**Después de que te elijan**\n\n"
+        "Antes del despacho subes fotos del lote. El comprador tiene unos días para decir si algo no se ve igual. Al recibir, compara el producto con las fotos de tu propuesta: si no coincide, cuenta en la valoración de tu empresa.",
+        EMPRESA_Y_ASESOR,
+        0,
+    ),
+    (
         "Quién puede enviar una propuesta",
         "Un Cotizador o un Administrador. El comprador la recibe de inmediato: nadie más tiene que aprobarla.",
         "Envían propuestas las personas con el rol **Cotizador** y los **Administradores**. Al enviarla, el comprador la recibe de inmediato.\n\n"
@@ -162,7 +178,7 @@ ARTICULOS_POR_CATEGORIA = {
         "Anticipo pendiente → En producción → En tránsito → En aduana → En bodega / En ruta → Entregado → Cerrada. Se avanza de uno en uno.",
         "La operación recorre estas etapas, siempre hacia adelante y sin saltos:\n\n"
         "1. **Anticipo pendiente**: se acaba de crear.\n"
-        "2. **En producción**: el proveedor está fabricando.\n"
+        "2. **En producción**: el proveedor está fabricando. Antes del despacho, la importadora sube fotos del lote y el comprador tiene unos días para decir si algo no se ve como la propuesta.\n"
         "3. **En tránsito**: la mercancía salió.\n"
         "4. **En aduana**: en trámite de importación.\n"
         "5. **En bodega / En ruta**: llegó al país.\n"

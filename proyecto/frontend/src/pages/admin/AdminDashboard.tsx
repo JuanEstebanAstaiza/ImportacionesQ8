@@ -21,6 +21,8 @@ import type { TipoDocumento as TipoDocumentoMaquila } from "@apps/maquilas/featu
 
 import { toApiPath } from "@/services/api-client";
 import type { BackendImporter } from "@/services/business.service";
+import { textoConfirmacionPrueba, type FiltroPrueba } from "@/features/admin/CuentaPrueba";
+import { useConfirmacion } from "@shared/ui/ConfirmDialog";
 import { ComisionesAdminTab } from "@/pages/admin/ComisionesAdminTab";
 import { adminTabFromPath, type AdminTab } from "@/app/rutas";
 import {
@@ -295,6 +297,9 @@ export function AdminDashboard({ onRefreshGlobal, section }: AdminDashboardProps
 
   const [userRoleFilter, setUserRoleFilter] = useState<RoleFilter>("todos");
   const [userActiveFilter, setUserActiveFilter] = useState<ActiveFilter>("todos");
+  // Por defecto, solo cuentas reales: las de prueba se piden aparte.
+  const [filtroPrueba, setFiltroPrueba] = useState<FiltroPrueba>("reales");
+  const [ventanaPrueba, confirmarPrueba] = useConfirmacion();
 
   const [showCompanyModal, setShowCompanyModal] = useState(false);
   const [showUserModal, setShowUserModal] = useState(false);
@@ -372,8 +377,10 @@ export function AdminDashboard({ onRefreshGlobal, section }: AdminDashboardProps
       activo:
         userActiveFilter === "todos" || userActiveFilter === "en_espera" ? undefined : userActiveFilter === "activos",
       en_lista_espera: userActiveFilter === "en_espera" ? true : undefined,
+      // Las demás pestañas usan la lista completa (p. ej. la cuenta dueña de cada empresa).
+      prueba: tab !== "usuarios" || filtroPrueba === "todos" ? undefined : filtroPrueba === "prueba",
     };
-  }, [userRoleFilter, userActiveFilter]);
+  }, [userRoleFilter, userActiveFilter, filtroPrueba, tab]);
 
   const companyNameById = useMemo(
     () => Object.fromEntries(companies.map((company) => [company.id, company.nombre_empresa])),
@@ -772,6 +779,18 @@ export function AdminDashboard({ onRefreshGlobal, section }: AdminDashboardProps
     }
   }
 
+  async function cambiarPrueba(tipo: "usuarios" | "importadores", id: string, nombre: string, marcar: boolean) {
+    setError("");
+    try {
+      const alcance = await adminService.alcancePrueba(tipo, id);
+      if (!(await confirmarPrueba(textoConfirmacionPrueba(nombre, marcar, alcance)))) return;
+      await adminService.marcarPrueba(tipo, id, marcar);
+      await reloadAdminData();
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No se pudo cambiar la marca de prueba.");
+    }
+  }
+
   async function handleToggleCompanyStatus(company: BackendImporter) {
     setError("");
     try {
@@ -1021,6 +1040,8 @@ export function AdminDashboard({ onRefreshGlobal, section }: AdminDashboardProps
         <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-700 dark:!bg-accent/20">Cargando datos administrativos...</div>
       ) : null}
 
+      {ventanaPrueba}
+
       {statusMessage ? (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700 dark:!bg-accent/15">{statusMessage}</div>
       ) : null}
@@ -1038,6 +1059,9 @@ export function AdminDashboard({ onRefreshGlobal, section }: AdminDashboardProps
             isLoading={isLoading}
             onToggleCompanyStatus={(company) => void handleToggleCompanyStatus(company)}
             onOpenVerificationFile={(companyId) => void handleOpenVerificationFile(companyId)}
+            filtroPrueba={filtroPrueba}
+            onFiltroPruebaChange={setFiltroPrueba}
+            onCambiarPrueba={(c) => void cambiarPrueba("importadores", c.id, c.nombre_empresa, !c.es_prueba)}
           />
           <AdminAltasImportadorasTab />
         </>
@@ -1057,6 +1081,10 @@ export function AdminDashboard({ onRefreshGlobal, section }: AdminDashboardProps
           onCreateUser={() => setShowUserModal(true)}
           onToggleUserStatus={(user) => void handleToggleUserStatus(user)}
           onDejarEntrar={(user) => void handleDejarEntrar(user)}
+          filtroPrueba={filtroPrueba}
+          onFiltroPruebaChange={setFiltroPrueba}
+          onCambiarPrueba={(u) => void cambiarPrueba(
+            "usuarios", u.id, (u.importador_id && companyNameById[u.importador_id]) || u.nombre || u.email, !u.cuenta_prueba)}
         />
       ) : null}
 

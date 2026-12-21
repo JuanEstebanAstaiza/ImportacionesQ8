@@ -9,6 +9,7 @@ import { PantallaPortal } from "@shared/layout/PantallaPortal";
 import { CatalogosEmpresa } from "@apps/importaciones/features/catalogos/CatalogosEmpresa";
 import { ComisionesImportadora } from "./ComisionesImportadora";
 import { ImporterExpedienteScreen } from "./ImporterExpedienteScreen";
+import { CuentasInscritasScreen, NuevaCuentaScreen } from "@apps/importaciones/features/importador/CuentasInscritas";
 import { usePuede } from "@shared/permisos/permisos";
 import { useImporterPortal } from "@/app/contexts/ImporterPortalContext";
 
@@ -20,6 +21,8 @@ export function ImporterRouter({ screen, sb }: Pick<ImporterRouterProps, "screen
   const views: Record<string, ReactNode> = {
     "imp-profile": <ImporterCompanyProfileScreen sb={p.sb} company={p.companyProfile} onSave={p.onSave} />,
     "imp-expediente": <ImporterExpedienteScreen sb={p.sb} onEmpresaCambio={p.onEquipoCambio} />,
+    "imp-cuentas": <CuentasInscritasScreen sb={p.sb} />,
+    "imp-cuenta-nueva": <NuevaCuentaScreen sb={p.sb} />,
     "imp-advisors": <EquipoScreen sb={p.sb} miId={p.miId} onEquipoCambio={p.onEquipoCambio} onOpenInternalChat={p.openInternalChat} />,
     "imp-quotes": <ImporterQuotesScreen sb={p.sb} quotes={p.quotes} onRespond={p.onRespond} advisors={p.advisors} chats={p.chats} onOpenChat={p.openChat} onAssignAdvisor={p.onAssignAdvisor} proposalsByQuoteId={p.proposalsByQuoteId} onConfirmProposal={p.onConfirmProposal} onRechazada={p.onRechazada} />,
     "imp-catalogos": <PantallaPortal sb={p.sb} active="imp-catalogos" titulo="Catálogos"><CatalogosEmpresa esDueno={puede("empresa")} /></PantallaPortal>,

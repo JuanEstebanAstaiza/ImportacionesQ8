@@ -15,7 +15,7 @@ Documentación de las pantallas P0 y P1 para el solicitante (cliente final que s
 | Pantalla | URL | Qué permite |
 |----------|-----|-------------|
 | Landing | `/` | Página pública de Zarpi, editable desde el admin ([[22-Landing-CMS]]) |
-| Registro / Login | `/registro`, `/login` | Registro natural/jurídica con OTP de email; login con selección de rol |
+| Entrar / Crear cuenta | `/entrar`, `/crear-cuenta` | Solo el correo; el rol sale de la cuenta ([[36-Entrar-sin-Elegir-Rol]]) |
 | Dashboard | `/inicio` | Resumen de cotizaciones, respuestas y órdenes |
 | Cotizaciones | `/cotizaciones`, `/cotizaciones/:id` | Lista y detalle; **duplicar** una cotización. En el detalle, **comparador de propuestas** (ver abajo) |
 | Nueva cotización | `/cotizaciones/nueva` | 3 pasos: modalidad (dirigida a una empresa o abierta), producto (cantidad en **unidades o m³**, precio objetivo multimoneda, DDP por defecto, shipping mark) y confirmación |

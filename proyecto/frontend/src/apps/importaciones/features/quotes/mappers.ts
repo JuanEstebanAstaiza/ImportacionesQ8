@@ -73,6 +73,7 @@ export function mapBackendQuoteToUi(cot: BackendCotizacion, importers: Importer[
     description: cot.descripcion_cliente,
     notes: cot.notas_adicionales ?? "",
     referenceLink: cot.link_referencia ?? "",
+    noPuedeCambiar: cot.no_puede_cambiar ?? null,
     productPhotoUrls: cot.fotos_producto?.length ? cot.fotos_producto : (cot.foto_producto ? [cot.foto_producto] : []),
     personalizationLevel: cot.nivel_personalizacion ?? "",
     importMode: cot.modalidad_importacion ?? "",
@@ -95,6 +96,7 @@ export function mapBackendQuoteToUi(cot: BackendCotizacion, importers: Importer[
     fechaLimitePropuestas: cot.fecha_limite_propuestas ?? null,
     propuestasEnviadas: cot.propuestas_enviadas ?? null,
     cupoPropuestas: cot.cupo_propuestas ?? null,
+    importadorasCotizando: cot.importadoras_cotizando ?? null,
     resumenComprador: cot.resumen_comprador
       ? { tipoNegocio: cot.resumen_comprador.tipo_negocio, ciudad: cot.resumen_comprador.ciudad, haImportado: cot.resumen_comprador.ha_importado }
       : null,

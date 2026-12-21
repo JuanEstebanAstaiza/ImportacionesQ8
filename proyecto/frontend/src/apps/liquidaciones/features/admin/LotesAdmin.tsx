@@ -1,3 +1,4 @@
+import { EtiquetaPrueba } from "@/features/admin/CuentaPrueba";
 import { useEffect, useState } from "react";
 import { clsx } from "clsx";
 import { toast } from "sonner";
@@ -159,6 +160,7 @@ export function LotesAdmin({ onVerLote }: { onVerLote: (id: string) => void }) {
                         </div>
                         <div className="min-w-0">
                           <p className="max-w-[240px] truncate font-medium text-foreground">{lote.nombre}</p>
+                          {lote.es_prueba ? <EtiquetaPrueba /> : null}
                           <p className="text-xs text-muted-foreground">{lote.categoria}</p>
                         </div>
                       </div>

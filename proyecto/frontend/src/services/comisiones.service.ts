@@ -120,6 +120,8 @@ export interface ComisionOrden {
   }>;
   importador?: { id: string; nombre: string };
   estado_orden?: string;
+  /** Solo en el panel admin: una de las partes es una cuenta de prueba. */
+  es_prueba?: boolean;
 }
 
 export const comisionesService = {
@@ -131,8 +133,6 @@ export const comisionesService = {
   miCuenta: () => apiRequest<ComisionOrden[]>("/comisiones/mi-cuenta"),
   aviso: () => apiRequest<{ aviso: AvisoComision | null }>("/comisiones/aviso"),
   cuentaPago: () => apiRequest<{ cuenta: CuentaPagoZarpi | null }>("/comisiones/cuenta-pago"),
-  guardarCuentaPago: (cuenta: CuentaPagoZarpi) =>
-    apiRequest<{ cuenta: CuentaPagoZarpi }>("/comisiones/admin/cuenta-pago", { method: "PUT", body: cuenta }),
   enviarComprobante: (fraccionId: string, archivoId: string) =>
     apiRequest<{ id: string; referencia: string }>(`/comisiones/fracciones/${fraccionId}/comprobante`, {
       method: "POST",

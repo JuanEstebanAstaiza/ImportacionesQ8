@@ -1,6 +1,7 @@
 
 import type { RefObject } from "react";
 import type { AdminUser } from "@/services/admin.service";
+import { CeldaPrueba, SelectorPrueba, type FiltroPrueba } from "@/features/admin/CuentaPrueba";
 
 type RoleFilter = "todos" | "solicitante" | "importador" | "asesor" | "soporte" | "designer" | "maquiladora" | "admin";
 type ActiveFilter = "todos" | "activos" | "inactivos" | "en_espera";
@@ -24,9 +25,14 @@ export interface AdminUsuariosTabProps {
   onCreateUser: () => void;
   onToggleUserStatus: (user: AdminUser) => void;
   onDejarEntrar?: (user: AdminUser) => void;
+  filtroPrueba: FiltroPrueba;
+  onFiltroPruebaChange: (filtro: FiltroPrueba) => void;
+  onCambiarPrueba: (user: AdminUser) => void;
 }
 
-export function AdminUsuariosTab({ sectionRef, users, companyNameById, usersByRole, isLoading, userRoleFilter, userActiveFilter, onRoleFilterChange, onActiveFilterChange, onCreateUser, onToggleUserStatus, onDejarEntrar }: AdminUsuariosTabProps) {
+const ROLES_EQUIPO = ["admin", "soporte", "designer"];
+
+export function AdminUsuariosTab({ sectionRef, users, companyNameById, usersByRole, isLoading, userRoleFilter, userActiveFilter, onRoleFilterChange, onActiveFilterChange, onCreateUser, onToggleUserStatus, onDejarEntrar, filtroPrueba, onFiltroPruebaChange, onCambiarPrueba }: AdminUsuariosTabProps) {
   return (
     <section ref={sectionRef} className="space-y-4 scroll-mt-6">        <div className="flex items-center justify-between rounded-xl border border-border bg-white p-4 shadow-sm">
           <div>
@@ -49,7 +55,8 @@ export function AdminUsuariosTab({ sectionRef, users, companyNameById, usersByRo
                 <p className="text-base font-semibold">Usuarios y Roles</p>
                 <p className="text-sm text-muted-foreground">Filtros por rol/estado y visibilidad de empresa asociada.</p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <SelectorPrueba valor={filtroPrueba} onChange={onFiltroPruebaChange} />
                 <select
                   value={userRoleFilter}
                   onChange={(event) => onRoleFilterChange(event.target.value as RoleFilter)}
@@ -82,8 +89,9 @@ export function AdminUsuariosTab({ sectionRef, users, companyNameById, usersByRo
                     <th className="px-3 py-2">Empresa</th>
                     <th className="px-3 py-2">Rol</th>
                     <th className="px-3 py-2">Estado</th>
+                    <th className="px-3 py-2">Prueba</th>
                     <th className="px-3 py-2">Alta</th>
-                    <th className="px-3 py-2 text-right">Accion</th>
+                    <th className="px-3 py-2 text-right">Acción</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -128,8 +136,14 @@ export function AdminUsuariosTab({ sectionRef, users, companyNameById, usersByRo
                       ) : null}
                     </td>
 
-                    <td className="px-3 py-2 text-muted-foreground">
-                      {formatDate(user.fecha_creacion)}
+                    <td className="px-3 py-2">
+                      {ROLES_EQUIPO.includes(user.rol) ? <span className="text-muted-foreground">—</span> : (
+                        <CeldaPrueba esPrueba={user.cuenta_prueba} nombre={user.nombre || user.email} onCambiar={() => onCambiarPrueba(user)} />
+                      )}
+                    </td>
+
+                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
+                      {formatDate(user.fecha_creacion).replace(/ de /g, " ")}
                     </td>
 
                     <td className="px-3 py-2 text-right space-x-1.5 whitespace-nowrap">
@@ -156,7 +170,7 @@ export function AdminUsuariosTab({ sectionRef, users, companyNameById, usersByRo
                   ))}
                   {!users.length && !isLoading ? (
                     <tr>
-                      <td colSpan={6} className="px-3 py-8 text-center text-sm text-muted-foreground">
+                      <td colSpan={7} className="px-3 py-8 text-center text-sm text-muted-foreground">
                         No hay usuarios para el filtro seleccionado.
                       </td>
                     </tr>
@@ -170,7 +184,7 @@ export function AdminUsuariosTab({ sectionRef, users, companyNameById, usersByRo
             <p className="text-base font-semibold">Resumen rápido</p>
             <p className="mt-1 text-xs text-muted-foreground">La creación directa soportada por API actual es para compradores e importadores.</p>
             <div className="mt-4 rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground">
-              <p className="mb-1 font-medium text-foreground">Distribucion actual por rol:</p>
+              <p className="mb-1 font-medium text-foreground">Distribución actual por rol:</p>
               {Object.entries(usersByRole).map(([role, total]) => (
                 <p key={role}>
                   {role}: {total}

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional, List, Literal
 from datetime import date, datetime
 
@@ -43,6 +43,34 @@ class RecepcionOrden(BaseModel):
     puede_reportar: bool = False
     # Qué sigue para cerrarla (el recibido o la factura), si está entregada.
     falta_para_cerrar: Optional[str] = None
+
+
+class FotoOperacion(BaseModel):
+    id: str
+    url: str
+    tomada_el: Optional[date] = None
+    fecha: datetime
+
+
+class FotosOperacion(BaseModel):
+    """Las fotos que se comparan: propuesta, lote antes del despacho y lo recibido.
+    Ver services/fotos_operacion.py."""
+    de_la_propuesta: List[str] = []
+    del_lote: List[FotoOperacion] = []
+    recibidas: List[FotoOperacion] = []
+    enviadas_en: Optional[datetime] = None
+    objetar_hasta: Optional[datetime] = None
+    aceptadas_en: Optional[datetime] = None
+    duda: Optional[str] = None
+    duda_en: Optional[datetime] = None
+    respuesta: Optional[str] = None
+    respondida_en: Optional[datetime] = None
+    puede_subir: bool = False
+    puede_responder: bool = False
+    puede_objetar: bool = False
+    puede_aceptar: bool = False
+    # Por qué todavía no se puede marcar el despacho.
+    bloqueo: Optional[str] = None
 
 
 class ClienteOrden(BaseModel):
@@ -111,6 +139,8 @@ class OrdenResponse(BaseModel):
     # Navegación cruzada (Fase 7): enlace directo al chat de esta orden, si existe
     conversacion_id: Optional[str] = None
     recepcion: Optional[RecepcionOrden] = None
+    # Solo en el detalle de las operaciones con el formato único de propuesta.
+    fotos: Optional[FotosOperacion] = None
     # Solo para la importadora (y el equipo de Zarpi): el comprador no se ve a sí mismo.
     cliente: Optional[ClienteOrden] = None
     # Solo en el detalle, desde «Entregado»; el comprador la recibe al cerrar.
@@ -127,6 +157,31 @@ class ReportarProblemaRequest(BaseModel):
 
 class NovedadRecepcionRequest(BaseModel):
     motivo: str = Field(..., min_length=10, max_length=1000, description="Qué llegó distinto, incompleto o dañado")
+    # Archivos ya subidos por el comprador. «No coincide» las exige: son la prueba.
+    fotos: List[str] = Field(default_factory=list, max_length=10)
+    no_coincide: bool = False
+
+
+class RecibidoRequest(BaseModel):
+    fotos: List[str] = Field(default_factory=list, max_length=10)
+
+
+class FotosLoteRequest(BaseModel):
+    fotos: List[str] = Field(..., min_length=1, max_length=10)
+    tomada_el: Optional[date] = None
+
+
+class TextoFotosRequest(BaseModel):
+    texto: str = Field(..., max_length=1000)
+
+    @field_validator("texto")
+    @classmethod
+    def con_algo_que_leer(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 5:
+            raise ValueError("Escribe un poco más para que se entienda.")
+        return v
+
 
 class ResolverDisputaRequest(BaseModel):
     resolucion: str = Field(..., min_length=5, description="Notas de la resolución aplicada por el admin")

@@ -8,8 +8,8 @@ un lado al otro antes de ese momento pasa por aquí:
   se rechazan con 422).
 - `filtrar` devuelve el texto con cada dato tapado y la lista de lo encontrado,
   para que la importadora lea el resto de la solicitud y el equipo vea qué se ocultó.
-- `advertencia_cuenta_bancaria` no oculta nada: detecta el patrón del fraude de
-  «cambié de cuenta, consígname aquí» en el chat ya abierto.
+- `advertencia_cuenta_bancaria` no oculta nada: detecta un número de cuenta (9 a 20
+  dígitos) o el fraude de «cambié de cuenta, consígname aquí» en el chat ya abierto.
 
 Los números distinguen teléfonos de precios y cantidades: «$12.500.000»,
 «1.000.000 unidades» o «2500 kg» no son contacto; «300 123 4567» sí.
@@ -165,10 +165,16 @@ _NUMERO_LARGO = re.compile(r"\d[\d\s\-]{5,}\d")
 
 
 def advertencia_cuenta_bancaria(texto: Optional[str]) -> bool:
-    """`True` si el mensaje habla de cambiar la cuenta de pago y trae un número."""
+    """`True` si trae un número de 9 a 20 dígitos (cuenta, Nequi) o habla de cambiar la cuenta de pago."""
     if not texto:
         return False
     texto = _normalizar(texto)
+    for m in _NUMERO_LARGO.finditer(texto):
+        # Los montos no son cuentas: «$ 12500000000» o «120000000 pesos».
+        if "$" in texto[max(0, m.start() - 3):m.start()] or _UNIDAD_SIGUIENTE.match(texto, m.end()):
+            continue
+        if 9 <= len(re.sub(r"\D", "", m.group())) <= 20:
+            return True
     if not (_CUENTA.search(texto) and _CAMBIO.search(texto)):
         return False
     return any(len(re.sub(r"\D", "", m.group())) >= 6 for m in _NUMERO_LARGO.finditer(texto))

@@ -30,6 +30,8 @@ class Propuesta(Base):
     # la oferta que llegó.
     revisiones = Column(Integer, nullable=False, default=0, server_default="0")
     fecha_modificacion = Column(DateTime, nullable=True)
+    # El comprador pidió un precio nuevo de una propuesta vencida. Se limpia al editarla.
+    actualizacion_pedida_en = Column(DateTime, nullable=True)
     # Cantidad que cubre el precio (en la unidad de la cotización). NULL = la
     # cantidad pedida por el cliente.
     cantidad = Column(Float, nullable=True)

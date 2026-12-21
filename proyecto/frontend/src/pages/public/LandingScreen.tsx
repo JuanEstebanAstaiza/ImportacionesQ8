@@ -20,12 +20,15 @@ import { resolveApiUrl } from "@/services/api-client";
 import { safeHttpUrl } from "@/utils/safe-url";
 import { useBrandTheme } from "@/hooks/useBrandTheme";
 import { BloqueLanding } from "@/features/landing/BloqueLanding";
+import { useVideo } from "@shared/videos/useVideo";
+import { ComoFuncionaVideo } from "./ComoFuncionaVideo";
 type FooterPublicoProps = {
   onLanding: () => void;
   /** Las secciones del inicio; sin ellas, los enlaces llevan al inicio. */
   onQuienes?: () => void;
   onComoFunciona?: () => void;
   onContacto?: () => void;
+  onImportadoras: () => void;
   onPlanes: () => void;
   onPolicy: (page: LegalPage) => void;
   onTendencias: () => void;
@@ -34,7 +37,7 @@ type FooterPublicoProps = {
 
 const enlacePie = "text-xs hover:text-accent transition-colors text-left";
 
-function FooterPublico({ onLanding, onQuienes = onLanding, onComoFunciona = onLanding, onContacto = onLanding, onPlanes, onPolicy, onTendencias, ventaPlanes = true }: FooterPublicoProps) {
+function FooterPublico({ onLanding, onQuienes = onLanding, onComoFunciona = onLanding, onContacto = onLanding, onImportadoras, onPlanes, onPolicy, onTendencias, ventaPlanes = true }: FooterPublicoProps) {
   return (
     <footer className="bg-[#0F0F0F] text-white py-10 px-6 relative overflow-hidden">
       <div className="zarpi-blob zarpi-blob-neutral absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none opacity-15 scale-125" />
@@ -48,6 +51,7 @@ function FooterPublico({ onLanding, onQuienes = onLanding, onComoFunciona = onLa
         <nav aria-label="Enlaces del pie" className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-white/70">
           <button onClick={onQuienes} className={enlacePie}>Quiénes somos</button>
           <button onClick={onComoFunciona} className={enlacePie}>Cómo funciona</button>
+          <button onClick={onImportadoras} className={enlacePie}>Para importadoras</button>
           {ventaPlanes && <button onClick={onPlanes} className={enlacePie}>Planes</button>}
           <button onClick={onTendencias} className={enlacePie}>Tendencias</button>
           <button onClick={onContacto} className={enlacePie}>Contacto y PQR</button>
@@ -69,8 +73,8 @@ function FooterPublico({ onLanding, onQuienes = onLanding, onComoFunciona = onLa
   );
 }
 
-/** Armazón de las pantallas públicas (Tendencias y el reto) para quien no tiene sesión. */
-export function PantallaPublica({activa,ventaPlanes=true,onLanding,onPlanes,onLogin,onRegister,onTendencias,onReto,onPolicy,onLiquidaciones,destinosSuite,notificationCounts,children}:{activa:"tendencias"|"reto";ventaPlanes?:boolean;onLanding:()=>void;onPlanes:()=>void;onLogin:()=>void;onRegister:()=>void;onTendencias:()=>void;onReto:()=>void;onPolicy:(page:LegalPage)=>void;onLiquidaciones?:()=>void;destinosSuite?:Record<string,(()=>void)|null|undefined>;notificationCounts?:Record<string,number>;children:React.ReactNode}) {
+/** Armazón de las pantallas públicas (Tendencias, el reto y Para importadoras) para quien no tiene sesión. */
+export function PantallaPublica({activa,onImportadoras,ventaPlanes=true,onLanding,onPlanes,onLogin,onRegister,onTendencias,onReto,onPolicy,onLiquidaciones,destinosSuite,notificationCounts,children}:{activa:"tendencias"|"reto"|"importadoras";onImportadoras:()=>void;ventaPlanes?:boolean;onLanding:()=>void;onPlanes:()=>void;onLogin:()=>void;onRegister:()=>void;onTendencias:()=>void;onReto:()=>void;onPolicy:(page:LegalPage)=>void;onLiquidaciones?:()=>void;destinosSuite?:Record<string,(()=>void)|null|undefined>;notificationCounts?:Record<string,number>;children:React.ReactNode}) {
   const { dark, toggleTheme } = useBrandTheme();
   const [menuAbierto,setMenuAbierto]=useState(false);
   const claseMenuPublico=(activo:boolean)=>clsx(
@@ -89,9 +93,11 @@ export function PantallaPublica({activa,ventaPlanes=true,onLanding,onPlanes,onLo
             <button type="button" onClick={onLanding} aria-label="Ir al inicio" className="flex-shrink-0"><Logo/></button>
             <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} notificationCounts={notificationCounts} className="hidden md:inline-flex"/>
           </div>
-          <nav className="hidden min-[1400px]:flex items-center gap-1">
+          <nav className="hidden min-[1600px]:flex items-center gap-1">
             {pestanasLanding(ventaPlanes).map(section=>{
-              const action=section.key==="planes"
+              const action=section.key==="importadoras"
+                ?onImportadoras
+                :section.key==="planes"
                 ?onPlanes
                 :section.key==="tendencias"
                   ?onTendencias
@@ -118,18 +124,20 @@ export function PantallaPublica({activa,ventaPlanes=true,onLanding,onPlanes,onLo
               onClick={() => setMenuAbierto((v) => !v)}
               aria-label={menuAbierto ? "Cerrar menú" : "Abrir menú"}
               aria-expanded={menuAbierto}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground min-[1400px]:hidden"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground min-[1600px]:hidden"
             >
               {menuAbierto ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
           </div>
         </div>
         {menuAbierto && (
-          <div className="border-t border-border/50 bg-white/10 px-4 pb-4 pt-2 backdrop-blur-md dark:bg-black/10 min-[1400px]:hidden">
+          <div className="border-t border-border/50 bg-white/10 px-4 pb-4 pt-2 backdrop-blur-md dark:bg-black/10 min-[1600px]:hidden">
             <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} notificationCounts={notificationCounts} className="mb-2 mt-1 inline-flex md:hidden" />
             <nav aria-label="Secciones" className="flex flex-col">
               {pestanasLanding(ventaPlanes).map((section) => {
-                const action=section.key==="planes"
+                const action=section.key==="importadoras"
+                  ?onImportadoras
+                  :section.key==="planes"
                   ?onPlanes
                   :section.key==="tendencias"
                     ?onTendencias
@@ -160,7 +168,7 @@ export function PantallaPublica({activa,ventaPlanes=true,onLanding,onPlanes,onLo
       </header>
       <main className="relative z-10 mx-auto max-w-6xl px-4 py-6">{children}</main>
       <div className="relative z-10">
-        <FooterPublico onLanding={onLanding} onPlanes={onPlanes} onPolicy={onPolicy} onTendencias={onTendencias} ventaPlanes={ventaPlanes} />
+        <FooterPublico onLanding={onLanding} onImportadoras={onImportadoras} onPlanes={onPlanes} onPolicy={onPolicy} onTendencias={onTendencias} ventaPlanes={ventaPlanes} />
       </div>
     </div>
   );
@@ -170,13 +178,14 @@ export function PantallaPublica({activa,ventaPlanes=true,onLanding,onPlanes,onLo
 // ─────────────────────────────────────────────────────────────────────────────
 // Textos: zarpi-home-copy-v1.md (raíz del repositorio). Los precios, lo que
 // incluye cada plan y los cupos NO están aquí: salen de Admin â€º Planes.
-type LandingTabKey=Exclude<LandingSection,"stats"|"dare">|"tendencias"|"reto";
+type LandingTabKey=Exclude<LandingSection,"stats"|"dare">|"tendencias"|"reto"|"importadoras";
 /** Con la venta de planes en pausa (Admin › Módulos) la pestaña Planes no aparece. */
 function pestanasLanding(ventaPlanes:boolean){return LANDING_TABS.filter(t=>t.key!=="planes"||ventaPlanes);}
 const LANDING_TABS:{key:LandingTabKey;label:string}[]=[
   {key:"home",label:"Inicio"},
   {key:"about",label:"Quiénes somos"},
   {key:"how-it-works",label:"Cómo funciona"},
+  {key:"importadoras",label:"Para importadoras"},
   {key:"planes",label:"Planes"},
   {key:"news",label:"Novedades y aliados"},
   {key:"contact",label:"Contacto"},
@@ -238,7 +247,7 @@ function PreguntasLanding({items}:{items:PreguntaLanding[]}) {
   );
 }
 
-export function LandingScreen({ventaPlanes=true,onLogin,onRegister,onPolicy,onTendencias,onReto,onInscribirse,onListaEspera,onLiquidaciones,destinosSuite,notificationCounts,cotizacionesGratisLanzamiento}:{ventaPlanes?:boolean;onLogin:()=>void;onRegister:()=>void;onPolicy:(page:LegalPage)=>void;onTendencias:()=>void;onReto:()=>void;onInscribirse:(clave:string)=>void;onListaEspera:()=>void;onLiquidaciones?:()=>void;destinosSuite?:Record<string,(()=>void)|null|undefined>;notificationCounts?:Record<string,number>;cotizacionesGratisLanzamiento:boolean}) {
+export function LandingScreen({onImportadoras,onVerImportadoras,ventaPlanes=true,onLogin,onRegister,onPolicy,onTendencias,onReto,onInscribirse,onListaEspera,onLiquidaciones,destinosSuite,notificationCounts,cotizacionesGratisLanzamiento}:{onImportadoras:()=>void;onVerImportadoras:()=>void;ventaPlanes?:boolean;onLogin:()=>void;onRegister:()=>void;onPolicy:(page:LegalPage)=>void;onTendencias:()=>void;onReto:()=>void;onInscribirse:(clave:string)=>void;onListaEspera:()=>void;onLiquidaciones?:()=>void;destinosSuite?:Record<string,(()=>void)|null|undefined>;notificationCounts?:Record<string,number>;cotizacionesGratisLanzamiento:boolean}) {
   const { dark, toggleTheme } = useBrandTheme();
   const [activeTab,setActiveTab]=useState<LandingTabKey>("home");
   const [menuAbierto,setMenuAbierto]=useState(false);
@@ -252,6 +261,10 @@ export function LandingScreen({ventaPlanes=true,onLogin,onRegister,onPolicy,onTe
     }
     if (pestana === "reto") {
       onReto();
+      return;
+    }
+    if (pestana === "importadoras") {
+      onImportadoras();
       return;
     }
     if (pestana === "planes") {
@@ -269,9 +282,8 @@ export function LandingScreen({ventaPlanes=true,onLogin,onRegister,onPolicy,onTe
   // o formulario de solicitud para la lista privada.
   const abrirAcceso=()=>onRegister();
   const textoAcceso=registroAbierto()?"Crear cuenta":"Solicitar acceso";
-  // «Aplicar como empresa importadora» abre Contacto con ese perfil ya marcado.
-  const [perfilContacto,setPerfilContacto]=useState<PerfilContacto>("comprador");
-  const contactar=(perfil:PerfilContacto)=>{setPerfilContacto(perfil);irA("contact");};
+  // Apagado en Admin › Contenido › Videos, «Cómo funciona» queda solo en texto.
+  const videoInicio=useVideo("inicio");
   const [dynamicContent,setDynamicContent]=useState<LandingDynamicContent|null>(null);
   const [dynamicContentError,setDynamicContentError]=useState("");
 
@@ -338,7 +350,7 @@ export function LandingScreen({ventaPlanes=true,onLogin,onRegister,onPolicy,onTe
             <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} notificationCounts={notificationCounts} className="hidden md:inline-flex"/>
           </div>
           {/* Con el selector de plataforma, las pestañas caben en línea solo en pantallas muy anchas. */}
-          <div className="hidden min-[1400px]:flex items-center gap-1">{menu}</div>
+          <div className="hidden min-[1600px]:flex items-center gap-1">{menu}</div>
           <div className="flex items-center gap-2">
             <button
               onClick={toggleTheme}
@@ -359,14 +371,14 @@ export function LandingScreen({ventaPlanes=true,onLogin,onRegister,onPolicy,onTe
               onClick={() => setMenuAbierto((v) => !v)}
               aria-label={menuAbierto ? "Cerrar menú" : "Abrir menú"}
               aria-expanded={menuAbierto}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-primary dark:hover:text-accent min-[1400px]:hidden"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-primary dark:hover:text-accent min-[1600px]:hidden"
             >
               {menuAbierto ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
           </div>
         </div>
         {menuAbierto && (
-          <div className="border-t border-border/50 px-4 pb-4 pt-2 backdrop-blur-md min-[1400px]:hidden">
+          <div className="border-t border-border/50 px-4 pb-4 pt-2 backdrop-blur-md min-[1600px]:hidden">
               <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} notificationCounts={notificationCounts} className="mb-2 mt-1 inline-flex md:hidden" />
             <nav aria-label="Secciones" className="flex flex-col">
               {pestanasLanding(ventaPlanes).map((section) => (
@@ -442,6 +454,7 @@ export function LandingScreen({ventaPlanes=true,onLogin,onRegister,onPolicy,onTe
       </section>
 
       {/* CÓMO FUNCIONA (versión corta) */}
+      {videoInicio?<ComoFuncionaVideo video={videoInicio} onCotizar={abrirAcceso} onVerImportadoras={onVerImportadoras}/>:(
       <section className="py-20 px-6 bg-background relative overflow-hidden">
         <div className="max-w-7xl mx-auto relative z-10">
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-center mb-12">De lo que quieres importar a una propuesta en firme.</h2>
@@ -459,6 +472,7 @@ export function LandingScreen({ventaPlanes=true,onLogin,onRegister,onPolicy,onTe
           </div>
         </div>
       </section>
+      )}
 
       {cotizacionesGratisLanzamiento && (
         <section id="cotizaciones-gratis" className="scroll-mt-20 py-20 px-6 bg-muted relative overflow-hidden">
@@ -479,7 +493,7 @@ export function LandingScreen({ventaPlanes=true,onLogin,onRegister,onPolicy,onTe
           <p className="text-xs uppercase tracking-[0.18em] text-primary dark:text-accent font-semibold mb-3">Para empresas importadoras</p>
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight mb-6">Tu experiencia merece llegar a más compradores.</h2>
           <ListaChequeo items={PARA_IMPORTADORAS}/>
-          <Button variant="primary" className="mt-7 dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/80" icon={<Building2 className="w-4 h-4"/>} onClick={()=>contactar("nacionalizadora")}>Aplicar como empresa importadora</Button>
+          <Button variant="primary" className="mt-7 dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/80" icon={<Building2 className="w-4 h-4"/>} onClick={onImportadoras}>Registrar mi empresa</Button>
         </div>
       </section>
 
@@ -497,11 +511,11 @@ export function LandingScreen({ventaPlanes=true,onLogin,onRegister,onPolicy,onTe
       )}
 
       {activeTab==="about" && <LandingAboutSection content={dynamicContent} onSolicitarAcceso={abrirAcceso}/>}
-      {activeTab==="how-it-works" && <LandingHowItWorksSection ventaPlanes={ventaPlanes} onPolicy={onPolicy} cotizacionesGratisLanzamiento={cotizacionesGratisLanzamiento} onVerPlanes={irAPlanes} onAplicarImportadora={()=>contactar("nacionalizadora")}/>}
+      {activeTab==="how-it-works" && <LandingHowItWorksSection ventaPlanes={ventaPlanes} onPolicy={onPolicy} cotizacionesGratisLanzamiento={cotizacionesGratisLanzamiento} onVerPlanes={irAPlanes} onAplicarImportadora={onImportadoras}/>}
       {activeTab==="news" && (
         <LandingNewsAlliesSection content={dynamicContent} error={dynamicContentError} onLogin={onLogin} onRegister={onRegister}/>
       )}
-      {activeTab==="contact" && <LandingContactSection key={perfilContacto} perfilInicial={perfilContacto} onPolicy={onPolicy} onLogin={onLogin} onRegister={abrirAcceso}/>}
+      {activeTab==="contact" && <LandingContactSection perfilInicial="comprador" onPolicy={onPolicy} onLogin={onLogin} onRegister={abrirAcceso}/>}
 
       {activeTab!=="contact" && (
       /* CIERRE */
@@ -513,7 +527,7 @@ export function LandingScreen({ventaPlanes=true,onLogin,onRegister,onPolicy,onTe
           <Button variant="secondary" size="lg" onClick={abrirAcceso} className="px-8 text-accent-foreground">{textoAcceso}</Button>
           <p className="mt-5 text-sm text-primary-foreground/80">
             ¿Eres una empresa importadora?{" "}
-            <button type="button" onClick={()=>contactar("nacionalizadora")} className="font-semibold underline underline-offset-2 hover:text-white">Conoce cómo vincularte</button>
+            <button type="button" onClick={onImportadoras} className="font-semibold underline underline-offset-2 hover:text-white">Conoce cómo vincularte</button>
           </p>
         </div>
       </section>
@@ -525,6 +539,7 @@ export function LandingScreen({ventaPlanes=true,onLogin,onRegister,onPolicy,onTe
         onQuienes={()=>irA("about")}
         onComoFunciona={()=>irA("how-it-works")}
         onContacto={()=>irA("contact")}
+        onImportadoras={onImportadoras}
         onPlanes={irAPlanes}
         onTendencias={onTendencias}
         onPolicy={onPolicy}
@@ -680,7 +695,7 @@ function LandingHowItWorksSection({ventaPlanes,onVerPlanes,onAplicarImportadora,
           <Card padding="lg" className="flex flex-col">
             <h2 className="text-base font-bold mb-3">Para empresas importadoras</h2>
             <div className="flex-1"><ListaChequeo items={PARA_IMPORTADORAS}/></div>
-            <Button variant="primary" className="mt-7 dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/80" icon={<Building2 className="w-4 h-4"/>} onClick={onAplicarImportadora}>Aplicar como empresa importadora</Button>
+            <Button variant="primary" className="mt-7 dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent/80" icon={<Building2 className="w-4 h-4"/>} onClick={onAplicarImportadora}>Registrar mi empresa</Button>
           </Card>
         </div>
         <LoQueDebesSaber modulo="importaciones" onPolicy={onPolicy} className="mx-auto mb-16 max-w-5xl"/>

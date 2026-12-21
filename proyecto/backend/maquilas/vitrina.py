@@ -9,8 +9,9 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from pymongo.database import Database
+from sqlalchemy.orm import Session
 
-from maquilas import archivos, parametros
+from maquilas import archivos, parametros, prueba
 from maquilas.marca_blanca import _filtro_visibles
 
 MAQUILAS_MAX = 6
@@ -53,11 +54,11 @@ def _producto(doc: Dict, nombres_cat: Dict[str, str], maquilas: Dict[str, Dict])
     }
 
 
-def publica(db: Database) -> Dict[str, Any]:
+def publica(db: Database, sql: Optional[Session] = None) -> Dict[str, Any]:
     p = parametros.leer(db)
     nombres_cat = {c["clave"]: c["nombre"] for c in p["categorias"]}
 
-    verificadas = list(db.maquiladoras.find({"estado": "verificada"}, {
+    verificadas = list(db.maquiladoras.find({"estado": "verificada", **prueba.filtro(db, sql, None)}, {
         "nombre_comercial": 1, "ciudad": 1, "categorias": 1, "pedido_minimo": 1, "galeria": 1, "metricas": 1,
         "verificada_en": 1}))
     por_categoria: Dict[str, int] = {}
@@ -77,7 +78,7 @@ def publica(db: Database) -> Dict[str, Any]:
         -(m.get("verificada_en").timestamp() if m.get("verificada_en") else 0),
     ))[:MAQUILAS_MAX]
 
-    filtro = _filtro_visibles(db)
+    filtro = _filtro_visibles(db, prueba.filtro(db, sql, None))
     productos = list(db.productos_mb.find(filtro).sort([("pedidos", -1), ("actualizado_en", -1)]).limit(PRODUCTOS_MAX))
     por_id = {m["_id"]: m for m in verificadas}
 

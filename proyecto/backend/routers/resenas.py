@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from models.importador import Importador
 from models.orden import EstadoOrden, Orden
 from models.resena import ResenaImportador
+from services.resena_service import reales as resenas_reales
 from models.usuario import Usuario
 from schemas.resena import (
     OcultarResenaRequest,
@@ -31,7 +32,9 @@ from schemas.resena import (
     RespuestaEmpresaRequest,
     ResumenResenasResponse,
 )
-from services.resena_service import promedio_de_campo, recalcular_calificacion, resumen_de
+from services.resena_service import (
+    no_coincidieron, promedio_calidad, promedio_de_campo, recalcular_calificacion, resumen_de,
+)
 from utils.dependencies import get_db, get_current_user, require_rol, require_rol_in, requiere
 
 logger = logging.getLogger("importacionesq8")
@@ -141,6 +144,7 @@ async def listar_resenas_de_importador(
         .filter(
             ResenaImportador.importador_id == importador_id_str,
             ResenaImportador.visible.is_(True),
+            resenas_reales(),
         )
         .order_by(ResenaImportador.fecha_creacion.desc())
         .offset(offset)
@@ -165,7 +169,8 @@ async def resumen_de_importador(
         total=resumen["total"],
         reparto=resumen["reparto"],
         puntualidad=promedio_de_campo(db, importador_id_str, ResenaImportador.puntualidad),
-        calidad_producto=promedio_de_campo(db, importador_id_str, ResenaImportador.calidad_producto),
+        calidad_producto=promedio_calidad(db, importador_id_str),
+        no_coincidieron=no_coincidieron(db, importador_id_str),
         comunicacion=promedio_de_campo(db, importador_id_str, ResenaImportador.comunicacion),
     )
 

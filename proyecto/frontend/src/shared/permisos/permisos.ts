@@ -31,6 +31,8 @@ export const nombreRol = (rol: string) => ROLES_EQUIPO.find((r) => r.clave === r
 const PERMISO_DE_PANTALLA: Partial<Record<Screen, AccionEmpresa>> = {
   "imp-profile": "empresa",
   "imp-expediente": "empresa",
+  "imp-cuentas": "empresa",
+  "imp-cuenta-nueva": "empresa",
   "imp-advisors": "empresa",
   "imp-zarpi-account": "empresa",
   "courses": "empresa",

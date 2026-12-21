@@ -65,6 +65,8 @@ class Cotizacion(Base):
     nombre_producto = Column(String(255), nullable=False)
     descripcion_cliente = Column(Text, nullable=False)
     link_referencia = Column(String(500), nullable=True)
+    # «Lo que no puede cambiar»: lo que la propuesta tiene que respetar sí o sí.
+    no_puede_cambiar = Column(String(300), nullable=True)
     linea_producto = Column(String(100), nullable=False)
     tipo_calidad = Column(String(20), nullable=False)
     modalidad_importacion = Column(String(20), nullable=True)
@@ -233,6 +235,30 @@ class Cotizacion(Base):
         return session.query(func.count(Propuesta.id)).filter(
             Propuesta.cotizacion_id == self.id, Propuesta.estado != EstadoPropuesta.borrador.value,
         ).scalar() or 0
+
+    @property
+    def importadoras_cotizando(self):
+        """Cuántas la tienen y todavía no le han enviado propuesta; `None` si ya no recibe.
+
+        Es para el comprador: a una importadora no se le dice cuántas compiten.
+        """
+        session = object_session(self)
+        estado = getattr(self.estado, "value", self.estado)
+        if session is None or self.id is None or estado not in (
+            EstadoCotizacion.abierta.value, EstadoCotizacion.dirigida.value, EstadoCotizacion.propuestas_recibidas.value,
+        ):
+            return None
+        from models.propuesta import EstadoPropuesta, Propuesta
+        from models.recepcion_cotizacion import RecepcionCotizacion
+
+        respondieron = {i for (i,) in session.query(Propuesta.importador_id).filter(
+            Propuesta.cotizacion_id == self.id, Propuesta.estado != EstadoPropuesta.borrador.value)}
+        if self.modalidad != "abierta":
+            return 0 if respondieron else 1
+        tienen = {i for (i,) in session.query(RecepcionCotizacion.importador_id).filter(
+            RecepcionCotizacion.cotizacion_id == self.id, RecepcionCotizacion.entregada.is_(True),
+            RecepcionCotizacion.rechazada_en.is_(None))}
+        return len(tienen - respondieron)
 
     @property
     def cupo_propuestas(self):

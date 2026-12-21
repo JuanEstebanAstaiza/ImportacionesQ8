@@ -13,6 +13,7 @@ from slowapi.errors import RateLimitExceeded
 
 from config import CORS_ORIGINS, APP_ENV
 from routers.auth import router as auth_router
+from routers.entrada import router as entrada_router
 from routers.importadores import router as importadores_router
 from routers.cotizaciones import router as cotizaciones_router, propuestas_router
 from routers.ordenes import router as ordenes_router
@@ -40,6 +41,7 @@ from routers.reto import router as reto_router
 from routers.comprobantes import router as comprobantes_router
 from routers.planes import router as planes_router
 from routers.condiciones_propuesta import router as condiciones_propuesta_router
+from routers.videos_zarpi import router as videos_zarpi_router
 from liquidaciones.router import router as liquidaciones_router
 from maquilas.router import router as maquilas_router
 from utils.limiter import limiter
@@ -340,6 +342,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 # Incluir routers
 app.include_router(auth_router)
+app.include_router(entrada_router)
 app.include_router(importadores_router)
 app.include_router(cotizaciones_router)
 app.include_router(propuestas_router)
@@ -373,6 +376,7 @@ app.include_router(reto_router)
 app.include_router(comprobantes_router)
 app.include_router(planes_router)
 app.include_router(condiciones_propuesta_router)
+app.include_router(videos_zarpi_router)
 app.include_router(liquidaciones_router)
 app.include_router(maquilas_router)
 
@@ -396,6 +400,7 @@ def configuracion_publica(db=Depends(get_db)):
     from utils.security_middleware import MAX_UPLOAD_BYTES
 
     from services import modulos, parametros_importacion
+    from services.whatsapp_service import whatsapp_configurado
 
     # Los módulos los enciende el admin en tiempo real (configuracion_plataforma).
     modulo_educativo = modulos.activo(db, "academico")
@@ -411,6 +416,10 @@ def configuracion_publica(db=Depends(get_db)):
         "modulo_educativo_habilitado": modulo_educativo,
         # Registro público abierto; si no, las cuentas las crea el equipo.
         "registro_abierto": registro_abierto,
+        # «Continuar con Google»; vacío, el botón no aparece.
+        "google_client_id": app_config.GOOGLE_CLIENT_ID,
+        # Solo se promete un aviso por WhatsApp si de verdad puede salir.
+        "avisos_whatsapp": whatsapp_configurado(),
         "cobro_cotizaciones": cobro_cotizaciones,
         "cotizaciones_gratis_lanzamiento": gratis_lanzamiento,
         "cursos_gratis": modulos.activo(db, "gratuidad_cursos"),

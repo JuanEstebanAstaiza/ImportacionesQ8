@@ -49,7 +49,7 @@ def escenario(db_session):
     # Sin Cuenta Registrada el comprador no puede pagar: la empresa ya la tiene.
     db_session.add(CuentaRegistrada(
         importador_id=empresa.id, banco="Bancolombia", tipo_cuenta="ahorros", titular="Pagos SAS",
-        numero_cifrado=cifrar("12345678901"), ultimos_digitos="8901",
+        numero_cifrado=cifrar("12345678901"), ultimos_digitos="8901", estado="verificada",
     ))
     db_session.commit()
     return {"cliente": cliente, "dueño": dueño, "asesor": asesor, "orden": orden}

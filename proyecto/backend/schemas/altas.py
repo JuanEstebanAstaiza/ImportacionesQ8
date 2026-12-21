@@ -93,15 +93,37 @@ class AceptarAltaImportadorRequest(BaseModel):
     motivo: Optional[str] = Field(None, max_length=2000)
 
 
-class CuentaRegistradaRequest(BaseModel):
-    """La cuenta a la que los compradores le pagan a la empresa."""
+class CuentaInscribir(BaseModel):
+    """Datos de una cuenta nueva. Con ellos se pide el código; con el código se inscribe."""
     banco: str = Field(min_length=2, max_length=80)
+    otro_banco: Optional[str] = Field(None, max_length=80)
     tipo_cuenta: Literal["ahorros", "corriente"]
     titular: str = Field(min_length=2, max_length=150)
+    nit_titular: str = Field(min_length=5, max_length=30)
     numero_cuenta: str = Field(min_length=6, max_length=30)
+    numero_cuenta_repetido: str = Field(min_length=6, max_length=30)
+    certificacion_archivo_id: str = Field(min_length=1, max_length=36)
+    certificacion_fecha: date
+    # True: al aprobarla deja de usarse la actual. False: quedan las dos.
+    reemplaza: bool = True
+    nota: Optional[str] = Field(None, max_length=500)
+
+
+class CuentaConfirmar(CuentaInscribir):
+    codigo: str = Field(min_length=6, max_length=6, pattern="^[0-9]{6}$")
+
+
+class RechazoCuenta(BaseModel):
+    motivo: str = Field(min_length=5, max_length=500)
+
+
+class DetenerCambioCuenta(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
 
 
 class CuentaRegistradaResponse(BaseModel):
+    id: Optional[str] = None
+    estado: Optional[str] = None
     banco: str
     tipo_cuenta: str
     titular: str

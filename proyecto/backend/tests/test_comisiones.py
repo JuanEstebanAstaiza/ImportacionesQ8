@@ -253,11 +253,11 @@ def test_la_importadora_ve_como_pagar_y_envia_el_comprobante(client, db_session)
     _, h_comprador = crear_usuario_con_token(db_session, rol="solicitante")
     assert client.get("/comisiones/cuenta-pago", headers=h_comprador).status_code == 403
 
-    cuenta = {"banco": "Bancolombia", "tipo_cuenta": "corriente", "titular": "Zarpi SAS",
-              "numero_cuenta": "123-45678-90", "nit": "901.000.000-1"}
-    assert client.put("/comisiones/admin/cuenta-pago", json=cuenta, headers=h_dueño).status_code == 403
-    r = client.put("/comisiones/admin/cuenta-pago", json=cuenta, headers=h_admin)
-    assert r.status_code == 200, r.text
+    from conftest import cambiar_cuenta_zarpi, datos_cuenta_zarpi
+
+    assert client.put("/comisiones/admin/cuenta-pago", json=datos_cuenta_zarpi(db_session, admin),
+                      headers=h_dueño).status_code == 403
+    cambiar_cuenta_zarpi(client, db_session, (admin, h_admin))
     assert client.get("/comisiones/cuenta-pago", headers=h_dueño).json()["cuenta"]["numero_cuenta"] == "1234567890"
 
     orden = _orden(db_session)
@@ -330,15 +330,14 @@ def test_el_bloqueo_por_comision_vencida_dice_cuanto_y_desde_cuando(client, db_s
 
 
 def test_el_admin_publica_la_cuenta_y_el_link_de_epayco(client, db_session):
-    from conftest import auth_headers_for, crear_empresa_importadora
+    from conftest import auth_headers_for, cambiar_cuenta_zarpi, crear_empresa_importadora, datos_cuenta_zarpi
 
-    _, admin = crear_usuario_con_token(db_session, rol="admin")
+    usuario, admin = crear_usuario_con_token(db_session, rol="admin")
     _, dueño = crear_empresa_importadora(db_session)
-    cuenta = {"banco": "Banco", "tipo_cuenta": "ahorros", "titular": "ZARPI SAS", "numero_cuenta": "000000"}
-    ruta = "/comisiones/admin/cuenta-pago"
+    cuenta = datos_cuenta_zarpi(db_session, usuario)
+    ruta = "/comisiones/admin/cuenta-pago/codigo"
     for malo in ("http://payco.link/123", "https://payco.link.otro.com/123", "javascript:alert(1)"):
-        assert client.put(ruta, json={**cuenta, "link_epayco": malo}, headers=admin).status_code == 422, malo
-    r = client.put(ruta, json={**cuenta, "link_epayco": "https://payco.link/123"}, headers=admin)
-    assert r.status_code == 200, r.text
+        assert client.post(ruta, json={**cuenta, "link_epayco": malo}, headers=admin).status_code == 422, malo
+    cambiar_cuenta_zarpi(client, db_session, (usuario, admin), link_epayco="https://payco.link/123")
     visto = client.get("/comisiones/cuenta-pago", headers=auth_headers_for(dueño)).json()["cuenta"]
     assert visto["link_epayco"] == "https://payco.link/123"

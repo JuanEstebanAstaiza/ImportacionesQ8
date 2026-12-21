@@ -49,6 +49,7 @@ class AsignacionResumen(BaseModel):
 
 class SolicitudAbiertaAdmin(BaseModel):
     id: str
+    es_prueba: bool = False
     nombre_producto: str
     linea_producto: str
     pais_importacion: str

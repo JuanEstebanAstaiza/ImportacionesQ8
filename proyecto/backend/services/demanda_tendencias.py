@@ -54,10 +54,14 @@ def _salida(grupo: Dict) -> Dict:
 
 def demanda_del_mes(db: Session, importador_id: Optional[str] = None,
                     ahora_utc: Optional[datetime] = None) -> Dict:
+    from services.cuentas_prueba import cotizaciones_de
+
+    empresa = db.query(Importador).filter(Importador.id == importador_id).first() if importador_id else None
     desde = _inicio_mes(ahora_utc)
     solicitudes: List[Cotizacion] = db.query(Cotizacion).filter(
         Cotizacion.fecha_creacion >= desde,
         Cotizacion.estado.notin_(ESTADOS_EXCLUIDOS),
+        cotizaciones_de(bool(empresa and empresa.es_prueba)),
     ).all()
 
     productos: Dict[str, Dict] = defaultdict(_grupo)
@@ -76,7 +80,6 @@ def demanda_del_mes(db: Session, importador_id: Optional[str] = None,
     } if productos else {}
     especialidades = None
     if importador_id:
-        empresa = db.query(Importador).filter(Importador.id == importador_id).first()
         especialidades = (empresa.especialidad_producto or []) if empresa else []
 
     def trabaja(linea: str) -> Optional[bool]:

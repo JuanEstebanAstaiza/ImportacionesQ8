@@ -10,7 +10,7 @@ from datetime import date, datetime
 from typing import Dict, Iterable, List, Optional
 
 from fastapi import HTTPException, status
-from sqlalchemy import String, func
+from sqlalchemy import String, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,6 +20,7 @@ from models.importador import Importador
 from models.tendencias_virales import EstadoTendencia, MotivoRechazo, RolRemitente, TendenciaItem
 from models.usuario import Usuario
 from services import enlaces_video, reto
+from services.cuentas_prueba import cotizaciones_de, empresas_visibles
 from services.tendencias import LIMITE_VISTA_PREVIA, acceso_completo, es_gratis, lunes_de, puede_curar, puede_disenar
 from services.tendencias_calculo import bogota_a_utc, hoy_bogota
 
@@ -524,7 +525,7 @@ def _cotizaciones_semana(db: Session, ids: List[str]) -> Dict[str, int]:
     desde = inicio_semana_utc(lunes_de(hoy_bogota()))
     return dict(
         db.query(Cotizacion.tendencia_item_id, func.count(Cotizacion.id))
-        .filter(Cotizacion.tendencia_item_id.in_(ids), Cotizacion.fecha_creacion >= desde)
+        .filter(Cotizacion.tendencia_item_id.in_(ids), Cotizacion.fecha_creacion >= desde, cotizaciones_de(False))
         .group_by(Cotizacion.tendencia_item_id).all()
     )
 
@@ -600,7 +601,12 @@ def feed(db: Session, *, semana: Optional[date] = None, categoria: Optional[str]
     """Productos publicados. Con el muro de pago y sin acceso, solo la vista
     previa: las primeras portadas y nombres (la ficha completa pide suscripción)."""
     semana = lunes_de(semana) if semana else lunes_de(hoy_bogota())
-    consulta = db.query(TendenciaItem).filter(TendenciaItem.estado == EstadoTendencia.publicado.value)
+    consulta = db.query(TendenciaItem).filter(
+        TendenciaItem.estado == EstadoTendencia.publicado.value,
+        # Lo que mandó una importadora de prueba solo lo ven las cuentas de prueba.
+        or_(TendenciaItem.importador_id.is_(None),
+            TendenciaItem.importador_id.in_(select(Importador.id).where(empresas_visibles(usuario)))),
+    )
     if importador_id:
         # Los "Recomendados" de una importadora: todos los publicados, no solo la semana.
         consulta = consulta.filter(TendenciaItem.importador_id == importador_id)

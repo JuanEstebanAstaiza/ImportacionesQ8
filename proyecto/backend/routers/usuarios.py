@@ -10,10 +10,10 @@ from sqlalchemy import and_
 from models.usuario import Usuario
 from models.cotizacion import Cotizacion, EstadoCotizacion
 from models.documental import Archivo
-from schemas.usuario import CambioContrasena, UsuarioMeResponse, UsuarioMeUpdate, CotizacionAsignadaItem
+from schemas.usuario import CambioContrasena, DatosNegocio, UsuarioMeResponse, UsuarioMeUpdate, CotizacionAsignadaItem
 from utils.limiter import RATE_LIMIT_CAMBIO_CONTRASENA, limiter
 from utils.security import hash_password, verify_password
-from services.session_service import invalidar_sesiones_usuario
+from services import datos_negocio, perfiles
 from schemas.cotizante import CotizantePerfilPublicoResponse
 from utils.dependencies import get_db, get_current_user, require_rol_in
 
@@ -111,6 +111,20 @@ def _yo(db: Session, current_user: dict) -> Usuario:
     return usuario
 
 
+@router.put("/me/negocio", response_model=UsuarioMeResponse)
+def completar_datos_negocio(
+    datos: DatosNegocio,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_rol_in("solicitante")),
+):
+    """Persona natural o empresa, NIT, nombre y ciudad. Se pide una vez, con la primera solicitud."""
+    usuario = _yo(db, current_user)
+    datos_negocio.completar(db, usuario, datos)
+    db.commit()
+    db.refresh(usuario)
+    return usuario
+
+
 @router.post("/me/contrasena", status_code=status.HTTP_204_NO_CONTENT)
 @limiter.limit(RATE_LIMIT_CAMBIO_CONTRASENA)
 async def cambiar_mi_contrasena(
@@ -125,8 +139,7 @@ async def cambiar_mi_contrasena(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La contraseña actual no es correcta")
     if verify_password(datos.nueva, usuario.password_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La nueva contraseña debe ser distinta de la actual")
-    usuario.password_hash = hash_password(datos.nueva)
-    invalidar_sesiones_usuario(db, usuario)
+    perfiles.fijar_contrasena(db, usuario, hash_password(datos.nueva))
     db.commit()
     logger.info("Contraseña cambiada desde el perfil usuario_id=%s", usuario.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

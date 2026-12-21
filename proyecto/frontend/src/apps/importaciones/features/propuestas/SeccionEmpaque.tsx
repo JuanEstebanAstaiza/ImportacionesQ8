@@ -1,11 +1,11 @@
-import { useState, type FocusEvent, type ReactNode } from "react";
+import { useEffect, useState, type FocusEvent } from "react";
 import { AlertTriangle, Package } from "lucide-react";
 
 import {
   calcularEmpaque, enteroDeCampo, leerNumero, numeroCorto, textoCaja, textoEmpaque,
   type CamposEmpaque, type FormularioPropuestaLeido,
 } from "./calculo";
-import { CLASE_INPUT, Etiqueta, Opcion, Seccion } from "./campos";
+import { Aviso, CLASE_INPUT, Etiqueta, Opcion, Seccion } from "./campos";
 
 /**
  * «Empaque y volumen» de la propuesta: si el proveedor pide cantidad mínima y
@@ -66,10 +66,6 @@ export function leerEmpaque(e: EmpaqueEscrito): { campos: CamposEmpaque; falta: 
   return { campos, falta };
 }
 
-function Aviso({ children }: { children: ReactNode }) {
-  return <p role="alert" className="mt-1 text-xs text-destructive">{children}</p>;
-}
-
 type Props = {
   valor: EmpaqueEscrito;
   onCambio: (valor: EmpaqueEscrito) => void;
@@ -77,11 +73,16 @@ type Props = {
   cantidad: number;
   onCotizarMinimo: (minimo: number) => void;
   onExplicar: () => void;
+  /** Ya intentó enviar: se señala todo lo que falta. */
+  revisar?: boolean;
 };
 
-export function SeccionEmpaque({ valor, onCambio, cantidad, onCotizarMinimo, onExplicar }: Props) {
+export function SeccionEmpaque({ valor, onCambio, cantidad, onCotizarMinimo, onExplicar, revisar = false }: Props) {
   // Los errores salen al dejar el campo, no mientras se escribe.
   const [vistos, setVistos] = useState({ minima: false, unidades: false, medidas: false, peso: false });
+  useEffect(() => {
+    if (revisar) setVistos({ minima: true, unidades: true, medidas: true, peso: true });
+  }, [revisar]);
   const { campos } = leerEmpaque(valor);
   const poner = (cambio: Partial<EmpaqueEscrito>) => onCambio({ ...valor, ...cambio });
   const visto = (campo: keyof typeof vistos) => setVistos((v) => ({ ...v, [campo]: true }));
@@ -91,7 +92,7 @@ export function SeccionEmpaque({ valor, onCambio, cantidad, onCotizarMinimo, onE
   const faltaResponder = campos.pide_minimo === null && (vistos.unidades || vistos.medidas);
 
   return (
-    <Seccion numero={2} titulo="Empaque y volumen">
+    <Seccion numero={3} titulo="Empaque y volumen">
       <div>
         <p className="mb-2 text-sm">¿El proveedor pide cantidad mínima?</p>
         <div className="flex gap-2 sm:w-64" role="radiogroup" aria-label="El proveedor pide cantidad mínima">

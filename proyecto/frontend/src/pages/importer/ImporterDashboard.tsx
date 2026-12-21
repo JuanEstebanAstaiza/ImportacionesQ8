@@ -21,6 +21,8 @@ export type ImporterRoute =
   | "imp-dashboard"
   | "imp-profile"
   | "imp-expediente"
+  | "imp-cuentas"
+  | "imp-cuenta-nueva"
   | "imp-advisors"
   | "imp-quotes"
   | "imp-catalogos"
@@ -34,6 +36,8 @@ export function ImporterDashboard(props: ImporterDashboardProps) {
       return <ImporterDashboardTab sb={props.sb} companyName={props.companyName} quotes={props.quotes ?? []} advisors={props.advisors ?? []} chats={props.chats ?? []} />;
     case "imp-profile":
     case "imp-expediente":
+    case "imp-cuentas":
+    case "imp-cuenta-nueva":
     case "imp-advisors":
     case "imp-quotes":
     case "imp-catalogos":

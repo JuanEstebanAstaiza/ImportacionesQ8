@@ -3,7 +3,6 @@ export type HeaderSubtitleRole = "solicitante" | "importadora" | "admin" | "sopo
 export interface ResolveHeaderSubtitleInput {
   role: HeaderSubtitleRole;
   importerCompanyName?: string | null;
-  importerFallbackCompany: string;
   /** Roles del equipo («Cotizador, Operaciones»); sin ellos, «Empresa importadora». */
   rolesEquipo?: string;
 }
@@ -12,12 +11,11 @@ export function resolveHeaderSubtitle(input: ResolveHeaderSubtitleInput): string
   const {
     role,
     importerCompanyName,
-    importerFallbackCompany,
     rolesEquipo,
   } = input;
 
   if (role === "importadora") {
-    return `${importerCompanyName || importerFallbackCompany} · ${rolesEquipo || "Empresa importadora"}`;
+    return [importerCompanyName, rolesEquipo || "Empresa importadora"].filter(Boolean).join(" · ");
   }
 
   if (role === "admin") {

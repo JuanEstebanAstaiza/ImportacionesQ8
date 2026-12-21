@@ -69,6 +69,7 @@ export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Or
     recepcion: order.recepcion ?? null,
     cliente: order.cliente ?? null,
     factura: order.factura ?? null,
+    fotos: order.fotos ?? null,
     cerradaEn: order.cerrada_en ?? null,
     cerradaPor: order.cerrada_por ?? null,
   };

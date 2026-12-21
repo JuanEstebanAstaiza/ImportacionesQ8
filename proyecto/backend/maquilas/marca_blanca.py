@@ -140,14 +140,15 @@ def actualizar(db: Database, usuario: dict, producto_id: str, datos: ProductoEnt
 
 # ── Catálogo (clientes) ──────────────────────────────────────────────────────
 
-def _filtro_visibles(db: Database) -> Dict[str, Any]:
-    verificadas = [m["_id"] for m in db.maquiladoras.find({"estado": "verificada"}, {"_id": 1})]
+def _filtro_visibles(db: Database, lado: Optional[Dict] = None) -> Dict[str, Any]:
+    """`lado`: condición de `maquilas/prueba.filtro` (las de prueba y las reales no se mezclan)."""
+    verificadas = [m["_id"] for m in db.maquiladoras.find({"estado": "verificada", **(lado or {})}, {"_id": 1})]
     return {"activo": True, "oculto": None, "maquiladora_id": {"$in": verificadas}}
 
 
 def catalogo(db: Database, *, categoria: Optional[str] = None, q: Optional[str] = None, cantidad: Optional[int] = None,
-             maquiladora_id: Optional[str] = None) -> List[Dict]:
-    filtro = _filtro_visibles(db)
+             maquiladora_id: Optional[str] = None, lado: Optional[Dict] = None) -> List[Dict]:
+    filtro = _filtro_visibles(db, lado)
     if categoria:
         filtro["categoria"] = categoria
     if cantidad:
@@ -162,12 +163,12 @@ def catalogo(db: Database, *, categoria: Optional[str] = None, q: Optional[str] 
     return [a_producto(db, d, maquiladora=maquiladoras.get(d["maquiladora_id"])) for d in filas]
 
 
-def visible(db: Database, producto_id: str) -> Optional[Dict]:
-    return db.productos_mb.find_one({"_id": producto_id, **_filtro_visibles(db)})
+def visible(db: Database, producto_id: str, lado: Optional[Dict] = None) -> Optional[Dict]:
+    return db.productos_mb.find_one({"_id": producto_id, **_filtro_visibles(db, lado)})
 
 
-def detalle(db: Database, producto_id: str) -> Dict:
-    doc = visible(db, producto_id)
+def detalle(db: Database, producto_id: str, lado: Optional[Dict] = None) -> Dict:
+    doc = visible(db, producto_id, lado)
     if not doc:
         raise error(status.HTTP_404_NOT_FOUND, "Ese producto ya no está disponible")
     return a_producto(db, doc)

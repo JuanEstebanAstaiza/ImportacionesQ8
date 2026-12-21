@@ -42,6 +42,7 @@ from sqlalchemy.orm import Session
 import config
 from models.plan import EstadoInscripcionPlan, InscripcionPlan, Plan
 from models.tier import MovimientoPuntoCotizacion
+from services import perfiles
 from models.usuario import Usuario
 
 logger = logging.getLogger("importacionesq8")
@@ -582,7 +583,7 @@ def activar(db: Session, inscripcion_id: str, admin: Usuario) -> InscripcionPlan
         raise _error(status.HTTP_409_CONFLICT, "El plan de esta inscripción ya no existe: recházala")
     usuario = db.query(Usuario).filter(Usuario.id == ins.usuario_id).first() if ins.usuario_id else None
     if usuario is None:
-        usuario = db.query(Usuario).filter(Usuario.email == ins.email).first()
+        usuario = perfiles.cuenta(db, ins.email, perfiles.COMPRADOR)
     if usuario is not None and usuario.rol != "solicitante":
         raise _error(status.HTTP_409_CONFLICT,
                      "Ese correo es de una cuenta que no es de comprador: recházala o pídele otro correo")

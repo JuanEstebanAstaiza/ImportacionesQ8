@@ -10,7 +10,7 @@ from uuid import UUID
 
 import config
 from schemas.cotizacion import (
-    CotizacionCreate, CotizacionResponse, PropuestaCreate, PropuestaResponse,
+    MENSAJE_SIN_REFERENCIA, CotizacionCreate, CotizacionResponse, PropuestaCreate, PropuestaResponse,
     PropuestaAceptadaRequest, PreaceptarPropuestaRequest, ImportadorPendienteResponse, MatchingStatusResponse,
     RechazoCotizacionRequest,
     NoConfirmarPropuestaRequest,
@@ -29,6 +29,7 @@ from utils.dependencies import get_db, get_current_user, require_rol, require_ro
 from utils.categorias import categoria_en
 from services.formulario_propuesta import incoterm_para, proyectar_condiciones_adicionales
 from services.altas_importadores import filtro_verificacion_vigente
+from services.cuentas_prueba import empresas_visibles, marcas as marcas_de_prueba
 from services import permisos_empresa
 
 logger = logging.getLogger("importacionesq8")
@@ -386,11 +387,14 @@ def _vista_para_empresa(cotizacion: Cotizacion, importador_id: Optional[str]) ->
 
         vista.solicitante_id = None
         # Se tapa solo el dato de contacto: la importadora lee el resto de la solicitud.
-        for campo in ("nombre_producto", "descripcion_cliente", "notas_adicionales", "medidas", "color"):
+        for campo in ("nombre_producto", "descripcion_cliente", "notas_adicionales", "medidas", "color",
+                      "no_puede_cambiar"):
             texto = getattr(vista, campo)
             if texto:
                 setattr(vista, campo, filtrar_texto(texto))
-        if vista.link_referencia and contiene_contacto(vista.link_referencia):
+        from utils.enlace_referencia import se_puede_mostrar
+
+        if not se_puede_mostrar(vista.link_referencia):
             vista.link_referencia = None
         if isinstance(vista.campos_personalizados_valores, dict):
             import json
@@ -439,6 +443,7 @@ def _sin_datos_del_comprador(vista: CotizacionResponse) -> CotizacionResponse:
     """Lo que sabe solo el comprador (y Zarpi): su estado, su plazo de cierre y su motivo."""
     vista.estado_publico = None
     vista.cierre_sin_eleccion_en = None
+    vista.importadoras_cotizando = None
     vista.motivo_cierre = None
     vista.motivo_cierre_detalle = None
     return vista
@@ -524,18 +529,20 @@ def solicitudes_por_revisar(db: Session = Depends(get_db), current_user: dict = 
     destinos = {
         i.id: i.nombre_empresa for i in db.query(Importador).filter(Importador.id.in_(destinos_ids)).all()
     } if destinos_ids else {}
+    de_prueba = marcas_de_prueba(db, solicitudes)
     vistas = []
     for cotizacion in solicitudes:
         vista = CotizacionResponse.model_validate(cotizacion)
         vista.solicitante_nombre = nombres.get(cotizacion.solicitante_id)
         vista.importador_destino_nombre = destinos.get(cotizacion.importador_id)
+        vista.es_prueba = str(cotizacion.id) in de_prueba
         vistas.append(vista)
     return vistas
 
 
 CAMPOS_CON_CONTACTO = {
     "nombre_producto": "Producto", "descripcion_cliente": "Descripción", "notas_adicionales": "Notas",
-    "medidas": "Medidas", "color": "Color", "link_referencia": "Enlace de referencia",
+    "medidas": "Medidas", "color": "Color", "no_puede_cambiar": "Lo que no puede cambiar",
 }
 
 
@@ -559,6 +566,10 @@ def contexto_revision(cotizacion_id: str, db: Session = Depends(get_db),
     for etiqueta, texto in textos:
         for hallazgo in filtrar(texto).hallazgos:
             contactos.append({"campo": etiqueta, "tipo": hallazgo.get("tipo"), "valor": hallazgo.get("valor")})
+    from utils.enlace_referencia import se_puede_mostrar
+
+    if cotizacion.link_referencia and not se_puede_mostrar(cotizacion.link_referencia):
+        contactos.append({"campo": "Enlace de referencia", "tipo": "enlace", "valor": cotizacion.link_referencia})
     eventos = db.query(Evento).filter(Evento.cotizacion_id == cotizacion.id).order_by(Evento.fecha).all()
     ids = {e.usuario_id for e in eventos if e.usuario_id}
     nombres = {u.id: (u.nombre or u.email) for u in db.query(Usuario).filter(Usuario.id.in_(ids)).all()} if ids else {}
@@ -894,8 +905,9 @@ async def crear_cotizacion(
     gratuidad_cotizaciones = modulos_svc.activo(db, "gratuidad_cotizaciones")
 
     # Registro público apagado: la cuenta entra pero espera la apertura para publicar.
-    from services import lista_espera
+    from services import datos_negocio, lista_espera
     lista_espera.exigir_fuera_de_espera(solicitante)
+    datos_negocio.exigir(solicitante)
 
     # Acceso por lista cerrada: sin un plan vigente no se publica (Módulos › Solo publican con plan).
     if (solicitante.rol == "solicitante" and modulos_svc.activo(db, "solo_con_plan")
@@ -996,6 +1008,7 @@ async def crear_cotizacion(
             Importador.id == importador_id_str,  # Usar string para SQLite
             Importador.estado == "activo",
             filtro_verificacion_vigente(),
+            empresas_visibles(solicitante),
         ).first()
         
         if not importador:
@@ -1078,6 +1091,7 @@ async def crear_cotizacion(
         nombre_producto=cotizacion_data.nombre_producto,
         descripcion_cliente=cotizacion_data.descripcion_cliente,
         link_referencia=cotizacion_data.link_referencia,
+        no_puede_cambiar=cotizacion_data.no_puede_cambiar,
         linea_producto=cotizacion_data.linea_producto,
         tipo_calidad=cotizacion_data.tipo_calidad,
         modalidad_importacion=cotizacion_data.modalidad_importacion,
@@ -1112,7 +1126,7 @@ async def crear_cotizacion(
 
     from services.origen_cotizacion import contar_solicitud
 
-    contar_solicitud(db, campos_origen)
+    contar_solicitud(db, campos_origen, solicitante)
 
     if config.COBRO_A_SOLICITANTES and wallet is not None and costo_creditos > 0:
         from services.credito_wallet import debitar_atomico
@@ -1277,8 +1291,9 @@ def revisar_cotizacion(
 
     empresas = []
     if datos.accion == "publicar":
-        if not cotizacion.foto_producto or not cotizacion.ciudad_entrega:
-            raise HTTPException(status_code=409, detail="La solicitud necesita foto y ciudad de entrega; devuélvela para completar.")
+        # Basta una referencia: foto o enlace (los mismos con que se puede crear).
+        if not (cotizacion.foto_producto or cotizacion.link_referencia) or not cotizacion.ciudad_entrega:
+            raise HTTPException(status_code=409, detail="La solicitud necesita una referencia (foto o enlace) y ciudad de entrega; devuélvela para completar.")
         if not cotizacion.lugar_recepcion:
             raise HTTPException(status_code=409, detail="La solicitud no dice dónde lo recibe; devuélvela para completar.")
         if cotizacion.tiene_proveedor is None:
@@ -1353,14 +1368,16 @@ def reenviar_cotizacion(
     if not cotizacion.lugar_recepcion:
         raise HTTPException(status_code=422, detail="Indica dónde recibes el producto.")
     # Los opcionales solo cambian si vienen: un cliente que no los manda no los borra.
-    for campo in ("medidas", "color", "fecha_requerida"):
+    for campo in ("medidas", "color", "fecha_requerida", "link_referencia", "no_puede_cambiar"):
         if campo in datos.model_fields_set:
             setattr(cotizacion, campo, getattr(datos, campo))
+    if not datos.fotos_producto and not cotizacion.link_referencia and cotizacion.origen == "directa":
+        raise HTTPException(status_code=422, detail=MENSAJE_SIN_REFERENCIA)
     cotizacion.nombre_producto = datos.nombre_producto
     cotizacion.descripcion_cliente = datos.descripcion_cliente
     cotizacion.cantidad_minima = datos.cantidad_minima
-    cotizacion.fotos_producto = datos.fotos_producto
-    cotizacion.foto_producto = datos.fotos_producto[0]
+    cotizacion.fotos_producto = datos.fotos_producto or None
+    cotizacion.foto_producto = datos.fotos_producto[0] if datos.fotos_producto else None
     cotizacion.campos_personalizados_valores = _con_ciudad_entrega(cotizacion.campos_personalizados_valores, datos.ciudad_entrega)
     cotizacion.tiene_proveedor = datos.tiene_proveedor
     cotizacion.cotizacion_proveedor_archivo_id = datos.cotizacion_proveedor_archivo_id
@@ -1514,13 +1531,20 @@ def _campos_propuesta(
 ) -> dict:
     """Precio, tiempo, incoterm y condiciones de la propuesta. Con el formulario
     nuevo los calcula el servidor (services/formulario_propuesta.py). Un borrador
-    (`para_enviar=False`) se guarda sin el empaque completo."""
+    (`para_enviar=False`) se guarda a medias."""
+    from services import formulario_propuesta as formato
+
+    if propuesta.formulario is None and para_enviar and formato.SOLO_FORMATO_UNICO:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=formato.MENSAJE_LINEAS)
     if propuesta.formulario is not None:
-        from services.formulario_propuesta import CondicionesPropuestaIncompletas, armar, exigir_empaque
+        from services.formulario_propuesta import (
+            CondicionesPropuestaIncompletas, armar, exigir_completa, revisar_archivos_y_contacto,
+        )
 
         try:
             if para_enviar:
-                exigir_empaque(propuesta.formulario)
+                exigir_completa(propuesta.formulario)
+            revisar_archivos_y_contacto(db, propuesta.formulario, importador_id)
             return armar(db, propuesta.formulario, importador_id)
         except CondicionesPropuestaIncompletas as exc:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
@@ -1534,18 +1558,23 @@ def _campos_propuesta(
     }
 
 
-def _notificar_propuesta_enviada(db: Session, *, cotizacion: Cotizacion, importador_id: Optional[str]) -> None:
-    """Avisa al solicitante de que recibió una propuesta nueva."""
+def _notificar_propuesta_enviada(
+    db: Session, *, cotizacion: Cotizacion, propuesta: Propuesta, titulo: str = "Nueva propuesta recibida",
+) -> None:
+    """Avisa al solicitante de que recibió una propuesta, con su precio puesto en bodega."""
+    from services.formulario_propuesta import precio_en_bodega
     from services.notificacion_service import notificar
 
+    importador_id = propuesta.importador_id
+    precio = precio_en_bodega(propuesta.condiciones_adicionales)
     notificar(
         db,
         usuario_id=cotizacion.solicitante_id,
         tipo="propuesta",
-        titulo="Nueva propuesta recibida",
+        titulo=titulo,
         mensaje=(
             f"{_nombre_empresa(db, importador_id)} respondió tu cotización "
-            f"de {cotizacion.nombre_producto}."
+            f"de {cotizacion.nombre_producto}{f': {precio}' if precio else ''}."
         ),
         data={"cotizacion_id": str(cotizacion.id), "importador_id": importador_id},
         enlace_relativo="/cotizaciones",
@@ -1759,7 +1788,7 @@ async def enviar_propuesta(
     # El aviso va después del commit: en la carrera por la restricción única se
     # hace rollback, y no debe salir un correo por una propuesta que no existe.
     try:
-        _notificar_propuesta_enviada(db, cotizacion=cotizacion, importador_id=importador_id_str)
+        _notificar_propuesta_enviada(db, cotizacion=cotizacion, propuesta=nueva_propuesta)
         _avisar_cupo_lleno(db, cotizacion)
         db.commit()
     except Exception:
@@ -1943,11 +1972,49 @@ async def editar_propuesta(
                 estado_nuevo=EstadoPropuesta.pendiente.value,
                 datos={"version_anterior": version_anterior},
             )
+            if propuesta_db.actualizacion_pedida_en:
+                propuesta_db.actualizacion_pedida_en = None
+                _notificar_propuesta_enviada(
+                    db, cotizacion=cotizacion, propuesta=propuesta_db, titulo="Actualizaron la propuesta que pediste",
+                )
 
     db.commit()
     db.refresh(propuesta_db)
 
     return propuesta_db
+
+
+@propuestas_router.post("/{propuesta_id}/pedir-actualizacion", response_model=dict)
+def pedir_actualizacion_propuesta(
+    propuesta_id: str,
+    current_user: dict = Depends(require_rol("solicitante")),
+    db: Session = Depends(get_db),
+):
+    """El comprador pide un precio nuevo de una propuesta vencida. Repetirlo no avisa dos veces."""
+    from services.formulario_propuesta import vencio_el
+
+    propuesta = db.query(Propuesta).filter(Propuesta.id == propuesta_id).with_for_update().first()
+    cotizacion = propuesta.cotizacion if propuesta else None
+    if (cotizacion is None or cotizacion.solicitante_id != current_user["user_id"]
+            or propuesta.estado == EstadoPropuesta.borrador.value):
+        raise HTTPException(status_code=404, detail="Propuesta no encontrada")
+    if (propuesta.estado != EstadoPropuesta.pendiente.value or propuesta.preaceptada_por_solicitante
+            or cotizacion.estado != EstadoCotizacion.propuestas_recibidas.value):
+        raise HTTPException(status_code=409, detail="Esta propuesta ya no se puede actualizar.")
+    if vencio_el(propuesta.condiciones_adicionales) is None:
+        raise HTTPException(status_code=409, detail="Esta propuesta sigue vigente: puedes elegirla.")
+    if propuesta.actualizacion_pedida_en is None:
+        propuesta.actualizacion_pedida_en = datetime.utcnow()
+        _notificar_empresa(
+            db, importador_id=propuesta.importador_id, tipo="propuesta",
+            titulo="Te piden actualizar una propuesta",
+            mensaje=(f"Tu propuesta de {cotizacion.nombre_producto} venció y el comprador quiere el precio nuevo. "
+                     "Edítala y envíasela."),
+            data={"cotizacion_id": str(cotizacion.id), "propuesta_id": str(propuesta.id)},
+            enlace_relativo="/cotizaciones",
+        )
+    db.commit()
+    return {"success": True, "actualizacion_pedida_en": propuesta.actualizacion_pedida_en}
 
 
 @propuestas_router.get("/{propuesta_id}/versiones", response_model=List[PropuestaVersionResponse])
@@ -2065,11 +2132,14 @@ async def enviar_borrador_propuesta(
     _validar_congruencia_categoria(cotizacion, propuesta_db.importador_id, db)
     _validar_cupo_propuestas(db, cotizacion)
 
-    # Un borrador se guarda a medias; al comprador no le llega sin el empaque.
-    from services.formulario_propuesta import falta_de_empaque, leer, renovar_vigencia
+    # Un borrador se guarda a medias; al comprador no le llega sin estar completo.
+    from services import formulario_propuesta as formato
+    from services.formulario_propuesta import falta_para_enviar, leer, renovar_vigencia
 
     datos_borrador = leer(propuesta_db.condiciones_adicionales)
-    falta = falta_de_empaque(datos_borrador.get("formulario") or {}) if datos_borrador else None
+    falta = None
+    if datos_borrador or formato.SOLO_FORMATO_UNICO:
+        falta = falta_para_enviar((datos_borrador or {}).get("formulario") or {})
     if falta:
         raise HTTPException(status_code=422, detail=falta)
     propuesta_db.condiciones_adicionales = renovar_vigencia(propuesta_db.condiciones_adicionales)
@@ -2089,7 +2159,7 @@ async def enviar_borrador_propuesta(
         datos={"desde_borrador": True},
     )
 
-    _notificar_propuesta_enviada(db, cotizacion=cotizacion, importador_id=propuesta_db.importador_id)
+    _notificar_propuesta_enviada(db, cotizacion=cotizacion, propuesta=propuesta_db)
     _avisar_cupo_lleno(db, cotizacion)
 
     db.commit()
@@ -2235,6 +2305,7 @@ async def listar_propuestas(
             fecha_envio=p.fecha_envio,
             revisiones=p.revisiones or 0,
             fecha_modificacion=p.fecha_modificacion,
+            actualizacion_pedida_en=p.actualizacion_pedida_en,
             motivo_descarte=p.motivo_descarte,
             motivo_descarte_detalle=p.motivo_descarte_detalle,
             empresa=empresas.get(p.importador_id),
@@ -2546,7 +2617,7 @@ async def pre_aceptar_propuesta(
                 status_code=409,
                 detail=(
                     f"Esta propuesta venció el {vencida.day}/{vencida.month}/{vencida.year}. "
-                    "Pregúntale a la importadora si puede enviarte una versión nueva."
+                    "Pídele a la importadora que la actualice."
                 ),
             )
 
@@ -2683,9 +2754,13 @@ async def pre_aceptar_propuesta(
                 cotizacion.shipping_mark_sufijo,
             )
 
+            from services import cuenta_registrada
+
             nueva_orden = Orden(
                 id=str(gen_uuid()),
                 cotizacion_id=cotizacion.id,
+                cuenta_id=cuenta_registrada.para_operacion_nueva(
+                    db, propuesta.importador_id, solicitud.cuenta_id if lado != "solicitante" else None),
                 importador_id=propuesta.importador_id,
                 solicitante_id=cotizacion.solicitante_id,
                 asesor_asignado_id=cotizacion.asesor_asignado_id,

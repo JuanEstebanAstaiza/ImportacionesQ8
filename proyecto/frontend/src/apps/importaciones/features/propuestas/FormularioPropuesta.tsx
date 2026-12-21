@@ -1,49 +1,50 @@
 import { useEffect, useRef, useState, type FocusEvent } from "react";
-import { AlertTriangle, Loader2, Save, Send } from "lucide-react";
-import { clsx } from "clsx";
+import { AlertTriangle, Eye, Loader2, Save, Send } from "lucide-react";
 
 import { businessService } from "@/services/business.service";
 import { Modal } from "@shared/ui/kit/Modal";
 import { CondicionesEmpresa } from "@apps/importaciones/features/propuestas/CondicionesEmpresa";
 
 import {
+  ANTICIPO_MAXIMO_PCT,
+  CONCEPTOS_INCLUIDOS,
   CONDICIONES_POR_DEFECTO,
-  ESTADOS_HITO_PAGO,
   VARIACION_MAXIMA_PCT,
-  calcular,
-  calcularEmpaque,
-  dolares,
   fechaCorta,
-  formaPago,
   leerNumero,
   lineasCondiciones,
   mismaCiudad,
   numeroCorto,
   numeroEnCampo,
-  pesos,
-  resumenEntrega,
+  sonPagosDelAnticipo,
   sumarDias,
+  textoDias,
   textoEmpaque,
-  textoTiempo,
+  vistaPrevia,
+  type ConceptoIncluido,
   type CondicionesPropuesta,
   type DatosPropuesta,
   type FormularioPropuesta as Formulario,
-  type EstadoHitoPago,
   type IvaPct,
-  type ModoEntrega,
   type Via,
 } from "./calculo";
-import { CLASE_INPUT, ConPrefijo, Etiqueta, Opcion, Seccion } from "./campos";
+import { Aviso, CLASE_INPUT, Etiqueta, Opcion, Seccion } from "./campos";
+import { DetalleDeDatos, TotalesDeDatos } from "./DetallePropuesta";
+import { EtapasDePago, errorEtapas, type EtapaEscrita } from "./EtapasDePago";
+import { GuiaPropuesta } from "./GuiaPropuesta";
+import { DesglosePrecio, PrecioEnBodega, QueIncluye } from "./PrecioBodega";
+import type { ReferenciaSolicitud } from "./ProductoOfrecido";
 import { SeccionEmpaque, empaqueInicial, leerEmpaque } from "./SeccionEmpaque";
+import { SeccionPrecio, leerLineas, lineasIniciales } from "./SeccionPrecio";
+import { SeccionProducto, especificacionesLlenas, faltaDelProducto, productoInicial } from "./SeccionProducto";
 
 /**
- * «Nueva propuesta»: lo que llena la importadora para responder una cotización.
- * Reemplaza la calculadora del chat y el formulario de tres pasos.
+ * «Nueva propuesta»: el formato único de Zarpi, igual para todas las importadoras.
  *
- * Dos precios (producto en USD y logística), el empaque, la entrega, el tiempo
- * y los permisos. Lo demás (bodega, tiempos por vía, IVA, vigencia, pago,
- * cancelación…) sale de «Mi empresa › Condiciones de tus propuestas». A la
- * derecha, lo que recibe el cliente: un precio cerrado en pesos, IVA incluido.
+ * El producto que ofrece con fotos reales, cinco líneas de precio por unidad
+ * hasta la bodega del comprador, el empaque, los días y el anticipo. No hay
+ * campos libres de precio: la suma es el precio. A la derecha, lo que verá el
+ * comprador; «Revisar y enviar» la muestra completa antes de mandarla.
  */
 
 export interface CotizacionDePropuesta {
@@ -53,12 +54,13 @@ export interface CotizacionDePropuesta {
   cantidadTexto: string;
   cliente?: string;
   ciudad?: string | null;
+  referencia: ReferenciaSolicitud;
 }
 
 type Props = {
   cotizacion: CotizacionDePropuesta;
   empresa: string;
-  /** Propuesta del formato nuevo ya guardada (borrador o enviada), para editarla. */
+  /** Propuesta ya guardada (borrador o enviada), para editarla. */
   inicial: DatosPropuesta | null;
   textoEnviar: string;
   guardando: boolean;
@@ -73,205 +75,69 @@ type Props = {
 
 /** Los campos que vienen llenos se reemplazan al escribir, sin borrar a mano. */
 const seleccionar = (e: FocusEvent<HTMLInputElement>) => e.currentTarget.select();
-
-function entregaPorDefecto(c: CondicionesPropuesta, ciudad: string): ModoEntrega {
-  const destino = ciudad.trim().toLowerCase();
-  if (destino && c.ciudades_entrega_incluida.some((x) => x.trim().toLowerCase() === destino)) return "incluida";
-  return c.entrega_otras_ciudades;
-}
-
-const FUENTES_TRM: Record<string, string> = {
-  oficial: "TRM oficial del día",
-  ultima_oficial: "última TRM oficial",
-  google_finance: "Google Finance",
-  respaldo_admin: "valor fijado por Zarpi",
-  por_defecto: "valor de referencia",
-};
+const TODO_INCLUIDO = CONCEPTOS_INCLUIDOS.map((c) => c.clave);
 
 export function FormularioPropuesta({
   cotizacion, empresa, inicial, textoEnviar, guardando, error, onEnviar, onCancelar, onEditarCondiciones, onGuardarBorrador,
 }: Props) {
+  const previa = inicial?.formulario;
   const [condiciones, setCondiciones] = useState<CondicionesPropuesta | null>(null);
   const [sinCondiciones, setSinCondiciones] = useState(false);
   const [condicionesAbiertas, setCondicionesAbiertas] = useState(false);
-
-  // Campos como texto: se escriben a la colombiana («1.700», «4,80»).
-  const [precio, setPrecio] = useState("");
-  const [cantidad, setCantidad] = useState(cotizacion.cantidad > 0 ? numeroEnCampo(cotizacion.cantidad) : "");
-  const [logistica, setLogistica] = useState("");
-  const [logisticaMoneda, setLogisticaMoneda] = useState<"USD" | "COP">("USD");
-  const [trm, setTrm] = useState("");
-  // De dónde sale la TRM sugerida (revisión 9 dic, 10): se muestra con su fuente y hora.
-  const [trmOrigen, setTrmOrigen] = useState<{ fuente: string; cuando: string | null } | null>(null);
-  const [iva, setIva] = useState<IvaPct>(19);
-  const [bodegaCiudad, setBodegaCiudad] = useState("");
-  const [bodegaDireccion, setBodegaDireccion] = useState("");
-  const [cambiandoBodega, setCambiandoBodega] = useState(false);
-  const [destino, setDestino] = useState(cotizacion.ciudad || "");
-  const [descargue, setDescargue] = useState("");
-  const [responsableOperativo, setResponsableOperativo] = useState("");
-  const [agencia, setAgencia] = useState("");
-  const [empaque, setEmpaque] = useState(() => empaqueInicial(inicial?.formulario));
-  const [entrega, setEntrega] = useState<ModoEntrega>("cliente");
-  const [entregaValor, setEntregaValor] = useState("");
-  const [fleteAprox, setFleteAprox] = useState("");
-  const [via, setVia] = useState<Via>("maritimo");
-  const [diasMin, setDiasMin] = useState("");
-  const [diasMax, setDiasMax] = useState("");
-  const [permisos, setPermisos] = useState<"si" | "no" | null>(null);
-  const [permisoCual, setPermisoCual] = useState("");
-  const [permisoGestiona, setPermisoGestiona] = useState<"importadora" | "cliente">("importadora");
   const [verCondiciones, setVerCondiciones] = useState(false);
-  const [conNota, setConNota] = useState(false);
-  const [nota, setNota] = useState("");
-  const notaRef = useRef<HTMLTextAreaElement>(null);
-  const [compartirDesgloseZarpi, setCompartirDesgloseZarpi] = useState(false);
-  const [hitosPago, setHitosPago] = useState<Array<{
-    nombre: string; porcentaje: string; estado_condicion: EstadoHitoPago; condicion: string;
-  }>>([]);
 
-  // Condiciones de la empresa y TRM del día; una propuesta guardada manda.
+  // Campos como texto: se escriben a la colombiana («7.200», «60,5»).
+  const [producto, setProducto] = useState(() => productoInicial(previa));
+  const [cantidad, setCantidad] = useState(() => numeroEnCampo(previa?.cantidad ?? (cotizacion.cantidad > 0 ? cotizacion.cantidad : null)));
+  const [lineas, setLineas] = useState(() => lineasIniciales(previa?.lineas));
+  const [incluye, setIncluye] = useState<ConceptoIncluido[]>(previa?.incluye ?? TODO_INCLUIDO);
+  const [iva, setIva] = useState<IvaPct>(previa?.iva_pct ?? 19);
+  const [destino, setDestino] = useState(previa?.ciudad_destino ?? cotizacion.ciudad ?? "");
+  const [bodega, setBodega] = useState({
+    ciudad: previa?.bodega_ciudad ?? "", direccion: previa?.bodega_direccion ?? "", flete: numeroEnCampo(previa?.flete_aprox_cop),
+  });
+  const [empaque, setEmpaque] = useState(() => empaqueInicial(previa));
+  const [via, setVia] = useState<Via>(previa?.via ?? "maritimo");
+  const [dias, setDias] = useState(previa?.dias_max ? String(previa.dias_max) : "");
+  const [anticipo, setAnticipo] = useState(previa?.anticipo_pct != null ? String(previa.anticipo_pct) : "");
+  // Null: anticipo y saldo, lo normal. Con etapas propias manda esta lista.
+  const [etapas, setEtapas] = useState<EtapaEscrita[] | null>(() =>
+    previa && !sonPagosDelAnticipo(previa.hitos_pago, previa.anticipo_pct)
+      ? (previa.hitos_pago ?? []).map((h) => ({ ...h, porcentaje: numeroEnCampo(h.porcentaje) })) : null);
+  const [permisos, setPermisos] = useState<"si" | "no" | null>(previa ? (previa.requiere_permisos ? "si" : "no") : null);
+  const [permisoCual, setPermisoCual] = useState(previa?.permiso_cual ?? "");
+  const [permisoGestiona, setPermisoGestiona] = useState<"importadora" | "cliente">(previa?.permiso_gestiona ?? "importadora");
+  const [descargue, setDescargue] = useState(previa?.descargue ?? "");
+  const [responsableOperativo, setResponsableOperativo] = useState(previa?.responsable_operativo ?? "");
+  const [agencia, setAgencia] = useState(previa?.agencia ?? "");
+  const [conNota, setConNota] = useState(Boolean(previa?.nota));
+  const [nota, setNota] = useState(previa?.nota ?? "");
+  const notaRef = useRef<HTMLTextAreaElement>(null);
+  const raizRef = useRef<HTMLDivElement>(null);
+
+  const [errorArchivo, setErrorArchivo] = useState("");
+  // Los mensajes salen al intentar enviar, no mientras se llena por primera vez.
+  const [revisar, setRevisar] = useState(false);
+  const [avisoBorrador, setAvisoBorrador] = useState("");
+  const [vistaCompleta, setVistaCompleta] = useState(false);
+
+  // Las condiciones de la empresa; una propuesta guardada manda.
   useEffect(() => {
     let cancelado = false;
-    void (async () => {
-      const [cond, tasa] = await Promise.all([
-        businessService.getProposalConditions().catch(() => null),
-        businessService.getTrm().catch(() => null),
-      ]);
+    void businessService.getProposalConditions().catch(() => null).then((guardadas) => {
       if (cancelado) return;
-      const c = cond ?? { ...CONDICIONES_POR_DEFECTO, configuradas: false };
+      const c = guardadas ?? { ...CONDICIONES_POR_DEFECTO, configuradas: false };
       setCondiciones(c);
       setSinCondiciones(!c.configuradas);
-      const f = inicial?.formulario;
-      if (f) {
-        setPrecio(numeroEnCampo(f.precio_unitario_usd));
-        setCantidad(numeroEnCampo(f.cantidad));
-        setLogistica(numeroEnCampo(f.logistica_valor));
-        setLogisticaMoneda(f.logistica_moneda || "USD");
-        setTrm(numeroEnCampo(f.trm));
-        setIva(f.iva_pct);
-        setBodegaCiudad(f.bodega_ciudad);
-        setBodegaDireccion(f.bodega_direccion || "");
-        setDestino(f.ciudad_destino);
-        setDescargue(f.descargue || "");
-        setResponsableOperativo(f.responsable_operativo || "");
-        setAgencia(f.agencia || "");
-        setEntrega(f.entrega_modo);
-        setEntregaValor(numeroEnCampo(f.entrega_valor_cop));
-        setFleteAprox(numeroEnCampo(f.flete_aprox_cop));
-        setVia(f.via);
-        setDiasMin(String(f.dias_min));
-        setDiasMax(String(f.dias_max));
-        setPermisos(f.requiere_permisos ? "si" : "no");
-        setPermisoCual(f.permiso_cual || "");
-        setPermisoGestiona(f.permiso_gestiona);
-        setNota(f.nota || "");
-        setConNota(Boolean(f.nota));
-        setCompartirDesgloseZarpi(f.compartir_desglose_zarpi === true);
-        setHitosPago((f.hitos_pago || []).map((h) => ({
-          ...h,
-          porcentaje: numeroEnCampo(h.porcentaje),
-        })));
-        return;
-      }
-      // La misma TRM del día que usa el resto de Zarpi, sin redondear a pesos enteros.
-      setTrm(tasa?.valor ? numeroEnCampo(tasa.valor) : "");
-      setTrmOrigen(tasa?.valor ? { fuente: tasa.fuente, cuando: tasa.fecha_consulta ?? tasa.vigencia } : null);
+      if (previa) return;
       setIva(c.iva_pct);
-      setBodegaCiudad(c.bodega_ciudad);
-      setBodegaDireccion(c.bodega_direccion);
-      setCambiandoBodega(!c.bodega_ciudad);
-      setEntrega(entregaPorDefecto(c, cotizacion.ciudad || ""));
-      setDiasMin(String(c.tiempo_maritimo.minimo));
-      setDiasMax(String(c.tiempo_maritimo.maximo));
-    })();
+      setBodega((b) => ({ ...b, ciudad: c.bodega_ciudad, direccion: c.bodega_direccion }));
+      setDias((d) => d || String(c.tiempo_maritimo.maximo));
+    });
     return () => { cancelado = true; };
     // Solo al abrir: después manda lo que escriba la empresa.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const n = {
-    precio: leerNumero(precio), cantidad: leerNumero(cantidad), logistica: leerNumero(logistica), trm: leerNumero(trm),
-    entrega: leerNumero(entregaValor), flete: leerNumero(fleteAprox), min: leerNumero(diasMin), max: leerNumero(diasMax),
-  };
-  const precioOk = n.precio > 0 && n.cantidad > 0 && n.logistica >= 0 && n.trm > 0;
-  const entregaOk = entrega !== "fijo" || n.entrega > 0;
-  const tiempoOk = n.min > 0 && n.max >= n.min;
-  const rangoMal = n.min > 0 && n.max > 0 && n.max < n.min;
-  const destinoOk = destino.trim().length >= 2 && bodegaCiudad.trim().length >= 2;
-  const hitosNumericos = hitosPago.map((hito) => leerNumero(hito.porcentaje));
-  const precisionHitosValida = hitosPago.every((hito) => /^\d{1,3}(?:[.,]\d{1,2})?$/.test(hito.porcentaje.trim()));
-  const porcentajesHitosValidos = hitosPago.length === 0 || (
-    precisionHitosValida && hitosPago.every((hito, i) => {
-      const porcentaje = hitosNumericos[i];
-      return porcentaje !== undefined && Number.isFinite(porcentaje) && porcentaje > 0
-        && hito.nombre.trim().length >= 2 && hito.condicion.trim().length >= 2;
-    })
-    && Math.abs(Number(hitosNumericos.reduce((suma, porcentaje) => suma + porcentaje, 0).toFixed(2)) - 100) < 0.001
-    && hitosPago.every((hito, i) => {
-      const anterior = hitosPago[i - 1];
-      return i === 0 || (anterior !== undefined
-        && ESTADOS_HITO_PAGO.findIndex((estado) => estado.value === hito.estado_condicion)
-          >= ESTADOS_HITO_PAGO.findIndex((estado) => estado.value === anterior.estado_condicion));
-    })
-  );
-
-  // Bodega y comprador en la misma ciudad: recoge en la bodega y no hay flete que cotizar.
-  const enLaCiudad = mismaCiudad(bodegaCiudad, destino);
-
-  const { campos: camposEmpaque, falta: faltaEmpaque } = leerEmpaque(empaque);
-
-  const formulario: Formulario | null = precioOk && entregaOk
-    ? {
-        precio_unitario_usd: n.precio,
-        cantidad: n.cantidad,
-        logistica_valor: n.logistica,
-        logistica_moneda: logisticaMoneda,
-        trm: n.trm,
-        iva_pct: iva,
-        ...camposEmpaque,
-        bodega_ciudad: bodegaCiudad.trim(),
-        bodega_direccion: bodegaDireccion.trim() || null,
-        ciudad_destino: destino.trim(),
-        descargue: descargue.trim(),
-        responsable_operativo: responsableOperativo.trim() || null,
-        agencia: agencia.trim() || null,
-        entrega_modo: entrega,
-        entrega_valor_cop: entrega === "fijo" ? n.entrega : null,
-        flete_aprox_cop: entrega === "cliente" && !enLaCiudad && n.flete > 0 ? n.flete : null,
-        via,
-        dias_min: Math.round(n.min) || 0,
-        dias_max: Math.round(n.max) || 0,
-        requiere_permisos: permisos === "si",
-        permiso_cual: permisos === "si" ? permisoCual.trim() || null : null,
-        permiso_gestiona: permisoGestiona,
-        nota: conNota ? nota.trim() || null : null,
-        compartir_desglose_zarpi: compartirDesgloseZarpi,
-        hitos_pago: hitosPago.map((hito, i) => ({
-          nombre: hito.nombre.trim(),
-          porcentaje: hitosNumericos[i],
-          estado_condicion: hito.estado_condicion,
-          condicion: hito.condicion.trim(),
-        })),
-      }
-    : null;
-  const totales = formulario ? calcular(formulario) : null;
-  const cuentaEmpaque = calcularEmpaque({ ...camposEmpaque, cantidad: n.cantidad });
-
-  const falta: string[] = [];
-  if (!precioOk) falta.push("precio");
-  if (!destinoOk) falta.push("ciudad de entrega");
-  if (descargue.trim().length < 2) falta.push("condiciones de descargue");
-  if (!entregaOk) falta.push("valor de la entrega");
-  if (!tiempoOk) falta.push("tiempo de entrega");
-  if (!condiciones?.forma_pago.trim()) falta.push("forma de pago de la empresa");
-  if (permisos === null) falta.push("registros y permisos");
-  else if (permisos === "si" && permisoCual.trim().length < 2) falta.push("cuál permiso");
-  if (!porcentajesHitosValidos) falta.push("hitos de pago completos y porcentajes que sumen 100 %");
-  // Un borrador se guarda sin el empaque; para enviarla hace falta todo.
-  const guardable = falta.length === 0 && formulario !== null;
-  falta.splice(precioOk ? 0 : 1, 0, ...faltaEmpaque);
-  const completa = falta.length === 0 && formulario !== null;
 
   if (!condiciones) {
     return (
@@ -281,19 +147,91 @@ export function FormularioPropuesta({
     );
   }
 
-  const ciudadDestino = destino.trim() || "la ciudad del cliente";
+  const ciudadDestino = destino.trim();
+  const entrega = incluye.includes("entrega");
+  const nCantidad = leerNumero(cantidad);
+  const nDias = Number(dias);
+  const diasValidos = nDias >= 1 && nDias <= 730 ? nDias : null;
+  const nAnticipo = anticipo !== "" && Number(anticipo) <= ANTICIPO_MAXIMO_PCT ? Number(anticipo) : null;
+  const nFlete = leerNumero(bodega.flete);
+  const leidas = leerLineas(lineas, incluye);
+  const { campos: camposEmpaque, falta: faltaEmpaque } = leerEmpaque(empaque);
+  const malEtapas = etapas ? errorEtapas(etapas, nAnticipo) : null;
+
+  const formulario: Formulario = {
+    cantidad: nCantidad > 0 ? nCantidad : 0,
+    iva_pct: iva,
+    lineas: leidas,
+    incluye,
+    anticipo_pct: nAnticipo,
+    fotos: producto.fotos,
+    video: producto.video,
+    es_alternativa: producto.esAlternativa,
+    que_cambia: producto.esAlternativa ? producto.queCambia.trim() || null : null,
+    especificaciones: especificacionesLlenas(producto.especificaciones),
+    ...camposEmpaque,
+    // Con entrega en su bodega, la ciudad de la nuestra no importa: basta que haya una.
+    bodega_ciudad: bodega.ciudad.trim() || (entrega ? ciudadDestino : ""),
+    bodega_direccion: bodega.direccion.trim() || null,
+    ciudad_destino: ciudadDestino,
+    descargue: descargue.trim(),
+    responsable_operativo: responsableOperativo.trim() || null,
+    agencia: agencia.trim() || null,
+    entrega_modo: entrega ? "incluida" : "cliente",
+    entrega_valor_cop: null,
+    flete_aprox_cop: !entrega && !mismaCiudad(bodega.ciudad, destino) && nFlete > 0 ? nFlete : null,
+    via,
+    dias_min: diasValidos,
+    dias_max: diasValidos,
+    requiere_permisos: permisos === "si",
+    permiso_cual: permisos === "si" ? permisoCual.trim() || null : null,
+    permiso_gestiona: permisoGestiona,
+    nota: conNota ? nota.trim() || null : null,
+    compartir_desglose_zarpi: false,
+    // Vacío: el servidor arma el anticipo y el saldo.
+    hitos_pago: (etapas && !malEtapas ? etapas : []).map((h) => ({
+      nombre: h.nombre.trim(), porcentaje: leerNumero(h.porcentaje), estado_condicion: h.estado_condicion, condicion: h.condicion.trim(),
+    })),
+  };
+  const datos = vistaPrevia(formulario, condiciones);
+
+  // Sin esto no se puede ni guardar el borrador.
+  const faltaBase = [
+    !(nCantidad > 0) && "Indica la cantidad.",
+    ciudadDestino.length < 2 && "Escribe la ciudad de entrega del comprador.",
+    !entrega && bodega.ciudad.trim().length < 2 && "Escribe en qué ciudad queda el producto.",
+    permisos === null && "Indica si el producto necesita registros o permisos.",
+    permisos === "si" && permisoCual.trim().length < 2 && "Escribe cuál permiso necesita.",
+    malEtapas,
+  ].filter((x): x is string => Boolean(x));
+  const falta = [
+    ...Object.values(faltaDelProducto(producto)),
+    ...(Object.values(leidas).some((v) => v === null) || !leidas.producto ? ["Completa todas las líneas del precio."] : []),
+    ...(faltaEmpaque.length ? [`Completa el empaque: ${faltaEmpaque.join(", ")}.`] : []),
+    ...(diasValidos ? [] : ["Indica en cuántos días llega a la bodega."]),
+    ...(nAnticipo === null ? [`Indica el anticipo, entre 0 y ${ANTICIPO_MAXIMO_PCT} %.`] : []),
+    ...faltaBase,
+  ];
+
+  function revisarYEnviar() {
+    setAvisoBorrador("");
+    if (!falta.length) {
+      setVistaCompleta(true);
+      return;
+    }
+    setRevisar(true);
+    setTimeout(() => raizRef.current?.querySelector('[role="alert"]')?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
+  }
+
+  function guardarBorrador() {
+    setAvisoBorrador(faltaBase.length ? `Para guardar el borrador: ${faltaBase.join(" ")}` : "");
+    if (!faltaBase.length) onGuardarBorrador?.(formulario);
+  }
+
   const elegirVia = (v: Via) => {
     setVia(v);
-    const rango = v === "aereo" ? condiciones.tiempo_aereo : condiciones.tiempo_maritimo;
-    setDiasMin(String(rango.minimo));
-    setDiasMax(String(rango.maximo));
+    setDias(String((v === "aereo" ? condiciones.tiempo_aereo : condiciones.tiempo_maritimo).maximo));
   };
-  const resumenCondiciones = [
-    formaPago(condiciones.forma_pago),
-    condiciones.seguro_incluido ? "seguro incluido" : "sin seguro",
-    `válida ${condiciones.vigencia_dias} días`,
-    "cancelación por etapa",
-  ].join(" · ");
 
   async function cerrarCondiciones() {
     setCondicionesAbiertas(false);
@@ -302,23 +240,30 @@ export function FormularioPropuesta({
     if (!c) return;
     setCondiciones(c);
     setSinCondiciones(!c.configuradas);
-    if (!bodegaCiudad && c.bodega_ciudad) {
-      setBodegaCiudad(c.bodega_ciudad);
-      setBodegaDireccion(c.bodega_direccion);
-    }
+    setBodega((b) => (b.ciudad ? b : { ...b, ciudad: c.bodega_ciudad, direccion: c.bodega_direccion }));
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)] lg:items-start">
+    <div ref={raizRef} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] lg:items-start">
       <Modal open={condicionesAbiertas} onClose={() => { void cerrarCondiciones(); }} title="Condiciones de tus propuestas" width="max-w-3xl">
         <CondicionesEmpresa puedeEditar />
       </Modal>
-      <div className="min-w-0 space-y-4">
-        <p className="text-sm text-muted-foreground">
-          {[cotizacion.codigo, cotizacion.producto, cotizacion.cantidadTexto,
-            [cotizacion.cliente, cotizacion.ciudad].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
-        </p>
+      <Modal open={vistaCompleta} onClose={() => setVistaCompleta(false)} title="Así la recibe el comprador" width="max-w-4xl">
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_260px] md:items-start">
+          <div className="order-2 min-w-0 md:order-1"><DetalleDeDatos datos={datos} empresa={empresa} referencia={cotizacion.referencia} /></div>
+          <div className="order-1 space-y-3 rounded-xl border border-border p-4 md:sticky md:top-0 md:order-2">
+            <TotalesDeDatos datos={datos} />
+            {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+            <button type="button" disabled={guardando} onClick={() => onEnviar(formulario)}
+              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-50 dark:bg-accent dark:text-accent-foreground">
+              {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{textoEnviar}
+            </button>
+            <button type="button" onClick={() => setVistaCompleta(false)} className="h-10 w-full rounded-lg border border-border text-sm font-medium hover:bg-muted">Volver a editar</button>
+          </div>
+        </div>
+      </Modal>
 
+      <div className="min-w-0 space-y-4">
         {sinCondiciones && (
           <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
             <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
@@ -331,219 +276,113 @@ export function FormularioPropuesta({
           </div>
         )}
 
-        <Seccion numero={1} titulo="Precio">
-          <div className="grid gap-4 sm:grid-cols-[1fr_140px_1fr]">
-            <Etiqueta texto="Precio por unidad en China">
-              <ConPrefijo prefijo="USD"><input className={CLASE_INPUT} inputMode="decimal" value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="4,80" /></ConPrefijo>
+        <div className="lg:hidden"><GuiaPropuesta /></div>
+
+        <SeccionProducto valor={producto} onCambio={(cambio) => { setErrorArchivo(""); setProducto(cambio); }}
+          referencia={cotizacion.referencia} revisar={revisar} errorArchivo={errorArchivo} onError={setErrorArchivo} />
+
+        {!cotizacion.ciudad && (
+          <div>
+            <Etiqueta texto="Ciudad de entrega del comprador" ayuda="Esta solicitud no la trae: escríbela.">
+              <input className={CLASE_INPUT} value={destino} maxLength={100} onChange={(e) => setDestino(e.target.value)} placeholder="Medellín" />
             </Etiqueta>
-            <Etiqueta texto="Cantidad">
-              <input className={CLASE_INPUT} inputMode="numeric" value={cantidad} onFocus={seleccionar} onChange={(e) => setCantidad(e.target.value)} />
-            </Etiqueta>
-            <Etiqueta texto="Producto">
-              <div className="flex h-10 items-center rounded-lg bg-muted/50 px-3 text-sm font-medium">
-                {n.precio > 0 && n.cantidad > 0 ? dolares(n.precio * n.cantidad) : "—"}
-              </div>
-            </Etiqueta>
+            {revisar && ciudadDestino.length < 2 && <Aviso>Escribe la ciudad de entrega del comprador.</Aviso>}
           </div>
-          <Etiqueta
-            texto="Logística y nacionalización, total del envío"
-            ayuda="Flete, seguro, aranceles, agenciamiento y tu gestión, hasta tu bodega. Sin el IVA de la venta."
-          >
-            <div className="flex gap-2">
-              <input className={CLASE_INPUT} inputMode="decimal" value={logistica} onChange={(e) => setLogistica(e.target.value)} placeholder="1.700" />
-              <div className="flex rounded-lg border border-border p-0.5" role="radiogroup" aria-label="Moneda de la logística">
-                {(["USD", "COP"] as const).map((m) => (
-                  <button key={m} type="button" role="radio" aria-checked={logisticaMoneda === m} onClick={() => setLogisticaMoneda(m)}
-                    className={clsx("rounded-md px-3 text-xs font-semibold", logisticaMoneda === m ? "bg-primary text-white dark:bg-accent dark:text-accent-foreground" : "text-muted-foreground")}>
-                    {m}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </Etiqueta>
-        </Seccion>
+        )}
+
+        <SeccionPrecio
+          cantidad={cantidad} onCantidad={setCantidad}
+          lineas={lineas} onLinea={(linea, valor) => setLineas((l) => ({ ...l, [linea]: valor }))}
+          incluye={incluye} onIncluye={setIncluye} iva={iva} onIva={setIva}
+          totales={datos.totales} ciudadDestino={ciudadDestino}
+          bodega={bodega} onBodega={(cambio) => setBodega((b) => ({ ...b, ...cambio }))} revisar={revisar}
+        />
 
         <SeccionEmpaque
           valor={empaque}
           onCambio={setEmpaque}
-          cantidad={n.cantidad}
+          cantidad={nCantidad}
           onCotizarMinimo={(minimo) => setCantidad(numeroEnCampo(minimo))}
           onExplicar={() => { setConNota(true); setTimeout(() => notaRef.current?.focus(), 0); }}
+          revisar={revisar}
         />
 
-        <Seccion numero={3} titulo="Entrega">
-          <div className="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2.5 text-sm">
-            {cambiandoBodega ? (
-              <div className="grid w-full gap-3 sm:grid-cols-2">
-                <Etiqueta texto="Ciudad de tu bodega"><input className={CLASE_INPUT} value={bodegaCiudad} onChange={(e) => setBodegaCiudad(e.target.value)} placeholder="Cali" /></Etiqueta>
-                <Etiqueta texto="Dirección (opcional)"><input className={CLASE_INPUT} value={bodegaDireccion} onChange={(e) => setBodegaDireccion(e.target.value)} /></Etiqueta>
-              </div>
-            ) : (
-              <>
-                <span>Tu precio queda puesto en <strong>Bodega {empresa} · {bodegaCiudad}</strong></span>
-                <button type="button" onClick={() => setCambiandoBodega(true)} className="text-xs font-semibold text-primary hover:underline dark:text-accent">Cambiar</button>
-              </>
-            )}
+        <Seccion numero={4} titulo="Tiempo y anticipo">
+          <div className="flex gap-2 sm:w-64" role="radiogroup" aria-label="Vía">
+            <Opcion activa={via === "maritimo"} onClick={() => elegirVia("maritimo")} titulo="Marítimo" />
+            <Opcion activa={via === "aereo"} onClick={() => elegirVia("aereo")} titulo="Aéreo" />
           </div>
-          {cotizacion.ciudad ? (
-            <p className="text-sm">La solicitud es para <strong>{cotizacion.ciudad}</strong>. Hasta allá, la entrega es:</p>
-          ) : (
-            <Etiqueta texto="Ciudad de entrega del cliente" ayuda="Esta solicitud no la trae: escríbela.">
-              <input className={CLASE_INPUT} value={destino} onChange={(e) => setDestino(e.target.value)} placeholder="Medellín" />
-            </Etiqueta>
-          )}
-          <div className="flex flex-col gap-2 sm:flex-row" role="radiogroup" aria-label="Entrega">
-            <Opcion activa={entrega === "incluida"} onClick={() => setEntrega("incluida")} titulo="Incluida" detalle="Hasta su dirección" />
-            <Opcion activa={entrega === "fijo"} onClick={() => setEntrega("fijo")} titulo="Valor fijo" detalle="Se suma y va en la factura" />
-            <Opcion activa={entrega === "cliente"} onClick={() => setEntrega("cliente")} titulo={enLaCiudad ? "En tu bodega" : "A cargo del cliente"} detalle={enLaCiudad ? `La recibe en ${bodegaCiudad.trim()}` : "Transportadora, paga al recibir"} />
-          </div>
-          {entrega === "fijo" && (
-            <Etiqueta texto={`Valor de la entrega en ${ciudadDestino}`} ayuda="Se suma al subtotal y va en la factura.">
-              <ConPrefijo prefijo="$"><input className={CLASE_INPUT} inputMode="numeric" value={entregaValor} onChange={(e) => setEntregaValor(e.target.value)} /></ConPrefijo>
-            </Etiqueta>
-          )}
-          {entrega === "cliente" && !enLaCiudad && (
-            <Etiqueta texto={`Flete aproximado a ${ciudadDestino} (opcional)`} ayuda="No suma a tu total. Le sirve al cliente para saber cuánto le cuesta en su ciudad.">
-              <ConPrefijo prefijo="$"><input className={CLASE_INPUT} inputMode="numeric" value={fleteAprox} onChange={(e) => setFleteAprox(e.target.value)} placeholder="220.000" /></ConPrefijo>
-            </Etiqueta>
-          )}
-          <p className="text-xs text-muted-foreground">
-            {entrega === "cliente" && enLaCiudad
-              ? `Tu entrega termina en tu bodega de ${bodegaCiudad.trim()}, con la constancia de recepción.`
-              : entrega === "cliente"
-              ? `Tu entrega termina al despachar desde ${bodegaCiudad || "tu bodega"}. La guía de la transportadora es la constancia.`
-              : `Tu entrega termina en la dirección del cliente en ${ciudadDestino}, con la constancia de recepción.`}
-          </p>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Etiqueta texto="Condiciones de descargue" ayuda="Indica lo acordado para recibir y descargar la mercancía.">
-              <textarea className={`${CLASE_INPUT} h-auto min-h-[72px] py-2`} value={descargue}
-                onChange={(e) => setDescargue(e.target.value)} maxLength={300} placeholder="Describe quién y cómo descarga" />
-            </Etiqueta>
-            <div className="space-y-4">
-              <Etiqueta texto="Responsable operativo (si aplica; sin datos de contacto)">
-                <input className={CLASE_INPUT} value={responsableOperativo} onChange={(e) => setResponsableOperativo(e.target.value)}
-                  maxLength={200} placeholder="Nombre o cargo" />
+            <div>
+              <Etiqueta texto={entrega ? "Llega a la bodega del comprador en" : `Llega a ${bodega.ciudad.trim() || "tu bodega"} en`} ayuda="Días calendario hasta la bodega, no hasta el puerto. Tu cumplimiento se mide contra este número.">
+                <span className="flex items-center gap-2 text-sm">
+                  <input className={`${CLASE_INPUT} !w-24`} inputMode="numeric" value={dias} maxLength={3} onFocus={seleccionar} onChange={(e) => setDias(e.target.value.replace(/\D/g, ""))} placeholder="45" />días
+                </span>
               </Etiqueta>
-              <Etiqueta texto="Agencia (si aplica)">
-                <input className={CLASE_INPUT} value={agencia} onChange={(e) => setAgencia(e.target.value)}
-                  maxLength={200} placeholder="Nombre de la agencia" />
+              {revisar && !diasValidos && <Aviso>Indica en cuántos días llega a la bodega.</Aviso>}
+            </div>
+            <div>
+              <Etiqueta texto="Anticipo" ayuda={`Entre 0 y ${ANTICIPO_MAXIMO_PCT} %. El saldo se paga al llegar a la bodega, antes de la entrega.`}>
+                <span className="flex items-center gap-2 text-sm">
+                  <input className={`${CLASE_INPUT} !w-24`} inputMode="numeric" value={anticipo} maxLength={2} onFocus={seleccionar} onChange={(e) => setAnticipo(e.target.value.replace(/\D/g, ""))} placeholder="50" />%
+                </span>
               </Etiqueta>
+              {nAnticipo === null && (revisar || anticipo !== "") && <Aviso>El anticipo va de 0 a {ANTICIPO_MAXIMO_PCT} %.</Aviso>}
             </div>
           </div>
-        </Seccion>
-
-        <Seccion numero={4} titulo="Tiempo de entrega">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="flex gap-2 sm:w-64" role="radiogroup" aria-label="Vía">
-              <Opcion activa={via === "maritimo"} onClick={() => elegirVia("maritimo")} titulo="Marítimo" />
-              <Opcion activa={via === "aereo"} onClick={() => elegirVia("aereo")} titulo="Aéreo" />
-            </div>
-            <div className="flex items-center gap-2 text-sm">
-              De <input className={`${CLASE_INPUT} !w-20`} inputMode="numeric" value={diasMin} onFocus={seleccionar} onChange={(e) => setDiasMin(e.target.value)} aria-label="Días mínimos" />
-              a <input className={`${CLASE_INPUT} !w-20`} inputMode="numeric" value={diasMax} onFocus={seleccionar} onChange={(e) => setDiasMax(e.target.value)} aria-label="Días máximos" />
-              <span className="text-muted-foreground">días desde el anticipo</span>
-            </div>
-          </div>
-          {rangoMal && <p className="text-xs text-destructive">El máximo tiene que ser igual o mayor que el mínimo.</p>}
-          <p className="text-xs text-muted-foreground">
-            Tu cumplimiento se mide contra el máximo de este rango. Al elegir la vía se llenan tus tiempos de Mi empresa.
-          </p>
+          <EtapasDePago etapas={etapas} onCambio={setEtapas} anticipo={nAnticipo} error={malEtapas} revisar={revisar} />
         </Seccion>
 
         <Seccion numero={5} titulo="Registros y permisos">
           <p className="text-sm">¿El producto necesita registros, permisos o vistos buenos (INVIMA, ICA, reglamentos técnicos)?</p>
-          <div className="flex gap-2 sm:w-64" role="radiogroup" aria-label="Requiere permisos">
-            <Opcion activa={permisos === "no"} onClick={() => setPermisos("no")} titulo="No" />
-            <Opcion activa={permisos === "si"} onClick={() => setPermisos("si")} titulo="Sí" />
+          <div>
+            <div className="flex gap-2 sm:w-64" role="radiogroup" aria-label="Requiere permisos">
+              <Opcion activa={permisos === "no"} onClick={() => setPermisos("no")} titulo="No" />
+              <Opcion activa={permisos === "si"} onClick={() => setPermisos("si")} titulo="Sí" />
+            </div>
+            {revisar && permisos === null && <Aviso>Indica si el producto necesita registros o permisos.</Aviso>}
           </div>
           {permisos === "si" && (
             <div className="grid gap-4 sm:grid-cols-2">
-              <Etiqueta texto="¿Cuál?">
-                <input className={CLASE_INPUT} value={permisoCual} onChange={(e) => setPermisoCual(e.target.value)} maxLength={200} placeholder="Notificación sanitaria INVIMA" />
-              </Etiqueta>
+              <div>
+                <Etiqueta texto="¿Cuál?">
+                  <input className={CLASE_INPUT} value={permisoCual} onChange={(e) => setPermisoCual(e.target.value)} maxLength={200} placeholder="Notificación sanitaria INVIMA" />
+                </Etiqueta>
+                {revisar && permisoCual.trim().length < 2 && <Aviso>Escribe cuál permiso necesita.</Aviso>}
+              </div>
               <Etiqueta texto="¿Quién lo gestiona?">
                 <select className={CLASE_INPUT} value={permisoGestiona} onChange={(e) => setPermisoGestiona(e.target.value as "importadora" | "cliente")}>
                   <option value="importadora">Yo, incluido en el precio</option>
-                  <option value="cliente">El cliente, por su cuenta</option>
+                  <option value="cliente">El comprador, por su cuenta</option>
                 </select>
               </Etiqueta>
             </div>
           )}
-          <p className="text-xs text-muted-foreground">Lo que no se declare aquí no se le puede cobrar después al cliente.</p>
+          <p className="text-xs text-muted-foreground">Lo que no se declare aquí no se le puede cobrar después al comprador.</p>
         </Seccion>
 
-        <Seccion numero={6} titulo="Pagos por etapas (opcional)">
-          <p className="text-sm text-muted-foreground">
-            Define solo las etapas y porcentajes acordados para esta propuesta. No hay porcentajes preestablecidos.
-            Si no agregas etapas, se conserva el pago total acordado como hasta ahora.
-          </p>
-          {hitosPago.map((hito, indice) => (
-            <div key={indice} className="rounded-lg border border-border p-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Etiqueta texto={`Etapa ${indice + 1}`}>
-                  <input className={CLASE_INPUT} value={hito.nombre} maxLength={100}
-                    onChange={(e) => setHitosPago((actuales) => actuales.map((item, i) =>
-                      i === indice ? { ...item, nombre: e.target.value } : item))}
-                    placeholder="Nombre acordado" />
-                </Etiqueta>
-                <Etiqueta texto="Porcentaje acordado">
-                  <input className={CLASE_INPUT} inputMode="decimal" value={hito.porcentaje}
-                    maxLength={6}
-                    onChange={(e) => setHitosPago((actuales) => actuales.map((item, i) =>
-                      i === indice ? { ...item, porcentaje: e.target.value } : item))}
-                    placeholder="Sin valor predeterminado" />
-                </Etiqueta>
-                <Etiqueta texto="Se habilita cuando la operación esté">
-                  <select className={CLASE_INPUT} value={hito.estado_condicion}
-                    onChange={(e) => setHitosPago((actuales) => actuales.map((item, i) =>
-                      i === indice ? { ...item, estado_condicion: e.target.value as EstadoHitoPago } : item))}>
-                    {ESTADOS_HITO_PAGO.map((estado) => (
-                      <option key={estado.value} value={estado.value}>{estado.label}</option>
-                    ))}
-                  </select>
-                </Etiqueta>
-                <Etiqueta texto="Condición acordada">
-                  <input className={CLASE_INPUT} value={hito.condicion} maxLength={500}
-                    onChange={(e) => setHitosPago((actuales) => actuales.map((item, i) =>
-                      i === indice ? { ...item, condicion: e.target.value } : item))}
-                    placeholder="Describe la condición acordada" />
-                </Etiqueta>
-              </div>
-              <button type="button" className="mt-2 text-xs font-medium text-destructive"
-                onClick={() => setHitosPago((actuales) => actuales.filter((_, i) => i !== indice))}>
-                Quitar etapa
-              </button>
-            </div>
-          ))}
-          {hitosPago.length > 0 && (
-            <p className={clsx("text-xs", porcentajesHitosValidos ? "text-muted-foreground" : "text-destructive")}>
-              Porcentajes definidos: {hitosNumericos.filter(Number.isFinite).reduce((suma, porcentaje) => suma + porcentaje, 0).toFixed(2)} % · deben sumar 100 % y seguir el orden de las etapas.
-            </p>
-          )}
-          {hitosPago.length < 10 && (
-            <button type="button" className="text-sm font-semibold text-primary hover:underline dark:text-accent"
-              onClick={() => setHitosPago((actuales) => [...actuales, {
-                nombre: "",
-                porcentaje: "",
-                estado_condicion: actuales[actuales.length - 1]?.estado_condicion || "cotizacion_aceptada",
-                condicion: "",
-              }])}>
-              + Agregar etapa acordada
-            </button>
-          )}
-        </Seccion>
+        <details className="rounded-xl border border-border bg-card p-5" open={Boolean(previa?.descargue || previa?.responsable_operativo || previa?.agencia)}>
+          <summary className="cursor-pointer text-sm font-semibold">Datos de la entrega <span className="font-normal text-muted-foreground">(opcional)</span></summary>
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            <Etiqueta texto="Condiciones de descargue">
+              <input className={CLASE_INPUT} value={descargue} onChange={(e) => setDescargue(e.target.value)} maxLength={300} placeholder="Quién y cómo descarga" />
+            </Etiqueta>
+            <Etiqueta texto="Responsable, sin contacto">
+              <input className={CLASE_INPUT} value={responsableOperativo} onChange={(e) => setResponsableOperativo(e.target.value)} maxLength={200} placeholder="Nombre o cargo" />
+            </Etiqueta>
+            <Etiqueta texto="Agencia">
+              <input className={CLASE_INPUT} value={agencia} onChange={(e) => setAgencia(e.target.value)} maxLength={200} placeholder="Nombre de la agencia" />
+            </Etiqueta>
+          </div>
+        </details>
 
         <section className="rounded-xl border border-border bg-card p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="text-sm font-semibold">Condiciones de {empresa}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">{resumenCondiciones}</p>
-              {!condiciones.forma_pago.trim() && (
-                <p role="alert" className="mt-2 text-xs text-amber-800 dark:text-amber-200">
-                  Falta declarar la forma de pago.
-                  {onEditarCondiciones && <> <button type="button" onClick={onEditarCondiciones} className="font-semibold underline">Configurarla en Mi empresa</button>.</>}
-                </p>
-              )}
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {[condiciones.seguro_incluido ? "Seguro incluido" : "Sin seguro", `válida ${condiciones.vigencia_dias} días`, "cancelación por etapa"].join(" · ")}
+              </p>
             </div>
             <button type="button" onClick={() => setVerCondiciones((v) => !v)} className="text-xs font-semibold text-primary hover:underline dark:text-accent">
               {verCondiciones ? "Ocultar" : "Ver todas"}
@@ -551,127 +390,70 @@ export function FormularioPropuesta({
           </div>
           {verCondiciones && (
             <div className="mt-3 border-t border-border pt-3">
-              <ul className="space-y-1.5 text-sm">
-                {lineasCondiciones(condiciones, empresa).map((linea) => <li key={linea}>{linea}</li>)}
-              </ul>
+              {/* La primera línea es la forma de pago, que en cada propuesta sale del anticipo. */}
+              <ul className="space-y-1.5 text-sm">{lineasCondiciones(condiciones, empresa).slice(1).map((linea) => <li key={linea}>{linea}</li>)}</ul>
               <p className="mt-3 text-xs text-muted-foreground">
                 Vienen de tu perfil.
-                {onEditarCondiciones && <> <button type="button" onClick={onEditarCondiciones} className="font-semibold text-primary hover:underline dark:text-accent">Editarlas en Mi empresa</button></>}
+                {onEditarCondiciones && <> <button type="button" onClick={() => setCondicionesAbiertas(true)} className="font-semibold text-primary hover:underline dark:text-accent">Editarlas</button></>}
               </p>
             </div>
           )}
         </section>
 
         {conNota ? (
-          <Etiqueta texto="Nota para el cliente (opcional)">
+          <Etiqueta texto="Nota para el comprador (opcional)">
             <textarea ref={notaRef} className={`${CLASE_INPUT} h-auto min-h-[80px] py-2`} value={nota} onChange={(e) => setNota(e.target.value)} maxLength={1000} />
           </Etiqueta>
         ) : (
           <button type="button" onClick={() => setConNota(true)} className="text-sm font-medium text-primary hover:underline dark:text-accent">
-            + Agregar una nota para el cliente
+            + Agregar una nota para el comprador
           </button>
         )}
       </div>
 
-      <aside className="min-w-0 lg:sticky lg:top-0">
+      <aside className="min-w-0 space-y-4 lg:sticky lg:top-0">
         <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Lo que recibe el cliente</p>
-          <p className="mt-2 text-3xl font-bold tracking-tight">{totales ? pesos(totales.total_cop) : "—"}</p>
-          <p className="text-xs text-muted-foreground">Total en pesos, IVA incluido</p>
-          <p className="mt-1 text-sm">
-            <strong>{totales ? pesos(totales.unitario_sin_iva_cop) : "—"}</strong>{" "}
-            <span className="text-muted-foreground">por unidad sin IVA</span>
-          </p>
-          <p className="mt-1 text-sm">
-            <strong>{totales ? pesos(totales.unitario_cop) : "—"}</strong>{" "}
-            <span className="text-muted-foreground">por unidad con IVA · ≈ {totales ? dolares(totales.unitario_usd) : "—"}</span>
-          </p>
-          {!completa && (
-            <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-              Falta: {falta.join(", ")}. Sin eso la propuesta no se puede enviar{guardable && onGuardarBorrador ? ", pero puedes guardarla como borrador" : ""}.
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Así lo verá el comprador</p>
+          <PrecioEnBodega datos={datos} conDias={false} />
+          <div className="mt-3 space-y-2 border-t border-border pt-3">
+            <QueIncluye datos={datos} deQuien="su" />
+            <p className="text-sm">{diasValidos ? `Llega en ${textoDias(formulario)}` : "Falta en cuántos días llega."}</p>
+            {datos.empaque && <p className="text-sm">{textoEmpaque(datos.empaque)}</p>}
+            <p className="text-xs text-muted-foreground">
+              {camposEmpaque.cantidad_minima ? `El proveedor vende desde ${numeroCorto(camposEmpaque.cantidad_minima)} unidades. ` : ""}
+              Válida {condiciones.vigencia_dias} días, hasta el {fechaCorta(sumarDias(condiciones.vigencia_dias))}.
             </p>
-          )}
-
-          <dl className="mt-4 space-y-2 border-t border-border pt-4 text-sm">
-            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Producto · {n.precio > 0 && n.cantidad > 0 ? dolares(n.precio * n.cantidad) : "—"}</dt><dd>{totales ? pesos(totales.producto_cop) : "—"}</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Logística · {logisticaMoneda === "USD" ? (n.logistica >= 0 ? dolares(n.logistica) : "—") : "en pesos"}</dt><dd>{totales ? pesos(totales.logistica_cop) : "—"}</dd></div>
-            {entrega === "fijo" && (
-              <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Entrega en {ciudadDestino}</dt><dd>{pesos(n.entrega > 0 ? n.entrega : 0)}</dd></div>
-            )}
-            <div className="flex items-center justify-between gap-3">
-              <dt className="text-muted-foreground">
-                TRM de esta propuesta
-                {trmOrigen && (
-                  <span className="block text-[11px]">
-                    Sugerida: {FUENTES_TRM[trmOrigen.fuente] ?? trmOrigen.fuente}{trmOrigen.cuando ? ` · ${new Date(trmOrigen.cuando).toLocaleString("es-CO", { timeZone: "America/Bogota", dateStyle: "short", timeStyle: "short" })}` : ""}
-                  </span>
-                )}
-              </dt>
-              <dd><input className="h-8 w-24 rounded-md border border-border bg-background px-2 text-right text-sm" inputMode="decimal" value={trm} onFocus={seleccionar} onChange={(e) => setTrm(e.target.value)} aria-label="TRM de esta propuesta" /></dd>
-            </div>
-            <div className="flex justify-between gap-3 border-t border-border pt-2 font-medium"><dt>Subtotal</dt><dd>{totales ? pesos(totales.subtotal_cop) : "—"}</dd></div>
-            <div className="flex items-center justify-between gap-3">
-              <dt className="flex items-center gap-2 text-muted-foreground">
-                IVA de la venta
-                <span className="flex rounded-md border border-border p-0.5" role="radiogroup" aria-label="IVA de la venta">
-                  {([19, 5, 0] as const).map((v) => (
-                    <button key={v} type="button" role="radio" aria-checked={iva === v} onClick={() => setIva(v)}
-                      className={clsx("rounded px-1.5 text-[11px] font-semibold", iva === v ? "bg-primary text-white dark:bg-accent dark:text-accent-foreground" : "text-muted-foreground")}>
-                      {v} %
-                    </button>
-                  ))}
-                </span>
-              </dt>
-              <dd>{totales ? pesos(totales.iva_cop) : "—"}</dd>
-            </div>
-            <div className="flex justify-between gap-3 border-t border-border pt-2 text-base font-bold"><dt>Total</dt><dd>{totales ? pesos(totales.total_cop) : "—"}</dd></div>
-          </dl>
-
-          <div className="mt-4 space-y-1.5 border-t border-border pt-4 text-xs text-muted-foreground">
-            {cuentaEmpaque && <p>Empaque: {textoEmpaque(cuentaEmpaque)}.</p>}
-            {camposEmpaque.cantidad_minima && <p>Mínimo del proveedor: {numeroCorto(camposEmpaque.cantidad_minima)} unidades.</p>}
-            {formulario && destinoOk && <p>{resumenEntrega(formulario)}</p>}
-            <p>{tiempoOk ? `${textoTiempo({ dias_min: Math.round(n.min), dias_max: Math.round(n.max), via })}.` : "Falta el tiempo de entrega."}</p>
-            <p>Válida {condiciones.vigencia_dias} días, hasta el {fechaCorta(sumarDias(condiciones.vigencia_dias))}.</p>
+            <DesglosePrecio datos={datos} />
           </div>
-
-          <label className="mt-4 flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={compartirDesgloseZarpi} onChange={(e) => setCompartirDesgloseZarpi(e.target.checked)} />
-            Compartir el desglose interno con Zarpi
-          </label>
-          <p className="mt-1 text-xs text-muted-foreground">
-            No se muestra al comprador. El equipo de Zarpi solo puede consultarlo si lo compartes.
-          </p>
           <p className="mt-3 text-xs text-muted-foreground">
-            Precio cerrado en pesos. Una vez aceptada, la propuesta solo puede variar hasta {VARIACION_MAXIMA_PCT} % por los
-            supuestos declarados y con aprobación del cliente.
+            El comprador ve estas mismas líneas en todas las propuestas. Una vez aceptada, solo puede variar hasta {VARIACION_MAXIMA_PCT} % por los
+            supuestos declarados y con su aprobación.
           </p>
 
-          {error && <p role="alert" className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+          {revisar && falta.length > 0 && (
+            <div className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              <p className="font-semibold">Antes de enviarla:</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">{falta.map((m) => <li key={m}>{m}</li>)}</ul>
+            </div>
+          )}
+          {avisoBorrador && <p role="alert" className="mt-3 text-sm text-destructive">{avisoBorrador}</p>}
+          {error && !vistaCompleta && <p role="alert" className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
 
           <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" onClick={onCancelar} className="h-10 flex-1 rounded-lg border border-border text-sm font-medium hover:bg-muted">Cancelar</button>
+            <button type="button" onClick={revisarYEnviar} disabled={guardando}
+              className="inline-flex h-10 basis-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-white transition-colors hover:bg-primary/90 disabled:opacity-50 dark:bg-accent dark:text-accent-foreground">
+              <Eye className="h-4 w-4" />Revisar y enviar
+            </button>
             {onGuardarBorrador && (
-              <button
-                type="button"
-                disabled={!guardable || guardando}
-                onClick={() => formulario && onGuardarBorrador(formulario)}
-                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-border text-sm font-medium whitespace-nowrap hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
-              >
+              <button type="button" disabled={guardando} onClick={guardarBorrador}
+                className="inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-border text-sm font-medium hover:bg-muted disabled:opacity-50">
                 <Save className="h-4 w-4" />Guardar borrador
               </button>
             )}
-            <button
-              type="button"
-              disabled={!completa || guardando}
-              onClick={() => formulario && onEnviar(formulario)}
-              className="inline-flex h-10 basis-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-white transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-accent dark:text-accent-foreground"
-            >
-              {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              {textoEnviar}
-            </button>
+            <button type="button" onClick={onCancelar} className="h-10 flex-1 rounded-lg border border-border text-sm font-medium hover:bg-muted">Cancelar</button>
           </div>
         </div>
+        <div className="hidden lg:block"><GuiaPropuesta /></div>
       </aside>
     </div>
   );

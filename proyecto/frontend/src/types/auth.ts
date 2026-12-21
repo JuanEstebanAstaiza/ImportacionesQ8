@@ -18,28 +18,10 @@ export interface LoginResponse {
 	user_id?: string | null;
 	rol?: BackendAuthRole | null;
 	perfil_completo?: boolean | null;
-}
-
-export interface RegisterRequest {
-	email: string;
-	password: string;
-	rol: "solicitante" | "importador" | "admin";
-	tipo_persona: "natural" | "juridica";
-	nit?: string;
-	razon_social?: string;
-	tipo_documento?: string;
-	numero_documento?: string;
-	nombre?: string;
-	apellido?: string;
-	indicativo_pais_telefono: string;
-	telefono: string;
-	nombre_negocio?: string;
-	tipo_negocio?: string;
-	ciudad?: string;
-	acepto_terminos: boolean;
-	acepto_politica_datos: boolean;
-	acepto_promociones?: boolean;
-	codigo_referido?: string;
+	/** Su correo tiene dos perfiles y falta que diga con cuál entra. */
+	elegir_perfil?: boolean;
+	/** Se registró para publicar lotes: su inicio es «Mis lotes». */
+	vende_lotes?: boolean;
 }
 
 export interface RegisterImporterRequest {
@@ -53,6 +35,7 @@ export interface RegisterImporterRequest {
 	acepto_terminos: boolean;
 	acepto_politica_datos: boolean;
 	acepto_promociones?: boolean;
+	vende_lotes?: boolean;
 }
 
 export interface RegisterResponse {
@@ -121,9 +104,15 @@ export interface CurrentUserResponse {
 	fecha_creacion: string;
 	tier?: string;
 	puntos_cotizacion?: number;
+	/** Cuenta de prueba: franja fija que lo recuerda. */
+	cuenta_prueba?: boolean;
 	/** Equipo de una importadora: qué puede hacer (shared/permisos). */
 	roles_equipo?: string[];
 	permisos?: string[];
+	perfiles?: { perfil: "comprador" | "empresa"; empresa: string | null; actual: boolean }[];
+	vende_lotes?: boolean;
+	/** Persona natural o empresa, NIT y ciudad: se piden con la primera solicitud. */
+	faltan_datos_negocio?: boolean;
 }
 
 export interface AuthErrorResponse {

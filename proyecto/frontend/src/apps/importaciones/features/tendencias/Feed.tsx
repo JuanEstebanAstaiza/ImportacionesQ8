@@ -1,3 +1,4 @@
+import { rutaEntrar } from "@/app/rutas";
 import { useEffect, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { toast } from "sonner";
@@ -36,7 +37,7 @@ type Props = {
   onAbrir: (id: string) => void;
   onPedirPropuestas: (p: PrefillSolicitud) => void;
   onEnviarEnlace: () => void;
-  /** Muro de pago: sin estos, se navega a /registro y /login. */
+  /** Muro de pago: sin estos, se navega a /entrar y se vuelve aquí. */
   onRegistrarse?: () => void;
   onIniciarSesion?: () => void;
   /** Muro de pago sin pasarela: a Pagos, para subir el comprobante de la suscripción. */
@@ -354,8 +355,8 @@ export function TendenciasFeed({ rol, onAbrir, onPedirPropuestas, onEnviarEnlace
           <MuroPago
             autenticado={rol !== null}
             rol={rol}
-            onRegistrarse={onRegistrarse ?? (() => window.location.assign("/registro"))}
-            onIniciarSesion={onIniciarSesion ?? (() => window.location.assign("/login"))}
+            onRegistrarse={onRegistrarse ?? (() => window.location.assign(rutaEntrar()))}
+            onIniciarSesion={onIniciarSesion ?? (() => window.location.assign(rutaEntrar()))}
             onAccesoConcedido={() => setIntento((n) => n + 1)}
             onPagarConTransferencia={onIrAPagos}
           />

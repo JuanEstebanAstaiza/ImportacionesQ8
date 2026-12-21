@@ -1,9 +1,11 @@
+import { EtiquetaPrueba } from "@/features/admin/CuentaPrueba";
 import { useCallback, useEffect, useState } from "react";
 import { businessService, type BackendCotizacion, type ContextoRevision, type PendienteVencimiento } from "@/services/business.service";
 import type { SidebarCtrl } from "@/types/portal";
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
 import { Button, Card, Input, Textarea } from "@shared/ui/design-system";
+import { EnlaceReferencia } from "@apps/importaciones/features/propuestas/ProductoOfrecido";
 import { ImagenArchivo } from "@shared/ui/files/ImagenArchivo";
 import { formatFechaColombia } from "@/utils/format";
 import { abrirArchivoEnPestana } from "@/utils/abrir-archivo";
@@ -117,7 +119,7 @@ export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
             {cargando ? <p>Cargando solicitudes...</p> : solicitudes.length === 0 ? <p>No hay solicitudes pendientes.</p> :
               <ul className="space-y-2">{solicitudes.map((s) => <li key={s.id}>
                 <button type="button" className="w-full text-left rounded border border-border p-3 hover:bg-muted" onClick={() => { setSeleccion(s.id); setCategoria(s.linea_producto); setMensaje(""); setProveedorRevisado(false); setError(""); }}>
-                  <strong>{s.nombre_producto}</strong><br />
+                  <strong>{s.nombre_producto}</strong> {s.es_prueba ? <EtiquetaPrueba /> : null}<br />
                   <span className="text-sm text-muted-foreground">{s.solicitante_nombre || "Comprador"} · {s.modalidad === "abierta" ? "Abierta" : `Dirigida a ${s.importador_destino_nombre || "una importadora"}`} · {haceCuanto(s.fecha_creacion)}</span>
                 </button>
               </li>)}</ul>}
@@ -134,11 +136,13 @@ export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
             </div>}
             <p className="text-sm">{actual.cantidad_minima} {actual.unidad_cantidad || "unidades"} · {actual.pais_importacion} · {actual.ciudad_entrega || "Ciudad no indicada"}</p>
             <p className="text-sm">Dónde lo recibe: {actual.lugar_recepcion || <span className="text-destructive">sin indicar (no se puede publicar)</span>}</p>
-            {(actual.medidas || actual.color || actual.fecha_requerida || actual.link_referencia) && <p className="text-sm text-muted-foreground">
+            {(actual.medidas || actual.color || actual.fecha_requerida) && <p className="text-sm text-muted-foreground">
               {[actual.medidas && `Medidas: ${actual.medidas}`, actual.color && `Color: ${actual.color}`,
-                actual.fecha_requerida && `Lo necesita para: ${actual.fecha_requerida}`, actual.link_referencia && `Enlace: ${actual.link_referencia}`].filter(Boolean).join(" · ")}
+                actual.fecha_requerida && `Lo necesita para: ${actual.fecha_requerida}`].filter(Boolean).join(" · ")}
             </p>}
             <p className="text-sm whitespace-pre-wrap">{actual.descripcion_cliente}</p>
+            {actual.no_puede_cambiar && <p className="text-sm">No puede cambiar: {actual.no_puede_cambiar}</p>}
+            <EnlaceReferencia url={actual.link_referencia} />
             {actual.notas_adicionales && <p className="text-sm whitespace-pre-wrap">{actual.notas_adicionales}</p>}
             <p className="text-sm">Proveedor: {actual.tiene_proveedor == null ? "Sin indicar" : actual.tiene_proveedor ? "Sí" : "No"}</p>
             {actual.tiene_proveedor && actual.cotizacion_proveedor_archivo_id && <div className="space-y-2">

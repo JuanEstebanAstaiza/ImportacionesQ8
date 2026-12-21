@@ -24,7 +24,7 @@ from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
 from sqlalchemy.orm import Session
 
-from maquilas import acceso, archivos, avisos, chat, directorio, marca, marca_blanca, parametros
+from maquilas import acceso, archivos, avisos, chat, directorio, marca, marca_blanca, parametros, prueba
 from maquilas import ficha as fichas
 from maquilas.comun import ahora, codigo, error, iso, nuevo_id
 from maquilas.esquemas import AceptarPropuestaEntrada, PropuestaEntrada, RepetirEntrada, SolicitudEntrada
@@ -185,8 +185,9 @@ def crear(db: Database, sql: Session, usuario: dict, datos: SolicitudEntrada) ->
     if not cuenta:
         raise error(status.HTTP_403_FORBIDDEN, "Solo los clientes publican solicitudes de fabricación")
     producto = None
+    lado = prueba.filtro(db, sql, usuario)
     if datos.modalidad == "marca_blanca":
-        producto = marca_blanca.visible(db, datos.producto_id or "")
+        producto = marca_blanca.visible(db, datos.producto_id or "", lado)
         if not producto:
             raise error(status.HTTP_404_NOT_FOUND, "Ese producto ya no está disponible")
         if datos.cantidad < producto["pedido_minimo"]:
@@ -205,7 +206,7 @@ def crear(db: Database, sql: Session, usuario: dict, datos: SolicitudEntrada) ->
     if datos.modalidad in ("dirigida", "marca_blanca"):
         if not datos.maquiladora_id:
             raise error(status.HTTP_400_BAD_REQUEST, "Elige a qué maquila le envías la solicitud")
-        elegida = db.maquiladoras.find_one({"_id": datos.maquiladora_id, "estado": "verificada"})
+        elegida = db.maquiladoras.find_one({"$and": [{"_id": datos.maquiladora_id, "estado": "verificada"}, lado]})
         if not elegida:
             raise error(status.HTTP_404_NOT_FOUND, "Esa maquila no está disponible")
         if not producto and elegida.get("pedido_minimo") and datos.cantidad < elegida["pedido_minimo"]:
@@ -214,7 +215,7 @@ def crear(db: Database, sql: Session, usuario: dict, datos: SolicitudEntrada) ->
         candidatas = [elegida]
     else:
         candidatas = directorio.candidatas_para(db, categoria=datos.categoria, cantidad=datos.cantidad,
-                                                ciudad=datos.ciudad_entrega)
+                                                ciudad=datos.ciudad_entrega, lado=lado)
         if not candidatas:
             raise error(status.HTTP_409_CONFLICT,
                         "Todavía no hay maquilas verificadas para esa categoría y cantidad. Prueba con otra cantidad o vuelve pronto.")

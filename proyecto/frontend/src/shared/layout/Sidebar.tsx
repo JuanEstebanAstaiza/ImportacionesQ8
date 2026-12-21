@@ -18,9 +18,9 @@ export function Sidebar({active,onNav,pinned,onToggle,navItems,onLogout,onLogout
   const isExpanded=pinned||hovered;
   const isAdminNavigation=navItems.some(item=>item.key==="admin-dashboard");
   const adminGroups=[
-    {key:"gestion",label:"Gestión",icon:Building2,items:["admin-solicitudes","admin-empresas","admin-presentaciones","admin-asignacion","admin-usuarios","admin-cotizantes"]},
+    {key:"gestion",label:"Gestión",icon:Building2,items:["admin-solicitudes","admin-empresas","admin-cuentas-empresas","admin-presentaciones","admin-asignacion","admin-usuarios","admin-cotizantes"]},
     {key:"comunicacion",label:"Comunicación",icon:MessageSquare,items:["admin-correos","admin-soporte","chats","documentos"]},
-    {key:"contenido",label:"Contenido",icon:Layers,items:["admin-landing","admin-tendencias","admin-tendencias-aprobacion","diseno","admin-reto"]},
+    {key:"contenido",label:"Contenido",icon:Layers,items:["admin-landing","admin-videos","admin-tendencias","admin-tendencias-aprobacion","diseno","admin-reto"]},
     {key:"finanzas",label:"Cobros y planes",icon:WalletCards,items:["admin-comisiones","admin-pagos","admin-planes","admin-cursos","admin-cursos-accesos"]},
     {key:"configuracion",label:"Configuración",icon:ToggleRight,items:["admin-certificaciones","admin-respaldos","admin-tipografia","admin-modulos","admin-parametros-importacion"]},
     // Un grupo por cada módulo de la suite (shared/suite/suite.ts): el panel admin es

@@ -47,7 +47,7 @@ Además, en el header: notificaciones, chats, ayuda (no-admin) y perfil.
 | Pantalla | Ruta | Para |
 |----------|------|------|
 | `landing` | `/` | Pública |
-| `login`, `register`, `reset-password` | `/login`, `/registro`, `/restablecer-password` | Pública |
+| `login`, `entrar-codigo`, `crear-cuenta`, `puerta-empresas`, `register`, `reset-password` | `/entrar`, `/entrar/codigo`, `/crear-cuenta`, `/empresas`, `/empresas/registro`, `/restablecer-password` | Pública ([[36-Entrar-sin-Elegir-Rol]]) |
 | `policy-data`, `policy-terms` | `/politica-de-datos`, `/terminos` | Pública |
 | `dashboard` | `/inicio` | Solicitante |
 | `quotes`, `new-quote`, `quote-detail` | `/cotizaciones`, `/cotizaciones/nueva`, `/cotizaciones/:id` | Solicitante |
