@@ -35,7 +35,7 @@ function iniciales(nombre: string): string {
 
 function LogoEmpresa({ empresa, tamano = "h-10 w-10" }: { empresa: Empresa; tamano?: string }) {
   if (empresa.logo_url) {
-    return <ImagenArchivo src={empresa.logo_url} alt={`Logo de ${empresa.nombre}`} className={`${tamano} shrink-0 rounded-lg border border-border bg-white`} />;
+    return <ImagenArchivo src={empresa.logo_url} alt={`Logo de ${empresa.nombre}`} className={`${tamano} shrink-0 rounded-lg border border-border bg-slate-200`} />;
   }
   return (
     <span className={`${tamano} flex shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-white`}>

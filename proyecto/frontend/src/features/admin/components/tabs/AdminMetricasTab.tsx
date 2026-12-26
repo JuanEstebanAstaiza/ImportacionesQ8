@@ -67,7 +67,7 @@ export function AdminMetricasTab() {
             {metrics?.total_cotizaciones ?? 0}
           </p>
           <p className="text-xs text-muted-foreground">
-            Abiertas: {metrics?.cotizaciones_abiertas ?? 0}
+            Abiertas recibiendo propuestas: {metrics?.abiertas_recibiendo_propuestas ?? 0} · En revisión: {metrics?.cotizaciones_en_revision ?? 0}
           </p>
         </div>
 
@@ -86,10 +86,10 @@ export function AdminMetricasTab() {
 
       <div className="rounded-xl border border-border bg-white p-4 shadow-sm">
         <h3 className="text-base font-semibold">
-          Cotizaciones abiertas recientes
+          Abiertas recibiendo propuestas
         </h3>
         <p className="text-sm text-muted-foreground">
-          Resumen de actividad para seguimiento administrativo.
+          Las {Math.min(openQuotes.length, 12)} más recientes de {metrics?.abiertas_recibiendo_propuestas ?? openQuotes.length}.
         </p>
 
         <div className="mt-3 overflow-x-auto">
@@ -120,7 +120,7 @@ export function AdminMetricasTab() {
                     {quote.linea_producto}
                   </td>
                   <td className="px-3 py-2 text-muted-foreground">
-                    {quote.estado}
+                    {quote.estado === "propuestas_recibidas" ? "Con propuestas" : "Publicada"}
                   </td>
                   <td className="px-3 py-2 text-muted-foreground">
                     {formatDate(quote.fecha_creacion)}

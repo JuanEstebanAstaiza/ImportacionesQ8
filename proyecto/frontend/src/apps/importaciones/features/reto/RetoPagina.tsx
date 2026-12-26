@@ -131,7 +131,7 @@ function AvisameProxima() {
   if (!abierto) {
     return (
       <button type="button" onClick={() => setAbierto(true)} className={`${CLASE_BOTON_SECUNDARIO} mx-auto flex w-full px-5 py-3 text-base sm:w-auto`}>
-        <Lock className="h-4 w-4" /> Ronda cerrada. Avisame de la próxima
+        <Lock className="h-4 w-4" /> Ronda cerrada. Avísame de la próxima
       </button>
     );
   }
@@ -139,7 +139,7 @@ function AvisameProxima() {
   return (
     <form onSubmit={enviar} className="space-y-2" noValidate>
       <label htmlFor="reto-email" className="block text-sm font-medium">
-        Dejanos tu correo y te avisamos cuando abra la próxima ronda
+        Déjanos tu correo y te avisamos cuando abra la próxima ronda
       </label>
       <div className="flex flex-col gap-2 sm:flex-row">
         <input
@@ -154,7 +154,7 @@ function AvisameProxima() {
           className={`${CLASE_INPUT} sm:flex-1`}
         />
         <button type="submit" disabled={enviando} className={CLASE_BOTON_PRIMARIO}>
-          {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <BellRing className="h-4 w-4" />} Avisame
+          {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <BellRing className="h-4 w-4" />} Avísame
         </button>
       </div>
       {error ? <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error}</p> : null}
@@ -385,7 +385,7 @@ function PanelParticipante({
 // ── Página ───────────────────────────────────────────────────────────────────
 
 const PASOS = [
-  { icono: Users, titulo: "Inscribite", texto: "Los cupos son limitados y hay uno por persona." },
+  { icono: Users, titulo: "Inscríbete", texto: "Los cupos son limitados y hay uno por persona." },
   { icono: Search, titulo: "Sube enlaces", texto: "Videos o pines de TikTok, Instagram, YouTube o Pinterest con productos que se estén haciendo virales." },
   { icono: Trophy, titulo: "Reclama", texto: "Cuando te aprobamos los necesarios, te transferimos el premio." },
 ];
@@ -522,7 +522,7 @@ export function RetoPagina({
             <Cupos ronda={ronda} />
           ) : (
             <p className="rounded-xl bg-white/10 p-4 text-sm ring-1 ring-white/15">
-              No hay una ronda abierta en este momento. Dejanos tu correo y te avisamos de la próxima.
+              No hay una ronda abierta en este momento. Déjanos tu correo y te avisamos de la próxima.
             </p>
           )}
         </div>

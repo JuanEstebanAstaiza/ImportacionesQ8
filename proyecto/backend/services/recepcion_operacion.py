@@ -128,7 +128,7 @@ def confirmar(db: Session, orden: Orden, usuario: dict, ahora: Optional[datetime
 
 def reportar_novedad(db: Session, orden: Orden, usuario: dict, motivo: str,
                      ahora: Optional[datetime] = None, *, fotos: Optional[list] = None,
-                     no_coincide: bool = False) -> str:
+                     no_coincide: bool = False, video: Optional[str] = None) -> str:
     """Abre una disputa con lo que pasó; el plazo para confirmar se detiene. Devuelve el id.
 
     `no_coincide`: lo que llegó no es lo de la foto de la propuesta. Pide la foto del
@@ -154,6 +154,15 @@ def reportar_novedad(db: Session, orden: Orden, usuario: dict, motivo: str,
 
     if no_coincide and not fotos:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Sube una foto de lo que llegó.")
+    if video:
+        from models.documental import Archivo
+
+        propio = db.query(Archivo).filter(
+            Archivo.id == str(video), Archivo.owner_user_id == user_id,
+            Archivo.tipo_recurso == "video", Archivo.deleted_at.is_(None),
+        ).first()
+        if propio is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Sube el video desde esta pantalla.")
 
     orden.en_disputa = True
     orden.producto_no_coincide = bool(no_coincide)
@@ -178,6 +187,12 @@ def reportar_novedad(db: Session, orden: Orden, usuario: dict, motivo: str,
                 url=f"/documentos/archivos/{foto.archivo_id}/descargar", tipo=TipoEvidenciaDisputa.imagen.value,
                 descripcion="Foto de lo que recibió el comprador",
             ))
+    if video:
+        db.add(EvidenciaDisputa(
+            id=str(uuid4()), disputa_id=disputa.id, subido_por_usuario_id=user_id,
+            url=f"/documentos/archivos/{video}/descargar", tipo=TipoEvidenciaDisputa.otro.value,
+            descripcion="Video de lo que recibió el comprador",
+        ))
     operacion_estado.anotar_en_chat(
         db, orden=orden, remitente_id=user_id,
         contenido=f"El comprador reportó una novedad en la entrega: {motivo}",

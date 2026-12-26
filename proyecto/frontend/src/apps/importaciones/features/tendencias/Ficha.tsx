@@ -214,7 +214,7 @@ function BloqueEmpresa({ empresa }: { empresa: EmpresaTendencia }) {
       <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Lo recomienda</p>
       <div className="mt-2 flex items-center gap-3">
         {empresa.logo_url ? (
-          <ImagenPublica src={empresa.logo_url} alt={`Logo de ${empresa.nombre}`} className="h-12 w-12 shrink-0 rounded-lg border border-border bg-white" />
+          <ImagenPublica src={empresa.logo_url} alt={`Logo de ${empresa.nombre}`} className="h-12 w-12 shrink-0 rounded-lg border border-border bg-slate-200" />
         ) : (
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-white">
             {iniciales(empresa.nombre)}

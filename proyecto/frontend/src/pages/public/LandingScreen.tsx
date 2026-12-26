@@ -76,6 +76,7 @@ function FooterPublico({ onLanding, onQuienes = onLanding, onComoFunciona = onLa
 /** Armazón de las pantallas públicas (Tendencias, el reto y Para importadoras) para quien no tiene sesión. */
 export function PantallaPublica({activa,onImportadoras,ventaPlanes=true,onLanding,onPlanes,onLogin,onRegister,onTendencias,onReto,onPolicy,onLiquidaciones,destinosSuite,notificationCounts,children}:{activa:"tendencias"|"reto"|"importadoras";onImportadoras:()=>void;ventaPlanes?:boolean;onLanding:()=>void;onPlanes:()=>void;onLogin:()=>void;onRegister:()=>void;onTendencias:()=>void;onReto:()=>void;onPolicy:(page:LegalPage)=>void;onLiquidaciones?:()=>void;destinosSuite?:Record<string,(()=>void)|null|undefined>;notificationCounts?:Record<string,number>;children:React.ReactNode}) {
   const { dark, toggleTheme } = useBrandTheme();
+  const hayNovedades=useHayNovedades();
   const [menuAbierto,setMenuAbierto]=useState(false);
   const claseMenuPublico=(activo:boolean)=>clsx(
     "px-3 py-1.5 rounded-full text-sm font-medium transition-colors whitespace-nowrap",
@@ -94,7 +95,7 @@ export function PantallaPublica({activa,onImportadoras,ventaPlanes=true,onLandin
             <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} notificationCounts={notificationCounts} className="hidden md:inline-flex"/>
           </div>
           <nav className="hidden min-[1600px]:flex items-center gap-1">
-            {pestanasLanding(ventaPlanes).map(section=>{
+            {pestanasLanding(ventaPlanes,hayNovedades).map(section=>{
               const action=section.key==="importadoras"
                 ?onImportadoras
                 :section.key==="planes"
@@ -134,7 +135,7 @@ export function PantallaPublica({activa,onImportadoras,ventaPlanes=true,onLandin
           <div className="border-t border-border/50 bg-white/10 px-4 pb-4 pt-2 backdrop-blur-md dark:bg-black/10 min-[1600px]:hidden">
             <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} notificationCounts={notificationCounts} className="mb-2 mt-1 inline-flex md:hidden" />
             <nav aria-label="Secciones" className="flex flex-col">
-              {pestanasLanding(ventaPlanes).map((section) => {
+              {pestanasLanding(ventaPlanes,hayNovedades).map((section) => {
                 const action=section.key==="importadoras"
                   ?onImportadoras
                   :section.key==="planes"
@@ -180,7 +181,25 @@ export function PantallaPublica({activa,onImportadoras,ventaPlanes=true,onLandin
 // incluye cada plan y los cupos NO están aquí: salen de Admin â€º Planes.
 type LandingTabKey=Exclude<LandingSection,"stats"|"dare">|"tendencias"|"reto"|"importadoras";
 /** Con la venta de planes en pausa (Admin › Módulos) la pestaña Planes no aparece. */
-function pestanasLanding(ventaPlanes:boolean){return LANDING_TABS.filter(t=>t.key!=="planes"||ventaPlanes);}
+function pestanasLanding(ventaPlanes:boolean,hayNovedades:boolean|null=true){
+  // Sin novedades ni aliados publicados, la pestaña no aparece (revisión 9 dic).
+  return LANDING_TABS.filter(t=>(t.key!=="planes"||ventaPlanes)&&(t.key!=="news"||hayNovedades!==false));
+}
+
+let novedadesPublicadas:Promise<boolean>|null=null;
+/** Si hay algo publicado en «Novedades y aliados». Se consulta una vez por visita. */
+function useHayNovedades():boolean|null{
+  const [hay,setHay]=useState<boolean|null>(null);
+  useEffect(()=>{
+    novedadesPublicadas??=landingService.getDynamicContent()
+      .then(c=>c.news.length>0||c.allies.length>0||c.blocks.some(b=>b.tipo!=="allies_grid"&&b.tipo!=="video_rotativo"))
+      .catch(()=>true);
+    let vivo=true;
+    void novedadesPublicadas.then(v=>{if(vivo)setHay(v);});
+    return ()=>{vivo=false;};
+  },[]);
+  return hay;
+}
 const LANDING_TABS:{key:LandingTabKey;label:string}[]=[
   {key:"home",label:"Inicio"},
   {key:"about",label:"Quiénes somos"},
@@ -249,6 +268,7 @@ function PreguntasLanding({items}:{items:PreguntaLanding[]}) {
 
 export function LandingScreen({onImportadoras,onVerImportadoras,ventaPlanes=true,onLogin,onRegister,onPolicy,onTendencias,onReto,onInscribirse,onListaEspera,onLiquidaciones,destinosSuite,notificationCounts,cotizacionesGratisLanzamiento}:{onImportadoras:()=>void;onVerImportadoras:()=>void;ventaPlanes?:boolean;onLogin:()=>void;onRegister:()=>void;onPolicy:(page:LegalPage)=>void;onTendencias:()=>void;onReto:()=>void;onInscribirse:(clave:string)=>void;onListaEspera:()=>void;onLiquidaciones?:()=>void;destinosSuite?:Record<string,(()=>void)|null|undefined>;notificationCounts?:Record<string,number>;cotizacionesGratisLanzamiento:boolean}) {
   const { dark, toggleTheme } = useBrandTheme();
+  const hayNovedades=useHayNovedades();
   const [activeTab,setActiveTab]=useState<LandingTabKey>("home");
   const [menuAbierto,setMenuAbierto]=useState(false);
   // Sección a la que hay que bajar después de cambiar de pestaña (`planes`, `preguntas`).
@@ -335,7 +355,7 @@ export function LandingScreen({onImportadoras,onVerImportadoras,ventaPlanes=true
   );
   const menu=(
     <>
-      {pestanasLanding(ventaPlanes).map(section=>(
+      {pestanasLanding(ventaPlanes,hayNovedades).map(section=>(
         <button key={section.key} onClick={()=>irA(section.key)} className={claseMenu(activeTab===section.key)}>{section.label}</button>
       ))}
     </>
@@ -381,7 +401,7 @@ export function LandingScreen({onImportadoras,onVerImportadoras,ventaPlanes=true
           <div className="border-t border-border/50 px-4 pb-4 pt-2 backdrop-blur-md min-[1600px]:hidden">
               <SuiteWheelSwitcher actual="importaciones" destinos={{liquidaciones:onLiquidaciones,...destinosSuite}} notificationCounts={notificationCounts} className="mb-2 mt-1 inline-flex md:hidden" />
             <nav aria-label="Secciones" className="flex flex-col">
-              {pestanasLanding(ventaPlanes).map((section) => (
+              {pestanasLanding(ventaPlanes,hayNovedades).map((section) => (
                 <button
                   key={section.key}
                   type="button"
@@ -763,10 +783,8 @@ function LandingNewsAlliesSection({content,error,onLogin,onRegister}:{content:La
             )}
 
             <div>
-              <h2 className="text-xl font-bold mb-5">Novedades</h2>
-              {content.news.length===0?(
-                <p className="text-sm text-muted-foreground">Todavía no hay novedades publicadas.</p>
-              ):(
+              {content.news.length>0&&<h2 className="text-xl font-bold mb-5">Novedades</h2>}
+              {content.news.length===0?null:(
                 <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
                   {content.news.map(item=>(
                     <Card key={item.id} padding="md">
@@ -787,10 +805,8 @@ function LandingNewsAlliesSection({content,error,onLogin,onRegister}:{content:La
             </div>
 
             <div>
-              <h2 className="text-xl font-bold mb-5">Aliados</h2>
-              {content.allies.length===0?(
-                <p className="text-sm text-muted-foreground">Todavía no hay aliados publicados.</p>
-              ):(
+              {content.allies.length>0&&<h2 className="text-xl font-bold mb-5">Aliados</h2>}
+              {content.allies.length===0?null:(
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   {content.allies.map(ally=>{
                     const card=(

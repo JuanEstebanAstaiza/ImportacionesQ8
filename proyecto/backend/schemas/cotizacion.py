@@ -3,6 +3,8 @@ from typing import Optional, List, Dict, Any, Literal
 from datetime import date, datetime
 import unicodedata
 
+from schemas.importador import ConfianzaImportadora
+
 
 def _sin_tildes(texto: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn").lower().strip()
@@ -631,6 +633,8 @@ class EmpresaPropuestaResumen(BaseModel):
     total_resenas: int = 0
     pedidos_entregados: int = 0
     pedidos_en_curso: int = 0
+    # La misma cabecera del perfil encima de cada propuesta (punto 10).
+    confianza: Optional[ConfianzaImportadora] = None
 
 
 class PropuestaResponse(BaseModel):

@@ -8,7 +8,7 @@ import {
 } from "./calculo";
 import { sinCotizar } from "./LineasReferencias";
 import { NotaPrecio } from "./PrecioBodega";
-import { valoracionDe } from "./TarjetaPropuesta";
+import { calificacionEmpresa, valoracionDe } from "./TarjetaPropuesta";
 import type { DatosPropuesta } from "./calculo";
 import type { BackendPropuesta } from "@/services/business.service";
 import { entregaDePropuesta } from "./presentacion";
@@ -105,7 +105,7 @@ function datosDe(propuesta: BackendPropuesta): Record<Aspecto, string> {
       "Agencia": NO_REGISTRADO,
       "Verificación": propuesta.empresa ? (propuesta.empresa.verificado ? "Verificada" : "Sin verificar") : NO_REGISTRADO,
       "Calificación": propuesta.empresa
-        ? (propuesta.empresa.total_resenas > 0 ? `${propuesta.empresa.calificacion_promedio.toFixed(1)} (${propuesta.empresa.total_resenas} reseñas)` : "Sin reseñas todavía")
+        ? calificacionEmpresa(propuesta.empresa)
         : NO_REGISTRADO,
       "Operaciones entregadas": propuesta.empresa ? (propuesta.empresa.pedidos_entregados > 0 ? String(propuesta.empresa.pedidos_entregados) : "Sin operaciones todavía") : NO_REGISTRADO,
     };
@@ -146,7 +146,7 @@ function datosDe(propuesta: BackendPropuesta): Record<Aspecto, string> {
     "Agencia": f.agencia || NO_REGISTRADO,
     "Verificación": propuesta.empresa ? (propuesta.empresa.verificado ? "Verificada" : "Sin verificar") : NO_REGISTRADO,
     "Calificación": propuesta.empresa
-      ? (propuesta.empresa.total_resenas > 0 ? `${propuesta.empresa.calificacion_promedio.toFixed(1)} (${propuesta.empresa.total_resenas} reseñas)` : "Sin reseñas todavía")
+      ? calificacionEmpresa(propuesta.empresa)
       : NO_REGISTRADO,
     "Operaciones entregadas": propuesta.empresa ? (propuesta.empresa.pedidos_entregados > 0 ? String(propuesta.empresa.pedidos_entregados) : "Sin operaciones todavía") : NO_REGISTRADO,
   };

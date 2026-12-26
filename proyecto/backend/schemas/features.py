@@ -42,7 +42,7 @@ class ActualizarMiembroRequest(BaseModel):
 
 class EvidenciaImportadorCreate(BaseModel):
     tipo: Literal[
-        "certificado", "foto_fabrica", "catalogo", "moq_doc",
+        "certificado", "foto_fabrica", "foto_bodega", "catalogo", "moq_doc",
         "video_presentacion", "foto_producto", "otro",
     ]
     titulo: str = Field(..., min_length=1, max_length=255)
@@ -52,6 +52,8 @@ class EvidenciaImportadorCreate(BaseModel):
         description="Descripcion breve que acompana al video o a la foto en la ficha publica",
     )
     url: str = Field(..., min_length=5, max_length=500)
+    # Duración del video medida por el navegador. Obligatoria para el video.
+    duracion_segundos: Optional[float] = Field(None, ge=0)
 
     @field_validator("url")
     @classmethod
@@ -69,6 +71,7 @@ class EvidenciaImportadorResponse(BaseModel):
     titulo: str
     descripcion: Optional[str]
     url: str
+    duracion_segundos: Optional[float] = None
     estado: str
     nota_revision: Optional[str] = None
     fecha_creacion: Optional[datetime] = None

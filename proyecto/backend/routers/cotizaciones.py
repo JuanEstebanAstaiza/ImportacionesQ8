@@ -348,8 +348,12 @@ def _validar_adjunto_proveedor(db: Session, archivo_id: Optional[str], usuario_i
         raise HTTPException(status_code=422, detail="La cotización del proveedor no existe o no pertenece al comprador.")
 
 
-def _resumen_comprador(db: Optional[Session], solicitante_id: Optional[str]):
-    """Tipo de negocio, ciudad y si ya importó: lo único que la importadora sabe del comprador."""
+def _resumen_comprador(db: Optional[Session], solicitante_id: Optional[str], ciudad_entrega: Optional[str] = None):
+    """Tipo de negocio, ciudad y si ya importó: lo único que la importadora sabe del comprador.
+
+    Si el perfil no tiene ciudad, se usa la de entrega de la solicitud (revisión 9 dic:
+    la lista decía «Ciudad sin indicar» aunque la solicitud sí la traía).
+    """
     from schemas.cotizacion import ResumenCompradorResponse
 
     if db is None or not solicitante_id:
@@ -366,7 +370,7 @@ def _resumen_comprador(db: Optional[Session], solicitante_id: Optional[str]):
     # Son textos libres del perfil: se les tapa cualquier dato de contacto.
     return ResumenCompradorResponse(
         tipo_negocio=filtrar_texto(solicitante.tipo_negocio) if solicitante.tipo_negocio else None,
-        ciudad=filtrar_texto(solicitante.ciudad) if solicitante.ciudad else None,
+        ciudad=filtrar_texto(solicitante.ciudad or ciudad_entrega) if (solicitante.ciudad or ciudad_entrega) else None,
         ha_importado=ha_importado,
     )
 
@@ -380,7 +384,7 @@ def _vista_para_empresa(cotizacion: Cotizacion, importador_id: Optional[str]) ->
     otra negociando.
     """
     vista = _sin_datos_del_comprador(CotizacionResponse.model_validate(cotizacion))
-    vista.resumen_comprador = _resumen_comprador(object_session(cotizacion), cotizacion.solicitante_id)
+    vista.resumen_comprador = _resumen_comprador(object_session(cotizacion), cotizacion.solicitante_id, cotizacion.ciudad_entrega)
     if not (
         cotizacion.orden and cotizacion.orden.importador_id == importador_id
     ):
@@ -2317,6 +2321,10 @@ def _resumen_empresas(db: Session, importador_ids: List[str]) -> dict:
     en_curso = dict(db.query(Orden.importador_id, func.count(Orden.id)).filter(
         Orden.importador_id.in_(ids), Orden.estado.notin_(ESTADOS_FINALES)
     ).group_by(Orden.importador_id).all())
+    from services.perfil_confianza import confianza_por_importador
+
+    empresas = db.query(Importador).filter(Importador.id.in_(ids)).all()
+    confianza = confianza_por_importador(db, empresas)
     return {
         str(e.id): {
             "importador_id": str(e.id),
@@ -2327,8 +2335,9 @@ def _resumen_empresas(db: Session, importador_ids: List[str]) -> dict:
             "total_resenas": int(resenas.get(str(e.id), 0)),
             "pedidos_entregados": int(entregados.get(str(e.id), 0)),
             "pedidos_en_curso": int(en_curso.get(str(e.id), 0)),
+            "confianza": confianza.get(str(e.id)),
         }
-        for e in db.query(Importador).filter(Importador.id.in_(ids)).all()
+        for e in empresas
     }
 
 

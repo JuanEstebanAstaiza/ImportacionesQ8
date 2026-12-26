@@ -1,7 +1,6 @@
 import type { BackendOrder } from "@/services/business.service";
 import type { Quote } from "@/types/quote";
 import { textoCantidadPedida } from "@/utils/formatos";
-import { orderStateLabel } from "@apps/importaciones/features/ordenes/constants";
 import { leerPropuesta, pesos, resumenEmpaque } from "@apps/importaciones/features/propuestas/calculo";
 import type { Order } from "@apps/importaciones/features/ordenes/types";
 
@@ -23,8 +22,9 @@ export function mapBackendOrderToUiOrder(order: BackendOrder, quote?: Quote): Or
     .map((item) => ({
       estado: item.estado_nuevo,
       fecha: item.fecha_cambio,
-      // De dónde venía, para poder leer el salto en el seguimiento.
-      nota: item.estado_anterior ? `Desde ${orderStateLabel(item.estado_anterior)}` : null,
+      // «En producción · Desde Anticipo pendiente» confundía (revisión 9 dic): el
+      // seguimiento ya se lee en orden, cada etapa con su fecha.
+      nota: null,
       por: item.por ?? null,
     }));
   const documents = (order.documentos_adjuntos ?? []).map((doc) => ({

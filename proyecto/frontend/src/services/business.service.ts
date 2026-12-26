@@ -49,6 +49,26 @@ export interface BackendImporter {
   /** Pedido mínimo que acepta la empresa y su unidad (criterio de asignación). */
   pedido_minimo?: number | null;
   pedido_minimo_unidad?: UnidadCantidad | null;
+  /** Lo que el comprador ve para confiar: directorio, perfil y cabecera de cada propuesta. */
+  confianza?: ConfianzaImportadora | null;
+}
+
+/** Ver `backend/services/perfil_confianza.py`. */
+export interface ConfianzaImportadora {
+  verificada: boolean;
+  verificada_en?: string | null;
+  verificaciones: Array<{ tipo: string; nombre: string; fecha?: string | null }>;
+  solicitudes_recibidas: number;
+  /** null con menos de 3 solicitudes recibidas en 90 días. */
+  tasa_respuesta_pct: number | null;
+  operaciones_entregadas: number;
+  n_calificaciones: number;
+  /** null con menos de 3 calificaciones: «Sin valoraciones aún». */
+  calificacion_promedio: number | null;
+  video?: { url: string; titulo: string; duracion_segundos?: number | null } | null;
+  fotos_bodega: Array<{ url: string; titulo: string }>;
+  tarifa_m3_ref?: number | null;
+  miembro_desde?: string | null;
 }
 
 /** "unidades" o "m3" (metros cúbicos). */
@@ -156,7 +176,7 @@ export interface PendienteVencimiento {
 /** Una versión de una propuesta (`GET /propuestas/{id}/versiones`). */
 export type EstadoPublicoSolicitud =
   | "en_revision" | "devuelta" | "publicada" | "con_propuestas" | "elegida_por_confirmar"
-  | "conectada" | "cerrada_sin_eleccion" | "vencida_sin_propuestas"
+  | "conectada" | "operacion_cerrada" | "cerrada_sin_eleccion" | "vencida_sin_propuestas"
   | "rechazada" | "rechazada_por_importadora" | "cancelada";
 
 export type MotivoCierre = "precio" | "tiempo" | "condiciones" | "ya_no_lo_necesito" | "otro";
@@ -396,6 +416,7 @@ export interface BackendEmpresaPropuesta {
   total_resenas: number;
   pedidos_entregados: number;
   pedidos_en_curso: number;
+  confianza?: ConfianzaImportadora | null;
 }
 
 export type MotivoEleccion = "precio" | "tiempo" | "condiciones" | "otro";
@@ -654,6 +675,7 @@ export interface CrearResenaPayload {
 export type TipoEvidenciaImportador =
   | "certificado"
   | "foto_fabrica"
+  | "foto_bodega"
   | "catalogo"
   | "moq_doc"
   | "video_presentacion"
@@ -667,6 +689,7 @@ export interface BackendEvidenciaImportador {
   titulo: string;
   descripcion?: string | null;
   url: string;
+  duracion_segundos?: number | null;
   /** "pendiente" | "aprobada" | "rechazada": solo las aprobadas salen en la ficha publica. */
   estado: string;
   nota_revision?: string | null;
@@ -679,6 +702,8 @@ export interface CrearEvidenciaPayload {
   titulo: string;
   descripcion?: string;
   url: string;
+  /** Duración del video medida en el navegador (obligatoria para el video). */
+  duracion_segundos?: number;
 }
 
 /* ------------------------------------------------------------------

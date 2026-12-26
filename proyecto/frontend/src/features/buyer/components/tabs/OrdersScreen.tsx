@@ -50,7 +50,7 @@ export function OrdersScreen({onViewOrder,sb,orders,importers,esCliente=true,onJ
                   <div>
                     <div className="flex items-center gap-2 flex-wrap"><span className="font-mono font-semibold">{ord.code}</span><EstadoOperacion order={ord}/></div>
                     <p className="text-sm font-medium mt-0.5">{ord.product}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">{imp?.name || "Empresa importadora"} · {ord.quantity}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{esCliente ? (imp?.name || "Empresa importadora") : (ord.cliente?.nombre || "Comprador")} · {ord.quantity}</p>
                     <div className="flex gap-4 mt-2 flex-wrap">{[["Valor",ord.totalValue],["Creada",ord.created],["Estimada",ord.estimated]].map(([k,v])=><div key={k}><span className="text-xs text-muted-foreground">{k}: </span><span className="text-xs font-semibold">{v}</span></div>)}</div>
                   </div>
                 </div>

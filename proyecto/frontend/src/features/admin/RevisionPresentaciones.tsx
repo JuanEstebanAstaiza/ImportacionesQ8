@@ -36,6 +36,7 @@ const TIPO: Record<string, string> = {
   video_presentacion: "Video de presentación",
   foto_producto: "Foto de producto",
   foto_fabrica: "Foto de la fábrica",
+  foto_bodega: "Foto de la bodega",
   certificado: "Certificado",
   catalogo: "Catálogo",
   moq_doc: "Pedido mínimo",
@@ -43,7 +44,7 @@ const TIPO: Record<string, string> = {
 };
 
 const esVideo = (p: PiezaPresentacion) => p.tipo === "video_presentacion";
-const esFoto = (p: PiezaPresentacion) => p.tipo === "foto_producto" || p.tipo === "foto_fabrica";
+const esFoto = (p: PiezaPresentacion) => ["foto_producto", "foto_fabrica", "foto_bodega"].includes(p.tipo);
 
 function Vista({ pieza }: { pieza: PiezaPresentacion }) {
   if (esVideo(pieza)) {
@@ -112,7 +113,7 @@ function Tarjeta({ pieza, onRevisada }: { pieza: PiezaPresentacion; onRevisada: 
             {pieza.titulo}
           </p>
           <p className="text-xs text-muted-foreground">
-            {TIPO[pieza.tipo] ?? pieza.tipo} · subido el {fechaCorta(pieza.fecha_creacion)}
+            {TIPO[pieza.tipo] ?? pieza.tipo}{esVideo(pieza) && pieza.duracion_segundos ? ` · ${Math.round(pieza.duracion_segundos)} s (máximo 90)` : ""} · subido el {fechaCorta(pieza.fecha_creacion)}
             {pieza.fecha_revision ? ` · revisado el ${fechaCorta(pieza.fecha_revision)}` : ""}
           </p>
           {pieza.descripcion && <p className="mt-1 line-clamp-3 text-xs text-foreground/80">{pieza.descripcion}</p>}

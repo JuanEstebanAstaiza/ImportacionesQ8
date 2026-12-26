@@ -55,6 +55,8 @@ import { useOrderActions } from "@/hooks/useOrderActions";
 import { useDocumentActions } from "@/hooks/useDocumentActions";
 import { mapBackendChatMessage } from "@shared/chat/mappers";
 import { mapBackendImporterToUi } from "@apps/importaciones/features/importador/mappers";
+import { pedirAbrirSolicitud } from "@apps/importaciones/features/importador/abrirSolicitud";
+import { MaquilasCerrado } from "@shared/auth/components/MaquilasCerrado";
 import { mapBackendQuoteToUi, parseTargetPriceCurrency } from "@apps/importaciones/features/quotes/mappers";
 import { mapBackendAdvisorToUi } from "@/features/advisors/mappers";
 import { ACCIONES_EMPRESA, nombreRol, pantallaPermitida, PermisosContext } from "@shared/permisos/permisos";
@@ -1457,6 +1459,22 @@ export default function App() {
       goTo(notification.destino);
       return;
     }
+    // Cada aviso abre lo que menciona: la operación, la solicitud o la pantalla
+    // de su enlace; los de mensajes siguen abriendo el chat.
+    if (notification.ordenId) {
+      setSelectedOrderDetail(null);
+      setSelectedOrderId(notification.ordenId);
+      goTo("order-detail");
+      return;
+    }
+    if (notification.type !== "message" && !notification.approval && notification.cotizacionId) {
+      if (userRole === "importadora") { pedirAbrirSolicitud(notification.cotizacionId); goTo("imp-quotes"); return; }
+      if (userRole === "solicitante") { setSelectedQuoteId(notification.cotizacionId); goTo("quote-detail"); return; }
+    }
+    if (!notification.conversationId && notification.enlace) {
+      const destino = destinoDe(notification.enlace);
+      if (destino) { abrirDestino(destino); return; }
+    }
     if (!notification.cotizacionId && !notification.conversationId) return;
     const conversations = await domainService.listChatConversations().catch(() => []);
     const conversation = notification.conversationId
@@ -1806,6 +1824,9 @@ export default function App() {
     onElegido={sesion=>abrirPerfil(iniciarSesionCon,sesion,volver===rutaDe("maq-landing")?rutaDe(MAQUILAS.inicio(sesion.rol as UserRole)):volver)}/>;
 
   const renderPrivateScreen = () => {
+    if (userRole === "maquiladora" && !platformConfigLoading && !platformConfig.modulo_maquilas_habilitado) {
+      return <MaquilasCerrado onSoporte={() => abrirSoporte(undefined, "maquilas")} onCerrarSesion={() => { void handleLogout(); }} />;
+    }
     if (permisosEmpresa && !pantallaPermitida(screen, permisosEmpresa)) {
       if (!currentUserProfile) return loadingFallback;
       return <PantallaPortal sb={sb} active={screen} titulo="Sin acceso"><SinPermiso onInicio={()=>goTo("imp-dashboard")}/></PantallaPortal>;

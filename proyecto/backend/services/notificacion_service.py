@@ -194,6 +194,12 @@ def notificar(
     """
     if not usuario_id:
         return None
+    # El aviso en la campana abre lo mismo que el botón del correo (revisión 9 dic:
+    # al hacer clic solo se marcaba como leído).
+    # El enlace abre lo que menciona el aviso. Nunca uno con token: esos solo van por correo
+    # (p. ej. «No fui yo» de la cuenta registrada) y no se guardan en la base.
+    if enlace_relativo and "token=" not in enlace_relativo and not (data or {}).get("enlace"):
+        data = {**(data or {}), "enlace": enlace_relativo}
 
     notificacion = crear_notificacion_best_effort(
         db,

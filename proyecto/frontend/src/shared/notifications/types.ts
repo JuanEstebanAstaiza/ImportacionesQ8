@@ -15,4 +15,8 @@ export interface AppNotification {
   destino?: "tendencias-enviar" | "catalogos" | "reto" | "diseno" | "pagos" | "admin-pagos" | Extract<Screen, `liq-${string}` | `maq-${string}`>;
   /** Identificador que la pantalla de destino lleva en la URL (lote u operación de Liquidaciones). */
   destinoId?: string;
+  /** Operación que menciona el aviso: se abre su detalle. */
+  ordenId?: string;
+  /** Ruta de la app que manda el backend (la misma del botón del correo). */
+  enlace?: string;
 }

@@ -126,7 +126,7 @@ export const pagosOrdenService = {
   confirmarRecibido: (ordenId: string, fotos: string[] = []) =>
     apiRequest<{ success: boolean }>(`/ordenes/${ordenId}/recibido`, { method: "POST", body: { fotos } }),
   /** El comprador reporta qué llegó distinto, incompleto o dañado. */
-  reportarNovedad: (ordenId: string, datos: { motivo: string; fotos?: string[]; no_coincide?: boolean }) =>
+  reportarNovedad: (ordenId: string, datos: { motivo: string; fotos?: string[]; video?: string | null; no_coincide?: boolean }) =>
     apiRequest<{ success: boolean; disputa_id: string }>(`/ordenes/${ordenId}/novedad`, { method: "POST", body: datos }),
   /** «Fotos antes del despacho»: ids de archivos ya subidos por quien las envía. */
   subirFotosLote: (ordenId: string, datos: { fotos: string[]; tomada_el: string | null }) =>

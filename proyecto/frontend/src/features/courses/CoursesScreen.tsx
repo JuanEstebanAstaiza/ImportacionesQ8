@@ -1189,11 +1189,11 @@ export function CoursesScreen({ role, companyName, onGoDashboard, onComprarAcces
         <div className="space-y-2">
           <Breadcrumb items={[{ label: "Inicio", onClick: onGoDashboard }, { label: "Cursos" }]} />
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Cursos y capacitacion</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Cursos y capacitación</h1>
             <p className="text-sm text-muted-foreground">
               {role === "solicitante"
-                ? "Explora cursos, inscríbete y continúa clases con progreso sincronizado al backend."
-                : "Publica cursos con módulos, videos y materiales descargables sobre la API real."}
+                ? "Explora cursos, inscríbete y retoma cada clase donde la dejaste."
+                : "Publica cursos con módulos, videos y materiales descargables."}
             </p>
           </div>
         </div>
@@ -1336,7 +1336,7 @@ export function CoursesScreen({ role, companyName, onGoDashboard, onComprarAcces
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <h2 className="text-xl font-semibold">Recomendados para comercio exterior</h2>
-                    <p className="text-sm text-muted-foreground">Curaduria de temas con mayor valor practico para importadores en operacion.</p>
+                    <p className="text-sm text-muted-foreground">Temas seleccionados con mayor valor práctico para quienes importan.</p>
                   </div>
                 </div>
                 {renderCourseGrid(recommendedCourses.length > 0 ? recommendedCourses : filteredCourses)}

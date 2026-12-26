@@ -200,7 +200,7 @@ export function FichaLote({
 
         <Card padding="sm" className="flex items-center gap-3">
           {lote.vendedor.logo_url ? (
-            <ImagenArchivo src={lote.vendedor.logo_url} alt={`Logo de ${lote.vendedor.razon_social || "la empresa vendedora"}`} className="h-9 w-9 flex-shrink-0 rounded-lg border border-border bg-white" />
+            <ImagenArchivo src={lote.vendedor.logo_url} alt={`Logo de ${lote.vendedor.razon_social || "la empresa vendedora"}`} className="h-9 w-9 flex-shrink-0 rounded-lg border border-border bg-slate-200" />
           ) : (
             <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-semibold text-primary dark:bg-accent/15 dark:text-accent">
               {(lote.vendedor.razon_social || "?").split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase()}

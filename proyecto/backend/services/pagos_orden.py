@@ -42,6 +42,10 @@ TIPOS_ARCHIVO = ("imagen", "documento")
 MENSAJE_FALTA_PAGO = (
     "Antes de avanzar, confirma los pagos acordados para esta etapa en la sección «Pago» de la operación."
 )
+# Revisión 9 dic: «En producción» espera el anticipo, y el texto lo dice así.
+MENSAJE_FALTA_ANTICIPO = (
+    "Antes de pasar a En producción, confirma el anticipo del comprador en la sección «Pago» de la operación."
+)
 ESTADOS_OPERATIVOS = tuple(estado.value for estado in EstadoOrden if estado != EstadoOrden.cancelada)
 SIGUIENTE_ESTADO = {
     "cotizacion_aceptada": "en_produccion",

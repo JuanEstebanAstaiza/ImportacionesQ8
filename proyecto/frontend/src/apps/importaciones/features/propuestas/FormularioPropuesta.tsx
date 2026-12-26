@@ -125,7 +125,7 @@ export function FormularioPropuesta({
   const [etapas, setEtapas] = useState<EtapaEscrita[] | null>(() =>
     previa && !sonPagosDelAnticipo(previa.hitos_pago, previa.anticipo_pct)
       ? (previa.hitos_pago ?? []).map((h) => ({ ...h, porcentaje: numeroEnCampo(h.porcentaje) })) : null);
-  const [permisos, setPermisos] = useState<"si" | "no" | null>(previa ? (previa.requiere_permisos ? "si" : "no") : null);
+  const [permisos, setPermisos] = useState<"si" | "no" | null>(previa && previa.requiere_permisos != null ? (previa.requiere_permisos ? "si" : "no") : null);
   const [permisoCual, setPermisoCual] = useState(previa?.permiso_cual ?? "");
   const [permisoGestiona, setPermisoGestiona] = useState<"importadora" | "cliente">(previa?.permiso_gestiona ?? "importadora");
   const [descargue, setDescargue] = useState(previa?.descargue ?? "");
@@ -236,7 +236,7 @@ export function FormularioPropuesta({
     via,
     dias_min: diasValidos,
     dias_max: diasValidos,
-    requiere_permisos: permisos === "si",
+    requiere_permisos: permisos === null ? null : permisos === "si",
     permiso_cual: permisos === "si" ? permisoCual.trim() || null : null,
     permiso_gestiona: permisoGestiona,
     nota: conNota ? nota.trim() || null : null,
@@ -253,7 +253,6 @@ export function FormularioPropuesta({
     !(nCantidad > 0) && "Indica la cantidad.",
     ciudadDestino.length < 2 && "Escribe la ciudad de entrega del comprador.",
     !entrega && bodega.ciudad.trim().length < 2 && "Escribe en qué ciudad queda el producto.",
-    permisos === null && "Indica si el producto necesita registros o permisos.",
     permisos === "si" && permisoCual.trim().length < 2 && "Escribe cuál permiso necesita.",
     malEtapas,
     malEscalones,
@@ -265,6 +264,7 @@ export function FormularioPropuesta({
     ...(diasValidos ? [] : ["Indica en cuántos días llega a la bodega."]),
     ...(nAnticipo === null ? [`Indica el anticipo, entre 0 y ${ANTICIPO_MAXIMO_PCT} %.`] : []),
     ...(faltaReferencias ? [faltaReferencias] : []),
+    ...(permisos === null ? ["Indica si el producto necesita registros o permisos."] : []),
     ...faltaBase,
   ];
 

@@ -356,7 +356,8 @@ class FormularioPropuesta(BaseModel):
     dias_min: Optional[int] = Field(None, ge=1, le=730)
     dias_max: Optional[int] = Field(None, ge=1, le=730)
     # 5 · Permisos
-    requiere_permisos: bool
+    # Sin responder en un borrador; al enviar se exige (revisión 9 dic: guardar a medias).
+    requiere_permisos: Optional[bool] = None
     permiso_cual: Optional[str] = Field(None, max_length=200)
     permiso_gestiona: Literal["importadora", "cliente"] = "importadora"
     # Nota y desglose
@@ -562,6 +563,8 @@ def falta_para_enviar(f: FormularioPropuesta | dict) -> Optional[str]:
         return MENSAJE_DIAS
     if d.get("anticipo_pct") is None:
         return MENSAJE_ANTICIPO
+    if d.get("requiere_permisos") is None:
+        return "Indica si el producto necesita registros o permisos."
     for r in d.get("referencias") or []:
         if r.get("no_la_trabajo"):
             if len(r.get("motivo") or "") < 5:

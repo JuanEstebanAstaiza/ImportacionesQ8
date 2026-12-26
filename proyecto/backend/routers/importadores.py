@@ -148,16 +148,25 @@ def _con_certificaciones(db: Session, importadores: List[Importador], current_us
     ]
 
 
+# Lo que el comprador ve del perfil que escribe la empresa: su presentación,
+# nunca los datos de contacto (esos llegan con la Conexión).
+CLAVES_PERFIL_PUBLICAS = (
+    "ciudad", "descripcion", "description", "about", "banner_url", "banner",
+    "certs", "certificaciones", "industries", "industrias", "sectores",
+    "year", "anio_fundacion", "fundacion", "tarifa_m3_ref",
+)
+
+
 def _recorte(respuesta: ImportadorResponse) -> ImportadorResponse:
+    perfil = respuesta.perfil_publico if isinstance(respuesta.perfil_publico, dict) else {}
+    publico = {clave: perfil[clave] for clave in CLAVES_PERFIL_PUBLICAS if perfil.get(clave) not in (None, "", [])}
     return respuesta.model_copy(update={
         "nit": None,
         "calificacion_promedio": None,
         "tiempo_respuesta_promedio": None,
         "puntaje_publicidad": None,
         "asesores": [],
-        "perfil_publico": {"ciudad": respuesta.perfil_publico["ciudad"]}
-        if respuesta.perfil_publico and isinstance(respuesta.perfil_publico.get("ciudad"), str)
-        else None,
+        "perfil_publico": publico or None,
     })
 
 
@@ -977,11 +986,22 @@ async def crear_evidencia(
     current_user: dict = Depends(require_rol("importador")),
 ):
     from uuid import uuid4
-    from models.evidencia import EvidenciaImportador, EstadoEvidenciaImportador
+    from models.evidencia import MAXIMO_SEGUNDOS_VIDEO, EvidenciaImportador, EstadoEvidenciaImportador
 
     importador_id = current_user.get("importador_id")
     if not importador_id:
         raise HTTPException(status_code=400, detail="Cuenta sin empresa asociada")
+    if datos.tipo == "video_presentacion":
+        if datos.duracion_segundos is None:
+            raise HTTPException(
+                status_code=422,
+                detail="No pudimos leer cuánto dura el video. Prueba con un archivo MP4.",
+            )
+        if datos.duracion_segundos > MAXIMO_SEGUNDOS_VIDEO + 0.5:
+            raise HTTPException(
+                status_code=422,
+                detail=f"El video dura {round(datos.duracion_segundos)} s. El máximo es {MAXIMO_SEGUNDOS_VIDEO} s.",
+            )
 
     ev = EvidenciaImportador(
         id=str(uuid4()),
@@ -990,6 +1010,7 @@ async def crear_evidencia(
         titulo=datos.titulo,
         descripcion=datos.descripcion,
         url=datos.url,
+        duracion_segundos=datos.duracion_segundos if datos.tipo == "video_presentacion" else None,
         estado=EstadoEvidenciaImportador.pendiente.value,
     )
     db.add(ev)

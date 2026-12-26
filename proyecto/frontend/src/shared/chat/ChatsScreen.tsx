@@ -1434,7 +1434,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                             )}
                           </div>
                         </div>
-                        {isClient&&<Avatar initials={msg.authorName?initialsFromName(msg.authorName):"AG"} size="sm" src={userPhotoUrl ? resolveApiUrl(userPhotoUrl) : undefined}/>}
+                        {isClient&&<Avatar initials={msg.authorName?initialsFromName(msg.authorName):"Tú"} size="sm" src={userPhotoUrl ? resolveApiUrl(userPhotoUrl) : undefined}/>}
                       </div>
                       {!msg.system && (msg.advertenciaCuenta || (conv.type==="orden" && posibleCambioDeCuenta(msg.text))) && (
                         <div role="alert" className="my-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
@@ -1796,7 +1796,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                     el comprador no tiene subcuentas y el asesor no reasigna. */}
                 {puede("empresa")&&conv.type!=="interno"&&conv.type!=="soporte"&&conv.type!=="equipo"&&conv.type!=="reserva"&&(<>
                 <div>
-                  <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-2">Transferir chat</p>
+                  <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-2">Pasar a otra persona del equipo</p>
                   <div className="space-y-2">
                     <Select value={transferTo} onChange={(event)=>setTransferTo(event.target.value)}>
                       <option value="">Elige a quién pasarlo</option>
@@ -1811,7 +1811,7 @@ export function ChatsScreen({modoEquipo=false,miembrosEquipo=[],onAbrirHiloEquip
                       loading={isTransferring}
                       disabled={!transferTo.trim()}
                     >
-                      Transferir conversación
+                      Pasar la conversación
                     </Button>
                     {advisorOptions.length===0&&<p className="text-[10px] text-muted-foreground">No hay más personas activas en tu equipo.</p>}
                     {transferMessage&&<p className="text-[10px] text-emerald-600">{transferMessage}</p>}

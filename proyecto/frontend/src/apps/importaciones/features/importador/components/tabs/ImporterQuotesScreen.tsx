@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Eye, CheckCircle2, Search, X, Send, Users } from "lucide-react";
 import { clsx } from "clsx";
 
@@ -34,6 +34,7 @@ import type { ChatConv } from "@/types/chat";
 import { VerComo } from "@shared/videos/TarjetaVideo";
 import { cupoDe } from "@apps/importaciones/features/propuestas/cupo";
 import { textoResumenComprador } from "@apps/importaciones/features/importador/resumenComprador";
+import { tomarSolicitudPorAbrir } from "@apps/importaciones/features/importador/abrirSolicitud";
 import { useConfirmarPropuesta } from "@apps/importaciones/features/propuestas/useConfirmarPropuesta";
 import { usePuede } from "@shared/permisos/permisos";
 import { formatFechaColombia } from "@/utils/format";
@@ -58,6 +59,13 @@ export function ImporterQuotesScreen({sb,onRespond,quotes,advisors,chats,onOpenC
   const [rechazando,setRechazando]=useState<Quote|null>(null);
   const [search,setSearch]=useState("");
   const [detalle,setDetalle]=useState<Quote|null>(null);
+  // Desde el panel se abre la solicitud que se tocó, no la lista general.
+  useEffect(()=>{
+    if(quotes.length===0)return;
+    const id=tomarSolicitudPorAbrir();
+    const elegida=id?quotes.find(q=>q.id===id):undefined;
+    if(elegida)setDetalle(elegida);
+  },[quotes]);
   const [asignando,setAsignando]=useState<Quote|null>(null);
   const [mensaje,setMensaje]=useState("");
   const {ventana:ventanaConfirmacion,confirmando,confirmar:confirmarPropuesta}=useConfirmarPropuesta(onConfirmProposal);

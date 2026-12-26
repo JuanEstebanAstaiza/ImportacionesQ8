@@ -297,6 +297,11 @@ class Cotizacion(Base):
 
             return "elegida_por_confirmar" if eleccion_en_curso(self) else "con_propuestas"
         if estado in (EstadoCotizacion.cotizacion_aceptada.value, EstadoCotizacion.orden_activa.value):
+            # Cerrada la operación, la solicitud lo dice también (revisión 9 dic:
+            # seguía diciendo «Operación activa» después de cerrar con factura).
+            orden_estado = getattr(getattr(self.orden, "estado", None), "value", getattr(self.orden, "estado", None))
+            if orden_estado == "cerrada":
+                return "operacion_cerrada"
             return "conectada"
         if estado == EstadoCotizacion.vencida.value:
             return "vencida_sin_propuestas"

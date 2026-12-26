@@ -155,7 +155,7 @@ export function QuoteDetailScreen({quoteId,quotes,onBack,onOpenChat,sb,onRefresh
       name: ordenDoc?.name || `Operacion-${quote.code}.pdf`,
       status: ordenDoc?.url ? "Disponible" : "Pendiente",
       url: ordenDoc?.url || null,
-      source: relatedOrder ? "Operación activa" : "Aún no creada",
+      source: relatedOrder ? (relatedOrder.status === "cerrada" ? "Operación cerrada" : "Operación en curso") : "Aún no creada",
     },
   ];
 

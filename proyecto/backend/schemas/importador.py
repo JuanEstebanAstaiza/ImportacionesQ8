@@ -36,6 +36,41 @@ class AsesorPublicoResponse(BaseModel):
     rol: str
 
 
+class VerificacionZarpi(BaseModel):
+    tipo: str
+    nombre: str
+    fecha: Optional[datetime] = None
+
+
+class VideoEmpresa(BaseModel):
+    url: str
+    titulo: str
+    duracion_segundos: Optional[float] = None
+
+
+class FotoBodega(BaseModel):
+    url: str
+    titulo: str
+
+
+class ConfianzaImportadora(BaseModel):
+    """Lo que el comprador ve para confiar (ver `services/perfil_confianza.py`)."""
+    verificada: bool = False
+    verificada_en: Optional[datetime] = None
+    verificaciones: List[VerificacionZarpi] = Field(default_factory=list)
+    solicitudes_recibidas: int = 0
+    # None mientras haya menos de 3 solicitudes recibidas en 90 días.
+    tasa_respuesta_pct: Optional[int] = None
+    operaciones_entregadas: int = 0
+    n_calificaciones: int = 0
+    # None mientras haya menos de 3 calificaciones: «Sin valoraciones aún».
+    calificacion_promedio: Optional[float] = None
+    video: Optional[VideoEmpresa] = None
+    fotos_bodega: List[FotoBodega] = Field(default_factory=list)
+    tarifa_m3_ref: Optional[float] = None
+    miembro_desde: Optional[datetime] = None
+
+
 class ImportadorCatalogoPublico(BaseModel):
     id: str
     nombre_empresa: str
@@ -81,6 +116,7 @@ class ImportadorResponse(BaseModel):
     pedido_minimo: Optional[float] = None
     pedido_minimo_unidad: Optional[str] = None
     fecha_registro: datetime
+    confianza: Optional[ConfianzaImportadora] = None
 
     model_config = {"from_attributes": True}
 
@@ -166,6 +202,19 @@ class ImportadorUpdate(BaseModel):
             valor = limpio.get(clave)
             if isinstance(valor, str) and valor.strip():
                 limpio[clave] = canonicalize_resource_url(valor, campo=clave)
+        # Tarifa de referencia por m³ (opcional): número en pesos o vacío.
+        if "tarifa_m3_ref" in limpio:
+            tarifa = limpio["tarifa_m3_ref"]
+            if tarifa in (None, ""):
+                limpio.pop("tarifa_m3_ref")
+            else:
+                try:
+                    tarifa = float(str(tarifa).replace(".", "").replace(",", ".")) if isinstance(tarifa, str) else float(tarifa)
+                except ValueError:
+                    raise ValueError("La tarifa por m³ debe ser un número")
+                if tarifa <= 0:
+                    raise ValueError("La tarifa por m³ debe ser mayor que cero")
+                limpio["tarifa_m3_ref"] = tarifa
         return limpio
 
 class AdminCrearImportadorRequest(BaseModel):

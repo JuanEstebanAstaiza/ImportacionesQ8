@@ -108,7 +108,7 @@ MODULOS = {
     ),
     "venta_planes": (
         "modulos.venta_planes",
-        "Venta de planes",
+        "Vender planes",
         "Encendida, el inicio muestra los planes y se aceptan inscripciones. Apagada (planes en pausa), el "
         "sitio público deja de mostrar planes y precios y no recibe inscripciones; los planes vigentes siguen.",
     ),

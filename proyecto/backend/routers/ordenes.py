@@ -77,7 +77,8 @@ def _a_respuesta(db: Session, orden: Orden, current_user: dict, *, detalle: bool
         conversacion_id=orden.conversacion_id,
         recepcion=recepcion_operacion.a_dict(db, orden, rol, current_user.get("user_id")) if detalle else None,
         fotos=fotos_operacion.a_dict(db, orden, current_user) if detalle else None,
-        cliente=_cliente(db, orden, rol) if detalle else None,
+        # También en la lista: la importadora ve a quién le vende, no su propio nombre.
+        cliente=_cliente(db, orden, rol),
         factura=factura_orden.a_dict(db, orden, current_user) if detalle else None,
         cerrada_en=orden.cerrada_en,
         cerrada_por=quienes.get(str(orden.cerrada_por)),
@@ -312,7 +313,11 @@ async def actualizar_estado_orden(
     pagos_obligatorios = pagos_orden.pagos_obligatorios(db)
     if orden.flujo_operativo_v2:
         if pagos_obligatorios and not pagos_orden.pagos_de_etapa_confirmados(db, orden, estado_actual):
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=pagos_orden.MENSAJE_FALTA_PAGO)
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=pagos_orden.MENSAJE_FALTA_ANTICIPO
+                if nuevo_estado_valor == EstadoOrden.en_produccion.value else pagos_orden.MENSAJE_FALTA_PAGO,
+            )
         if not pagos_orden.soporte_de_etapa_presente(db, orden_id_str, nuevo_estado_valor):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -323,7 +328,7 @@ async def actualizar_estado_orden(
         and nuevo_estado_valor == EstadoOrden.en_produccion.value
         and not pagos_orden.pago_confirmado(db, orden_id_str)
     ):
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=pagos_orden.MENSAJE_FALTA_PAGO)
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=pagos_orden.MENSAJE_FALTA_ANTICIPO)
 
     falta_fotos = fotos_operacion.bloqueo(orden)
     if falta_fotos:
@@ -703,6 +708,7 @@ def reportar_novedad_recepcion(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Operación no encontrada")
     disputa_id = recepcion_operacion.reportar_novedad(
         db, orden, current_user, datos.motivo.strip(), fotos=datos.fotos, no_coincide=datos.no_coincide,
+        video=datos.video,
     )
     db.commit()
     return {"success": True, "disputa_id": disputa_id}

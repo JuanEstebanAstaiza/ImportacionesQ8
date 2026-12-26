@@ -87,14 +87,16 @@ def adjuntar_certificaciones(db: Session, importadores: List) -> List:
     serializar el catálogo entero siga siendo cuatro consultas y no 3·N.
     También adjunta `asesores`: quién atiende en la empresa.
     """
-    from schemas.importador import AsesorPublicoResponse, ImportadorResponse
+    from schemas.importador import AsesorPublicoResponse, ConfianzaImportadora, ImportadorResponse
     from services.asesores_publicos import asesores_publicos_por_importador
+    from services.perfil_confianza import confianza_por_importador
     from services.proyectos_empresa import proyectos_completados_por_importador
 
     ids = [imp.id for imp in importadores]
     por_empresa = certificaciones_por_importador(db, ids)
     proyectos = proyectos_completados_por_importador(db, ids)
     asesores = asesores_publicos_por_importador(db, ids)
+    confianza = confianza_por_importador(db, importadores)
     respuestas = []
     for imp in importadores:
         certificaciones = por_empresa.get(str(imp.id), [])
@@ -103,5 +105,7 @@ def adjuntar_certificaciones(db: Session, importadores: List) -> List:
         respuesta.puntaje_publicidad = puntaje_de(certificaciones)
         respuesta.proyectos_completados = proyectos.get(str(imp.id), 0)
         respuesta.asesores = [AsesorPublicoResponse(**a) for a in asesores.get(str(imp.id), [])]
+        datos_confianza = confianza.get(str(imp.id))
+        respuesta.confianza = ConfianzaImportadora(**datos_confianza) if datos_confianza else None
         respuestas.append(respuesta)
     return respuestas

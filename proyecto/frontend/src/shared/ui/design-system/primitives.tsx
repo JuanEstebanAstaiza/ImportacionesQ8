@@ -413,7 +413,7 @@ export function Avatar({
         className={clsx(
           "flex-shrink-0 border border-border",
           isLogo
-            ? "rounded-xl object-contain bg-white p-1"
+            ? "rounded-xl object-contain bg-slate-200 p-1"
             : "rounded-full object-cover",
           sizes[size]
         )}

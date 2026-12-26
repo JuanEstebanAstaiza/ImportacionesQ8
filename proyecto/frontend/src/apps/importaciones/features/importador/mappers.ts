@@ -137,6 +137,7 @@ export function mapBackendImporterToUi(imp: BackendImporter): Importer {
     // empresas se presentaban como si no hubieran cerrado ni un proyecto.
     projects: Number(imp.proyectos_completados ?? 0),
     verified: Boolean(imp.verificado),
+    confianza: imp.confianza ?? null,
     country: primaryCountry,
     categories: imp.especialidad_producto.length > 0 ? imp.especialidad_producto : ["General"],
     tierMinimoRequerido: ["Bronze", "Silver", "Gold", "Élite"].includes(tierMinimoRequerido) ? tierMinimoRequerido as Importer["tierMinimoRequerido"] : "Bronze",

@@ -1266,14 +1266,20 @@ async def enviar_correo_masivo_admin(
 
 # ==================== Cotizaciones abiertas y disputas ====================
 
+# Publicadas y todavía recibiendo propuestas.
+ESTADOS_RECIBIENDO_PROPUESTAS = [EstadoCotizacion.abierta.value, EstadoCotizacion.propuestas_recibidas.value]
+
 @router.get("/cotizaciones-abiertas", response_model=List[dict])
 async def listar_cotizaciones_abiertas(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_rol("admin"))
 ):
-    """Vista de administración de todas las cotizaciones en modalidad abierta."""
+    """Las abiertas que están recibiendo propuestas: lo mismo que cuenta el Resumen
+    («Recibiendo propuestas»), sin cuentas de prueba."""
     cotizaciones = db.query(Cotizacion).filter(
-        Cotizacion.modalidad == "abierta"
+        Cotizacion.modalidad == "abierta",
+        Cotizacion.estado.in_(ESTADOS_RECIBIENDO_PROPUESTAS),
+        cuentas_prueba.cotizaciones_de(False),
     ).order_by(Cotizacion.fecha_creacion.desc()).limit(200).all()
     de_prueba = cuentas_prueba.marcas(db, cotizaciones)
 
@@ -2427,6 +2433,12 @@ async def obtener_metricas(
     total_cotizaciones = cotizaciones.count()
     dirigidas = cotizaciones.filter(Cotizacion.modalidad == "dirigida").count()
     abiertas = cotizaciones.filter(Cotizacion.modalidad == "abierta").count()
+    recibiendo = cotizaciones.filter(
+        Cotizacion.modalidad == "abierta", Cotizacion.estado.in_(ESTADOS_RECIBIENDO_PROPUESTAS),
+    ).count()
+    en_revision = cotizaciones.filter(
+        Cotizacion.estado.in_([EstadoCotizacion.creada.value, EstadoCotizacion.en_revision.value]),
+    ).count()
 
     abiertas_con_propuesta = cotizaciones.filter(
         Cotizacion.modalidad == "abierta",
@@ -2458,6 +2470,8 @@ async def obtener_metricas(
         total_cotizaciones=total_cotizaciones,
         cotizaciones_dirigidas=dirigidas,
         cotizaciones_abiertas=abiertas,
+        abiertas_recibiendo_propuestas=recibiendo,
+        cotizaciones_en_revision=en_revision,
         tasa_respuesta_abiertas=round(tasa_respuesta, 2),
         tiempo_promedio_primera_propuesta_horas=round(tiempo_promedio, 2) if tiempo_promedio is not None else None,
         tasa_conversion_a_orden=round(tasa_conversion, 2),

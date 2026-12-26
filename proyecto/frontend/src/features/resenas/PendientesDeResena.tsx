@@ -144,7 +144,7 @@ export function PendientesDeResena({ onPublicada, ordenId, className = "" }: {
                     onClick={() => abrir(orden)}
                     className="h-8 px-3 rounded-lg bg-primary text-white text-xs font-medium flex-shrink-0"
                   >
-                    Valorar
+                    {ordenId ? "Valorar a la importadora" : "Valorar"}
                   </button>
                 </div>
               ))}

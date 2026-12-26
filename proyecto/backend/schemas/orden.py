@@ -161,6 +161,8 @@ class NovedadRecepcionRequest(BaseModel):
     motivo: str = Field(..., min_length=10, max_length=1000, description="Qué llegó distinto, incompleto o dañado")
     # Archivos ya subidos por el comprador. «No coincide» las exige: son la prueba.
     fotos: List[str] = Field(default_factory=list, max_length=10)
+    # Un video corto de lo que llegó (revisión 9 dic: la novedad solo admitía texto).
+    video: Optional[str] = Field(None, max_length=36)
     no_coincide: bool = False
 
 

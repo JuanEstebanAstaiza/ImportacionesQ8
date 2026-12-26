@@ -65,7 +65,7 @@ class TestEvidenciasImportador:
         r = client.post(
             "/importadores/evidencias",
             json={"tipo": "video_presentacion", "titulo": "Recorrido por el taller",
-                  "url": "/documentos/archivos/abc/descargar"},
+                  "url": "/documentos/archivos/abc/descargar", "duracion_segundos": 60},
             headers=auth_headers_for(dueño),
         )
         assert r.status_code == 201

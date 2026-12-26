@@ -255,6 +255,10 @@ class MetricasResponse(BaseModel):
     total_cotizaciones: int
     cotizaciones_dirigidas: int
     cotizaciones_abiertas: int
+    # Revisión 9 dic: el contador no cuadraba con la lista. «Recibiendo propuestas»
+    # son las abiertas publicadas (lo que lista el Resumen) y «en revisión» va aparte.
+    abiertas_recibiendo_propuestas: int = 0
+    cotizaciones_en_revision: int = 0
     tasa_respuesta_abiertas: float  # % de cotizaciones abiertas que recibieron al menos 1 propuesta
     tiempo_promedio_primera_propuesta_horas: Optional[float] = None
     tasa_conversion_a_orden: float  # % de cotizaciones con propuesta aceptada que llegaron a pagarse

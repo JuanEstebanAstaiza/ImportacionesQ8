@@ -15,6 +15,7 @@ const fechaCorta = (iso: string | null | undefined): string => (iso ? formatFech
 import type { BackendFotosOperacion, BackendRecepcionOrden } from "@/services/business.service";
 import { FotosDeArchivo } from "@apps/importaciones/features/propuestas/ProductoOfrecido";
 import { FotosLadoALado, SubirFotos, type FotoSubida } from "./FotosOperacion";
+import { DocumentUploadButton } from "@shared/ui/files/DocumentUploadButton";
 import { pagosOrdenService } from "@/services/pagosOrden.service";
 
 /**
@@ -39,6 +40,7 @@ export function RecepcionOperacion({ ordenId, estado, recepcion, fotos, esClient
 }) {
   const [modo, setModo] = useState<"nada" | "confirmar" | "novedad" | "no-coincide">("nada");
   const [mias, setMias] = useState<FotoSubida[]>([]);
+  const [video, setVideo] = useState<{ id: string; nombre: string } | null>(null);
   const [motivo, setMotivo] = useState("");
   const [trabajando, setTrabajando] = useState(false);
 
@@ -71,11 +73,12 @@ export function RecepcionOperacion({ ordenId, estado, recepcion, fotos, esClient
     }
     setTrabajando(true);
     try {
-      await pagosOrdenService.reportarNovedad(ordenId, { motivo: motivo.trim(), fotos: mias.map((f) => f.id), no_coincide: noCoincide });
+      await pagosOrdenService.reportarNovedad(ordenId, { motivo: motivo.trim(), fotos: mias.map((f) => f.id), video: video?.id ?? null, no_coincide: noCoincide });
       toast.success("Reportamos la novedad. El equipo de Zarpi la revisa con la importadora.");
       setModo("nada");
       setMotivo("");
       setMias([]);
+      setVideo(null);
       await onCambio();
     } catch (err) {
       toast.error(mensajeError(err, "No se pudo reportar la novedad."));
@@ -191,6 +194,14 @@ export function RecepcionOperacion({ ordenId, estado, recepcion, fotos, esClient
               className={CLASE_INPUT}
             />
           </label>
+          {/* Fotos y un video de lo que llegó: son la prueba (revisión 9 dic). */}
+          {!compara && <SubirFotos fotos={mias} onCambio={setMias} texto="Adjuntar fotos" />}
+          <div className="flex flex-wrap items-center gap-2">
+            {video
+              ? <span className="text-xs text-muted-foreground">Video: {video.nombre} · <button type="button" className="underline" onClick={() => setVideo(null)}>Quitar</button></span>
+              : <DocumentUploadButton label="Adjuntar un video" origen="operacion" accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime"
+                  onError={(m) => toast.error(m)} onUploaded={(a) => setVideo({ id: a.id, nombre: a.nombre })} />}
+          </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={CLASE_BOTON_PRIMARIO} disabled={trabajando} onClick={() => void reportar()}>
               {trabajando && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Enviar la novedad

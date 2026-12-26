@@ -54,14 +54,13 @@ export function AdminEmpresasTab({ sectionRef, companies, ownerEmailByCompanyId,
             <tr>
               <th className="px-4 py-3">Empresa</th>
               <th className="px-4 py-3">NIT / RUT</th>
-              <th className="px-4 py-3">Email</th>
-              <th className="px-4 py-3">Teléfono</th>
-              <th className="px-4 py-3">Dirección</th>
+              <th className="px-4 py-3">Contacto</th>
               <th className="px-4 py-3">País principal</th>
               <th className="px-4 py-3">Estado</th>
               <th className="px-4 py-3">Verificada</th>
               <th className="px-4 py-3">Prueba</th>
-              <th className="px-4 py-3 text-right">Acciones</th>
+              {/* Fija a la derecha: la tabla ya no corta «Acciones» (revisión 9 dic). */}
+              <th className="sticky right-0 bg-muted px-4 py-3 text-right shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)] dark:bg-card">Acciones</th>
             </tr>
           </thead>
           <tbody>
@@ -84,23 +83,23 @@ export function AdminEmpresasTab({ sectionRef, companies, ownerEmailByCompanyId,
                 {company.nit || leerPerfilPublico(company, "nit") || companyUiDetails[company.id]?.nit || "—"}
               </td>
 
-              <td className="px-4 py-3 text-muted-foreground">
-                {leerPerfilPublico(company, "email", "email_contacto") ||
-                  companyUiDetails[company.id]?.email_contacto ||
-                  ownerEmailByCompanyId[company.id] ||
-                  "—"}
-              </td>
-
-              <td className="px-4 py-3 text-muted-foreground">
-                {leerPerfilPublico(company, "phone", "telefono") ||
-                  companyUiDetails[company.id]?.telefono ||
-                  "—"}
-              </td>
-
-              <td className="px-4 py-3 text-muted-foreground">
-                {leerPerfilPublico(company, "address", "direccion") ||
-                  companyUiDetails[company.id]?.direccion ||
-                  "—"}
+              <td className="px-4 py-3 text-xs text-muted-foreground">
+                <div className="max-w-[220px] truncate">
+                  {leerPerfilPublico(company, "email", "email_contacto") ||
+                    companyUiDetails[company.id]?.email_contacto ||
+                    ownerEmailByCompanyId[company.id] ||
+                    "—"}
+                </div>
+                <div>
+                  {leerPerfilPublico(company, "phone", "telefono") ||
+                    companyUiDetails[company.id]?.telefono ||
+                    "—"}
+                </div>
+                <div className="max-w-[220px] truncate">
+                  {leerPerfilPublico(company, "address", "direccion") ||
+                    companyUiDetails[company.id]?.direccion ||
+                    ""}
+                </div>
               </td>
 
               <td className="px-4 py-3 text-muted-foreground">
@@ -127,7 +126,7 @@ export function AdminEmpresasTab({ sectionRef, companies, ownerEmailByCompanyId,
                 <CeldaPrueba esPrueba={company.es_prueba} nombre={company.nombre_empresa} onCambiar={() => onCambiarPrueba(company)} />
               </td>
 
-              <td className="px-4 py-3">
+              <td className="sticky right-0 bg-white px-4 py-3 shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)] dark:bg-card">
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
@@ -161,7 +160,7 @@ export function AdminEmpresasTab({ sectionRef, companies, ownerEmailByCompanyId,
             ))}
             {!visibles.length && !isLoading ? (
               <tr>
-                <td colSpan={10} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                <td colSpan={8} className="px-4 py-8 text-center text-sm text-muted-foreground">
                   No hay empresas para mostrar.
                 </td>
               </tr>

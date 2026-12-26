@@ -116,7 +116,7 @@ export function ComisionesImportadora({ sb }: { sb: SidebarCtrl }) {
                 Cálculo marginal: 5 % hasta COP 20 millones, 3 % sobre la parte entre COP 20 y 100 millones, y 2 % sobre el excedente.
               </p>
               <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-                El IVA mostrado usa la tarifa de referencia del 19 %. La facturación y el tratamiento final del IVA siguen sujetos a revisión jurídica; esta pantalla no emite factura fiscal.
+                El IVA se calcula con la tarifa del 19 %. Este resumen no es una factura.
               </p>
             </div>
           </div>
@@ -187,7 +187,6 @@ export function ComisionesImportadora({ sb }: { sb: SidebarCtrl }) {
                           </p>
                         </div>
                         <div className="text-right text-xs text-muted-foreground">
-                          <p>Factura: pendiente de revisión jurídica</p>
                           {fraccion.pagada_en ? <p>Pago registrado el {fechaCorta(fraccion.pagada_en)}</p> : null}
                         </div>
                       </div>

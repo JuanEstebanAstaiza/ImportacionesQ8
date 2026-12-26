@@ -158,7 +158,7 @@ export function CreateResponseScreen({quoteId,onBack,sb,quotes,onSubmitted,exist
             <h2 className="text-lg font-semibold">{submittedTitle}</h2>
             <p className="text-sm text-muted-foreground mt-1">
               {submittedTitle==="Borrador guardado"
-                ? "El comprador todavía no la ve. Cualquiera de tu equipo que cotice puede terminarla y enviarla."
+                ? "Guardamos tu borrador. El comprador todavía no lo ve. Tú o alguien de tu equipo pueden terminarlo y enviarlo después."
                 : "El comprador verá tu propuesta en su solicitud. El chat se habilita cuando ambas partes confirman la propuesta elegida."}
             </p>
           </div>

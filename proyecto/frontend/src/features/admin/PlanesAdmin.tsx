@@ -546,7 +546,7 @@ function VentaPlanes() {
     try {
       const m = await modulosService.cambiar({ venta_planes: !activa });
       setActiva(m.venta_planes?.activo ?? !activa);
-      toast.success(!activa ? "Venta de planes abierta: el inicio vuelve a mostrar los planes." : "Venta de planes en pausa: el sitio público ya no muestra planes ni precios.");
+      toast.success(!activa ? "Vender planes: encendido. El inicio vuelve a mostrar los planes." : "Vender planes: apagado. El sitio público ya no muestra planes ni precios.");
     } catch (err) {
       toast.error(mensajeError(err, "No se pudo cambiar la venta de planes."));
     } finally {
@@ -558,14 +558,15 @@ function VentaPlanes() {
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-border bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between dark:bg-card">
       <div className="text-sm">
-        <p className="text-base font-semibold">Venta de planes {activa ? "abierta" : "en pausa"}</p>
+        {/* Nombre fijo y el interruptor dice el estado: encendido = se venden (revisión 9 dic). */}
+        <p className="text-base font-semibold">Vender planes</p>
         <p className="text-muted-foreground">
           {activa
             ? "El inicio muestra los planes publicados y se reciben inscripciones."
             : "El sitio público no muestra planes ni precios y no recibe inscripciones. Los planes que ya tienen las empresas siguen vigentes."}
         </p>
       </div>
-      <button type="button" role="switch" aria-checked={activa} aria-label="Venta de planes" disabled={guardando} onClick={() => { void cambiar(); }}
+      <button type="button" role="switch" aria-checked={activa} aria-label="Vender planes" disabled={guardando} onClick={() => { void cambiar(); }}
         className={`relative inline-flex h-7 w-12 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${activa ? "bg-primary dark:bg-accent" : "bg-muted-foreground/30"}`}>
         <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${activa ? "translate-x-6" : "translate-x-1"}`} />
       </button>

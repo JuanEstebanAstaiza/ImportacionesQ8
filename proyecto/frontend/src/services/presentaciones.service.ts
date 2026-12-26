@@ -16,6 +16,7 @@ export interface PiezaPresentacion {
   titulo: string;
   descripcion: string | null;
   url: string;
+  duracion_segundos?: number | null;
   estado: EstadoPresentacion;
   nota_revision: string | null;
   fecha_creacion: string | null;

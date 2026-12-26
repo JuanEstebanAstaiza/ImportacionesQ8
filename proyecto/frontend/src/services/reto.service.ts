@@ -102,7 +102,7 @@ export function pesos(valor: number): string {
 export const retoService = {
   // Público
   rondaAbierta: () => apiRequest<{ ronda: Ronda | null; exclusiones: string }>("/reto/rondas/abierta"),
-  /** «Ronda cerrada. Avisame de la próxima». */
+  /** «Ronda cerrada. Avísame de la próxima». */
   listaEspera: (email: string) => apiRequest<void>("/reto/lista-espera", { method: "POST", body: { email } }),
 
   // Usuario registrado

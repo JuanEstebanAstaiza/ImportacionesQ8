@@ -118,5 +118,7 @@ export function mapBackendNotificationToUi(notification: { id: string; tipo: str
     conversationId,
     approval,
     destino,
+    ordenId: typeof data.orden_id === "string" ? data.orden_id : undefined,
+    enlace: typeof data.enlace === "string" && data.enlace.startsWith("/") ? data.enlace : undefined,
   };
 }

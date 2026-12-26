@@ -1,8 +1,9 @@
-import { BadgeCheck, Clock, MapPin, Package2, Plus, Shield } from "lucide-react";
+import { BadgeCheck, MapPin, Plus, Shield, Video } from "lucide-react";
 import { clsx } from "clsx";
 import type { Importer } from "@/types/importer";
 import { resolveApiUrl } from "@/services/api-client";
 import { Avatar, Button } from "@shared/ui/design-system";
+import { MetricasConfianza } from "@apps/importaciones/features/importador/ConfianzaImportadora";
 
 export function ImporterCard({
   imp,
@@ -160,21 +161,18 @@ export function ImporterCard({
 
       {/* CONTENIDO INFERIOR */}
       <div className="mt-auto">
-        {/* Stats */}
-        <div className="flex items-center gap-4 py-2.5 border-t border-border">
-          <div className="flex items-center gap-1.5">
-            <Package2 className="w-3 h-3 text-muted-foreground/60" />
-            <span className="text-xs text-muted-foreground">
-              {imp.projects > 0 ? `${imp.projects} operaciones entregadas` : "Sin operaciones todavía"}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <Clock className="w-3 h-3 text-muted-foreground/60" />
-            <span className="text-xs text-muted-foreground">
-              Desde {imp.memberSince}
-            </span>
-          </div>
+        {/* Lo que verificó Zarpi y métricas reales, igual que en el perfil */}
+        <div className="space-y-1.5 py-2.5 border-t border-border">
+          {imp.confianza?.verificada && (imp.confianza.verificaciones.length > 0) && (
+            <p className="flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+              <BadgeCheck className="w-3.5 h-3.5" />
+              Zarpi verificó {imp.confianza.verificaciones.length} {imp.confianza.verificaciones.length === 1 ? "dato" : "datos"}
+            </p>
+          )}
+          <MetricasConfianza confianza={imp.confianza} />
+          {imp.confianza?.video && (
+            <p className="flex items-center gap-1 text-xs text-muted-foreground"><Video className="w-3.5 h-3.5" />Tiene video de presentación</p>
+          )}
         </div>
 
         {/* Actions */}

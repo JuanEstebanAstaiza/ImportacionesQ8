@@ -16,11 +16,19 @@ import { entregaDePropuesta, leerCondicionesPropuesta, PrecioPropuesta } from ".
  * todo incluido. Vencida, se ve apagada.
  */
 
+/** El promedio se muestra desde 3 valoraciones; antes, «Sin valoraciones aún» (punto 10). */
+export function calificacionEmpresa(empresa: BackendEmpresaPropuesta | null | undefined): string {
+  const { total_resenas = 0, calificacion_promedio = 0 } = empresa ?? {};
+  return total_resenas >= 3 ? `★ ${calificacion_promedio.toFixed(1).replace(".", ",")} (${total_resenas})` : "Sin valoraciones aún";
+}
+
 export function valoracionDe(empresa: BackendEmpresaPropuesta | null | undefined): string {
-  const { total_resenas = 0, calificacion_promedio = 0, pedidos_entregados = 0 } = empresa ?? {};
+  const { pedidos_entregados = 0 } = empresa ?? {};
+  const respuesta = empresa?.confianza?.tasa_respuesta_pct;
   return [
-    total_resenas > 0 ? `★ ${calificacion_promedio.toFixed(1).replace(".", ",")}` : "Sin valoraciones aún",
+    calificacionEmpresa(empresa),
     pedidos_entregados > 0 && `${pedidos_entregados} ${pedidos_entregados === 1 ? "operación" : "operaciones"}`,
+    respuesta != null && `responde el ${respuesta} %`,
   ].filter(Boolean).join(" · ");
 }
 

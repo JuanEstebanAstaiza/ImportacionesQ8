@@ -80,7 +80,15 @@ export type FormularioEmpresa = {
   /** Pedido mínimo que acepta la empresa; vacío = sin mínimo. */
   pedidoMinimo:string;
   pedidoMinimoUnidad:UnidadCantidad;
+  /** Tarifa de referencia por m³ en pesos (opcional); vacío = no se muestra. */
+  tarifaM3:string;
 };
+
+/** «85.000» → 85000; vacío o inválido → undefined (no se publica). */
+function leerTarifaM3(texto:string):number|undefined{
+  const valor=Number.parseInt(texto.replace(/\D/g,""),10);
+  return Number.isFinite(valor)&&valor>0?valor:undefined;
+}
 
 /** Pedido mínimo para el PUT: null si está vacío, undefined si no es un número válido. */
 function leerPedidoMinimo(texto:string):number|null|undefined{
@@ -116,6 +124,7 @@ const FORMULARIO_EMPRESA_VACIO:FormularioEmpresa={
   limiteCotizacionesDiarias:"",
   pedidoMinimo:"",
   pedidoMinimoUnidad:"unidades",
+  tarifaM3:"",
 };
 
 export function ImporterCompanyProfileScreen({sb,company,onSave}:{sb:SidebarCtrl;company:BackendImporter|null;onSave:(payload:{nombre_empresa:string;logo_url?:string;especialidad_producto:string[];paises_origen:string[];tiempo_respuesta_promedio:string;perfil_publico?:Record<string, unknown>;solo_cotizaciones_directas?:boolean;shipping_mark_prefijo?:string;limite_cotizaciones_diarias?:number|null;pedido_minimo?:number|null;pedido_minimo_unidad?:UnidadCantidad;})=>Promise<void>}) {
@@ -213,6 +222,7 @@ export function ImporterCompanyProfileScreen({sb,company,onSave}:{sb:SidebarCtrl
       limiteCotizacionesDiarias:typeof company.limite_cotizaciones_diarias==="number"?String(company.limite_cotizaciones_diarias):"",
       pedidoMinimo:typeof company.pedido_minimo==="number"?String(company.pedido_minimo):"",
       pedidoMinimoUnidad:company.pedido_minimo_unidad==="m3"?"m3":"unidades",
+      tarifaM3:typeof company.perfil_publico?.tarifa_m3_ref==="number"?String(company.perfil_publico.tarifa_m3_ref):"",
     });
     cambiosSinGuardarRef.current=false;
     setRevision(0);
@@ -269,6 +279,7 @@ export function ImporterCompanyProfileScreen({sb,company,onSave}:{sb:SidebarCtrl
           certs: actual.certs,
           banner: actual.banner.trim(),
           tier_minimo_requerido: actual.tierMinimoRequerido,
+          tarifa_m3_ref: leerTarifaM3(actual.tarifaM3),
         },
         solo_cotizaciones_directas:actual.soloCotizacionesDirectas,
         limite_cotizaciones_diarias:leerLimiteDiario(actual.limiteCotizacionesDiarias),
@@ -525,6 +536,23 @@ export function ImporterCompanyProfileScreen({sb,company,onSave}:{sb:SidebarCtrl
                     </div>
                     <p className="text-xs text-muted-foreground">Zarpi lo usa para asignarte solicitudes que encajen contigo</p>
                   </div>
+
+                  {/* Tarifa de referencia por m³ (opcional, sale en tu perfil) */}
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="tarifa-m3" className="text-sm font-medium text-foreground">Tarifa de referencia por m³ (opcional)</label>
+                    <div className="relative flex items-center">
+                      <span className="absolute left-3 text-sm text-muted-foreground">$</span>
+                      <input
+                        id="tarifa-m3"
+                        inputMode="numeric"
+                        placeholder="Ej. 850.000"
+                        value={form.tarifaM3}
+                        onChange={e => f("tarifaM3", e.target.value.replace(/[^\d.]/g, ""))}
+                        className="w-full h-10 border rounded-lg text-sm pl-7 pr-3 bg-white border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary dark:bg-card dark:text-foreground dark:focus:border-accent dark:focus:ring-accent/20"
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground">Sale en tu perfil como referencia. El precio de cada operación va en tu propuesta.</p>
+                  </div>
                 </div>
                 <div className="mt-4 flex flex-col gap-1.5">
                   <label className="text-sm font-medium text-foreground">Descripción</label>
@@ -741,7 +769,7 @@ export function ImporterCompanyProfileScreen({sb,company,onSave}:{sb:SidebarCtrl
                       que tras subir el logo no cambiaba nada en pantalla y la
                       subida parecía no haber funcionado. */}
                   {logoPreview?(
-                    <img src={logoPreview} alt="Logo de la empresa" className="w-32 h-32 rounded-2xl border border-border bg-white object-contain p-2"/>
+                    <img src={logoPreview} alt="Logo de la empresa" className="w-32 h-32 rounded-2xl border border-border bg-slate-200 object-contain p-2"/>
                   ):(
                     <div className={clsx("w-32 h-32 rounded-2xl flex items-center justify-center text-white text-3xl font-bold",importerColorFromId(company.id))}>{initialsFromName(company.nombre_empresa)}</div>
                   )}

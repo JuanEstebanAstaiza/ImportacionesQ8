@@ -90,7 +90,11 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
     : imp?.advisor;
   const relChatId = esCliente || puede("chat") ? order.conversationId : undefined;
   const history = order.history;
-  const documents = order.documents;
+  // Cerrada la operación, la factura también queda en Documentos (revisión 9 dic).
+  const archivoFactura = order.status === "cerrada" ? order.factura?.archivo : null;
+  const documents = archivoFactura && !order.documents.some(d => d.url === archivoFactura.url)
+    ? [...order.documents, { name: `Factura${order.factura?.numero ? ` ${order.factura.numero}` : ""} · ${archivoFactura.nombre}`, date: order.cerradaEn ? formatShortDate(order.cerradaEn) : "", status: "Disponible", url: archivoFactura.url, type: "factura", por: order.factura?.subida_por ?? null }]
+    : order.documents;
 
   const mapOrderStateIcon = (state: string) => {
     const normalized = String(state || "").toLowerCase();
@@ -201,7 +205,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                             {esperaFotos
                               ?esperaFotos
                               :esperaPago
-                              ?"Antes, sube el soporte de la etapa y confirma los pagos que tocan en «Pagos del cliente»."
+                              ?(siguienteEstadoOrden?.key==="en_produccion"?"Antes, confirma el anticipo del comprador en «Pago».":"Antes, sube el soporte de la etapa y confirma el pago que toca en «Pago».")
                               :"El cliente lo verá en el chat de seguimiento y recibirá el aviso."}
                           </p>
                         </div>
@@ -223,7 +227,7 @@ export function OrderDetailScreen({order,onBack,onOpenChat,sb,isLoading,importer
                     <div className="flex items-center gap-3"><FileCheck className={clsx("w-4 h-4 flex-shrink-0",doc.status==="Disponible"?"text-primary":"text-muted-foreground/40")}/><div><p className="text-sm font-medium">{doc.name}</p><p className="text-xs text-muted-foreground">{[doc.por?`Subido por ${doc.por}`:orderDocumentTypeLabel(doc.type),doc.date].filter(Boolean).join(" · ")}</p></div></div>
                     <div className="flex items-center gap-2">
                       <span className={clsx("text-xs font-medium px-2 py-0.5 rounded",doc.status==="Disponible"?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-500")}>{doc.status}</span>
-                      {doc.status==="Disponible"&&<><Button variant="ghost" size="sm" icon={<Eye className="w-3.5 h-3.5"/>} className="text-xs" onClick={()=>{void abrirArchivoEnPestana(doc.url);}}>Ver</Button><Button variant="ghost" size="sm" icon={<Download className="w-3.5 h-3.5"/>} className="text-xs" onClick={()=>{void descargarArchivo(doc.url, doc.name);}}>Descargar</Button></>}
+                      {doc.status==="Disponible"&&<>{!doc.name.toLowerCase().endsWith(".xml")&&<Button variant="ghost" size="sm" icon={<Eye className="w-3.5 h-3.5"/>} className="text-xs" onClick={()=>{void abrirArchivoEnPestana(doc.url);}}>Ver</Button>}<Button variant="ghost" size="sm" icon={<Download className="w-3.5 h-3.5"/>} className="text-xs" onClick={()=>{void descargarArchivo(doc.url, doc.name);}}>Descargar</Button></>}
                     </div>
                   </div>
                 ))}</div>

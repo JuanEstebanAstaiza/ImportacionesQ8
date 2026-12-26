@@ -178,7 +178,8 @@ export interface FormularioPropuesta extends CamposEmpaque {
   /** En el formato único son iguales: los días calendario hasta la bodega. */
   dias_min: number | null;
   dias_max: number | null;
-  requiere_permisos: boolean;
+  /** null en un borrador sin responder. */
+  requiere_permisos: boolean | null;
   permiso_cual: string | null;
   permiso_gestiona: "importadora" | "cliente";
   nota: string | null;

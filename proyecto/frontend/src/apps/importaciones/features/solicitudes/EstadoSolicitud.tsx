@@ -16,6 +16,7 @@ export const ESTADOS_PUBLICOS: Record<string, { variante: Variante; etiqueta: st
   con_propuestas: { variante: "responses", etiqueta: "Con propuestas" },
   elegida_por_confirmar: { variante: "warning", etiqueta: "Elegida, por confirmar" },
   conectada: { variante: "success", etiqueta: "Conectada" },
+  operacion_cerrada: { variante: "success", etiqueta: "Operación cerrada" },
   cerrada_sin_eleccion: { variante: "neutral", etiqueta: "Cerrada sin elección" },
   vencida_sin_propuestas: { variante: "expired", etiqueta: "Vencida sin propuestas" },
   rechazada: { variante: "rejected-review", etiqueta: "Rechazada por Zarpi" },

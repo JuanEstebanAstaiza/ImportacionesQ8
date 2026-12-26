@@ -15,6 +15,8 @@ type DocumentUploadButtonProps = {
   /** Cuántos archivos se pueden elegir de una vez. Si se eligen más, no se sube ninguno. */
   maxArchivos?: number;
   onUploaded: (archivo: BackendArchivoItem) => void | Promise<void>;
+  /** Revisa cada archivo antes de subirlo; si devuelve un texto, no se sube y se muestra. */
+  validar?: (archivo: File) => Promise<string | null>;
   onError?: (message: string) => void;
   variant?: "primary" | "secondary" | "ghost";
 };
@@ -42,6 +44,7 @@ export function DocumentUploadButton({
   maxArchivos,
   onUploaded,
   onError,
+  validar,
   variant = "secondary",
 }: DocumentUploadButtonProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -82,6 +85,16 @@ export function DocumentUploadButton({
           + `${formatearTamano(limite)}. Comprime el archivo o súbelo en partes.`,
         );
         return;
+      }
+
+      if (validar) {
+        for (const file of files) {
+          const problema = await validar(file);
+          if (problema) {
+            onError?.(problema);
+            return;
+          }
+        }
       }
 
       for (const file of files) {

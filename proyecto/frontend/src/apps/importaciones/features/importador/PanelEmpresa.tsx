@@ -99,7 +99,8 @@ export function PanelEmpresa({
   /** null: quien mira no administra el equipo. */
   asesoresConectados: number | null;
   chatsActivos: number;
-  onAbrirSolicitudes: () => void;
+  /** Sin id abre la lista; con id, esa solicitud. */
+  onAbrirSolicitudes: (cotizacionId?: string) => void;
   onAbrirPedidos: () => void;
 }) {
   const [dias, setDias] = useState(90);
@@ -195,7 +196,7 @@ export function PanelEmpresa({
           <p className="mb-3 text-xs text-muted-foreground">El comprador eligió tu propuesta. Si no confirmas a tiempo, la elección se cancela sola.</p>
           <div className="divide-y divide-amber-200/70 dark:divide-border">
             {elegidas.map((e) => (
-              <button key={e.propuesta_id} type="button" onClick={onAbrirSolicitudes} className="flex w-full items-center justify-between gap-3 py-2 text-left text-sm hover:opacity-80">
+              <button key={e.propuesta_id} type="button" onClick={() => onAbrirSolicitudes(e.cotizacion_id)} className="flex w-full items-center justify-between gap-3 py-2 text-left text-sm hover:opacity-80">
                 <span className="min-w-0 truncate font-medium">{e.nombre_producto || "Solicitud"}</span>
                 <span className="flex-shrink-0 text-xs text-muted-foreground">
                   {e.total_cop ? `${pesos(e.total_cop)} · ` : ""}
@@ -247,7 +248,7 @@ export function PanelEmpresa({
             {panel.pendientes_responder.map((p) => {
               const nivel = NIVEL_ESPERA[p.nivel];
               return (
-                <button key={p.cotizacion_id} type="button" onClick={onAbrirSolicitudes} className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-muted/40">
+                <button key={p.cotizacion_id} type="button" onClick={() => onAbrirSolicitudes(p.cotizacion_id)} className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-muted/40">
                   <span className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${nivel.punto}`} aria-hidden />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{p.nombre_producto}</p>

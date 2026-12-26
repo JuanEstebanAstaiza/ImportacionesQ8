@@ -258,6 +258,11 @@ export function SuiteWheelSwitcher({ actual, destinos, notificationCounts = {}, 
                   )}
                 >
                   <Icono className={clsx("h-6 w-6", !disponible && "opacity-50")} />
+                  {/* El nombre bajo cada icono: solo con el icono no se sabía cuál era cuál (revisión 11 dic). */}
+                  <span aria-hidden="true" className={clsx(
+                    "pointer-events-none absolute left-1/2 top-full mt-1 -translate-x-1/2 whitespace-nowrap rounded bg-card/80 px-1 text-[10px] font-semibold leading-tight",
+                    disponible ? "text-foreground" : "text-muted-foreground",
+                  )}>{app.shortName}</span>
                   {notificationCount > 0 && <span
                     aria-hidden="true"
                     className="absolute -left-2 -top-2 z-10 inline-flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full border-2 border-card bg-destructive px-1 text-[9px] font-bold leading-none text-white"

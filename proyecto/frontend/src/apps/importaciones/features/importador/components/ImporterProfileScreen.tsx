@@ -6,6 +6,7 @@ import { Sidebar } from "@shared/layout/Sidebar";
 import { Avatar, Button, Card, ContactBtn, openSmartContact } from "@shared/ui/design-system";
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { PresentacionPublica } from "@apps/importaciones/features/importador/PresentacionEmpresa";
+import { BodegaYTarifa, MetricasConfianza, QueVerificoZarpi, textoCalificacion, textoRespuesta, VideoEmpresa } from "@apps/importaciones/features/importador/ConfianzaImportadora";
 import { DatosDeContactoEmpresa } from "@apps/importaciones/features/importador/components/DatosDeContactoEmpresa";
 import { RecomendadosEmpresa } from "@apps/importaciones/features/tendencias/Recomendados";
 import { ResenasImportador } from "@/features/resenas/ResenasImportador";
@@ -66,15 +67,15 @@ export function ImporterProfileScreen({importerId,onBack,onCreateQuote,onOpenCha
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <h1 className="text-lg font-semibold">{imp.name}</h1>
-                    {imp.verified&&<span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-md text-xs font-medium"><BadgeCheck className="w-3 h-3"/>Verificada</span>}
+                    {imp.verified&&<span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-md text-xs font-medium"><BadgeCheck className="w-3 h-3"/>Verificada por Zarpi</span>}
                   </div>
                   <p className="text-sm text-muted-foreground mt-0.5">{imp.specialty}</p>
                   <div className="flex items-center gap-4 mt-2 flex-wrap">
                     {platformCerts.length>0&&<div className="flex items-center gap-1 text-primary"><BadgeCheck className="w-3.5 h-3.5"/><span className="text-xs font-medium">{platformCerts.length} {platformCerts.length===1?"sello":"sellos"} de Zarpi</span></div>}
                     {certs.length>0&&<div className="flex items-center gap-1 text-muted-foreground"><Award className="w-3.5 h-3.5"/><span className="text-xs">{certs.length} {certs.length===1?"certificación":"certificaciones"}</span></div>}
                     <div className="flex items-center gap-1 text-muted-foreground"><MapPin className="w-3.5 h-3.5"/><span className="text-xs">{imp.country}</span></div>
-                    <div className="flex items-center gap-1 text-muted-foreground"><Package2 className="w-3.5 h-3.5"/><span className="text-xs">{imp.projects>0?`${imp.projects} operaciones entregadas`:"Sin operaciones todavía"}</span></div>
                   </div>
+                  <MetricasConfianza confianza={imp.confianza} className="mt-2"/>
                 </div>
               </div>
               <div className="flex gap-2 flex-wrap">
@@ -87,6 +88,9 @@ export function ImporterProfileScreen({importerId,onBack,onCreateQuote,onOpenCha
 
           <div className="flex gap-5 items-start">
             <div className="flex-1 min-w-0 space-y-5">
+              {/* El video aprobado por Zarpi va arriba: es lo primero que mira el comprador. */}
+              {imp.confianza?.video&&<VideoEmpresa video={imp.confianza.video} nombre={imp.name}/>}
+              <QueVerificoZarpi confianza={imp.confianza}/>
               {/* About */}
               <Card padding="md">
                 <h3 className="text-sm font-semibold mb-3 flex items-center gap-2"><Building2 className="w-4 h-4 text-primary"/>Acerca de la empresa</h3>
@@ -112,7 +116,8 @@ export function ImporterProfileScreen({importerId,onBack,onCreateQuote,onOpenCha
 
               {/* Presentacion en video y fotos que sube la propia empresa. El
                   componente no pinta nada si todavia no hay material aprobado. */}
-              <PresentacionPublica importadorId={imp.id}/>
+              <PresentacionPublica importadorId={imp.id} sinVideo={Boolean(imp.confianza?.video)}/>
+              <BodegaYTarifa confianza={imp.confianza}/>
               {/* Productos de Tendencias que recomienda la empresa: cotizarlos
                   le llega solo a ella. No pinta nada si no tiene. */}
               <RecomendadosEmpresa importadorId={imp.id} onAbrir={onAbrirTendencia}/>
@@ -203,7 +208,7 @@ export function ImporterProfileScreen({importerId,onBack,onCreateQuote,onOpenCha
               <Card padding="md">
                 <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-4">Estadísticas</h3>
                 <div className="space-y-2.5">
-                  {[["Miembro desde",imp.memberSince],["Operaciones entregadas",imp.projects>0?imp.projects.toString():"Sin operaciones todavía"],["País principal",imp.country]].map(([k,v])=>(
+                  {[["Miembro desde",imp.memberSince],["Operaciones entregadas",imp.projects>0?imp.projects.toString():"Sin operaciones todavía"],["Valoración",textoCalificacion(imp.confianza)],["Respuesta",textoRespuesta(imp.confianza)?.replace("Responde el ","")||"Aún sin datos"],["País principal",imp.country]].map(([k,v])=>(
                     <div key={k} className="flex justify-between items-start gap-2"><span className="text-xs text-muted-foreground">{k}</span><span className="text-xs font-medium text-right">{v}</span></div>
                   ))}
                 </div>

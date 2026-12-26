@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { BadgeCheck, GitCompare, MessageSquare, ShoppingCart } from "lucide-react";
+import { GitCompare, MessageSquare, ShoppingCart } from "lucide-react";
 
 import type { Quote, ResponseFrom } from "@/types/quote";
 import type { Importer } from "@/types/importer";
@@ -8,10 +8,9 @@ import type { Order } from "@/types/order";
 import type { ChatConv } from "@/types/chat";
 import type { QuoteResponse } from "@/types/response";
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
-import { resolveApiUrl } from "@/services/api-client";
 import { cantidadConUnidad } from "@/utils/formatos";
 import { formatFechaColombia } from "@/utils/format";
-import { Avatar, Button, Card } from "@shared/ui/design-system";
+import { Button, Card } from "@shared/ui/design-system";
 import { Modal } from "@shared/ui/kit/Modal";
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER } from "@shared/layout/AppHeader";
@@ -24,6 +23,7 @@ import { conCantidad, leerPropuesta, rangoDeCantidad } from "@apps/importaciones
 import { referenciaDe } from "@apps/importaciones/features/quotes/referencia";
 import { VersionesPropuesta } from "@apps/importaciones/features/propuestas/VersionesPropuesta";
 import { useEleccionPropuesta } from "@apps/importaciones/features/propuestas/useEleccionPropuesta";
+import { CabeceraImportadora } from "@apps/importaciones/features/importador/ConfianzaImportadora";
 
 /**
  * El detalle de una propuesta para el comprador: quién la hace y cuánto cuesta,
@@ -31,7 +31,8 @@ import { useEleccionPropuesta } from "@apps/importaciones/features/propuestas/us
  * «Elegir esta propuesta» siempre a la mano (abajo en celular, a la derecha en
  * computador).
  */
-export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, onBackToQuote, onOpenChat, sb, responses, quotes, chats, importers, orders, onRefreshData }: {
+export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, onBackToQuote, onOpenChat, sb, responses, quotes, chats, importers, orders, onRefreshData, onViewProfile }: {
+  onViewProfile?: (importadorId: string) => void;
   responseId: string; from: ResponseFrom; fromQuoteId?: string;
   onBack: () => void; onBackToQuote: (id: string) => void; onOpenChat: (id: string) => void; sb: SidebarCtrl;
   responses: QuoteResponse[]; quotes: Quote[]; chats: ChatConv[]; importers: Importer[]; orders: Order[]; onRefreshData?: () => Promise<void>;
@@ -79,10 +80,7 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
     : enviada;
   const importadora = importers.find((i) => i.id === resp.importerId) ?? null;
   const empresa = p.empresa?.nombre_empresa || importadora?.name || "Empresa importadora";
-  const verificada = p.empresa?.verificado ?? importadora?.verified ?? false;
   const logo = p.empresa?.logo_url || importadora?.logoUrl || "";
-  const resenas = p.empresa?.total_resenas ?? 0;
-  const entregadas = p.empresa?.pedidos_entregados ?? 0;
 
   const hermanas = responses.filter((r) => r.quoteId === resp.quoteId).map((r) => r.propuesta);
   const otras = hermanas.filter((x) => x.id !== p.id);
@@ -135,25 +133,16 @@ export function ResponseDetailScreen({ responseId, from, fromQuoteId, onBack, on
             <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
               <div className="min-w-0 space-y-4">
                 <Card padding="md">
-                  <div className="flex items-start gap-4">
-                    <Avatar initials={importadora?.initials || empresa.slice(0, 2).toUpperCase()} size="2xl" color={importadora?.color || "bg-slate-600"} src={logo ? resolveApiUrl(logo) : undefined} variant="logo" />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h1 className="text-lg font-semibold">{empresa}</h1>
-                        {verificada && <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700"><BadgeCheck className="h-3 w-3" />Verificada</span>}
-                      </div>
-                      <p className="mt-0.5 text-sm text-muted-foreground">
-                        {resenas > 0 ? `${p.empresa?.calificacion_promedio.toFixed(1)} de 5 (${resenas} ${resenas === 1 ? "reseña" : "reseñas"})` : "Sin reseñas todavía"}
-                        {entregadas > 0 && ` · ${entregadas} ${entregadas === 1 ? "operación entregada" : "operaciones entregadas"}`}
-                      </p>
-                      <p className="mt-1 text-sm">{quote.product} · {cantidadConUnidad(p.cantidad != null ? String(p.cantidad) : quote.minQuantity, quote.unit)}{quote.referenciasExtra?.length ? ` y ${quote.referenciasExtra.length} ${quote.referenciasExtra.length === 1 ? "referencia más" : "referencias más"}` : ""}</p>
+                  <CabeceraImportadora nombre={empresa} logoUrl={logo || undefined} iniciales={importadora?.initials} color={importadora?.color}
+                    confianza={p.empresa?.confianza ?? importadora?.confianza ?? null}
+                    onVerPerfil={onViewProfile && resp.importerId ? () => onViewProfile(resp.importerId) : undefined}>
+                      <p className="mt-2 text-sm">{quote.product} · {cantidadConUnidad(p.cantidad != null ? String(p.cantidad) : quote.minQuantity, quote.unit)}{quote.referenciasExtra?.length ? ` y ${quote.referenciasExtra.length} ${quote.referenciasExtra.length === 1 ? "referencia más" : "referencias más"}` : ""}</p>
                       <p className="text-xs text-muted-foreground">
                         Para tu solicitud <button type="button" className="font-mono text-xs font-medium text-primary hover:underline dark:text-accent" onClick={volverASolicitud}>{quote.code}</button> · recibida el {resp.date}
                         {(p.revisiones ?? 0) > 0 && ` · versión ${(p.revisiones ?? 0) + 1}`}
                       </p>
                       <VersionesPropuesta propuestaId={p.id} version={(p.revisiones ?? 0) + 1} className="-ml-2 mt-1" />
-                    </div>
-                  </div>
+                  </CabeceraImportadora>
                   <div className="mt-4 border-t border-border pt-4 lg:hidden"><div className={apagada ? "opacity-50" : undefined}><TotalesPropuesta propuesta={p} /></div></div>
                 </Card>
 

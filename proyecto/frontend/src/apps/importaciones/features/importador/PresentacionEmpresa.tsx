@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Clock, Film, ImageIcon, Trash2 } from "lucide-react";
 
 import { DocumentUploadButton } from "@shared/ui/files/DocumentUploadButton";
@@ -21,7 +21,23 @@ import { resolveApiUrl, toApiPath } from "@/services/api-client";
  * a un visitante que todavía no se ha registrado.
  */
 
-const TIPOS_VISIBLES: TipoEvidenciaImportador[] = ["video_presentacion", "foto_producto", "foto_fabrica"];
+const TIPOS_VISIBLES: TipoEvidenciaImportador[] = ["video_presentacion", "foto_producto", "foto_fabrica", "foto_bodega"];
+// Las fotos de bodega salen en su propio bloque del perfil («Bodega»).
+const TIPOS_PUBLICOS: TipoEvidenciaImportador[] = ["video_presentacion", "foto_producto", "foto_fabrica"];
+const MAXIMO_SEGUNDOS_VIDEO = 90;
+
+/** Mide la duración del video en el navegador antes de subirlo. */
+function medirDuracion(archivo: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(archivo);
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    const fin = (valor: number | null) => { URL.revokeObjectURL(url); resolve(valor); };
+    video.onloadedmetadata = () => fin(Number.isFinite(video.duration) ? video.duration : null);
+    video.onerror = () => fin(null);
+    video.src = url;
+  });
+}
 
 const VIDEO_ACCEPT = ".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime";
 const IMAGEN_ACCEPT = ".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp";
@@ -69,7 +85,7 @@ function Pieza({ evidencia }: { evidencia: BackendEvidenciaImportador }) {
 }
 
 /** Bloque de solo lectura para la ficha pública que ve el solicitante. */
-export function PresentacionPublica({ importadorId }: { importadorId: string }) {
+export function PresentacionPublica({ importadorId, sinVideo = false }: { importadorId: string; sinVideo?: boolean }) {
   const [piezas, setPiezas] = useState<BackendEvidenciaImportador[]>([]);
   const [cargando, setCargando] = useState(true);
 
@@ -83,7 +99,7 @@ export function PresentacionPublica({ importadorId }: { importadorId: string }) 
       .listPublicImporterEvidence(importadorId)
       .then((filas) => {
         if (!cancelado) {
-          setPiezas(filas.filter((fila) => TIPOS_VISIBLES.includes(fila.tipo)));
+          setPiezas(filas.filter((fila) => TIPOS_PUBLICOS.includes(fila.tipo) && !(sinVideo && fila.tipo === "video_presentacion")));
         }
       })
       .catch(() => {
@@ -94,7 +110,7 @@ export function PresentacionPublica({ importadorId }: { importadorId: string }) 
       });
 
     return () => { cancelado = true; };
-  }, [importadorId]);
+  }, [importadorId, sinVideo]);
 
   if (cargando) {
     return null;
@@ -135,6 +151,7 @@ export function EditorPresentacion() {
   const [descripcion, setDescripcion] = useState("");
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
+  const duracionRef = useRef<number | null>(null);
 
   const cargar = useCallback(async () => {
     try {
@@ -148,11 +165,12 @@ export function EditorPresentacion() {
     void cargar();
   }, [cargar]);
 
-  async function registrar(tipo: TipoEvidenciaImportador, url: string, nombreArchivo: string) {
+  async function registrar(tipo: TipoEvidenciaImportador, url: string, nombreArchivo: string, duracion?: number) {
     setError("");
     try {
       await businessService.createImporterEvidence({
         tipo,
+        duracion_segundos: duracion,
         // Sin título explícito se usa el nombre del archivo: obligar a escribirlo
         // antes de subir solo añade fricción a algo que ya se entiende.
         titulo: titulo.trim() || nombreArchivo,
@@ -213,15 +231,23 @@ export function EditorPresentacion() {
           accept={VIDEO_ACCEPT}
           origen="presentacion-empresa"
           variant="primary"
+          validar={async (archivo) => {
+            const segundos = await medirDuracion(archivo);
+            if (segundos == null) return "No pudimos leer cuánto dura el video. Prueba con un archivo MP4.";
+            if (segundos > MAXIMO_SEGUNDOS_VIDEO + 0.5) return `El video dura ${Math.round(segundos)} s. El máximo es ${MAXIMO_SEGUNDOS_VIDEO} s.`;
+            duracionRef.current = segundos;
+            return null;
+          }}
           onUploaded={(archivo) => registrar(
             "video_presentacion",
             archivo.storage_url || `/documentos/archivos/${archivo.id}/descargar`,
             archivo.nombre,
+            duracionRef.current ?? undefined,
           )}
           onError={setError}
         />
         <DocumentUploadButton
-          label="Subir fotos"
+          label="Subir fotos de producto"
           accept={IMAGEN_ACCEPT}
           origen="presentacion-empresa"
           multiple
@@ -232,7 +258,20 @@ export function EditorPresentacion() {
           )}
           onError={setError}
         />
+        <DocumentUploadButton
+          label="Subir fotos de la bodega"
+          accept={IMAGEN_ACCEPT}
+          origen="presentacion-empresa"
+          multiple
+          onUploaded={(archivo) => registrar(
+            "foto_bodega",
+            archivo.storage_url || `/documentos/archivos/${archivo.id}/descargar`,
+            archivo.nombre,
+          )}
+          onError={setError}
+        />
       </div>
+      <p className="text-xs text-muted-foreground">El video dura máximo {MAXIMO_SEGUNDOS_VIDEO} segundos. Las fotos de la bodega son opcionales y suman en tu perfil.</p>
 
       {aviso ? <p className="text-xs text-muted-foreground">{aviso}</p> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
@@ -264,6 +303,7 @@ export function EditorPresentacion() {
                     {esVideo(pieza) ? <Film className="w-3.5 h-3.5 flex-shrink-0" /> : <ImageIcon className="w-3.5 h-3.5 flex-shrink-0" />}
                     {pieza.titulo}
                   </p>
+                  {pieza.tipo === "foto_bodega" && <p className="text-[11px] text-muted-foreground">Foto de la bodega</p>}
                   <div className="mt-1 flex items-center gap-2">
                     <EtiquetaEstado estado={pieza.estado} />
                   </div>

@@ -1,5 +1,9 @@
+import type { ConfianzaImportadora } from "@/services/business.service";
+
 export interface Importer {
   id: string;
+  /** Qué verificó Zarpi, métricas reales y video (punto 10). */
+  confianza?: ConfianzaImportadora | null;
   name: string;
   specialty: string;
   rating: number;

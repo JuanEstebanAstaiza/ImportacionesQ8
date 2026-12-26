@@ -92,6 +92,8 @@ export interface AdminMetricas {
   total_cotizaciones: number;
   cotizaciones_dirigidas: number;
   cotizaciones_abiertas: number;
+  abiertas_recibiendo_propuestas?: number;
+  cotizaciones_en_revision?: number;
   tasa_respuesta_abiertas: number;
   tiempo_promedio_primera_propuesta_horas: number | null;
   tasa_conversion_a_orden: number;

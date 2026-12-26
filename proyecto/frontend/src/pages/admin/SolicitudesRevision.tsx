@@ -11,6 +11,7 @@ import { ImagenArchivo } from "@shared/ui/files/ImagenArchivo";
 import { formatFechaColombia } from "@/utils/format";
 import { abrirArchivoEnPestana } from "@/utils/abrir-archivo";
 import { textoCantidadPedida } from "@/utils/formatos";
+import { useConfirmacion } from "@shared/ui/ConfirmDialog";
 
 /** «hace 3 h», «hace 2 días»: cuánto lleva esperando la solicitud. */
 function haceCuanto(iso: string | null | undefined): string {
@@ -38,6 +39,7 @@ const ETIQUETA_EVENTO: Record<string, string> = {
 };
 
 export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
+  const [ventanaConfirmacion, pedirConfirmacion] = useConfirmacion();
   const [solicitudes, setSolicitudes] = useState<BackendCotizacion[]>([]);
   const [seleccion, setSeleccion] = useState<string | null>(null);
   const [vencimientos, setVencimientos] = useState<PendienteVencimiento[]>([]);
@@ -81,6 +83,17 @@ export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
     if (accion === "publicar" && !categoria.trim()) { setError("Indica la categoría."); return; }
     if (accion !== "publicar" && !mensaje.trim()) { setError("Escribe un mensaje para el comprador."); return; }
     setError("");
+    // Publicar llega a las importadoras: se confirma con un resumen, como las demás ventanas.
+    if (accion === "publicar" && !(await pedirConfirmacion({
+      titulo: "¿Publicas esta solicitud?",
+      descripcion: <ul className="space-y-1">
+        <li><span className="font-medium text-foreground">{actual.nombre_producto || "Solicitud"}</span> · {categoria.trim()}</li>
+        <li>{actual.modalidad === "abierta" ? "Abierta: les llega a las importadoras que encajan." : `Dirigida a ${actual.importador_destino_nombre || "una importadora"}.`}</li>
+        <li>El plazo para recibir propuestas empieza a correr.</li>
+      </ul>,
+      confirmar: "Publicar",
+      cancelar: "Volver",
+    }))) return;
     setGuardando(true);
     try {
       await businessService.reviewQuote(actual.id, accion, categoria.trim(), mensaje.trim(), proveedorRevisado);
@@ -98,6 +111,7 @@ export function SolicitudesRevision({ sb }: { sb: SidebarCtrl }) {
   }
 
   return <div className="flex h-screen bg-background overflow-hidden">
+    {ventanaConfirmacion}
     <Sidebar {...sb} active="admin-solicitudes" />
     <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
       <AppHeader user={USER} sb={sb} />

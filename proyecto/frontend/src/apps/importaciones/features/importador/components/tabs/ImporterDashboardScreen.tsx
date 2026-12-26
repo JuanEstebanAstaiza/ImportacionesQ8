@@ -1,4 +1,5 @@
 import { Building2, ChevronRight, FileText, Users } from "lucide-react";
+import { pedirAbrirSolicitud } from "@apps/importaciones/features/importador/abrirSolicitud";
 import { Sidebar } from "@shared/layout/Sidebar";
 import { AppHeader, USER_IMPORTADORA } from "@shared/layout/AppHeader";
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
@@ -36,7 +37,7 @@ export function ImporterDashboardScreen({sb,companyName,quotes,advisors,chats}:{
           <PanelEmpresa
             asesoresConectados={puede("empresa")?activeAdvisors:null}
             chatsActivos={activeChatsCount}
-            onAbrirSolicitudes={()=>sb.onNav("imp-quotes")}
+            onAbrirSolicitudes={(id)=>{if(id)pedirAbrirSolicitud(id);sb.onNav("imp-quotes");}}
             onAbrirPedidos={()=>sb.onNav("orders")}
           />
           <div className="grid lg:grid-cols-3 gap-6">
@@ -48,13 +49,13 @@ export function ImporterDashboardScreen({sb,companyName,quotes,advisors,chats}:{
                 </div>
                 <div className="divide-y divide-border">
                   {quotes.slice(0,5).map(q=>(
-                    <div key={q.id} className="flex items-center gap-4 px-5 py-3">
+                    <button type="button" key={q.id} onClick={()=>{pedirAbrirSolicitud(q.id);sb.onNav("imp-quotes");}} className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-muted/40">
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium truncate">{q.product}</p>
                         <p className="text-xs text-muted-foreground">{q.code} · {q.date}</p>
                       </div>
                       <Badge variant={q.operacionCerrada?"success":q.status as BadgeVariant} label={q.operacionCerrada?"Cerrada":undefined}/>
-                    </div>
+                    </button>
                   ))}
                   {quotes.length===0&&<div className="px-5 py-8 text-sm text-muted-foreground text-center">Sin solicitudes todavía.</div>}
                 </div>
